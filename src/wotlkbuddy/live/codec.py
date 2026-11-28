@@ -457,6 +457,24 @@ class ClientTelemetry:
     item_quest_starters: tuple[tuple[int,int,int,int,int,int], ...] = ()  # bag, slot, item, quest, active, locked
 
 
+def _parse_hearth_row(parts, hearth):
+    if len(parts) != 3 or hearth is not None:
+        raise TelemetryError('Invalid or repeated hearthstone record')
+    if parts[1] == '-1':
+        bind_map = None
+    elif parts[1].isdigit() and 0 <= int(parts[1]) <= 999:
+        bind_map = int(parts[1])
+    else:
+        raise TelemetryError('Malformed hearthstone bind map')
+    if parts[2] == '-1':
+        cooldown = None
+    elif parts[2].isdigit() and int(parts[2]) <= 7200:
+        cooldown = int(parts[2])
+    else:
+        raise TelemetryError('Malformed hearthstone cooldown')
+    return HearthState(bind_map, cooldown)
+
+
 def _parse_mage_supplies(parts, supplies):
     if len(parts) not in (11,15) or supplies is not None or any(
             flag not in ('-1','0','1') for flag in parts[1:3]):
@@ -585,8 +603,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     available: dict[tuple[str, int], AvailableQuestOption] = {}
     target = None
     buffs = None
-    supplies = None
-    hearth = None
+    supplies = hearth = None
     loot_count = None
     loot_open = None
     tracked_item_id = None
@@ -760,21 +777,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
         elif parts[0] == 'X':
             supplies = _parse_mage_supplies(parts, supplies)
         elif parts[0] == 'HS':
-            if len(parts) != 3 or hearth is not None:
-                raise TelemetryError('Invalid or repeated hearthstone record')
-            if parts[1] == '-1':
-                bind_map = None
-            elif parts[1].isdigit() and 0 <= int(parts[1]) <= 999:
-                bind_map = int(parts[1])
-            else:
-                raise TelemetryError('Malformed hearthstone bind map')
-            if parts[2] == '-1':
-                cooldown = None
-            elif parts[2].isdigit() and int(parts[2]) <= 7200:
-                cooldown = int(parts[2])
-            else:
-                raise TelemetryError('Malformed hearthstone cooldown')
-            hearth = HearthState(bind_map, cooldown)
+            hearth = _parse_hearth_row(parts, hearth)
         elif parts[0] == 'J':
             if (len(parts) not in (3, 4) or tracked_item_id is not None
                     or not parts[1].isdigit() or not parts[2].isdigit()):
