@@ -84,9 +84,18 @@ class ObjectAwareness:
         stamp=self.now()
         if stamp-self.last_tab>=12:
             self.last_tab=stamp
-            self.log(f'Target acquisition fallback: one Tab for {entry} {guid}')
-            self.driver.chat('/targetenemy')
-            state=self._fresh(state)
+            self.log(f'Target acquisition fallback: Tab cycle for {entry} {guid}')
+            # A same-name pack defeats exact-name selection; /targetenemy
+            # cycles nearest enemies, so a few presses can still land on the
+            # scanned GUID. Fail closed after the cycle budget, as before.
+            for cycle in range(1,4):
+                self.driver.chat('/targetenemy')
+                state=self._fresh(state)
+                if state.player.in_combat or state.player.target_guid==guid:
+                    return state
+                if cycle<3:
+                    self.log(f'Tab cycle {cycle}: selected '
+                             f'{state.player.target_guid or "<none>"}; expected {guid}, cycling')
         return state
 
     def survey(self,state,position,relevant=lambda _:True,*,probe=True):
