@@ -17,7 +17,7 @@ from wotlkbuddy.live.control import LiveControlError
 HEARTH_ITEM_ID = 6948
 INN_OPTION_KINDS = frozenset({'inn', 'innkeeper'})
 INN_OPTION_TEXT = 'Make this inn your home.'
-RIDE_MIN_DISTANCE = 600.0     # closer than this, walking already wins
+RIDE_MIN_DISTANCE = 300.0     # 300 yd is ~50 s on foot vs ~15 s cast-and-land
 RIDE_LANDING_RADIUS = 300.0   # measured distance to the town service that counts
 RIDE_TIMEOUT_SECONDS = 25.0   # 10 s cast plus travel and telemetry margin
 BIND_TIMEOUT_SECONDS = 8.0

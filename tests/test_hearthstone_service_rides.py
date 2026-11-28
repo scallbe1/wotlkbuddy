@@ -143,6 +143,17 @@ class Ride(unittest.TestCase):
                 world_position=near, log=self.log.append,
                 sleep=lambda _s: None, now=FakeClock())
 
+    def test_350_yard_trip_rides_stone(self):
+        # ~350 yd costs about a minute of running, so the ~15 s
+        # cast-and-land wins even against the 30 minute cooldown.
+        positions = iter([location(2259.0, -75.0), location(2270.0, 290.0)])
+        landed = ride_hearthstone(dest=self.dest, memory=self.memory,
+            capture=scripted([state(1), state(2)]), driver=self.driver,
+            world_position=lambda s: (1, next(positions)),
+            log=self.log.append, sleep=lambda _s: None, now=FakeClock())
+        self.assertEqual(landed.sequence, 2)
+        self.assertEqual(self.driver.sent, ['/use 0 5'])
+
     def test_unobserved_teleport_forgets_bind_point(self):
         stuck = lambda s: (1, location(-5.0, -942.0))
         with self.assertRaises(HearthRideUnavailable):
