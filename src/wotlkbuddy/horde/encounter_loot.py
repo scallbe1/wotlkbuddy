@@ -105,15 +105,23 @@ def hover_select_corpse(state,where,cg,entry,*,driver,fresh,exact,log):
     """Select a dead exact GUID via the world cursor; never click a name match."""
     mouse_factory=getattr(driver,'corpse_mouse',None)
     if not callable(mouse_factory) or getattr(state,'mouse_world_dead',None) is None:
+        if not getattr(driver,'hover_select_unavailable_logged',False):
+            driver.hover_select_unavailable_logged=True
+            log('Corpse hover-select unavailable: no mouse bind or world-cursor telemetry')
         return state,where
     from wotlkbuddy.live.world_mouse import world_mouse_probe_points
     mouse=mouse_factory()
+    probes=0
+    other_dead=set()
     for x,y in world_mouse_probe_points():
+        probes+=1
         mouse.move(x,y)
         state,where=fresh(state)
         if state.player.in_combat:
             return state,where
         if state.mouse_world_guid!=cg or not state.mouse_world_dead or state.spell_targeting:
+            if state.mouse_world_dead and state.mouse_world_guid:
+                other_dead.add(state.mouse_world_guid)
             continue
         state,where=fresh(state)
         if state.player.in_combat:
@@ -127,6 +135,8 @@ def hover_select_corpse(state,where,cg,entry,*,driver,fresh,exact,log):
             return state,where
         if state.player.in_combat:
             return state,where
+    log(f'Corpse hover-select did not hold {cg}: {probes} cursor point(s) '
+        f'tried, {len(other_dead)} other dead GUID(s) seen under cursor')
     return state,where
 
 
@@ -142,7 +152,10 @@ def acquire_corpse(state,where,cg,entry,name,*,driver,fresh,exact,log):
 def corpse_approach_limit(driver,entry,nearby_only):
     """Keep ordinary travel loot local; quest-source loot gets priority."""
     if nearby_only:
-        return 3.5
+        # 3.5y only ever looted corpses underfoot; corridor kills 4-8y away
+        # are still the immediate path's own kills and worth one short walk
+        # before a rest that outlives the corpse.
+        return 8.0
     return 40.  # prioritize quest loot in ordering, not by discarding ordinary kills
 
 
@@ -185,6 +198,48 @@ def observed_corpse_point(driver,state,cg,corpse_position,retry_after,now,log):
         missing,_=corpse_bookkeeping(driver)
         missing.pop(cg,None)
     return point
+
+
+def confirm_loot_outcome(state,where,cg,entry,baseline,before,opened,*,
+                         driver,fresh,exact,log,retry_after,now,nearby_only):
+    """Decide a looting attempt: returns (state, where, processed|pending).
+
+    A verified exact target inside interact range that shows no window and
+    no inventory/cash/bag change across one re-interact is an empty corpse,
+    not a failed open; dropless kills must not linger until despawn.
+    """
+    after=(state.tracked_item_count,state.resources.money_copper,
+           state.resources.free_bag_slots)
+    settled=not state.player.in_combat
+    if settled and (not state.loot_open or state.loot_count==0) and (
+            opened or before!=after):
+        driver.finished_corpses.add(cg)
+        driver.defeated_corpses.pop(cg,None)
+        retry_after.pop(cg,None)
+        corpse_bookkeeping(driver)[0].pop(cg,None)
+        log(f'Encounter corpse processed: {cg}')
+        return state,where,'processed'
+    if not opened and before==after and settled and exact(state,cg,entry):
+        # One re-interact covers an eaten keypress before retiring as empty.
+        driver.interact()
+        state,where=fresh(state)
+        opened=state.loot_open or (
+            baseline is not None and state.loot_sequence!=baseline)
+        after=(state.tracked_item_count,state.resources.money_copper,
+               state.resources.free_bag_slots)
+        if (not opened and before==after and not state.player.in_combat
+                and not state.loot_open):
+            driver.finished_corpses.add(cg)
+            driver.defeated_corpses.pop(cg,None)
+            retry_after.pop(cg,None)
+            corpse_bookkeeping(driver)[0].pop(cg,None)
+            log(f'Corpse held no loot after re-interact; retiring as empty: {cg}')
+            return state,where,'processed'
+    retry_after[cg]=now()+8
+    log(f'Loot not confirmed: {cg}; window opened={opened}, remaining slots={state.loot_count}, inventory/cash/bag change={before!=after}; corpse remains pending')
+    if nearby_only:
+        retry_after.pop(cg,None)
+    return state,where,'pending'
 
 
 def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda _:None,
@@ -242,8 +297,9 @@ def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda 
             attempted.add(cg)
             log(f'Encounter loot: {name or entry} {cg}, {distance:.1f}y')
             # A failed attempt should not drag the character repeatedly off
-            # the current quest/service route. Retain it for a later pass.
-            retry_after[cg]=now()+45
+            # the current quest/service route, but the retry must fit inside
+            # the ~1 minute corpse lifetime; 45s guarantees Loot expired.
+            retry_after[cg]=now()+10
             state,where,approached=approach_corpse(state,where,point,distance,
                 cg=cg,retry_after=retry_after,now=now,nav=nav,driver=driver,observe=observe,log=log)
             if state.player.in_combat:
@@ -289,18 +345,10 @@ def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda 
                     state,where=fresh(state)
                     if state.player.in_combat or (state.loot_open and (state.loot_count is None or state.loot_count>=old_count)):
                         break
-            after=(state.tracked_item_count,state.resources.money_copper,state.resources.free_bag_slots)
-            if not state.player.in_combat and (not state.loot_open or state.loot_count==0) and (opened or before!=after):
-                driver.finished_corpses.add(cg)
-                driver.defeated_corpses.pop(cg,None)
-                retry_after.pop(cg,None)
-                corpse_bookkeeping(driver)[0].pop(cg,None)
-                log(f'Encounter corpse processed: {cg}')
-            else:
-                retry_after[cg]=now()+8
-                log(f'Loot not confirmed: {cg}; window opened={opened}, remaining slots={state.loot_count}, inventory/cash/bag change={before!=after}; corpse remains pending')
-                if nearby_only:
-                    retry_after.pop(cg,None)
+            state,where,_=confirm_loot_outcome(state,where,cg,entry,
+                baseline,before,opened,retry_after=retry_after,now=now,
+                driver=driver,fresh=fresh,exact=exact,log=log,
+                nearby_only=nearby_only)
         return state
     finally:
         driver.looting_encounter=False
