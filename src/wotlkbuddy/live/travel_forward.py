@@ -35,6 +35,8 @@ def smooth_forward(before, waypoint, snapshot, *, guard, fast_observe,
     scan=_MOVEMENT_SCANCODES['forward']
     began=now()
     last=measured
+    last_distance=_distance_xy(measured.position,waypoint)
+    last_moving=began
     turn_key=None
     turn_end=0.
     next_observation=began
@@ -42,8 +44,8 @@ def smooth_forward(before, waypoint, snapshot, *, guard, fast_observe,
     steering=0
     travel_input.key_down(scan)
     try:
-        for _ in range(68):
-            if now()-began>=2.0:
+        for _ in range(300):
+            if now()-began>=6.0:
                 break
             guard()
             t=now()
@@ -64,7 +66,20 @@ def smooth_forward(before, waypoint, snapshot, *, guard, fast_observe,
                 if (abs(measured.z-last.z)>2.5 or
                         _distance_xy(measured.position,before.position)>11*(now()-began)+2):
                     raise LiveControlError('Implausible movement during continuous W')
+                # Watchdogs keep the long hold safe: release W within
+                # 0.6 s of losing ground, and on any measured drift
+                # away from the waypoint, so the caller recovers as it
+                # did after every short burst before.
+                if _distance_xy(measured.position,last.position)>.12:
+                    last_moving=now()
+                elif now()-last_moving>.6:
+                    interrupted=True
+                    break
                 distance=_distance_xy(measured.position,waypoint)
+                if distance>last_distance+1.2:
+                    interrupted=True
+                    break
+                last_distance=distance
                 if distance<=arrival_yards+0.8:
                     break
                 heading=atan2(waypoint.y-measured.y,waypoint.x-measured.x)
@@ -129,10 +144,10 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
     reason=''
     travel_input.key_down(scan)
     try:
-        for _ in range(168):
+        for _ in range(400):
             guard()
             t=now()
-            if t-started>=5.:
+            if t-started>=10.:
                 break
             if turn_key is not None and t>=turn_end:
                 travel_input.key_up(turn_key)
