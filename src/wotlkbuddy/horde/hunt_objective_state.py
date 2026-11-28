@@ -68,6 +68,16 @@ class HuntObjectiveState:
                 source.entry for source in spec.sources
                 if source.kind == 'mob' and 0 < source.entry < 2**24))
             if collect_items else (spec.entry,))
+        from_catalog = False
+        if collect_items and not allowed_sources:
+            # Same pinned catalog as the collect planner: candidate creature
+            # sources, still verified live by entry/GUID and journal credit.
+            from wotlkbuddy.horde.quest_loot import creature_sources_for_item
+            allowed_sources = creature_sources_for_item(spec.entry)
+            from_catalog = bool(allowed_sources)
+            if from_catalog:
+                log(f'CollectItem {spec.entry} has no Mob IDs in local Horde '
+                    f'XML; using verified loot catalog sources {allowed_sources}')
         driver.active_quest_entries = allowed_sources
         if not allowed_sources:
             raise LiveControlError(
@@ -105,7 +115,8 @@ class HuntObjectiveState:
                 return None
             observed = verified_journal
             log(f'Collecting item {spec.entry} '
-                f'({s.tracked_item_name}) from profile Mob IDs '
+                f'({s.tracked_item_name}) from '
+                f'{"loot catalog" if from_catalog else "profile"} Mob IDs '
                 f'{allowed_sources}; inventory={s.tracked_item_count}, '
                 f'journal={observed.description}')
         if collect_items and (

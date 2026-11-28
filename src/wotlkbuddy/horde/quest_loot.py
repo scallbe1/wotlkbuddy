@@ -114,3 +114,22 @@ def load_quest_loot(data_dir=None):
     path = path.resolve()
     stat = path.stat()
     return _load(path, stat.st_mtime_ns, stat.st_size)
+
+
+def creature_sources_for_item(item_id, *, data_dir=None):
+    """Creature entries whose verified loot templates can hold this item.
+
+    Possibility, not a drop promise: results are candidate farming sources
+    that still require live spawn identification and journal credit, exactly
+    like profile Mob IDs. Returns () for items outside catalog scope, with a
+    partial traversal, or when catalog data cannot be loaded or validated.
+    """
+    try:
+        result = load_quest_loot(data_dir).sources_for(item_id)
+    except (OSError, ValueError):
+        return ()
+    if not result['in_reference_scope'] or result['issues']:
+        return ()
+    return tuple(dict.fromkeys(
+        source['entry'] for source in result['sources']
+        if source['kind'] == 'creature' and 0 < source['entry'] < 2**24))

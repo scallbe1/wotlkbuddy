@@ -3,6 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.profile import (
@@ -139,7 +140,7 @@ class CollectItemTests(unittest.TestCase):
         self.assertEqual(obj.required_count, 2)
         self.assertEqual(obj.profile_step, 1)
         no_sources = next_active_collect_quest(
-            profile(sources=False), state, map_id=0)
+            profile(sources=False), state, map_id=0, loot_sources=lambda _i: ())
         self.assertEqual(no_sources.sources, ())
 
     def test_xml_objective_order_differs_from_quest_order_and_journal(self):
@@ -198,7 +199,9 @@ class CollectItemTests(unittest.TestCase):
 
     def test_source_missing_never_starts_combat(self):
         game=CollectionGame()
-        with self.assertRaisesRegex(LiveControlError,'no Mob source IDs'):
+        with mock.patch('wotlkbuddy.horde.quest_loot.load_quest_loot',
+                        side_effect=OSError), \
+                self.assertRaisesRegex(LiveControlError,'no Mob source IDs'):
             hunt_kill_objectives(
                 profile=profile(sources=False), quest_id=QID, pid=77,
                 capture=game.capture, driver=game, nav=Nav(), spawns=None,
@@ -284,3 +287,65 @@ class CollectItemTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+
+class LootCatalogSourceTests(unittest.TestCase):
+    """Pinned quest-loot catalog fills creature sources when XML omits Mobs."""
+
+    def test_planner_fills_missing_mob_sources_from_bundled_catalog(self):
+        game = CollectionGame()
+        obj = next_active_collect_quest(profile(sources=False), game.capture(),
+                                        map_id=0)
+        self.assertEqual(obj.item_id, ITEMS[0])
+        # Pinned catalog for 3265: Young Scavenger 1508, Ragged Scavenger 1509.
+        self.assertEqual(obj.sources, (1508, 1509))
+        self.assertTrue(obj.sources_from_catalog)
+
+    def test_xml_mob_sources_win_and_catalog_is_not_consulted(self):
+        game = CollectionGame()
+        calls = []
+        obj = next_active_collect_quest(
+            profile(), game.capture(), map_id=0,
+            loot_sources=lambda item: calls.append(item) or (9999,))
+        self.assertEqual(obj.sources, (MOBS[0],))
+        self.assertFalse(obj.sources_from_catalog)
+        self.assertEqual(calls, [])
+
+    def test_empty_catalog_keeps_the_data_gap_contract(self):
+        game = CollectionGame()
+        obj = next_active_collect_quest(
+            profile(sources=False), game.capture(), map_id=0,
+            loot_sources=lambda _i: ())
+        self.assertEqual(obj.sources, ())
+        self.assertFalse(obj.sources_from_catalog)
+
+    def test_executor_authorizes_catalog_sources_for_farming(self):
+        game = CollectionGame()
+        result = hunt_kill_objectives(
+            profile=profile(sources=False), quest_id=QID, pid=77,
+            capture=game.capture, driver=game, nav=Nav(), spawns=None,
+            world_position=lambda state: (
+                77, WorldPosition(state.player.guid, 0, 0,0,0,0,0)),
+            target_xyz=lambda _:Vec3(0,0,0),
+            collect_items=True, max_seconds=900, max_kills=10,
+            sleep=game.sleep, now=game.now)
+        self.assertTrue(result.objectives_complete)
+        self.assertEqual(game.items, {ITEMS[0]: 2, ITEMS[1]: 2})
+        self.assertIn('/wbttrack 3265', game.commands)
+        self.assertIn('/wbttrack 3264', game.commands)
+        self.assertEqual(game.commands.count('/run LootSlot(1)'), 4)
+
+    def test_catalog_reports_possibility_not_promise(self):
+        from wotlkbuddy.horde.quest_loot import creature_sources_for_item
+        self.assertEqual(creature_sources_for_item(3265), (1508, 1509))
+        self.assertEqual(creature_sources_for_item(3264), (1512, 1513))
+        self.assertEqual(creature_sources_for_item(16777215), ())
+
+    def test_unloadable_catalog_never_breaks_planning(self):
+        game = CollectionGame()
+        with mock.patch('wotlkbuddy.horde.quest_loot.load_quest_loot',
+                        side_effect=OSError):
+            obj = next_active_collect_quest(profile(sources=False),
+                                            game.capture(), map_id=0)
+        self.assertEqual(obj.sources, ())
+        self.assertFalse(obj.sources_from_catalog)
