@@ -199,6 +199,8 @@ class MerchantTests(unittest.TestCase):
         self.assertFalse(any('UseContainerItem' in cmd
                              for cmd in game.driver.commands))
 
+
+
     def test_ready_turnin_uses_exact_quest_and_blocks_duplicate_history(self):
         p=profile()
         ready=QuestRecord(376,3,True,'The Damned')
@@ -249,6 +251,81 @@ class MerchantTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.chat(cmd)
             self.assertEqual(calls,[])
+
+
+class PacedSaleGame(MerchantGame):
+    """Records UseContainerItem tap times on the virtual clock."""
+
+    def __init__(self, drop_slot=None, drop_always=False, unpaid=False):
+        super().__init__()
+        self.tap_times=[]
+        self.tap_counts={}
+        self.drop_slot=drop_slot
+        self.drop_always=drop_always
+        self.unpaid=unpaid
+        self._dropped=set()
+
+    def chat(self, command):
+        if not command.startswith('/run UseContainerItem('):
+            super().chat(command)
+            return
+        source=command.split('(')[1].split(')')[0]
+        self.tap_times.append(self.clock.value)
+        self.tap_counts[source]=self.tap_counts.get(source,0)+1
+        if (self.drop_slot and source==self.drop_slot and
+                (self.drop_always or source not in self._dropped)):
+            self._dropped.add(source)
+            return  # client silently dropped this command
+        if self.unpaid and source==self.drop_slot:
+            self.items.pop((0,int(source.split(',')[1])))
+            return
+        super().chat(command)
+
+
+class SaleRetryTests(unittest.TestCase):
+    def sell(self, game, **kwargs):
+        messages=[]
+        sale=sell_at_verified_merchant(
+            npc_name=NPC,npc_id=ENTRY,profile=profile(),
+            capture=game.capture,driver=game.driver,min_free_slots=3,
+            now=game.clock.now,sleep=game.clock.sleep,
+            log=messages.append,**kwargs)
+        return sale,messages
+
+    def test_sale_taps_are_paced(self):
+        game=PacedSaleGame()
+        self.sell(game)
+        self.assertGreaterEqual(len(game.tap_times),3)
+        for earlier,later in zip(game.tap_times,game.tap_times[1:]):
+            self.assertGreaterEqual(later-earlier,1.5-1e-9)
+
+    def test_dropped_sale_tap_is_reissued_once_and_sells(self):
+        game=PacedSaleGame(drop_slot='0,3')
+        sale,messages=self.sell(game)
+        self.assertEqual(game.tap_counts['0,3'],2)
+        self.assertEqual([x[2] for x in sale.items_sold],[1001,1002,1003])
+        self.assertEqual(sale.after_free,3)
+        self.assertIn('re-issuing the sale tap once','\n'.join(messages))
+
+    def test_unconfirmable_sale_is_skipped_and_others_still_sold(self):
+        game=PacedSaleGame(drop_slot='0,3',drop_always=True)
+        sale,messages=self.sell(game)
+        self.assertEqual(game.tap_counts['0,3'],2)
+        self.assertEqual([x[2] for x in sale.items_sold],[1001,1003])
+        self.assertEqual(sale.after_free,2)
+        joined='\n'.join(messages)
+        self.assertIn('skipping item and continuing',joined)
+        self.assertIn('partial',joined)
+        self.assertEqual(game.driver.commands.count(
+            '/click MerchantFrameCloseButton'),1)
+        self.assertEqual(game.mode,'none')
+
+    def test_item_gone_without_payment_is_not_credited_or_fatal(self):
+        game=PacedSaleGame(drop_slot='0,2',unpaid=True)
+        sale,messages=self.sell(game)
+        self.assertEqual([x[2] for x in sale.items_sold],[1002,1003])
+        self.assertIn('without observed vendor payment','\n'.join(messages))
+
 
 
 if __name__=='__main__':
