@@ -1,0 +1,198 @@
+"""Hearthstone rides to verified towns and innkeeper bind refreshes.
+
+The stone is pressed with /use on its observed bag slot and every claim is
+verified from telemetry: the bind map and cooldown come from the HS row, the
+teleport from measured world position. Any doubt falls back to walking; the
+ride never blocks a service trip.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from time import monotonic, sleep as real_sleep
+from typing import Callable
+
+from wotlkbuddy.live.codec import ClientTelemetry
+from wotlkbuddy.live.control import LiveControlError
+
+HEARTH_ITEM_ID = 6948
+INN_OPTION_KINDS = frozenset({'inn', 'innkeeper'})
+INN_OPTION_TEXT = 'Make this inn your home.'
+RIDE_MIN_DISTANCE = 600.0     # closer than this, walking already wins
+RIDE_LANDING_RADIUS = 300.0   # measured distance to the town service that counts
+RIDE_TIMEOUT_SECONDS = 25.0   # 10 s cast plus travel and telemetry margin
+BIND_TIMEOUT_SECONDS = 8.0
+BIND_PROXIMITY_RADIUS = 140.0  # only bind when the innkeeper is already at hand
+
+
+class HearthRideUnavailable(LiveControlError):
+    """Stone bound elsewhere, on cooldown or teleport unseen: walk instead."""
+
+
+INNKEEPERS_TSV = 'verified_town_innkeepers.tsv'
+
+
+def verified_innkeepers() -> tuple[tuple[int, str], ...]:
+    """Realm-verified innkeeper identities, same TSV discipline as vendors."""
+    path = Path(__file__).with_name(INNKEEPERS_TSV)
+    if not path.is_file():
+        return ()
+    seen: set[int] = set()
+    entries: list[tuple[int, str]] = []
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        fields = line.split('\t')
+        if len(fields) != 4:
+            continue
+        raw_id, name, role, source_url = fields
+        if (not raw_id.isdecimal() or not source_url.startswith('https://')
+                or role != 'inn' or not 1 <= len(name) <= 80):
+            continue
+        entry = int(raw_id)
+        if not 0 < entry < 2**24 or entry in seen:
+            continue
+        seen.add(entry)
+        entries.append((entry, name))
+    return tuple(entries)
+
+
+def town_innkeeper(spawns, *, origin, map_id: int, radius: float):
+    """Nearest verified innkeeper spawn around a service point, or None."""
+    from wotlkbuddy.horde.npc_catalog import _verified_spawn
+    best = None
+    for entry, name in verified_innkeepers():
+        point = _verified_spawn(spawns, entry=entry, map_id=map_id, origin=origin,
+                                anchor=None, radius=radius)
+        if point is None:
+            continue
+        distance = origin.distance_to(point)
+        if best is None or distance < best[2]:
+            best = (entry, name, distance, point)
+    if best is None:
+        return None
+    return {'entry': best[0], 'name': best[1], 'position': best[3]}
+
+
+def stone_slot(state: ClientTelemetry):
+    """Exact (bag, slot) of the hearthstone from live bag telemetry, or None."""
+    for bag, slot, item_id, _capacity in getattr(state, 'bag_candidates', ()):
+        if item_id == HEARTH_ITEM_ID:
+            return bag, slot
+    return None
+
+
+def _ready(state: ClientTelemetry, memory: dict, map_id: int) -> bool:
+    return (bool(memory.get('bind_entry')) and state.hearth is not None
+            and state.hearth.bind_map_id == memory.get('bind_map') == map_id
+            and state.hearth.cooldown_remaining == 0
+            and stone_slot(state) is not None)
+
+
+def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetry],
+                     driver, world_position, log: Callable[[str], None],
+                     sleep: Callable[[float], None] = real_sleep,
+                     now=monotonic) -> ClientTelemetry:
+    """Stone to the bound town, then verify arrival near the service point."""
+    first = capture()
+    guid = first.player.guid
+    if (not guid or first.truncated or first.player.dead or first.player.in_combat):
+        raise HearthRideUnavailable('Stone requires a safe living player snapshot')
+
+    def guard(state: ClientTelemetry) -> None:
+        if (state.truncated or state.player.guid != guid or state.player.dead or
+                driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            raise HearthRideUnavailable('Player identity, life state or focus changed')
+
+    guard(first)
+    _actual, where = world_position(first)
+    if where.map_id != memory.get('bind_map'):
+        raise HearthRideUnavailable('Stone is not bound to this map')
+    walking = where.position.distance_to(dest)
+    if walking <= RIDE_MIN_DISTANCE:
+        raise HearthRideUnavailable(f'Only {walking:.0f}y to walk; stone skipped')
+    slot_info = stone_slot(first)
+    if slot_info is None or not _ready(first, memory, where.map_id):
+        raise HearthRideUnavailable('Stone not bound, not off cooldown, or not in bags')
+    bag, slot = slot_info
+    log(f'Hearthstone: casting at bag {bag} slot {slot}; '
+        f'{walking:.0f}y would otherwise be walked')
+    driver.chat(f'/use {bag} {slot}')
+    state = first
+    deadline = now() + RIDE_TIMEOUT_SECONDS
+    while now() < deadline:
+        sleep(1.0)
+        state = capture()
+        guard(state)
+        if state.sequence == first.sequence:
+            continue
+        _actual, landed = world_position(state)
+        remaining = landed.position.distance_to(dest)
+        if landed.map_id == where.map_id and remaining <= RIDE_LANDING_RADIUS:
+            memory['last_ride'] = now()
+            log(f'Hearthstone arrival verified: {remaining:.0f}y from service')
+            return state
+    # Either the stone never fired or it landed at another inn on this map.
+    # Forget the bind point until a bind is observed again; walking resumes.
+    memory.pop('bind_entry', None)
+    raise HearthRideUnavailable('Teleport not observed inside the ride budget')
+
+
+def _inn_option(state: ClientTelemetry):
+    if not state.gossip_services_complete:
+        raise HearthRideUnavailable('Complete gossip service telemetry unavailable')
+    matches = [option for option in state.gossip_services
+               if option.kind.lower() in INN_OPTION_KINDS
+               or option.text.strip() == INN_OPTION_TEXT]
+    if len(matches) != 1:
+        raise HearthRideUnavailable(
+            f'Expected one inn gossip option; observed '
+            f'{[(o.index, o.kind, o.text) for o in state.gossip_services]!r}')
+    return matches[0]
+
+
+def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory: dict,
+                             capture: Callable[[], ClientTelemetry], driver,
+                             log: Callable[[str], None],
+                             sleep: Callable[[float], None] = real_sleep,
+                             now=monotonic) -> ClientTelemetry:
+    """Set the stone at an innkeeper already in reach; memory remembers it."""
+    first = capture()
+    guid = first.player.guid
+    if (not guid or first.truncated or first.player.dead or
+            first.player.in_combat):
+        raise HearthRideUnavailable('Safe out-of-combat player required at the inn')
+    if memory.get('bind_entry') == npc_id:
+        return first
+    from wotlkbuddy.horde.npc_visit import target_npc
+    state = target_npc(npc_name, npc_id, guid, capture, driver, sleep, now, log)
+    deadline = now() + BIND_TIMEOUT_SECONDS
+    while (state.dialog is None or state.dialog.kind != 'gossip') and now() < deadline:
+        if state.dialog is None or state.dialog.kind == 'none':
+            driver.interact()
+        sleep(.5)
+        state = capture()
+        if state.truncated or state.player.guid != guid or state.player.dead:
+            raise HearthRideUnavailable('Telemetry changed while opening the innkeeper')
+    if state.dialog is None or state.dialog.kind != 'gossip':
+        raise HearthRideUnavailable(f'{npc_name}: no gossip frame opened')
+    option = _inn_option(state)
+    driver.chat(f'/run SelectGossipOption({option.index})')
+    state = capture()
+    bound_map = map_id
+    deadline = now() + BIND_TIMEOUT_SECONDS
+    while now() < deadline:
+        fresh = capture()
+        if (not fresh.truncated and fresh.hearth is not None and
+                fresh.hearth.bind_map_id == bound_map):
+            state = fresh
+            break
+        sleep(.5)
+        state = fresh
+    driver.chat('/run CloseGossip()')
+    if (state.hearth is None or state.hearth.bind_map_id != bound_map):
+        raise HearthRideUnavailable(
+            f'{npc_name}: bind map not observed after selecting the inn option')
+    memory['bind_entry'] = npc_id
+    memory['bind_map'] = bound_map
+    log(f'{npc_name}: hearthstone now bound to map {bound_map}')
+    return state

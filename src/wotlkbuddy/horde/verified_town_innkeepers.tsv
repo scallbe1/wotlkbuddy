@@ -1,0 +1,7 @@
+# Entry TAB NPC name TAB role TAB verified source URL
+# Innkeepers confirmed spawning on this realm (acore_world.creature) whose
+# gossip menu carries "Make this inn your home." (menus 1296/348, verified
+# 2026-11-28 against acore_world.gossip_menu_option).
+2388	Innkeeper Shay	inn	https://www.wowhead.com/wotlk/npc=2388/inkeeper-shay
+5688	Innkeeper Renee	inn	https://www.wowhead.com/wotlk/npc=5688/inkeeper-renee
+6741	Innkeeper Norman	inn	https://www.wowhead.com/wotlk/npc=6741/inkeeper-norman
