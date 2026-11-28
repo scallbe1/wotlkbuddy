@@ -99,11 +99,37 @@ def test_acquisition_fallback_is_one_tab_then_cooldown():
     awareness.now=lambda:clock[0]
     for _ in range(20):
         awareness.acquire(state[0],G2,ENTRY)
-    assert commands==['/targetenemy']
+    # One cycle budget lands on G2 (G1 is cycled through first); the
+    # 12s throttle then keeps later attempts command-free, and once G2
+    # is selected acquire() returns without any input at all.
+    assert commands==['/targetenemy']*2
     clock[0]=12.
     result=awareness.acquire(state[0],G2,ENTRY)
     assert result.player.target_guid==G2
     assert commands==['/targetenemy']*2
+
+
+def test_tab_cycle_reaches_scanned_guid_among_same_names():
+    # 2026-11-28 live defect: two same-name Scarlet Zealots defeated exact
+    # name selection, one Tab missed the scanned GUID, and the whole route
+    # was abandoned as an unsafe pack. Cycling must reach the expected GUID.
+    rows=(NearbyCreature(G1,ENTRY,Vec3(32,0,0),137,14),
+          NearbyCreature(G2,ENTRY,Vec3(33,2,0),137,14))
+    state,commands,awareness,where,_=setup(rows,(G1,G2))
+    awareness.names[ENTRY]='Rot Hide Graverobber'
+    result=awareness.acquire(state[0],G2,ENTRY)
+    assert result.player.target_guid==G2
+    assert commands==['/targetexact Rot Hide Graverobber',
+                      '/targetenemy','/targetenemy']
+
+
+def test_tab_cycle_budget_exhausts_and_fails_closed():
+    rows=(NearbyCreature(G1,ENTRY,Vec3(32,0,0),137,14),
+          NearbyCreature(G2,ENTRY,Vec3(33,2,0),137,14))
+    state,commands,awareness,where,_=setup(rows,(G1,G1,G1,G1))
+    result=awareness.acquire(state[0],G2,ENTRY)
+    assert result.player.target_guid==G1
+    assert commands==['/targetenemy']*3
 
 
 def test_passive_encounter_survey_never_changes_target():
