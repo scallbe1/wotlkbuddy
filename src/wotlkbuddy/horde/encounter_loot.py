@@ -200,6 +200,48 @@ def observed_corpse_point(driver,state,cg,corpse_position,retry_after,now,log):
     return point
 
 
+def confirm_loot_outcome(state,where,cg,entry,baseline,before,opened,*,
+                         driver,fresh,exact,log,retry_after,now,nearby_only):
+    """Decide a looting attempt: returns (state, where, processed|pending).
+
+    A verified exact target inside interact range that shows no window and
+    no inventory/cash/bag change across one re-interact is an empty corpse,
+    not a failed open; dropless kills must not linger until despawn.
+    """
+    after=(state.tracked_item_count,state.resources.money_copper,
+           state.resources.free_bag_slots)
+    settled=not state.player.in_combat
+    if settled and (not state.loot_open or state.loot_count==0) and (
+            opened or before!=after):
+        driver.finished_corpses.add(cg)
+        driver.defeated_corpses.pop(cg,None)
+        retry_after.pop(cg,None)
+        corpse_bookkeeping(driver)[0].pop(cg,None)
+        log(f'Encounter corpse processed: {cg}')
+        return state,where,'processed'
+    if not opened and before==after and settled and exact(state,cg,entry):
+        # One re-interact covers an eaten keypress before retiring as empty.
+        driver.interact()
+        state,where=fresh(state)
+        opened=state.loot_open or (
+            baseline is not None and state.loot_sequence!=baseline)
+        after=(state.tracked_item_count,state.resources.money_copper,
+               state.resources.free_bag_slots)
+        if (not opened and before==after and not state.player.in_combat
+                and not state.loot_open):
+            driver.finished_corpses.add(cg)
+            driver.defeated_corpses.pop(cg,None)
+            retry_after.pop(cg,None)
+            corpse_bookkeeping(driver)[0].pop(cg,None)
+            log(f'Corpse held no loot after re-interact; retiring as empty: {cg}')
+            return state,where,'processed'
+    retry_after[cg]=now()+8
+    log(f'Loot not confirmed: {cg}; window opened={opened}, remaining slots={state.loot_count}, inventory/cash/bag change={before!=after}; corpse remains pending')
+    if nearby_only:
+        retry_after.pop(cg,None)
+    return state,where,'pending'
+
+
 def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda _:None,
                    sleep=real_sleep, max_corpses=12, now=monotonic, nearby_only=False):
     if getattr(driver,'looting_encounter',False):
@@ -303,37 +345,10 @@ def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda 
                     state,where=fresh(state)
                     if state.player.in_combat or (state.loot_open and (state.loot_count is None or state.loot_count>=old_count)):
                         break
-            after=(state.tracked_item_count,state.resources.money_copper,state.resources.free_bag_slots)
-            if not state.player.in_combat and (not state.loot_open or state.loot_count==0) and (opened or before!=after):
-                driver.finished_corpses.add(cg)
-                driver.defeated_corpses.pop(cg,None)
-                retry_after.pop(cg,None)
-                corpse_bookkeeping(driver)[0].pop(cg,None)
-                log(f'Encounter corpse processed: {cg}')
-            else:
-                if (not opened and before == after and
-                        not state.player.in_combat and exact(state,cg,entry)):
-                    # Verified exact target inside interact range with no
-                    # window and no change is an empty corpse, not a failed
-                    # open; one re-interact covers an eaten keypress first.
-                    driver.interact()
-                    state,where=fresh(state)
-                    opened=state.loot_open or (
-                        baseline is not None and state.loot_sequence!=baseline)
-                    after=(state.tracked_item_count,state.resources.money_copper,
-                           state.resources.free_bag_slots)
-                    if (not opened and before == after and
-                            not state.player.in_combat and not state.loot_open):
-                        driver.finished_corpses.add(cg)
-                        driver.defeated_corpses.pop(cg,None)
-                        retry_after.pop(cg,None)
-                        corpse_bookkeeping(driver)[0].pop(cg,None)
-                        log(f'Corpse held no loot after re-interact; retiring as empty: {cg}')
-                        continue
-                retry_after[cg]=now()+8
-                log(f'Loot not confirmed: {cg}; window opened={opened}, remaining slots={state.loot_count}, inventory/cash/bag change={before!=after}; corpse remains pending')
-                if nearby_only:
-                    retry_after.pop(cg,None)
+            state,where,_=confirm_loot_outcome(state,where,cg,entry,
+                baseline,before,opened,retry_after=retry_after,now=now,
+                driver=driver,fresh=fresh,exact=exact,log=log,
+                nearby_only=nearby_only)
         return state
     finally:
         driver.looting_encounter=False
