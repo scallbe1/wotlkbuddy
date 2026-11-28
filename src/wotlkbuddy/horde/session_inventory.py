@@ -62,6 +62,7 @@ class SessionInventory:
             self.report['item_accepted_quests']=tuple(dict.fromkeys(
                 (*self.report.get('item_accepted_quests',()),*accepted)))
 
+    @staticmethod
     def bind_bag_pressure_service(*, driver, cap, ensure_space, log):
         """Wire post-encounter vendoring for no-free-slot loot deferrals.
 

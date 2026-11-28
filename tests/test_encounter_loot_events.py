@@ -258,3 +258,23 @@ def test_no_space_deferral_counts_toward_bag_pressure():
     assert driver.loot_no_space == 1
     assert driver.interacts == 0
     assert any('no free bag slots' in m for m in logs)
+
+
+def test_bag_pressure_service_binds_on_the_inventory_instance():
+    # The live wiring in cli.py calls this through the SessionInventory
+    # instance; a signature that only works when called as a plain function
+    # crashed the first continuous run (TypeError on self).
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.horde.session_inventory import SessionInventory
+    driver = NS(loot_no_space=1)
+    frames = [NS(resources=NS(free_bag_slots=0)), NS(resources=NS(free_bag_slots=3))]
+    calls = []
+    logs = []
+    SessionInventory({}).bind_bag_pressure_service(
+        driver=driver, cap=lambda: frames.pop(0),
+        ensure_space=lambda **kw: calls.append(kw), log=logs.append)
+    state = driver.service_bag_pressure(None)
+    assert state.resources.free_bag_slots == 3
+    assert calls == [{'force_sale': True}]
+    assert getattr(driver, 'bag_pressure_until', 0.) == 0.
+    assert logs == []
