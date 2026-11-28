@@ -55,3 +55,28 @@ def test_focus_loss_is_not_an_aggro_retry():
         recover_after_encounter(initial=g.capture(),capture=g.capture,driver=g,
             defend=g.defend,sleep=g.sleep)
     assert not g.commands and g.defenses==0
+
+
+def test_quick_clear_skips_water_even_below_the_mana_floor():
+    g=Ambush()  # mana 55/100, full health, no hostile target
+    s=recover_after_encounter(initial=g.capture(),capture=g.capture,driver=g,
+        defend=g.defend,sleep=g.sleep,quick_clear=True)
+    assert not g.commands
+    assert not g.defenses
+    assert s.resources.mana==55
+
+def test_mana_between_sixty_and_eighty_five_no_longer_sits_to_drink():
+    g=Ambush()
+    g.mana=70
+    s=recover_after_encounter(initial=g.capture(),capture=g.capture,driver=g,
+        defend=g.defend,sleep=g.sleep)
+    assert not g.commands
+    assert s.resources.mana==70
+
+def test_mana_below_sixty_still_drinks_once_and_rides_to_healthy():
+    g=Ambush()
+    s=recover_after_encounter(initial=g.capture(),capture=g.capture,driver=g,
+        defend=g.defend,sleep=g.sleep)
+    # The ambush interrupts the first drink; the resumed rest finishes the job.
+    assert g.commands.count('/use 0 1')==2
+    assert s.resources.mana>=85

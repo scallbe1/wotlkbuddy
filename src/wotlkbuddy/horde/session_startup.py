@@ -57,17 +57,29 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     from wotlkbuddy.horde.hunt_terrain import attach_hunt_memory
     attach_hunt_memory(driver,first.player.guid,getattr(args,'_hunt_memory',None))
     from wotlkbuddy.horde.defense import defend_against_aggro
+    from time import monotonic
     def resolve_aggro(snapshot):
         from wotlkbuddy.horde.post_encounter import finish_encounter
         from wotlkbuddy.horde.sustain import recover_after_encounter
         def defend(current):
             return defend_against_aggro(initial=current, capture=cap, driver=driver, log=log)
+        started=monotonic()
         state = defend(snapshot)
+        # A fight resolved inside 15 s with nothing hostile left in range is a
+        # quick single kill: skip the water sit, mana refills while travelling.
+        quick_clear=(monotonic()-started)<=15.0 and not state.player.in_combat
         if state.player.level>snapshot.player.level:
             log(f'Level gained in combat: {snapshot.player.level} -> {state.player.level}; trainer priority will be refreshed on next phase')
         def recover(current):
+            still_clear=quick_clear
+            if still_clear:
+                probe=cap()
+                if not (probe.truncated or probe.player.in_combat or
+                        probe.player.guid!=state.player.guid):
+                    from wotlkbuddy.horde.sustain import _no_hostile_threat
+                    still_clear=_no_hostile_threat(probe)
             return recover_after_encounter(initial=current,capture=cap,driver=driver,
-                defend=defend, log=log)
+                defend=defend, log=log, quick_clear=still_clear)
         return finish_encounter(state, recover=recover, defend=defend, driver=driver, log=log)
     driver.on_aggro = resolve_aggro
     # Configure facing before startup defense, not only after hotbar setup.
