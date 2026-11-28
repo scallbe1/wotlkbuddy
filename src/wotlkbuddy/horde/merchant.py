@@ -196,11 +196,79 @@ def wait_merchant_scan(state,*,capture,guard,sleep,now,log,npc_name,timeout=8):
     raise MerchantUnavailable(f'{npc_name}: complete merchant inventory scan unavailable after waiting; no further sale authorized')
 
 
+def _pace_and_tap(command, last_tap, between_sales, *, driver, sleep, now):
+    """Space UseContainerItem taps; a sustained ~1/s rate drops commands."""
+    if last_tap:
+        gap = now() - last_tap
+        if 0 <= gap < between_sales:
+            sleep(between_sales - gap)
+    driver.chat(command)
+    return now()
+
+
+def _observe_sale(baseline, latest, item, seconds, *, capture, guard, sleep, now):
+    """Poll one sale. Confirmed needs slot-empty plus payment vs ``baseline``.
+
+    ``baseline`` is the frame captured before the first tap, so a re-issued
+    tap cannot lose credit for a sale that actually landed.
+    """
+    def held(s):
+        return any(x.bag == item.bag and x.slot == item.slot and
+                   x.item_id == item.item_id for x in s.merchant_items)
+    deadline = now() + seconds
+    while True:
+        if (latest.merchant_open and latest.merchant_scan_complete and
+                not held(latest) and
+                latest.resources.money_copper >=
+                baseline.resources.money_copper +
+                item.vendor_price * item.quantity):
+            return 'confirmed', latest
+        if now() >= deadline:
+            break
+        latest = _capture_fresh(capture, latest, guard, sleep=sleep,
+                                now=now, timeout=2)
+    if not latest.merchant_open:
+        return 'window-closed', latest
+    return ('gone-unpaid' if latest.merchant_scan_complete and not held(latest)
+            else 'unconfirmed'), latest
+
+
+def _sell_item(item, fresh, *, driver, capture, guard, sleep, now, log,
+               between_sales, last_tap):
+    """Tap once, re-issue once on doubt. Returns (status, state, last_tap)."""
+    command = f'/run UseContainerItem({item.bag},{item.slot})'
+    last_tap = _pace_and_tap(command, last_tap, between_sales,
+                             driver=driver, sleep=sleep, now=now)
+    after = _capture_fresh(capture, fresh, guard, sleep=sleep, now=now)
+    status, after = _observe_sale(fresh, after, item, 7, capture=capture,
+                                  guard=guard, sleep=sleep, now=now)
+    if status != 'unconfirmed':
+        return status, after, last_tap
+    log(f'Sale of item {item.item_id} unconfirmed; pacing past the client '
+        'command gap and re-issuing the sale tap once')
+    last_tap = _pace_and_tap(command, last_tap, between_sales,
+                             driver=driver, sleep=sleep, now=now)
+    after = _capture_fresh(capture, after, guard, sleep=sleep, now=now,
+                           timeout=2)
+    status, after = _observe_sale(fresh, after, item, 5, capture=capture,
+                                  guard=guard, sleep=sleep, now=now)
+    return status, after, last_tap
+
+
+def _sale_skip_message(item, status, skipped_count):
+    if status == 'gone-unpaid':
+        return (f'Item {item.item_id} at bag {item.bag} slot {item.slot} left '
+                'the bag without observed vendor payment (auto-use or price '
+                'mismatch); not crediting copper')
+    return (f'Sale of item {item.item_id} at bag {item.bag} slot '
+            f'{item.slot} unconfirmed after re-tap; skipping item and '
+            f'continuing ({skipped_count} skipped this visit)')
+
+
 def sell_at_verified_merchant(
     *, npc_name: str, npc_id: int, profile: HordeProfile,
     capture: Callable[[], ClientTelemetry], driver,
-    min_free_slots: int = 3, max_sales: int = 36,
-    between_sales: float = 1.5,
+    min_free_slots: int = 3, max_sales: int = 36, between_sales: float = 1.5,
     protect_mage_gear: bool = False,
     sleep: Callable[[float], None] = real_sleep,
     now: Callable[[], float] = monotonic,
@@ -208,11 +276,8 @@ def sell_at_verified_merchant(
 ) -> VendorSaleReport:
     """UseContainerItem only after two matching frames for each item/slot.
 
-    Sales are paced (``between_sales`` seconds between taps) because a
-    sustained tap rate can silently drop client commands. An unconfirmed
-    sale re-issues the tap once and then skips that item and continues;
-    one raced verification never aborts the whole vendor trip.
-
+    Sales are paced because a sustained tap rate silently drops client
+    commands; an unconfirmed sale re-issues once, then skips only that item.
     Caller has already navigated to the profile/DB-verified merchant NPC.
     """
     if not 1 <= min_free_slots <= 64 or not 1 <= max_sales <= 64:
@@ -297,55 +362,12 @@ def sell_at_verified_merchant(
     starting_money = first.resources.money_copper
     sold = []
     skipped = []
-    unstable_frames = 0
-    last_tap = 0.
+    unstable_frames = 0; last_tap = 0.
     close_requested = False
-
-    def tap_paced(command):
-        nonlocal last_tap
-        if last_tap:
-            gap = now() - last_tap
-            if 0 <= gap < between_sales:
-                sleep(between_sales - gap)
-        driver.chat(command)
-        last_tap = now()
-
-    def observe_sale(baseline, latest, item, seconds):
-        """Poll one sale: confirmed needs slot-empty plus observed payment.
-
-        ``baseline`` is the frame captured before the first tap; payment is
-        always measured against it so a re-issued tap cannot lose credit.
-        """
-        deadline = now() + seconds
-        while True:
-            held = any(x.bag == item.bag and x.slot == item.slot and
-                       x.item_id == item.item_id
-                       for x in latest.merchant_items)
-            if (latest.merchant_open and latest.merchant_scan_complete and
-                    not held and
-                    latest.resources.money_copper >=
-                    baseline.resources.money_copper +
-                    item.vendor_price * item.quantity):
-                return 'confirmed', latest
-            if now() >= deadline:
-                break
-            latest = _capture_fresh(capture, latest, guard, sleep=sleep,
-                                    now=now, timeout=2)
-        if not latest.merchant_open:
-            return 'window-closed', latest
-        held = any(x.bag == item.bag and x.slot == item.slot and
-                   x.item_id == item.item_id
-                   for x in latest.merchant_items)
-        if latest.merchant_scan_complete and not held:
-            return 'gone-unpaid', latest
-        return 'unconfirmed', latest
-
     try:
         for _ in range(max_sales):
             guard(s)
-            def eligible_items(state):
-                return safe_sale_candidates(state,protected_item_ids=protected,
-                    protect_upgrades=protect_mage_gear)
+            eligible_items=lambda state:safe_sale_candidates(state,protected_item_ids=protected,protect_upgrades=protect_mage_gear)
             eligible = [x for x in eligible_items(s)
                         if (x.bag, x.slot, x.item_id) not in skipped]
             if not eligible:
@@ -363,8 +385,7 @@ def sell_at_verified_merchant(
                         now=now,log=log,npc_name=npc_name)
                 except MerchantUnavailable as exc:
                     if sold:
-                        log(f'Merchant scan unavailable mid-sale; keeping '
-                            f'{len(sold)} verified sales')
+                        log(f'Merchant scan unavailable mid-sale; keeping {len(sold)} verified sales')
                         s = capture()
                         break
                     raise LiveControlError('Merchant scan incomplete during sale verification; no items sold') from exc
@@ -375,54 +396,27 @@ def sell_at_verified_merchant(
             if eligible_items(fresh) != eligible_items(s):
                 unstable_frames += 1
                 if unstable_frames >= 3:
-                    raise LiveControlError(
-                        'Merchant bag contents changed between sale verification frames')
+                    raise LiveControlError('Merchant bag contents changed between sale verification frames')
                 s = fresh
                 continue
             unstable_frames = 0
-            log(f'Selling verified non-quest item {item.item_id} '
-                f'x{item.quantity} in bag {item.bag} slot {item.slot}')
-            tap_paced(f'/run UseContainerItem({item.bag},{item.slot})')
-            after = _capture_fresh(
-                capture, fresh, guard, sleep=sleep, now=now)
-            status, after = observe_sale(fresh, after, item, 7)
-            if status == 'unconfirmed':
-                log(f'Sale of item {item.item_id} unconfirmed; pacing past the '
-                    'client command gap and re-issuing the sale tap once')
-                tap_paced(f'/run UseContainerItem({item.bag},{item.slot})')
-                after = _capture_fresh(capture, after, guard, sleep=sleep,
-                                       now=now, timeout=2)
-                status, after = observe_sale(fresh, after, item, 5)
+            log(f'Selling verified non-quest item {item.item_id} x{item.quantity} in bag {item.bag} slot {item.slot}')
+            status, after, last_tap = _sell_item(item, fresh, driver=driver, capture=capture, guard=guard, sleep=sleep, now=now, log=log, between_sales=between_sales, last_tap=last_tap)
             if status == 'confirmed':
                 sold.append((item.bag, item.slot, item.item_id, item.quantity))
                 s = after
                 continue
             if status == 'window-closed':
-                log('Merchant window closed during sale verification; '
-                    'keeping partial results')
+                log('Merchant window closed during sale verification; keeping partial results')
                 s = after
                 break
             skipped.append((item.bag, item.slot, item.item_id))
-            if status == 'gone-unpaid':
-                log(f'Item {item.item_id} left bag {item.bag} slot {item.slot} '
-                    'without observed vendor payment (auto-use or price '
-                    'mismatch); not crediting copper')
-            else:
-                log(f'Sale of item {item.item_id} at bag {item.bag} slot '
-                    f'{item.slot} unconfirmed after re-tap; skipping item and '
-                    f'continuing ({len(skipped)} skipped this visit)')
+            log(_sale_skip_message(item, status, len(skipped)))
             s = after
         under_target = s.resources.free_bag_slots < min_free_slots
         if under_target and not sold:
-            raise LiveControlError(
-                f'Only {s.resources.free_bag_slots} free bag slots after '
-                f'{len(sold)} verified sales; require {min_free_slots}. '
-                'Non-quest sellable items may be exhausted.')
-        log(f'Vendor bag-space recovery {"partial" if under_target else "complete"}: '
-            f'{before_free} -> {s.resources.free_bag_slots} free slots; '
-            f'{len(sold)} stacks sold'
-            + (f'; {len(skipped)} stacks skipped unconfirmed' if skipped else '')
-            + (f'; require {min_free_slots}' if under_target else ''))
+            raise LiveControlError(f'Only {s.resources.free_bag_slots} free bag slots after {len(sold)} verified sales; require {min_free_slots}. Non-quest sellable items may be exhausted.')
+        log(f'Vendor bag-space recovery {"partial" if under_target else "complete"}: {before_free} -> {s.resources.free_bag_slots} free slots; {len(sold)} stacks sold' + (f'; {len(skipped)} stacks skipped unconfirmed' if skipped else '') + (f'; require {min_free_slots}' if under_target else ''))
         result = VendorSaleReport(
             npc_name, npc_id, before_free, s.resources.free_bag_slots,
             tuple(sold), s.resources.money_copper - starting_money)
