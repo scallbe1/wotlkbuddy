@@ -55,7 +55,7 @@ def test_travel_loot_has_bounded_approach_for_all_corpses():
     driver=NS(active_quest_entries=(1535,1537))
     assert corpse_approach_limit(driver,1548,False)==40
     assert corpse_approach_limit(driver,1537,False)==40
-    assert corpse_approach_limit(driver,1537,True)==3.5
+    assert corpse_approach_limit(driver,1537,True)==8.0
 
 
 def test_hud_activity_reuses_registered_travel_command():

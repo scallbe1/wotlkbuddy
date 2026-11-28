@@ -16,10 +16,11 @@ def test_safe_kill_looted_before_resource_rest():
     driver = NS(loot_nearby_corpses=step('nearby'), drain_encounter_loot=step('drain'))
     assert finish_encounter(s, recover=step('rest'), defend=step('defend'),
                             driver=driver, log=Mock()) is s
-    assert events == ['nearby', 'rest', 'drain', 'rest']
+    assert events == ['nearby', 'drain', 'rest', 'drain', 'rest']
 
 
-def test_low_health_recovered_before_any_loot():
+def test_low_health_loots_before_resource_rest():
+    # Corpse lifetime is ~1 minute; a 20-90 second rest cannot come first.
     s = snap()
     s = replace(s, player=replace(s.player, health=10))
     events = []
@@ -27,7 +28,8 @@ def test_low_health_recovered_before_any_loot():
         return lambda state: events.append(name) or state
     driver = NS(loot_nearby_corpses=step('nearby'), drain_encounter_loot=step('drain'))
     finish_encounter(s, recover=step('rest'), defend=step('defend'), driver=driver, log=Mock())
-    assert events == ['rest', 'drain', 'rest']
+    # No 'nearby': low resources skip the short pass and the full drain walks.
+    assert events == ['drain', 'rest', 'drain', 'rest']
 
 
 def test_aggro_during_nearby_loot_defends_before_rest():
@@ -39,7 +41,7 @@ def test_aggro_during_nearby_loot_defends_before_rest():
     driver = NS(loot_nearby_corpses=step('nearby', fighting), drain_encounter_loot=step('drain', s))
     finish_encounter(s, recover=step('rest', s), defend=step('defend', s),
                      driver=driver, log=Mock())
-    assert events == ['nearby', 'defend', 'rest', 'drain', 'rest']
+    assert events == ['nearby', 'defend', 'drain', 'rest', 'drain', 'rest']
 
 
 def test_selection_waits_for_delayed_exact_dead_target():

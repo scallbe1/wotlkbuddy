@@ -116,3 +116,123 @@ def test_ordinary_corpse_approach_tries_alternate_projected_slope():
     path,dest=corpse_route(nav,where,body,radius=2.5,log=lambda _:None)
     assert len(calls)==2 and path[-1].distance_to(body)<=3.5
     assert corpse_approach_limit(NS(),1506,False)==40
+
+
+class EmptyCorpseDriver:
+    def __init__(self, corpse_guid):
+        self.defeated_corpses = {corpse_guid: (1506, 'Vile Bat')}
+        self.finished_corpses = set()
+        self.corpse_retry_after = {}
+        self.interacts = 0
+
+    def sync_kills(self, state):
+        pass
+
+    def remember_defeated(self, state):
+        pass
+
+    def emergency_stop_requested(self):
+        return False
+
+    def wow_is_foreground(self):
+        return True
+
+    def interact(self):
+        self.interacts += 1
+
+    def chat(self, command):
+        pass
+
+
+def _empty_corpse_frames(driver, cg, *, open_after_second_interact=False):
+    from dataclasses import replace
+    from test_horde_combat_v019 import snap
+    base = snap()
+    player = replace(base.player, target_guid=cg)
+    corpse_target = replace(base.combat_target, entry_id=1506, dead=True)
+    counter = {'seq': 0}
+
+    def sample():
+        counter['seq'] += 1
+        loot_open = open_after_second_interact and driver.interacts >= 2
+        return (replace(base, sequence=counter['seq'], player=player,
+                        combat_target=corpse_target, loot_open=loot_open,
+                        loot_count=(2 if loot_open else 0)),
+                _corpse_where())
+    return sample
+
+
+def _corpse_where():
+    from wotlkbuddy.live.world_position import WorldPosition
+    return WorldPosition('0x000000000000025F', 0, 0., 0., 0., 0., 1)
+
+
+def test_exact_empty_corpse_retires_after_one_reinteract():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.horde.encounter_loot import loot_encounter
+    cg = '0xF1300005F60004E4'
+    driver = EmptyCorpseDriver(cg)
+    sample = _empty_corpse_frames(driver, cg)
+    logs = []
+    loot_encounter(initial=sample()[0], sample=sample, driver=driver, nav=None,
+                   corpse_position=lambda s, g: __import__(
+                       'wotlkbuddy.game.types', fromlist=['Vec3']).Vec3(2., 0., 0.),
+                   log=logs.append, sleep=lambda _s: None, now=lambda: 0.)
+    assert cg in driver.finished_corpses
+    assert cg not in driver.defeated_corpses
+    assert cg not in driver.corpse_retry_after
+    assert driver.interacts == 2
+    assert any('retiring as empty' in m for m in logs)
+    assert not any('corpse remains pending' in m for m in logs)
+
+
+def test_corpse_opening_only_on_reinteract_stays_pending_not_empty():
+    from wotlkbuddy.horde.encounter_loot import loot_encounter
+    from wotlkbuddy.game.types import Vec3
+    cg = '0xF1300005F60004E4'
+    driver = EmptyCorpseDriver(cg)
+    sample = _empty_corpse_frames(driver, cg, open_after_second_interact=True)
+    logs = []
+    loot_encounter(initial=sample()[0], sample=sample, driver=driver, nav=None,
+                   corpse_position=lambda s, g: Vec3(2., 0., 0.),
+                   log=logs.append, sleep=lambda _s: None, now=lambda: 0.)
+    assert cg not in driver.finished_corpses
+    assert cg in driver.defeated_corpses
+    assert not any('retiring as empty' in m for m in logs)
+    assert any('corpse remains pending' in m for m in logs)
+
+
+def test_hover_select_reports_probe_miss_without_clicking():
+    from types import SimpleNamespace as NS
+    from unittest.mock import Mock
+    from wotlkbuddy.horde.encounter_loot import hover_select_corpse
+    guid = '0xF1300005E2028AF7'
+    other = '0xF1300005E2099999'
+
+    def frame():
+        return NS(mouse_world_guid=other, mouse_world_dead=True,
+                  spell_targeting=False,
+                  player=NS(in_combat=False, target_guid=''))
+    mouse = Mock()
+    driver = NS(corpse_mouse=lambda: mouse)
+    logs = []
+    result, _ = hover_select_corpse(frame(), None, guid, 1506, driver=driver,
+        fresh=lambda _s: (frame(), None),
+        exact=lambda *_: False, log=logs.append)
+    mouse.left_click.assert_not_called()
+    assert not result.player.target_guid
+    assert logs and 'did not hold' in logs[0] and guid in logs[0]
+
+
+def test_hover_select_reports_missing_bind_only_once():
+    from types import SimpleNamespace as NS
+    from unittest.mock import Mock
+    from wotlkbuddy.horde.encounter_loot import hover_select_corpse
+    driver = NS()
+    state = NS(player=NS(in_combat=False))
+    logs = []
+    hover_select_corpse(state, None, 'cg', 1, driver=driver,
+                        fresh=Mock(), exact=Mock(), log=logs.append)
+    hover_select_corpse(state, None, 'cg', 1, driver=driver,
+                        fresh=Mock(), exact=Mock(), log=logs.append)
+    assert len(logs) == 1 and 'hover-select unavailable' in logs[0]
