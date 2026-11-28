@@ -94,11 +94,13 @@ def read_quest_requirements(path):
 
 
 @lru_cache(maxsize=8)
-def _cached_requirements(path, mtime_ns, size):
+def _cached_requirements(path, content):
+    # Keyed on content, not (mtime_ns, size): same-size edits inside one
+    # timestamp tick are invisible to stat, and a stale parse silently skips
+    # validation errors. Reads stay cheap; only the parse is cached.
     return read_quest_requirements(path)
 
 
 def load_quest_requirements(data_dir=None):
     path = reference_path('QuestObjectives', data_dir)
-    stat = path.stat()
-    return _cached_requirements(path, stat.st_mtime_ns, stat.st_size)
+    return _cached_requirements(path, path.read_bytes())

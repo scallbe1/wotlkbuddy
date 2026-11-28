@@ -1,3 +1,4 @@
+import os
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -67,6 +68,21 @@ def test_local_override_and_validation(tmp_path):
             load_quest_requirements(tmp_path)
     path.write_text('', encoding='utf8')
     assert not load_quest_requirements(tmp_path)
+
+
+def test_local_override_same_size_edit_is_not_served_stale(tmp_path):
+    path = tmp_path / 'QuestObjectives.local.tsv'
+    good = '\t'.join(map(str, values(364, RequiredNpcOrGo1=123,
+                                     RequiredNpcOrGoCount1=8)))
+    path.write_text(good + '\n', encoding='utf8')
+    stamp = path.stat().st_mtime_ns
+    os.utime(path, ns=(stamp, stamp))
+    assert load_quest_requirements(tmp_path)[364].objectives[0].count == 8
+    bad = good.replace('\t8\t', '\t9\t')
+    assert len(bad) == len(good)
+    path.write_text(bad + '\n', encoding='utf8')
+    os.utime(path, ns=(stamp, stamp))
+    assert load_quest_requirements(tmp_path)[364].objectives[0].count == 9
 
 
 def test_audit_reports_counts_relations_and_missing_requirements_without_mutation():
