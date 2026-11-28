@@ -6,6 +6,13 @@ required by the bundled quest objective reference. It uses creature `lootid`,
 chest/fishing-hole `Data1`, and recursive reference loot tables. Entity IDs and
 loot-table IDs are distinct. This command does not select combat targets.
 
+At runtime, `creature_sources_for_item` supplies catalog creature entries as
+farming candidates when a CollectItem objective has no explicit XML Mob IDs,
+in both the collect planner and the hunt executor. That is possibility, not a
+drop promise: entries still require live spawn identification by entry/GUID
+and journal credit, and a partial traversal or out-of-scope item yields no
+sources. XML Mob IDs always win; the catalog is never consulted then.
+
 Every result includes its original path: chance, quest-required flag, loot mode,
 group, and count fields for each table edge. Raw chance 0 in a group is not a
 zero effective chance. Reference counts are not flattened into item quantities.

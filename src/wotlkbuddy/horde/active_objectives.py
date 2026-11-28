@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from wotlkbuddy.horde import quest_loot
 from wotlkbuddy.horde.combat import next_kill_objective
 from wotlkbuddy.horde.profile import HordeProfile, condition_value
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -89,16 +90,20 @@ class ActiveCollectQuest:
     sources: tuple[int, ...]
     journal_description: str
     profile_step: int
+    sources_from_catalog: bool = False
 
 
 def next_active_collect_quest(
     profile: HordeProfile, telemetry: ClientTelemetry, *, map_id: int, rank=None,
+    loot_sources=None,
 ) -> ActiveCollectQuest | None:
-    """Plan an active CollectItem stage; sources must be explicit XML Mob IDs.
+    """Plan an active CollectItem stage; sources are XML Mob IDs first.
 
     The quest item is never confused with a creature entry. When no Mob IDs
-    are present, return the objective with an empty sources tuple so callers
-    can report an actionable data gap instead of inventing a target.
+    are present, the pinned quest-loot catalog may supply verified creature
+    drop sources (possibility, never a drop promise); with neither, return
+    the objective with an empty sources tuple so callers can report an
+    actionable data gap instead of inventing a target.
     """
     from wotlkbuddy.horde.combat import next_collect_objective
     from wotlkbuddy.horde.combat import objective_progress
@@ -139,9 +144,16 @@ def next_active_collect_quest(
         sources = tuple(dict.fromkeys(
             src.entry for src in spec.sources if
             src.kind == 'mob' and 0 < src.entry < 2**24))
+        from_catalog = False
+        if not sources:
+            filler = (quest_loot.creature_sources_for_item
+                      if loot_sources is None else loot_sources)
+            catalog = tuple(filler(spec.entry))
+            if catalog:
+                sources, from_catalog = catalog, True
         candidate = ActiveCollectQuest(step.quest_id, journal[step.quest_id].title,
                                   spec.entry, spec.count, sources,
-                                  observed.description, index)
+                                  observed.description, index, from_catalog)
         if rank is None:
             return candidate
         eligible.append(candidate)

@@ -153,7 +153,8 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
             f'(quest {collection.quest_id}), '
             f'item={collection.item_id} x'
             f'{collection.required_count}, '
-            f'Mob IDs={collection.sources}; '
+            f'Mob IDs={collection.sources}'
+            f'{" (verified loot catalog)" if collection.sources_from_catalog else ""}; '
             f'journal={collection.journal_description!r}')
     elif target_mode=='kill':
         log(f'Active objective from profile: {quest_title!r} '
