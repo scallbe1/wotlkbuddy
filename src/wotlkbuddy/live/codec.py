@@ -602,8 +602,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     menu: dict[tuple[str, int], QuestMenuOption] = {}
     available: dict[tuple[str, int], AvailableQuestOption] = {}
     target = None
-    buffs = None
-    supplies = hearth = None
+    buffs = supplies = hearth = None
     loot_count = None
     loot_open = None
     tracked_item_id = None
@@ -776,8 +775,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                                   known(parts[3]), parts[4] == '1', known(parts[5]))
         elif parts[0] == 'X':
             supplies = _parse_mage_supplies(parts, supplies)
-        elif parts[0] == 'HS':
-            hearth = _parse_hearth_row(parts, hearth)
+        elif parts[0] == 'HS': hearth = _parse_hearth_row(parts, hearth)
         elif parts[0] == 'J':
             if (len(parts) not in (3, 4) or tracked_item_id is not None
                     or not parts[1].isdigit() or not parts[2].isdigit()):
