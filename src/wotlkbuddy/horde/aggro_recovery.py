@@ -52,6 +52,11 @@ def recoverable_aggro_error(exc):
         'Defensive fight cast limit reached',
         'Two Fireballs failed to damage verified attacker',
         'Two Fireballs did not damage an actively attacking mob',
+        # A strafing/flying target can beat a stationary turn mid-fight;
+        # the verified attacker still exists, so settle and reacquire.
+        'Stationary turn did not face selected target',
+        'Could not face verified target within stationary turn budget',
+        'Unexpected movement during stationary turn',
     ))
 
 

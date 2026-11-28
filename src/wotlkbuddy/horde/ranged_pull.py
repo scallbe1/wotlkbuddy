@@ -71,6 +71,7 @@ def face_target_in_place(state, *, capture, driver, player_position,
 
     cached = _TURN_CALIBRATIONS.get(keyboard)
     sign, rate = cached[2:] if cached and cached[:2] == (guid, where.map_id) else (None, None)
+    stalls = 0
     for _ in range(12):
         target = target_position(state)
         dx, dy = target.x-where.x, target.y-where.y
@@ -99,7 +100,16 @@ def face_target_in_place(state, *, capture, driver, player_position,
             return state
         measured = _angle(after.facing_rad-where.facing_rad)
         if abs(measured) < .025 or measured*delta < 0:
-            raise LiveControlError('Stationary turn did not face selected target')
+            # A strafing or flying target can make one pulse read as a stall
+            # (no rotation, or rotation now pointing the wrong way). Re-aim at
+            # the live target instead of aborting; a genuinely broken turn
+            # control stalls every pulse and still fails closed.
+            stalls += 1
+            if stalls >= 3:
+                raise LiveControlError('Stationary turn did not face selected target')
+            where = after
+            continue
+        stalls = 0
         where = after
         log('Turning toward verified enemy without advancing')
     raise LiveControlError('Could not face verified target within stationary turn budget')
