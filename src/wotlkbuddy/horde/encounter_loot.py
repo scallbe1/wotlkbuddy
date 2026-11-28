@@ -280,7 +280,14 @@ def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda 
             state,where=observe()
             if state.player.in_combat or state.resources.free_bag_slots<=0:
                 if driver.defeated_corpses:
-                    log('Loot deferred: active combat' if state.player.in_combat else 'Loot deferred: no free bag slots')
+                    if state.player.in_combat:
+                        log('Loot deferred: active combat')
+                    else:
+                        # Bag-pressure flag: post-encounter services vend
+                        # at the next safe boundary instead of waiting for
+                        # a phase edge that can be ten minutes away.
+                        driver.loot_no_space=getattr(driver,'loot_no_space',0)+1
+                        log('Loot deferred: no free bag slots')
                 break
             candidates=[]
             for cg,(entry,name) in tuple(driver.defeated_corpses.items()):

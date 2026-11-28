@@ -63,3 +63,41 @@ def test_existing_exact_corpse_is_not_retargeted():
     assert select_corpse(corpse, None, 'corpse', 123, 'Mob', driver=driver,
                          fresh=fresh, exact=lambda *_: True, log=Mock()) == (corpse, None)
     assert not driver.mock_calls and not fresh.mock_calls
+
+
+def test_bag_pressure_service_runs_after_the_final_rest():
+    s = snap()
+    events = []
+    def step(name):
+        return lambda state: events.append(name) or state
+    driver = NS(loot_nearby_corpses=step('nearby'), drain_encounter_loot=step('drain'),
+                loot_no_space=2, service_bag_pressure=step('vendor'))
+    finish_encounter(s, recover=step('rest'), defend=step('defend'),
+                     driver=driver, log=Mock())
+    assert events == ['nearby', 'drain', 'rest', 'drain', 'rest', 'vendor']
+
+
+def test_bag_pressure_service_not_called_without_deferrals():
+    s = snap()
+    events = []
+    def step(name):
+        return lambda state: events.append(name) or state
+    driver = NS(loot_nearby_corpses=step('nearby'), drain_encounter_loot=step('drain'),
+                service_bag_pressure=step('vendor'))
+    finish_encounter(s, recover=step('rest'), defend=step('defend'),
+                     driver=driver, log=Mock())
+    assert 'vendor' not in events
+
+
+def test_bag_pressure_service_skipped_while_still_fighting():
+    s = snap()
+    fighting = replace(s, player=replace(s.player, in_combat=True))
+    events = []
+    def step(name):
+        return lambda state: events.append(name) or fighting
+    driver = NS(loot_nearby_corpses=None, drain_encounter_loot=step('drain'),
+                loot_no_space=1, service_bag_pressure=step('vendor'))
+    finish_encounter(replace(s, player=replace(s.player, health=10)),
+                     recover=step('rest'), defend=step('defend'),
+                     driver=driver, log=Mock())
+    assert events == ['drain', 'defend', 'rest']

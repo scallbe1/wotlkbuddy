@@ -345,7 +345,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     quest_profile=quest_profile, profiles_root=profiles_root,
                     pid=pid, cap=cap, driver=driver, nav=nav, db=db,
                     location=location, hud=hud, set_native_status=set_native_status, log=log, force_sale=force_sale)
-
+            inventory.bind_bag_pressure_service(driver=driver, cap=cap, ensure_space=ensure_reward_bag_space, log=log)
             # A previous run may have completed a reward and left the next
             # detail open. Resume it before vendor movement or quest hunting.
             resumed_offer=()

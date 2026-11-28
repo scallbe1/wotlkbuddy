@@ -236,3 +236,25 @@ def test_hover_select_reports_missing_bind_only_once():
     hover_select_corpse(state, None, 'cg', 1, driver=driver,
                         fresh=Mock(), exact=Mock(), log=logs.append)
     assert len(logs) == 1 and 'hover-select unavailable' in logs[0]
+
+
+def test_no_space_deferral_counts_toward_bag_pressure():
+    from dataclasses import replace as dreplace
+    from wotlkbuddy.horde.encounter_loot import loot_encounter
+    from wotlkbuddy.game.types import Vec3
+    from test_horde_combat_v019 import snap
+    cg = '0xF1300005F60004E4'
+    driver = EmptyCorpseDriver(cg)
+    base = snap()
+    full = dreplace(base, resources=dreplace(base.resources, free_bag_slots=0),
+                    sequence=1)
+
+    def sample():
+        return full, _corpse_where()
+    logs = []
+    loot_encounter(initial=full, sample=sample, driver=driver, nav=None,
+                   corpse_position=lambda s, g: Vec3(2., 0., 0.),
+                   log=logs.append, sleep=lambda _s: None, now=lambda: 0.)
+    assert driver.loot_no_space == 1
+    assert driver.interacts == 0
+    assert any('no free bag slots' in m for m in logs)

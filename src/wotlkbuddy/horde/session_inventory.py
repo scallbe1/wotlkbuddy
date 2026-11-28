@@ -1,6 +1,9 @@
 """Session-level bag, equipment, vendor and encounter-loot coordination."""
 from __future__ import annotations
 
+import time
+
+
 from dataclasses import asdict, dataclass, field
 
 from wotlkbuddy.horde.bags import equip_bag_upgrades
@@ -58,6 +61,34 @@ class SessionInventory:
         if accepted:
             self.report['item_accepted_quests']=tuple(dict.fromkeys(
                 (*self.report.get('item_accepted_quests',()),*accepted)))
+
+    def bind_bag_pressure_service(*, driver, cap, ensure_space, log):
+        """Wire post-encounter vendoring for no-free-slot loot deferrals.
+
+        A loot pass that deferred because the bags were full triggers a
+        vendoring trip at the next safe post-combat boundary instead of waiting
+        for the next phase edge. A visit that freed nothing earns a 10-minute
+        cooldown so an all-protected bag cannot pull a vendor walk every kill.
+        """
+        def service_bag_pressure(state):
+            if time.monotonic() < getattr(driver, 'bag_pressure_until', 0.):
+                return state
+            driver.loot_no_space = 0
+            before_frame = cap()
+            before = (before_frame.resources.free_bag_slots
+                      if before_frame.resources else 0)
+            try:
+                ensure_space(force_sale=True)
+            except Exception as exc:
+                log(f'Bag-pressure vendoring unavailable: {exc}')
+            after = cap()
+            after_slots = (after.resources.free_bag_slots
+                           if after.resources else before)
+            if after_slots <= before:
+                driver.bag_pressure_until = time.monotonic() + 600.
+                log('Bag-pressure vendoring freed no space; retrying in 10 minutes')
+            return after
+        driver.service_bag_pressure = service_bag_pressure
 
     def prepare_services(self, args, *, quest_profile, profiles_root, pid, cap,
                          driver, nav, db, location, hud, set_native_status, log):
