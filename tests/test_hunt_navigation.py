@@ -79,3 +79,28 @@ def test_displacement_replan_rechecks_map_identity():
     with pytest.raises(LiveControlError,match='map/GUID/PID changed'):
         navigate_hunt(initial,target,**args)
     assert args['nav'].find_path.call_count==1
+
+
+def test_open_road_hunt_uses_passive_route_scan():
+    # The 2026-11-28 live run stopped to threat-scan every ~15y leg.
+    # Open-road hunt travel must ride continuous W bursts with passive
+    # checks and scan at most every 14y, matching gameobject approach.
+    state, args = context(Vec3(10, 10, 10))
+    args['nav'].find_path.return_value = [Vec3(10, 10, 10), Vec3(80, 10, 10)]
+    args['travel'].return_value = NS(stopped_reason='complete')
+    navigate_hunt(state, Vec3(80, 10, 10), **args)
+    kwargs = args['travel'].call_args.kwargs
+    assert kwargs['passive_route_scan'] is True
+    assert kwargs['threat_check_yards'] == 14.0
+    assert kwargs['continuous_forward'] is True
+
+
+def test_precise_camp_approach_keeps_stopping_threat_scans():
+    state, args = context(Vec3(10, 10, 10))
+    args['travel'].return_value = NS(stopped_reason='complete')
+    navigate_hunt(state, Vec3(12, 10, 10),
+                  approach_path=[Vec3(10, 10, 10), Vec3(12, 10, 10)], **args)
+    kwargs = args['travel'].call_args.kwargs
+    assert kwargs['passive_route_scan'] is False
+    assert kwargs['threat_check_yards'] == 6.0
+    assert kwargs['continuous_forward'] is False

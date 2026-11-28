@@ -329,7 +329,7 @@ def return_and_turnin(
                     progress=log,on_aggro=getattr(driver,'on_aggro',None),
                     on_threat=getattr(driver,'scan_hostiles',None),
                     waypoint_spacing=18.,continuous_forward=True,
-                    fast_observe=getattr(driver,'fast_travel_observe',None),threat_check_yards=6.)
+                    fast_observe=getattr(driver,'fast_travel_observe',None),threat_check_yards=14.,passive_route_scan=True)
                 if result.stopped_reason!='complete':
                     reason=result.stopped_reason
                     blocked=unsafe_route_encounter(reason)

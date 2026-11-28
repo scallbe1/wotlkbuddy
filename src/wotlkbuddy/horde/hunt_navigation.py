@@ -87,7 +87,12 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
                         waypoint_spacing=5.0 if precise else 18.0, continuous_forward=not precise,
                         arrival_yards=1.0 if precise else 1.8,
                         fast_observe=getattr(driver,'fast_travel_observe',None),
-                        threat_check_yards=6.0))
+                        # Open-road legs scan passively while walking (the
+                        # awareness read is telemetry-frame based; standing
+                        # scans every leg cost ~1s per 15y). Precise camp
+                        # approaches keep the full stop-and-scan behaviour.
+                        threat_check_yards=14.0 if not precise else 6.0,
+                        passive_route_scan=not precise))
         out = fresh(s)
         if report.stopped_reason == 'complete':
             return out
