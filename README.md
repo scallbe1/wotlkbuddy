@@ -9,14 +9,15 @@ Python-first, experimental questing and character-progression automation for **W
 | Area | Implementation |
 | --- | --- |
 | Quest progression | Profile-driven NPC quest pickup, kill objectives, item collection, game-object interactions and verified turn-ins |
-| Navigation | Live world XYZ, external Detour navmesh paths, waypoint following, obstacle recovery and tactical detours |
+| Quest knowledge | Bundled reference data built from live-server records: who offers each quest and where, quest prerequisites and objective counts, which creatures or objects can hold quest items, and how far a quest giver may be from the fighting area. When a profile does not name the creature that drops a quest item, the bot farms catalog creatures instead of stopping. Script-controlled quests are detected and reported. All of it guides decisions; nothing is treated as a promise — the game itself stays the authority. |
+| Navigation | Live world XYZ, external Detour navmesh paths, waypoint following, obstacle recovery and tactical detours. Quest giving is verified leg by leg against real walking, not straight-line distance. |
 | Combat | Mage spell selection, verified action-bar keys, buffs, ranged pulls, defensive combat and encounter awareness |
-| Recovery | Health/mana recovery, food and drink management, death detection and corpse recovery |
-| Character management | Mage equipment and bag upgrades, vendor visits, inventory space management and spell training |
-| Observability | In-game RGB telemetry, quest journal, native Goal/Action HUD and console diagnostics |
+| Recovery | Loot is secured before eating or drinking so a fresh corpse is not lost mid-meal; health/mana recovery, food and drink management, death detection and corpse recovery |
+| Character management | Mage equipment and bag upgrades, spell training, and vendor visits where sales are paced, a sale that cannot be confirmed is retried once and then skipped rather than ending the trip, and a bag-space problem found while questing triggers a vendoring visit at the next safe moment after combat |
+| Observability | In-game RGB telemetry, quest journal, native Goal/Action HUD and console diagnostics. Logs say where a decision came from (profile, catalog, live observation) so live runs can be checked against both. |
 | Testing | Offline quest/grind simulators, regression tests and GitHub Actions |
 
-These are implemented development capabilities, not guarantees of reliable unattended operation. Live behavior remains under active testing, particularly difficult terrain, multi-enemy encounters, defensive looting, inventory management and recovery.
+Everything above is built and passes the automated test matrices. Several recent fixes (loot ordering, vendoring, bag pressure, catalog-driven item collection) have not yet been confirmed in a long in-game session — live behavior is still being tested, particularly difficult terrain, multi-enemy encounters, and recovery.
 
 ## Supported environment
 
@@ -114,13 +115,16 @@ The simulator and unit tests can also run on Linux/macOS with Python 3.11+. Live
 
 ## Development priorities
 
-- Improve reliability of navigation, target selection and multi-attacker survival.
-- Verify defensive corpse looting, bag upgrades, vendor and trainer decisions.
-- Expand class-independent combat and character management beyond Mage.
-- Broaden quest/profile coverage and validate progression across zones and levels.
-- Improve regression coverage and reproducible live diagnostics.
+The near-term work, in order:
 
-Full level 1–60 autonomy, comprehensive class support, dungeons, raids, battlegrounds and gathering are not established capabilities.
+1. Long unattended live sessions, then fix what they actually break. The recent loot-ordering, vendoring, bag-space and item-collection changes are test-verified but not yet proven in game.
+2. Quest items that come only from chests and similar game objects — creature sources are covered, object sources are not yet wired into the runtime.
+3. Real drop rates learned from the bot's own kills, so it stops farming a creature that never drops the item.
+4. Remembering the ground: keep paths and approaches that worked instead of relearning obstacles on every visit.
+5. Running script-controlled quests automatically, not just reporting them.
+6. More classes and more zones. One bundled profile currently covers Tirisfal Glades levels 1–12.
+
+Unattended full-range leveling (1–80), broad class support, dungeons, raids, battlegrounds and gathering are not established capabilities.
 
 ## Repository workflow
 
@@ -128,15 +132,18 @@ Full level 1–60 autonomy, comprehensive class support, dungeons, raids, battle
 
 ## Documentation
 
+- [Improvement roadmap](docs/improvement-roadmap.md) — what exists, what is in progress, what is planned
+- [Engineering baseline](docs/ENGINEERING_BASELINE.md) — code-size rules and refactoring order
 - [Live client setup](docs/LIVE_CLIENT.md)
 - [Quest simulator and profile execution](docs/QUESTBOT.md)
+- [Quest reference data](docs/quest-reference.md) and [quest item loot sources](docs/quest-loot-reference.md)
+- [Server quest discovery](docs/server-quest-discovery.md) and [server spawn database](docs/server-spawn-database.md)
 - [Profile-driven NPC services](docs/PROFILE_DRIVEN_NPC_SERVICES_V022.md)
 - [Navigation and world coordinates](docs/HORDE_NAVIGATION_V014.md)
 - [Active objectives and HUD](docs/ACTIVE_OBJECTIVES_HUD_V025.md)
 - [Item collection](docs/COLLECT_ITEM_V028.md)
 - [Vendor and bag recovery](docs/VENDOR_BAG_RECOVERY_V029.md)
 - [Game-object quests](docs/GAMEOBJECT_QUESTS_V032.md)
-- [Porting plan](docs/PORTING_PLAN.md)
 
 The versioned documents preserve historical implementation details; their limitations and examples may not describe the current main branch.
 
