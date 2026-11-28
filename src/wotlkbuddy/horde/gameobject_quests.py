@@ -43,6 +43,7 @@ class ActiveGameObjectQuest:
     required_count: int
     hotspots: tuple[Vec3, ...]
     objective_index: int
+    source_from_catalog: bool = False
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,27 @@ class ObjectQuestReport:
     def to_dict(self):
         data=asdict(self)
         return data
+
+
+def collect_object_source(spec):
+    """Resolve the game object for a CollectItem objective.
+
+    The XML's single named <GameObject> source wins. Otherwise the pinned
+    loot catalog may supply exactly one named object; ambiguity or a missing
+    name keeps the conservative gap contract (None) so the objective is not
+    forced into the mob-drop path. Names matter because right-click
+    authorization requires a tooltip name match.
+    """
+    gos = [src for src in spec.sources if src.kind == 'gameobject']
+    if gos:
+        if len(gos) != 1 or not gos[0].name.strip():
+            return None
+        return gos[0].entry, gos[0].name, False
+    from wotlkbuddy.horde.quest_loot import gameobject_sources_for_item
+    catalog = gameobject_sources_for_item(spec.entry)
+    if len(catalog) != 1:
+        return None
+    return catalog[0][0], catalog[0][1], True
 
 
 def next_active_gameobject_quest(
@@ -109,11 +131,12 @@ def next_active_gameobject_quest(
                     observed.kind.lower() not in
                     ('object','event','item','monster','')):
                 continue
+            source_from_catalog = False
             if step.objective_type=='CollectItem':
-                gos=[src for src in spec.sources if src.kind=='gameobject']
-                if len(gos)!=1 or not gos[0].name.strip():
-                    continue  # ordinary mob-drop collect executor handles mobs
-                object_id,object_name=gos[0].entry,gos[0].name
+                resolved=collect_object_source(spec)
+                if resolved is None:
+                    continue  # no single unambiguous named object
+                object_id,object_name,source_from_catalog=resolved
                 item_id=spec.entry
             else:
                 object_id=spec.entry
@@ -126,7 +149,7 @@ def next_active_gameobject_quest(
             candidate = ActiveGameObjectQuest(
                 step.quest_id,quest.title,index,step.objective_type,
                 object_id,object_name,item_id,spec.count,spec.hotspots,
-                observed.index)
+                observed.index,source_from_catalog)
             if rank is None:
                 return candidate
             eligible.append(candidate)

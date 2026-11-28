@@ -162,7 +162,7 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
             f'KillMob entry {kill.mob_entry}, '
             f'journal={kill.objective_description!r}')
     if target_mode=='gameobject':
-        log(f'GameObject quest from Horde XML: '
+        log(f'GameObject quest from {"verified loot catalog" if target_quest.source_from_catalog else "Horde XML"}: '
             f'{target_quest.title!r}, quest={target_quest.quest_id}, '
             f'entry={target_quest.object_id} '
             f'({target_quest.object_name}), '

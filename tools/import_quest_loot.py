@@ -60,11 +60,12 @@ def build(directory):
     keys = {kind: {r[0] for r in data} for kind, data in tables.items()}
     creatures = sorted([int(r['entry']), int(r['lootid'])] for r in rows('creature_template')
                        if int(r['lootid']) in keys['creature'])
-    objects = sorted([int(r['entry']), int(r['Data1'])] for r in rows('gameobject_template')
+    objects = sorted([int(r['entry']), int(r['Data1']), str(r['name'])]
+                     for r in rows('gameobject_template')
                      if int(r['type']) in (3, 25) and int(r['Data1']) in keys['gameobject'])
     conditions = [[int(r[f]) for f in CONDITION_FIELDS] + [int(bool(r['ScriptName']))]
                   for r in rows('conditions')]
-    return dict(version=1, revision=REVISION, sources=SOURCES, item_ids=sorted(wanted),
+    return dict(version=2, revision=REVISION, sources=SOURCES, item_ids=sorted(wanted),
                 mappings=dict(creature=creatures, gameobject=objects), tables=tables,
                 conditions=select_conditions(conditions, tables))
 

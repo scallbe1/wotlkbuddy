@@ -15,9 +15,12 @@ class QuestLootCatalog:
         self.leaves = defaultdict(list)
         self.parents = defaultdict(list)
         self.conditions = data['conditions']
+        self.names = {}
         for kind, pairs in data['mappings'].items():
-            for entry, loot_id in pairs:
-                self.mappings[(kind, loot_id)].append(entry)
+            for pair in pairs:
+                self.mappings[(kind, pair[1])].append(pair[0])
+                if len(pair) == 3 and kind == 'gameobject':
+                    self.names[(kind, pair[0])] = pair[2]
         for kind, rows in data['tables'].items():
             for row in rows:
                 if row[2]:
@@ -47,7 +50,9 @@ class QuestLootCatalog:
                 if len(results) >= limit:
                     issues.add('result_limit')
                     break
-                results.append(dict(kind=kind, entry=entry, loot_id=row[0], path=[
+                results.append(dict(kind=kind, entry=entry,
+                                    name=self.names.get((kind, entry)),
+                                    loot_id=row[0], path=[
                     dict(table=k, entry=r[0], item=r[1], reference=r[2], chance=r[3],
                          quest_required=bool(r[4]), loot_mode=r[5], group_id=r[6],
                          min_count=r[7], max_count=r[8]) for k, r in path]))
@@ -72,7 +77,7 @@ class QuestLootCatalog:
 
 
 def validate_loot(data):
-    if (data.get('version') != 1 or not {'item_ids', 'conditions'} <= data.keys()
+    if (data.get('version') not in (1, 2) or not {'item_ids', 'conditions'} <= data.keys()
             or set(data.get('tables', {})) != {'creature', 'gameobject', 'reference'}
             or set(data.get('mappings', {})) != {'creature', 'gameobject'}):
         raise ValueError('Invalid quest loot schema')
@@ -88,10 +93,13 @@ def validate_loot(data):
                     or (r[0], r[1], r[2], r[6]) in keys):
                 raise ValueError('Invalid or duplicate quest loot row')
             keys.add((r[0], r[1], r[2], r[6]))
-    for pairs in data['mappings'].values():
+    for kind, pairs in data['mappings'].items():
         seen = set()
         for pair in pairs:
-            if (len(pair) != 2 or any(type(v) is not int or v <= 0 for v in pair)
+            if (not 2 <= len(pair) <= 3
+                    or any(type(v) is not int or v <= 0 for v in pair[:2])
+                    or (len(pair) == 3 and not (kind == 'gameobject'
+                        and type(pair[2]) is str and pair[2]))
                     or pair[0] in seen):
                 raise ValueError('Invalid or duplicate loot mapping')
             seen.add(pair[0])
@@ -133,3 +141,24 @@ def creature_sources_for_item(item_id, *, data_dir=None):
     return tuple(dict.fromkeys(
         source['entry'] for source in result['sources']
         if source['kind'] == 'creature' and 0 < source['entry'] < 2**24))
+
+
+def gameobject_sources_for_item(item_id, *, data_dir=None):
+    """Named game objects whose verified loot templates can hold this item.
+
+    Possibility, not a drop promise, like creature_sources_for_item. Names
+    are included because right-click authorization requires a tooltip name
+    match; an entry without a name is never returned. Returns () for items
+    outside catalog scope, with a partial traversal, or when catalog data
+    cannot be loaded or validated.
+    """
+    try:
+        result = load_quest_loot(data_dir).sources_for(item_id)
+    except (OSError, ValueError):
+        return ()
+    if not result['in_reference_scope'] or result['issues']:
+        return ()
+    return tuple(dict.fromkeys(
+        (source['entry'], source['name']) for source in result['sources']
+        if source['kind'] == 'gameobject' and 0 < source['entry'] < 2**24
+        and isinstance(source.get('name'), str) and source['name']))

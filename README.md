@@ -118,11 +118,10 @@ The simulator and unit tests can also run on Linux/macOS with Python 3.11+. Live
 The near-term work, in order:
 
 1. Long unattended live sessions, then fix what they actually break. The recent loot-ordering, vendoring, bag-space and item-collection changes are test-verified but not yet proven in game.
-2. Quest items that come only from chests and similar game objects — creature sources are covered, object sources are not yet wired into the runtime.
-3. Real drop rates learned from the bot's own kills, so it stops farming a creature that never drops the item.
-4. Remembering the ground: keep paths and approaches that worked instead of relearning obstacles on every visit.
-5. Running script-controlled quests automatically, not just reporting them.
-6. More classes and more zones. One bundled profile currently covers Tirisfal Glades levels 1–12.
+2. Real drop rates learned from the bot's own kills, so it stops farming a creature that never drops the item.
+3. Remembering the ground: keep paths and approaches that worked instead of relearning obstacles on every visit.
+4. Running script-controlled quests automatically, not just reporting them.
+5. More classes and more zones. One bundled profile currently covers Tirisfal Glades levels 1–12.
 
 Unattended full-range leveling (1–80), broad class support, dungeons, raids, battlegrounds and gathering are not established capabilities.
 
