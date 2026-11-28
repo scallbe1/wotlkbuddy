@@ -56,6 +56,12 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     driver.native_hud_enabled = not args.no_hud
     from wotlkbuddy.horde.hunt_terrain import attach_hunt_memory
     attach_hunt_memory(driver,first.player.guid,getattr(args,'_hunt_memory',None))
+    # Shared hearth bind record: survives phase switches for this character.
+    hearth_memory = getattr(args, '_hearth_memory', None)
+    if hearth_memory is not None:
+        hearth_memory.setdefault('bind_entry', None)
+        hearth_memory.setdefault('bind_map', None)
+        setattr(driver, 'hearth_memory', hearth_memory)
     from wotlkbuddy.horde.defense import defend_against_aggro
     from time import monotonic
     def resolve_aggro(snapshot):

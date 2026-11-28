@@ -978,6 +978,30 @@ local function tickData()
         tostring(foodBag), tostring(foodSlot), tostring(foodItem),
         tostring(waterBag), tostring(waterSlot), tostring(waterItem),
         tostring(potionBag), tostring(potionSlot), tostring(potionID), tostring(potionQty)}, '\t'))
+    -- BEGIN HEARTHSTONE TELEMETRY
+    -- Bind map and remaining stone cooldown, from the server's own state.
+    -- The stone's bag slot already exists in bag_candidates; the ride is
+    -- verified through position telemetry, never through this row.
+    local hearthMap,hearthCd = -1,-1
+    if GetHearthstoneInfo then
+        -- Unbound returns nil or a 0,0 point; a real bind never sits at 0,0.
+        -- Map id 0 (Eastern Kingdoms) is valid, so the point decides bound.
+        local ok,m,x,y = pcall(GetHearthstoneInfo)
+        if ok and m and x and y and x > 0 and y > 0 and m >= 0 then
+            hearthMap = m
+        end
+    end
+    if GetItemCooldown then
+        local start,duration = GetItemCooldown(6948)
+        if start and duration and duration>0 and start+duration>GetTime() then
+            hearthCd=math.ceil(start+duration-GetTime())
+        else
+            hearthCd=0
+        end
+    end
+    appendLine(table.concat({'HS', tostring(hearthMap),
+        tostring(hearthCd)}, '\t'))
+    -- END HEARTHSTONE TELEMETRY
     -- Fast, observable Fireball input. Never guess an action-bar slot:
     -- export a digit key ONLY when its bound button actually holds the
     -- Fireball spell (not a macro or unrelated action). Cast timing is

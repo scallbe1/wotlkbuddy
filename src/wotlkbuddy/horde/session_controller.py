@@ -31,6 +31,7 @@ class QuestSession:
     aggro_recoveries: int = 0
     activity: ActivityGate = field(default_factory=ActivityGate)
     hunt_memory: dict = field(default_factory=dict)
+    hearth_memory: dict = field(default_factory=dict)
     local_offer_memory: dict = field(default_factory=dict)
     training_route_memory: dict = field(default_factory=dict)
     repair_route_memory: dict = field(default_factory=dict)
@@ -41,11 +42,13 @@ class QuestSession:
 
     def phase(self, mode: str) -> dict:
         self.args._hunt_memory = self.hunt_memory
+        self.args._hearth_memory = self.hearth_memory
         child = argparse.Namespace(**vars(self.args))
         child.only = mode
         child._continuous_training_check = mode == 'objectives'
         child._last_training_level = self.train_level
         child._hunt_memory = self.hunt_memory
+        child._hearth_memory = self.hearth_memory
         child._local_offer_memory = self.local_offer_memory
         child._training_route_memory = self.training_route_memory
         child._repair_route_memory = self.repair_route_memory

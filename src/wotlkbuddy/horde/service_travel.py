@@ -3,6 +3,9 @@ from functools import partial
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.horde.defense import guard_defense, fresh_defense
+from wotlkbuddy.horde.hearth import (BIND_PROXIMITY_RADIUS, HearthRideUnavailable,
+                                     bind_hearth_at_innkeeper, ride_hearthstone,
+                                     town_innkeeper)
 from wotlkbuddy.horde.hunt_navigation import navigate_hunt
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.horde.npc_catalog import _verified_spawn, nearby_service_npcs
@@ -44,6 +47,15 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         raise EncounterRouteUnavailable(f'No verified service spawn of {npc_name} ({npc_id}) within {SERVICE_RADIUS} yards')
     fresh=partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver)
     state=first
+    memory=getattr(driver,'hearth_memory',None)
+    if memory is not None:
+        try:
+            state=ride_hearthstone(dest=dest,memory=memory,capture=capture,
+                driver=driver,world_position=world_position,log=log,now=now,sleep=sleep)
+            guard(state)
+        except HearthRideUnavailable as exc:
+            state=first
+            log(f'Hearthstone ride skipped: {exc}')
     started=now()
     for _ in range(8):
         actual,where=world_position(state)
@@ -51,9 +63,12 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
             raise LiveControlError('Player identity/map changed during service travel')
         distance=where.position.distance_to(dest)
         if distance<=LOCAL_RADIUS:
-            return visit(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
+            result=visit(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
                          driver=driver,nav=nav,spawns=spawns,radius=LOCAL_RADIUS,
                          destination_hint=dest,log=log)
+            return after_town_service(result,memory=memory,map_id=map_id,
+                spawns=spawns,capture=capture,driver=driver,
+                world_position=world_position,guard=guard,log=log,now=now,sleep=sleep)
         if now()-started>=450:
             break
         log(f'Town service travel: {npc_name} ({npc_id}), {distance:.1f}y remaining; using verified staged route')
@@ -71,3 +86,28 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         if distance-after.position.distance_to(dest)<5:
             raise EncounterRouteUnavailable(f'Town service route to {npc_name} did not make measured progress')
     raise EncounterRouteUnavailable(f'Town service travel to {npc_name} exhausted staged route budget')
+
+
+def after_town_service(state,*,memory,map_id,spawns,capture,driver,
+                       world_position,guard,log,now,sleep):
+    """Refresh the hearth bind at an innkeeper standing beside the service.
+
+    Fail-open: a bind problem never undoes the completed vendor, trainer or
+    quest visit; it only means the stone stays where it was.
+    """
+    if memory is None or state.player.in_combat:
+        return state
+    try:
+        _actual,here=world_position(state)
+        inn=town_innkeeper(spawns,origin=here.position,map_id=map_id,
+                           radius=BIND_PROXIMITY_RADIUS)
+        if inn is None or memory.get('bind_entry')==inn['entry']:
+            return state
+        log(f'Town service done: walking to {inn["name"]} (entry {inn["entry"]}) to set the hearthstone')
+        return bind_hearth_at_innkeeper(npc_name=inn['name'],npc_id=inn['entry'],
+            map_id=map_id,memory=memory,capture=capture,driver=driver,
+            log=log,now=now,sleep=sleep)
+    except (HearthRideUnavailable,LiveControlError) as exc:
+        log(f'Hearthstone bind skipped: {exc}')
+        guard(state)
+        return state

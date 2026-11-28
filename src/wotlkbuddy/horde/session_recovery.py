@@ -41,6 +41,9 @@ def settle_live_encounter(args,first,cap):
     from wotlkbuddy.horde.hunt_terrain import attach_hunt_memory
     from wotlkbuddy.horde.combat_awareness import bind_combat_awareness
     attach_hunt_memory(recovery_driver,first.player.guid,getattr(args,'_hunt_memory',None))
+    recovery_hearth = getattr(args, '_hearth_memory', None)
+    if recovery_hearth is not None:
+        setattr(recovery_driver, 'hearth_memory', recovery_hearth)
     # Resolve once from the actual GUID-matched client, even when --pid
     # was omitted. Every position callback must use the same integer PID.
     recovery_pid,_=verified_live_position(first,pid=getattr(args,'pid',None))

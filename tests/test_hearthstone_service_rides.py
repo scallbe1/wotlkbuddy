@@ -1,0 +1,231 @@
+"""Hearthstone bind/ride behaviour: verified gossip bind, verified teleport,
+fail-open walking fallback, and the HS telemetry row."""
+import unittest
+from dataclasses import replace
+from itertools import count
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.horde.hearth import (
+    HearthRideUnavailable, bind_hearth_at_innkeeper, ride_hearthstone, stone_slot)
+from wotlkbuddy.live.codec import (
+    GossipServiceOption, HearthState, TelemetryError, parse_payload)
+from wotlkbuddy.live.world_position import WorldPosition
+
+GUID = '0x000000000000025F'
+INN_GUID = '0xF130001638000000'          # entry 5688 = Innkeeper Renee
+STONE = (0, 5, 6948, 20)
+
+_BASE = (b'P\tAarr\t' + GUID.encode() +
+         b'\t4\t60\t60\t0\t0\t0.4\t0.6\t2\t12\tDeathknell\t\t\n'
+         b'T\t1919\t12\t12\t0\t1\t1\t0\t3\n')
+
+
+def state(sequence=1, *, hearth=HearthState(0, 0),
+          bags=(STONE,), dialog=None, services=(), complete=False):
+    return replace(
+        parse_payload(_BASE, sequence),
+        sequence=sequence, truncated=False, hearth=hearth,
+        bag_candidates=bags, dialog=dialog,
+        gossip_services=services, gossip_services_complete=complete)
+
+
+def location(x, y, map_id=0):
+    return WorldPosition(player_guid=GUID, map_id=map_id, x=x, y=float(y), z=30.0,
+                         facing_rad=0.0, objects_scanned=0)
+
+
+class FakeClock:
+    def __init__(self, start=0.0, step=1.0):
+        self.value = start
+        self.step = step
+
+    def __call__(self):
+        self.value += self.step
+        return self.value
+
+
+class FakeDriver:
+    def __init__(self, *, foreground=True):
+        self.sent = []
+        self.interacted = 0
+        self._foreground = foreground
+
+    def chat(self, text):
+        self.sent.append(text)
+
+    def interact(self):
+        self.interacted += 1
+
+    def wow_is_foreground(self):
+        return self._foreground
+
+    def emergency_stop_requested(self):
+        return False
+
+    def remember_defeated(self, state):
+        return None
+
+
+def scripted(states):
+    """capture() walking a script; the final entry repeats forever."""
+    ticks = count()
+
+    def capture():
+        return states[min(next(ticks), len(states) - 1)]
+    return capture
+
+
+class TelemetryRow(unittest.TestCase):
+    def test_absent_row_means_unknown_hearth(self):
+        self.assertIsNone(parse_payload(_BASE, 1).hearth)
+
+    def test_bound_ready_and_unbound_cooling_rows(self):
+        bound = parse_payload(_BASE + b'HS\t0\t0\n', 2)
+        self.assertEqual(bound.hearth, HearthState(0, 0))
+        other = parse_payload(_BASE + b'HS\t1\t433\n', 3)
+        self.assertEqual(other.hearth, HearthState(1, 433))
+        unbound = parse_payload(_BASE + b'HS\t-1\t-1\n', 4)
+        self.assertEqual(unbound.hearth, HearthState(None, None))
+
+    def test_repeated_or_malformed_rows_rejected(self):
+        with self.assertRaises(TelemetryError):
+            parse_payload(_BASE + b'HS\t0\t0\nHS\t0\t0\n', 5)
+        with self.assertRaises(TelemetryError):
+            parse_payload(_BASE + b'HS\tx\t0\n', 6)
+        with self.assertRaises(TelemetryError):
+            parse_payload(_BASE + b'HS\t0\t99999\n', 7)
+
+
+class StoneSlot(unittest.TestCase):
+    def test_slot_only_when_stone_in_bags(self):
+        self.assertEqual(stone_slot(state()), (0, 5))
+        self.assertIsNone(stone_slot(state(bags=((0, 5, 42510, 20),))))
+
+
+class Ride(unittest.TestCase):
+    dest = Vec3(2259.0, 275.0, 70.0)
+
+    def setUp(self):
+        self.memory: dict = {'bind_entry': 5688, 'bind_map': 0}
+        self.driver = FakeDriver()
+        self.log = []
+        positions = iter([location(-5.0, -942.0), location(2270.0, 290.0)])
+        self.world_position = lambda s: (1, next(positions))
+
+    def _ride(self, states):
+        return ride_hearthstone(
+            dest=self.dest, memory=self.memory, capture=scripted(states),
+            driver=self.driver, world_position=self.world_position,
+            log=self.log.append, sleep=lambda _s: None, now=FakeClock())
+
+    def test_verified_teleport_returns_landed_state(self):
+        landed = self._ride([state(1), state(2)])
+        self.assertEqual(landed.sequence, 2)
+        self.assertEqual(self.driver.sent, ['/use 0 5'])
+        self.assertIn('arrival verified', ' '.join(self.log))
+
+    def test_cooling_stone_walks(self):
+        cooling = state(1, hearth=HearthState(0, 1500))
+        with self.assertRaises(HearthRideUnavailable):
+            self._ride([cooling, state(2)])
+        self.assertEqual(self.driver.sent, [])
+
+    def test_unbound_memory_walks(self):
+        self.memory['bind_entry'] = None
+        with self.assertRaises(HearthRideUnavailable):
+            self._ride([state(1), state(2)])
+
+    def test_short_walk_skips_stone(self):
+        near = lambda s: (1, location(2280.0, 300.0))
+        with self.assertRaises(HearthRideUnavailable):
+            ride_hearthstone(dest=self.dest, memory=self.memory,
+                capture=scripted([state(1)]), driver=self.driver,
+                world_position=near, log=self.log.append,
+                sleep=lambda _s: None, now=FakeClock())
+
+    def test_unobserved_teleport_forgets_bind_point(self):
+        stuck = lambda s: (1, location(-5.0, -942.0))
+        with self.assertRaises(HearthRideUnavailable):
+            ride_hearthstone(dest=self.dest, memory=self.memory,
+                capture=scripted([state(1), state(2)]), driver=self.driver,
+                world_position=stuck, log=self.log.append,
+                sleep=lambda _s: None, now=FakeClock(0.0, 3.0))
+        self.assertNotIn('bind_entry', self.memory)
+
+
+class Bind(unittest.TestCase):
+    def setUp(self):
+        self.memory: dict = {}
+        self.driver = FakeDriver()
+        self.log = []
+
+    def _bind(self, states):
+        return bind_hearth_at_innkeeper(
+            npc_name='Innkeeper Renee', npc_id=5688, map_id=0,
+            memory=self.memory, capture=scripted(states), driver=self.driver,
+            log=self.log.append, sleep=lambda _s: None, now=FakeClock(0.0, .5))
+
+    def test_verified_gossip_bind_records_inn(self):
+        greeting = state(1)
+        targeted = replace(greeting, sequence=2,
+                           player=replace(greeting.player,
+                                          target_guid=INN_GUID,
+                                          target_name='Innkeeper Renee'))
+        inn_option = GossipServiceOption(2, 'innkeeper', 'Make this inn your home.')
+        browse = GossipServiceOption(3, 'vendor', 'Let me browse your goods.')
+        gossip = replace(targeted, sequence=3, dialog=type(
+            'D', (), {'kind': 'gossip'})(),
+            gossip_services=(inn_option, browse), gossip_services_complete=True)
+        bound = replace(gossip, sequence=4, hearth=HearthState(0, 1800))
+        result = self._bind([greeting, targeted, targeted, gossip, bound])
+        self.assertEqual(self.memory, {'bind_entry': 5688, 'bind_map': 0})
+        self.assertIn('/run SelectGossipOption(2)', self.driver.sent)
+        self.assertIn('/run CloseGossip()', self.driver.sent)
+        self.assertEqual(result.sequence, 4)
+
+    def test_ambiguous_inn_options_refuse_selection(self):
+        greeting = state(1)
+        targeted = replace(greeting, sequence=2,
+                           player=replace(greeting.player,
+                                          target_guid=INN_GUID,
+                                          target_name='Innkeeper Renee'))
+        home = GossipServiceOption(1, 'quest', 'Make this inn your home.')
+        home2 = GossipServiceOption(2, 'innkeeper', 'Make this inn your home.')
+        gossip = replace(targeted, sequence=3, dialog=type(
+            'D', (), {'kind': 'gossip'})(),
+            gossip_services=(home, home2), gossip_services_complete=True)
+        with self.assertRaises(HearthRideUnavailable):
+            self._bind([greeting, targeted, targeted, gossip])
+        self.assertEqual(self.memory, {})
+
+    def test_missing_bind_confirmation_raises_without_memory(self):
+        greeting = state(1)
+        targeted = replace(greeting, sequence=2,
+                           player=replace(greeting.player,
+                                          target_guid=INN_GUID,
+                                          target_name='Innkeeper Renee'))
+        inn_option = GossipServiceOption(2, 'innkeeper', 'Make this inn your home.')
+        gossip = replace(targeted, sequence=3, dialog=type(
+            'D', (), {'kind': 'gossip'})(),
+            gossip_services=(inn_option,), gossip_services_complete=True)
+        unbound = replace(gossip, sequence=4, hearth=HearthState(None, None))
+        with self.assertRaises(HearthRideUnavailable):
+            self._bind([greeting, targeted, targeted, gossip, unbound])
+        self.assertEqual(self.memory, {})
+
+
+class AfterService(unittest.TestCase):
+    def test_missing_memory_is_transparent(self):
+        from wotlkbuddy.horde.service_travel import after_town_service
+        current = state(1)
+        driver = FakeDriver()
+        out = after_town_service(current, memory=None, map_id=0, spawns=None,
+                                 capture=lambda: current, driver=driver,
+                                 world_position=lambda s: (1, location(0, 0)),
+                                 guard=lambda s: None, log=lambda m: None,
+                                 now=FakeClock(), sleep=lambda _s: None)
+        self.assertIs(out, current)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -260,6 +260,13 @@ class SpellBookDiagnostic:
 
 
 @dataclass(frozen=True)
+class HearthState:
+    """Server-side hearthstone bind map and cooldown, read-only."""
+    bind_map_id: int | None        # None when the stone has no bind point
+    cooldown_remaining: int | None  # seconds; 0 = ready; None = addon too old
+
+
+@dataclass(frozen=True)
 class MageBuffState:
     knows_intellect: bool | None
     intellect_active: bool
@@ -398,6 +405,7 @@ class ClientTelemetry:
     combat_target: CombatTarget | None = None
     mage_buffs: MageBuffState | None = None
     mage_supplies: MageSupplies | None = None
+    hearth: HearthState | None = None
     loot_count: int | None = None
     loot_open: bool | None = None
     tracked_item_id: int | None = None
@@ -447,6 +455,24 @@ class ClientTelemetry:
     bag_candidates: tuple[tuple[int,int,int,int], ...] = ()  # source bag, slot, item ID, capacity
     bag_scan_complete: bool = False
     item_quest_starters: tuple[tuple[int,int,int,int,int,int], ...] = ()  # bag, slot, item, quest, active, locked
+
+
+def _parse_hearth_row(parts, hearth):
+    if len(parts) != 3 or hearth is not None:
+        raise TelemetryError('Invalid or repeated hearthstone record')
+    if parts[1] == '-1':
+        bind_map = None
+    elif parts[1].isdigit() and 0 <= int(parts[1]) <= 999:
+        bind_map = int(parts[1])
+    else:
+        raise TelemetryError('Malformed hearthstone bind map')
+    if parts[2] == '-1':
+        cooldown = None
+    elif parts[2].isdigit() and int(parts[2]) <= 7200:
+        cooldown = int(parts[2])
+    else:
+        raise TelemetryError('Malformed hearthstone cooldown')
+    return HearthState(bind_map, cooldown)
 
 
 def _parse_mage_supplies(parts, supplies):
@@ -576,8 +602,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     menu: dict[tuple[str, int], QuestMenuOption] = {}
     available: dict[tuple[str, int], AvailableQuestOption] = {}
     target = None
-    buffs = None
-    supplies = None
+    buffs = supplies = hearth = None
     loot_count = None
     loot_open = None
     tracked_item_id = None
@@ -750,6 +775,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                                   known(parts[3]), parts[4] == '1', known(parts[5]))
         elif parts[0] == 'X':
             supplies = _parse_mage_supplies(parts, supplies)
+        elif parts[0] == 'HS': hearth = _parse_hearth_row(parts, hearth)
         elif parts[0] == 'J':
             if (len(parts) not in (3, 4) or tracked_item_id is not None
                     or not parts[1].isdigit() or not parts[2].isdigit()):
@@ -1300,7 +1326,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            quest_menu=tuple(menu.values()),
                            available_quest_menu=tuple(available.values()),
                            combat_target=target, mage_buffs=buffs,
-                           mage_supplies=supplies,
+                           mage_supplies=supplies, hearth=hearth,
                            loot_count=loot_count, loot_open=loot_open,
                            tracked_item_id=tracked_item_id,
                            tracked_item_count=tracked_item_count,
