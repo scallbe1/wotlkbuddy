@@ -3,6 +3,7 @@ from dataclasses import replace
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import unittest
+from unittest import mock
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.gameobject_quests import (
@@ -255,3 +256,60 @@ def test_incomplete_pumpkin_sweep_is_retryable():
     with pytest.raises(EncounterRouteUnavailable,match='refresh live objects and respawns'):
         exhausted_object_search(goal,(VisibleGameObject(1,375,POS),),{1},set(),6,logs.append)
     assert '6/10' in logs[0] and '1 exact live objects loaded' in logs[0]
+
+
+class CatalogObjectSourceTests(unittest.TestCase):
+    """#279 catalog object sources backstop CollectItem when XML omits them."""
+
+    @staticmethod
+    def profile(source=True):
+        if source:
+            return profile()
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'Horde' / 'starter.xml'
+            path.parent.mkdir(parents=True)
+            path.write_text("""<HBProfile>
+            <Quest Id="3902" Name="Scavenging Deathknell">
+              <Objective Type="CollectItem" ItemId="11127" CollectCount="2">
+                <Hotspots><Hotspot X="101" Y="200" Z="30"/></Hotspots>
+              </Objective>
+            </Quest>
+            <QuestOrder>
+              <Objective QuestId="3902" QuestName="Scavenging Deathknell"
+                         Type="CollectItem" ItemId="11127" CollectCount="2"/>
+            </QuestOrder></HBProfile>""", encoding='utf8')
+            return load_horde_profile(path)
+
+    def test_xml_source_wins_and_catalog_is_not_consulted(self):
+        game = Game()
+        with mock.patch('wotlkbuddy.horde.quest_loot.gameobject_sources_for_item',
+                        side_effect=AssertionError('catalog consulted')):
+            goal = next_active_gameobject_quest(profile(), game.capture(), map_id=0)
+        self.assertEqual(goal.object_id, BOX_ID)
+        self.assertFalse(goal.source_from_catalog)
+
+    def test_catalog_supplies_single_named_object(self):
+        game = Game()
+        with mock.patch('wotlkbuddy.horde.quest_loot.gameobject_sources_for_item',
+                        return_value=((164662, 'Equipment Boxes'),)):
+            goal = next_active_gameobject_quest(
+                self.profile(source=False), game.capture(), map_id=0)
+        self.assertEqual(goal.object_id, BOX_ID)
+        self.assertEqual(goal.object_name, 'Equipment Boxes')
+        self.assertTrue(goal.source_from_catalog)
+
+    def test_ambiguous_or_missing_catalog_keeps_the_gap_contract(self):
+        game = Game()
+        for value in ((), ((164662, 'Equipment Boxes'), (164663, 'Other Box'))):
+            with mock.patch('wotlkbuddy.horde.quest_loot.gameobject_sources_for_item',
+                            return_value=value):
+                self.assertIsNone(next_active_gameobject_quest(
+                    self.profile(source=False), game.capture(), map_id=0))
+
+    def test_bundled_catalog_authorizes_the_real_equipment_boxes(self):
+        game = Game()
+        goal = next_active_gameobject_quest(
+            self.profile(source=False), game.capture(), map_id=0)
+        self.assertEqual(goal.object_id, BOX_ID)
+        self.assertEqual(goal.object_name, 'Equipment Boxes')
+        self.assertTrue(goal.source_from_catalog)

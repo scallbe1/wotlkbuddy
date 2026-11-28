@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from wotlkbuddy.horde.quest_loot import QuestLootCatalog, load_quest_loot
+from wotlkbuddy.horde.quest_loot import (
+    QuestLootCatalog, gameobject_sources_for_item, load_quest_loot)
 
 
 def fixture():
@@ -87,3 +88,40 @@ def test_import_filter_retains_reference_ancestors_and_rejects_source_changes(tm
     (tmp_path / 't.sql').write_text(text)
     with pytest.raises(ValueError, match='hash mismatch'):
         list(read_rows(tmp_path, 't', '0' * 40))
+
+
+def test_version_two_mappings_carry_object_names():
+    data = fixture()
+    data['version'] = 2
+    data['mappings']['gameobject'] = [[123, 8, 'Rusty Chest']]
+    result = QuestLootCatalog(data, 'test').sources_for(77)
+    assert [(r['kind'], r['entry'], r['name']) for r in result['sources']] == [
+        ('creature', 123, None), ('creature', 124, None),
+        ('gameobject', 123, 'Rusty Chest')]
+    bad = fixture()
+    bad['version'] = 2
+    bad['mappings']['creature'] = [[123, 9, 'not for creatures']]
+    with pytest.raises(ValueError, match='Invalid or duplicate loot mapping'):
+        QuestLootCatalog(bad, 'test')
+    bad2 = fixture()
+    bad2['version'] = 2
+    bad2['mappings']['gameobject'] = [[123, 8, '']]
+    with pytest.raises(ValueError, match='Invalid or duplicate loot mapping'):
+        QuestLootCatalog(bad2, 'test')
+
+
+def test_bundled_catalog_names_every_object_source():
+    data = json.loads(
+        (Path(__file__).resolve().parents[1]
+         / 'src/wotlkbuddy/horde/QuestLoot.upstream.json').read_text(encoding='utf-8'))
+    assert data['version'] == 2
+    assert all(len(pair) == 3 and pair[2]
+               for pair in data['mappings']['gameobject'])
+
+
+def test_object_sources_are_named_pairs_and_conservative():
+    assert gameobject_sources_for_item(11127) == ((164662, 'Equipment Boxes'),)
+    assert gameobject_sources_for_item(2846) == ((375, 'Tirisfal Pumpkin'),)
+    assert gameobject_sources_for_item(6285) == ((37098, "Perrine's Chest"),)
+    assert gameobject_sources_for_item(2320) == ()      # vendor-sold item
+    assert gameobject_sources_for_item(16777215) == ()  # outside catalog scope
