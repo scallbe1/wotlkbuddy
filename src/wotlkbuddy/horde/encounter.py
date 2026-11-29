@@ -113,9 +113,7 @@ def decisive_weaker_pull(state, plan, chosen, driver, quest_entries):
     """Skip control for a clearly weaker, required pair with an exact normal primary."""
     from wotlkbuddy.combat.crowd_control import exact_hostile
     player, resources = state.player, state.resources
-    required = (chosen.entry in quest_entries or
-                getattr(driver,'assessing_travel_corridor',False) is True or
-                isinstance(getattr(driver,'entrance_approach_guid',None),str))
+    required = pull_is_required(driver, chosen, quest_entries)
     return bool(required and plan.allowed and len(plan.enemies)==2
         and not player.dead and not player.in_combat and resources is not None
         and exact_hostile(state,chosen)
@@ -125,6 +123,74 @@ def decisive_weaker_pull(state, plan, chosen, driver, quest_entries):
         and chosen.classification=='normal'
         and state.combat_target.classification=='normal'
         and weaker_pack_budget(player,resources,plan.enemies))
+
+
+SHEEP_FIRST_ESCORT_YARDS = 22.
+
+
+def pull_is_required(driver, chosen, quest_entries):
+    """True when the bot must beat this specific enemy now: quest, corridor, entrance."""
+    return bool(chosen.entry in quest_entries or
+                getattr(driver, 'assessing_travel_corridor', False) is True or
+                isinstance(getattr(driver, 'entrance_approach_guid', None), str))
+
+
+def arriving_escort(chosen, enemies):
+    """A confirmed hostile close enough to a chosen primary to join the fight.
+
+    The linked-group estimate uses conservative server aggro radii (~15 yards);
+    a mob at up to 22 yards still runs to its ally mid-fight. For the opening
+    decision only, such a mob is an escort worth controlling before damage.
+    """
+    from wotlkbuddy.combat.crowd_control import is_healer
+
+    def flat(m):
+        return hypot(m.position.x - chosen.position.x,
+                     m.position.y - chosen.position.y)
+    pool = [m for m in enemies if m.guid != chosen.guid and m.health > 0 and
+            abs(m.position.z - chosen.position.z) <= 6 and
+            flat(m) <= SHEEP_FIRST_ESCORT_YARDS]
+    if not pool:
+        return None
+    pool.sort(key=lambda m: (not is_healer(m), flat(m)))
+    return pool[0]
+
+
+def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
+                     quest_entries, log):
+    """Open a required isolated pull by controlling the escort that will join it.
+
+    Polymorph first (a healer is the preferred sheep), then damage the primary:
+    the fight starts one-enemy-down instead of reacting to the add mid-cast.
+    Any failure falls back to the ordinary isolated opener, never to a worse pull.
+    """
+    from wotlkbuddy.combat.crowd_control import (
+        prepare_linked_pull, select_exact, exact_hostile)
+    resources = state.resources
+    if (resources is None or state.player.health < .95 * state.player.max_health or
+            resources.mana < .85 * resources.max_mana):
+        return state, plan
+    escort = arriving_escort(chosen, enemies)
+    if escort is None:
+        return state, plan
+    primary = plan.enemies[0]
+    log(f'Sheep-first pull: escort {escort.entry} {escort.guid} arriving for '
+        f'{primary.entry}; controlling it before damage')
+    widened = PullPlan(True, (primary, escort), 'isolated target with arriving escort')
+    controlled, control_plan = prepare_linked_pull(
+        state, widened, primary, driver=driver, awareness=awareness,
+        quest_entries=quest_entries, log=log)
+    if control_plan is not None and control_plan.allowed:
+        return controlled, control_plan
+    player = getattr(controlled, 'player', None)
+    if player is None or player.dead or player.in_combat:
+        return controlled, None
+    controlled = select_exact(controlled, primary, driver=driver,
+                              fresh=awareness._fresh, max_tabs=3)
+    if exact_hostile(controlled, primary):
+        log('Sheep-first opener unavailable; opening with damage as isolated target')
+        return controlled, plan
+    return controlled, None
 
 
 def assess_linked_pull(state, plan, chosen, driver, awareness, quest_entries, log):
@@ -175,6 +241,15 @@ def neutral_quest_target(state,quest_entries):
                 and creature_entry_from_guid(state.player.target_guid)==target.entry_id)
 
 
+def uncertain_near_pull(unknown,chosen_guid,position,plan):
+    """Unknown creatures near the player or any likely linked mob are risk,
+    not silent omissions. Mage prefers isolated pulls."""
+    return [m for m in unknown if m.guid != chosen_guid and
+            abs(m.position.z - position.z) <= 8 and
+            (m.position.distance_to(position.position) <= 18 or
+             any(m.position.distance_to(e.position) <= 16 for e in plan.enemies))]
+
+
 def survey_pull(*,initial,capture,driver,player_position,target_position,quest_entries=(),
                 log=lambda _:None,sleep=real_sleep):
     """Survey red targets around the current firing position; restore exact GUID."""
@@ -213,11 +288,7 @@ def survey_pull(*,initial,capture,driver,player_position,target_position,quest_e
         except (OSError,ValueError,RuntimeError):
             return state,PullPlan(False,(),'target position unavailable after spatial survey')
         plan=assess_encounter(state.player,state.resources,position.position,chosen,enemies,quest_entries)
-        # Unknown creatures near player or any likely linked mob are risk,
-        # not silent omissions. Mage prefers isolated pulls.
-        uncertain=[m for m in unknown if m.guid!=chosen_guid and abs(m.position.z-position.z)<=8 and
-                   (m.position.distance_to(position.position)<=18 or
-                    any(m.position.distance_to(e.position)<=16 for e in plan.enemies))]
+        uncertain=uncertain_near_pull(unknown,chosen_guid,position,plan)
         if uncertain:
             plan=PullPlan(False,plan.enemies,'unclassified creature near potential pull: '+
                           ', '.join(str(m.entry) for m in uncertain))
@@ -228,6 +299,10 @@ def survey_pull(*,initial,capture,driver,player_position,target_position,quest_e
                 log(f'Neutral quest encounter: {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
                 return state,plan
             return assess_linked_pull(state,plan,chosen,driver,awareness,quest_entries,log)
+        elif plan.allowed and len(plan.enemies)==1 and not neutral_quest_target(
+                state,quest_entries) and pull_is_required(driver,plan.enemies[0],quest_entries):
+            return sheep_first_pull(state,plan,chosen,enemies,driver,awareness,
+                                    quest_entries,log)
         log(f'Object encounter: {len(enemies)} red, {len(unknown)} unknown, '
             f'{len(plan.enemies)} linked; {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
         return state,plan

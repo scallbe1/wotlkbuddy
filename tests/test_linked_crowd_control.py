@@ -275,3 +275,92 @@ def test_descriptor_only_escort_needs_extra_level_advantage_and_known_primary():
     opening.combat_target.classification='normal'
     escort.level=None
     assert not decisive_weaker_pull(opening,plan,primary,driver,())
+
+
+def full_state(enemy=ESCORT, **kw):
+    s=state(enemy,**kw)
+    s.player.health=s.player.max_health=162
+    s.resources=NS(class_token='MAGE',mana=453,max_mana=453)
+    return s
+
+
+def friar_pack():
+    from wotlkbuddy.game.types import Vec3
+    primary=NS(guid='p',entry=1539,name='Scarlet Neophyte',level=10,
+               classification='normal',position=Vec3(0,0,0),health=100)
+    friar=NS(guid='f',entry=1538,name='Scarlet Friar',level=9,
+             classification='normal',position=Vec3(16,0,0),health=90)
+    return primary,friar
+
+
+def test_arriving_escort_prefers_the_healer_within_the_arrival_window():
+    from wotlkbuddy.horde.encounter import arriving_escort
+    from wotlkbuddy.game.types import Vec3
+    primary,friar=friar_pack()
+    zealot=NS(guid='z',entry=1537,name='Scarlet Zealot',level=10,
+              classification='normal',position=Vec3(5,0,0),health=100)
+    distant=NS(guid='q',entry=1537,name='Scarlet Zealot',level=10,
+               classification='normal',position=Vec3(40,0,0),health=100)
+    assert arriving_escort(primary,(primary,zealot,friar,distant)).guid=='f'
+    assert arriving_escort(primary,(primary,distant)) is None
+
+
+def test_sheep_first_pull_controls_the_arriving_healer_before_damage():
+    from wotlkbuddy.horde.encounter import PullPlan, sheep_first_pull
+    primary,friar=friar_pack()
+    opening=state(primary)
+    opening.player.level=10
+    opening.player.health=opening.player.max_health=162
+    opening.resources=NS(class_token='MAGE',mana=453,max_mana=453)
+    frames=iter([full_state(friar),full_state(friar),
+                 full_state(friar,aura=('Polymorph',)),full_state(primary)])
+    actions=[]
+    driver=NS(chat=actions.append,cast_action_spell=lambda s,i:actions.append(i),
+              target_objective_name=lambda name:actions.append(name) or True,
+              assessing_travel_corridor=True)
+    logs=[]
+    isolated=PullPlan(True,(primary,),'isolated target')
+    result,plan=sheep_first_pull(opening,isolated,primary,(primary,friar),
+        driver,NS(_fresh=lambda _:next(frames)),(),logs.append)
+    assert plan.allowed and plan.reason=='verified crowd-controlled escort'
+    assert result.player.target_guid==primary.guid
+    assert actions==[friar.name,'/stopattack',118,primary.name]
+    assert logs[0].startswith('Sheep-first pull: escort 1538')
+    assert driver.linked_fight.primary.guid==primary.guid
+    assert driver.linked_fight.secondary.guid==friar.guid
+
+
+def test_sheep_first_pull_falls_back_to_the_isolated_opener_when_sheep_fails():
+    from wotlkbuddy.horde.encounter import PullPlan, sheep_first_pull
+    primary,friar=friar_pack()
+    opening=state(primary)
+    opening.player.level=10
+    opening.player.health=opening.player.max_health=162
+    opening.resources=NS(class_token='MAGE',mana=453,max_mana=453)
+    frames=iter([full_state(friar,creature='Undead'),full_state(primary)])
+    actions=[]
+    driver=NS(chat=actions.append,cast_action_spell=lambda s,i:actions.append(i),
+              target_objective_name=lambda name:actions.append(name) or True,
+              assessing_travel_corridor=True)
+    logs=[]
+    isolated=PullPlan(True,(primary,),'isolated target')
+    result,plan=sheep_first_pull(opening,isolated,primary,(primary,friar),
+        driver,NS(_fresh=lambda _:next(frames)),(),logs.append)
+    assert plan is isolated and result.player.target_guid==primary.guid
+    assert 118 not in actions
+    assert any('opener unavailable' in line for line in logs)
+
+
+def test_sheep_first_pull_is_skipped_at_low_mana_without_touching_the_target():
+    from wotlkbuddy.horde.encounter import PullPlan, sheep_first_pull
+    primary,friar=friar_pack()
+    opening=state(primary)
+    opening.player.health=opening.player.max_health=162
+    opening.resources=NS(class_token='MAGE',mana=200,max_mana=453)
+    actions=[]
+    driver=NS(chat=actions.append,assessing_travel_corridor=True)
+    logs=[]
+    isolated=PullPlan(True,(primary,),'isolated target')
+    result,plan=sheep_first_pull(opening,isolated,primary,(primary,friar),
+        driver,NS(_fresh=lambda _:state(primary)),(),logs.append)
+    assert result is opening and plan is isolated and actions==[] and logs==[]
