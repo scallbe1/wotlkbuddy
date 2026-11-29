@@ -361,8 +361,7 @@ def scan_and_clear_hostiles(
         for enemy in enemies:
             distance=enemy.position.distance_to(origin)
             corridor=distance_to_corridor(enemy.position,origin,path_ahead)
-            if distance>detection_yards or beyond_corridor(
-                    enemy.entry,enemy.position,origin,path_ahead,corridor_yards):
+            if distance>detection_yards or beyond_corridor(enemy.entry,enemy.position,origin,path_ahead,corridor_yards):
                 continue
             # A verified detour that moves away from the hostile is not a
             # reason to turn back and pull it. Reactive defense stays armed.
@@ -497,10 +496,8 @@ def scan_and_clear_hostiles(
                             path_ahead,corridor_yards)):
         # Dynamic mobs can walk between the first corridor observation and
         # exact GUID reacquisition. A stale candidate isn't a navigation
-        # failure: stop this pull, clear the target, and let the existing
-        # Detour path continue. Combat is still handled reactively. A mob
-        # whose realm detection circle still crosses the route is not stale;
-        # deferring it only trades our pull for its aggro, so engage now.
+        # failure: stop this pull and let Detour continue; rostered mobs
+        # still covering the route were kept by beyond_corridor instead.
         log(f'Scanned hostile {chosen_guid} moved outside the verified '
             'travel corridor; deferring pull and continuing Detour')
         if state.player.in_combat:
