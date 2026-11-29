@@ -3,7 +3,7 @@ from math import atan2, cos, sin, pi, hypot
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.lua_corpse_position import (
-    CorpseSurfaceUnavailable, resolve_lua_corpse, projected_surface)
+    CorpseMarkerDistant, CorpseSurfaceUnavailable, resolve_lua_corpse, projected_surface)
 from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
 
 
@@ -62,8 +62,12 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
         state,position=checked()
         try:
             return resolve_lua_corpse(state,position,nav=nav,log=log,supervise=supervise)
-        except CorpseSurfaceUnavailable as exc:
-            if marker is not None and hypot(marker.x-exc.x,marker.y-exc.y)>5:
+        except (CorpseSurfaceUnavailable, CorpseMarkerDistant) as exc:
+            # A distant projection carries compounding map-scale error; only
+            # demand marker stability once it is close enough to trust.
+            trusted=lambda v: not isinstance(v, CorpseMarkerDistant)
+            if (marker is not None and trusted(marker) and trusted(exc) and
+                    hypot(marker.x-exc.x,marker.y-exc.y)>5):
                 raise LiveControlError('Lua corpse marker changed during staged ghost recovery') from exc
             marker=exc
             distance=remaining(position.position,marker)

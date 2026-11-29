@@ -118,3 +118,15 @@ def test_partial_ring_routes_are_rejected():
     nav.find_path.side_effect=lambda m,a,b:[a,Vec3(a.x+1,a.y,a.z)]
     with pytest.raises(LiveControlError,match='No reachable'):
         resolve_lua_corpse(state,pos,nav=nav)
+
+
+def test_projection_beyond_bound_reports_distant_marker():
+    from math import hypot
+    from wotlkbuddy.live.lua_corpse_position import CorpseMarkerDistant
+    state, pos, _ = setup_marker()
+    far = replace(state, death_state=replace(
+        state.death_state, corpse_map_x=.62, corpse_map_y=.72))
+    with pytest.raises(CorpseMarkerDistant) as caught:
+        resolve_lua_corpse(far, pos, nav=Mock())
+    assert caught.value.map_id == 0
+    assert hypot(caught.value.x - pos.x, caught.value.y - pos.y) > 800

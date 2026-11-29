@@ -178,6 +178,18 @@ class CorpseSurfaceUnavailable(LiveControlError):
         self.map_id,self.x,self.y=map_id,x,y
 
 
+class CorpseMarkerDistant(LiveControlError):
+    """The projected corpse marker lies beyond one bounded recovery route.
+
+    Carries the projected point: the ghost walks toward it in verified legs
+    and the projection is re-measured from each closer position.
+    """
+    def __init__(self,map_id,x,y,distance):
+        super().__init__('Corpse marker exceeds bounded recovery route: '
+                         f'{distance:.0f}y projected')
+        self.map_id,self.x,self.y=map_id,x,y
+
+
 def resolve_lua_corpse(state, position, *, nav, log=lambda _:None, supervise=lambda:None):
     death = state.death_state
     if (state.truncated or not state.player.dead or death is None or not death.ghost or
@@ -198,8 +210,9 @@ def resolve_lua_corpse(state, position, *, nav, log=lambda _:None, supervise=lam
         raise LiveControlError('Invalid Lua player/corpse map marker')
     x = position.x - (cy - py) * height
     y = position.y - (cx - px) * width
-    if hypot(x-position.x, y-position.y) > 800:
-        raise LiveControlError('Corpse marker exceeds bounded recovery route')
+    marker_distance=hypot(x-position.x,y-position.y)
+    if marker_distance>800:
+        raise CorpseMarkerDistant(map_id,x,y,marker_distance)
     # Query at multiple heights around the current ghost's elevation;
     # collapse duplicate polygons and reject genuinely ambiguous floors.
     log(f'Lua corpse marker: map {map_id}, XY ({x:.2f},{y:.2f}); ghost XYZ '
