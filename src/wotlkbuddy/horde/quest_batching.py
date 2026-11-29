@@ -84,7 +84,6 @@ def local_batch_plan(args,profile,state,current,*,ready=None):
     if not REMOTE_RECEIVER_YARDS<=distance<inf:
         return None
     from wotlkbuddy.horde.session_objectives import select_objective
-    from wotlkbuddy.horde.level_milestones import next_milestone
     base=quest_ranker(profile,state,current)
     deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
     levels={q.quest_id:q.level for q in state.quests}
@@ -97,8 +96,6 @@ def local_batch_plan(args,profile,state,current,*,ready=None):
     plan=select_objective(args,profile,state,current,rank_override=rank)
     candidate=plan[1]
     if candidate is None or not local(candidate):
-        return None
-    if next_milestone(profile,state,map_id=current.map_id,before_step=candidate.profile_step):
         return None
     return plan
 
