@@ -185,8 +185,10 @@ class QuestSession:
     def handle_objectives(self, report: dict, cycle: int) -> bool:
         """Return whether quest offers should be checked in this cycle."""
         self.aggro_recoveries = 0
+        accepted_before = len(self.accepted_ids)
         self.record_local_offers(report,cycle)
         self.record_item_offers(report,cycle)
+        newly_accepted = len(self.accepted_ids) > accepted_before
         checked = report.get('training_checked_level')
         if isinstance(checked, int):
             self.train_level = checked
@@ -237,6 +239,9 @@ class QuestSession:
             self.steps.append({
                 'cycle': cycle, 'action': 'stop', 'status': status,
                 'unresolved_profile_objectives': objective.get('unresolved_profile_objectives', [])})
+            return False
+        if newly_accepted:
+            log_console('New quest accepted; refreshing journal before checking further offers')
             return False
         return True
 
