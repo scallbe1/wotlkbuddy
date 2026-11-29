@@ -973,11 +973,41 @@ local function tickData()
             end
         end
     end
+    -- First aid supplies: known bandage items (observe the best stack) and
+    -- total linen cloth held. Crafting and use decisions live in Python.
+    local bandageRanks = {[1251]=1}
+    local clothIds = {[2589]=1}
+    local bandageBag,bandageSlot,bandageID,bandageQty,bandageRank = -1,0,0,0,0
+    local clothCount = 0
+    for bag=0,4 do
+        for slot=1,(GetContainerNumSlots(bag) or 0) do
+            local link=GetContainerItemLink(bag,slot)
+            local id=link and tonumber(string.match(link,'item:(%d+)'))
+            if id and clothIds[id] then
+                local _,qty,locked=GetContainerItemInfo(bag,slot)
+                if type(qty)=='number' and qty>0 and not locked then
+                    clothCount=clothCount+qty
+                end
+            end
+            local rank=id and bandageRanks[id]
+            if rank and rank>bandageRank then
+                local _,qty,locked=GetContainerItemInfo(bag,slot)
+                if type(qty)=='number' and qty>0 and not locked then
+                    bandageBag,bandageSlot,bandageID,bandageQty,bandageRank =
+                        bag,slot,id,qty,rank
+                end
+            end
+        end
+    end
+    clothCount = math.min(5000, clothCount)
+    if bandageQty == 0 then bandageBag,bandageSlot,bandageID = -1,0,0 end
     appendLine(table.concat({'X', tostring(known(587)), tostring(known(5504)),
         tostring(foodCount), tostring(waterCount),
         tostring(foodBag), tostring(foodSlot), tostring(foodItem),
         tostring(waterBag), tostring(waterSlot), tostring(waterItem),
-        tostring(potionBag), tostring(potionSlot), tostring(potionID), tostring(potionQty)}, '\t'))
+        tostring(potionBag), tostring(potionSlot), tostring(potionID), tostring(potionQty),
+        tostring(bandageBag), tostring(bandageSlot), tostring(bandageID),
+        tostring(bandageQty), tostring(clothCount)}, '\t'))
     -- BEGIN HEARTHSTONE TELEMETRY
     -- Bind map and remaining stone cooldown, from the server's own state.
     -- The stone's bag slot already exists in bag_candidates; the ride is
