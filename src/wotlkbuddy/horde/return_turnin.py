@@ -16,6 +16,7 @@ from wotlkbuddy.horde.interaction import navigate_with_status
 from wotlkbuddy.horde.height_recovery import HeightRecovery
 from wotlkbuddy.horde.hunt_routes import unsafe_route_encounter, detour_around_encounters, EncounterRouteUnavailable
 from wotlkbuddy.horde.turnin import turnin_profile_quest
+from wotlkbuddy.horde.activity_priority_hud import show_activity_priority
 from wotlkbuddy.horde.delivery_readiness import active_receiver_candidate, can_visit_receiver
 from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase, distance_world
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -245,9 +246,9 @@ def return_and_turnin(
     step, destination = turnin_destination(
         profile, spawns, quest_id, world.map_id, world.position)
     direct_distance=distance_world(world.position,destination)
-    log(f'Quest {quest_id} delivery destination: {step.npc_name} ({step.entry}), '
-        f'map {world.map_id}, XYZ ({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}), '
-        f'{direct_distance:.1f}y from current position')
+    show_activity_priority(driver, 'delivery', direct_distance)
+    log(f'Quest {quest_id} delivery destination: {step.npc_name} ({step.entry}), map {world.map_id}, '
+        f'XYZ ({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}), {direct_distance:.1f}y from current position')
     if direct_distance>MAX_DELIVERY_RADIUS:
         raise LiveControlError(f'Turn-in destination exceeds bounded {MAX_DELIVERY_RADIUS}y travel radius')
     if direct_distance>700:

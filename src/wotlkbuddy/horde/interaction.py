@@ -184,7 +184,7 @@ class KeyboardQuestInput:
             self.target_nearest_enemy()
             return
         allowed_work = re.fullmatch(
-            r'/wbtwork (?:routes|patrol|reclaim|reclaimwait|ghostroute|clear) (?:0|[1-9][0-9]{0,3}) (?:0|[1-9][0-9]{0,3})', command) is not None
+            r'/wbtwork (?:routes|patrol|reclaim|reclaimwait|ghostroute|clear) (?:0|[1-9][0-9]{0,3}) (?:0|[1-9][0-9]{0,3})|/wbtpriority (?:objective|delivery|pickup|training|firstaid|clear) (?:unknown|[0-9]{1,6})', command) is not None
         allowed_combat = command in (
             '/targetenemy', '/targetlasttarget', '/targetlastenemy', '/cleartarget',
             '/wbthud show', '/wbthud hide', '/wbtbuythread',
@@ -295,6 +295,17 @@ class KeyboardQuestInput:
         if self.wow_is_foreground() and not self.emergency_stop_requested():
             self.chat('/wbttravel '+('activityclear' if kind=='clear' else kind))
             self._tactical_activity=kind
+
+    def set_priority_status(self, kind: str, yards: int | None = None) -> None:
+        """A bounded priority reason and initial distance, never a movement order."""
+        if kind not in ('objective', 'delivery', 'pickup', 'training', 'firstaid', 'clear'):
+            raise ValueError('Invalid HUD priority kind')
+        if yards is not None and (type(yards) is not int or not 0 <= yards <= 999999):
+            raise ValueError('Invalid HUD priority distance')
+        if not getattr(self, 'native_hud_enabled', True):
+            return
+        if self.wow_is_foreground() and not self.emergency_stop_requested():
+            self.chat(f'/wbtpriority {kind} {yards if yards is not None else "unknown"}')
 
     def set_work_status(self, kind: str, done: int = 0, total: int = 0) -> None:
         """Throttled stationary-work update; never send input from a timer thread."""

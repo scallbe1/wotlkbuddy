@@ -1,5 +1,6 @@
 """Opportunistic collection of nearby profile-backed quest offers."""
 from time import monotonic
+from wotlkbuddy.horde.activity_priority_hud import show_activity_priority
 from wotlkbuddy.horde.npc_catalog import nearby_profile_quest_givers, profile_object_givers
 from wotlkbuddy.horde.npc_visit import visit_npc, NpcTargetUnavailable
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
@@ -70,6 +71,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                 where.position.distance_to(giver.position)>(DISCOVERY_RADIUS if recovery else 160)):
             continue
         hud.set(goal=f'Accept quests from {giver.name}',action='Navigating to quest giver')
+        show_activity_priority(driver, 'pickup', where.position.distance_to(giver.position))
         log(f'Profile quest giver: {giver.name} ({giver.entry}) from {giver.source}')
         try:
             if recovery:

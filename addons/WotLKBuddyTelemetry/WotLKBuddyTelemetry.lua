@@ -1785,7 +1785,7 @@ end
 -- (combat, loot, walking, casting) comes from the game itself.
 local statusFrame = CreateFrame('Frame', 'WotLKBuddyStatusHUD', UIParent)
 statusFrame:SetWidth(370)
-statusFrame:SetHeight(86)
+statusFrame:SetHeight(105)
 statusFrame:ClearAllPoints()
 -- Anchor below the RGB telemetry grid near the top center-right.
 -- Relative anchoring follows the grid across UI scales and resolutions,
@@ -1905,6 +1905,31 @@ local function updateWorkText()
 end
 -- END HUD STATIONARY WORK
 
+-- BEGIN HUD ACTIVITY PRIORITY
+local priorityText = statusFrame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
+priorityText:SetPoint('TOPLEFT',workText,'BOTTOMLEFT',0,-4)
+priorityText:SetWidth(352)
+priorityText:SetJustifyH('LEFT')
+priorityText:SetText('')
+local priorityLabels = {
+    objective='Active quest objective', delivery='Quest reward / delivery',
+    pickup='Eligible quest offer', training='Due class training', firstaid='First Aid service'
+}
+SLASH_WOTLKBUDDYPRIORITY1='/wbtpriority'
+SlashCmdList['WOTLKBUDDYPRIORITY']=function(message)
+    local kind, raw = string.match(message or '', '^(%a+) (%w+)$')
+    if kind=='clear' and raw=='unknown' then priorityText:SetText(''); return end
+    local label=priorityLabels[kind]
+    if not label then return end
+    if raw=='unknown' then
+        priorityText:SetText('Priority: '..label..' | distance unknown')
+    elseif raw and string.match(raw,'^%d+$') and string.len(raw)<=6 then
+        priorityText:SetText('Priority: '..label..' | start ~'..raw..' yd')
+    else return end
+    statusFrame:Show()
+end
+-- END HUD ACTIVITY PRIORITY
+
 local hudLastAction = ''
 local hudLastActive = 0
 local phaseLabels = {
@@ -1918,6 +1943,7 @@ local phaseLabels = {
 }
 local function setQuestGoal(id)
     if hudQuestId ~= id then
+        priorityText:SetText('')
         hudTravelKind, hudTravelName = '', ''
         hudActivity = ''
     end
@@ -1947,7 +1973,8 @@ end
 SLASH_WOTLKBUDDYPHASE1 = '/wbtphase'
 SlashCmdList['WOTLKBUDDYPHASE'] = function(message)
     if phaseLabels[message or ''] then
-        if hudPhase ~= message then
+        if hudPhase ~= message or message=='idle' then
+            priorityText:SetText('')
             hudTravelKind, hudTravelName = '', ''
             hudActivity = ''
             destinationText:SetText('')
