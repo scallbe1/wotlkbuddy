@@ -68,11 +68,18 @@ class Rotation:
 DEFAULT_ROTATIONS: dict[str, Rotation] = {
     'MAGE': Rotation('MAGE', (
         # Maintenance buffs remain a separate pre-combat behavior.
+        # Sean's doctrine (run 20261129-172314: unconditional Frostbolt
+        # outranked Fireball 10-to-20, so Fireball never fired): Frostbolt
+        # opens the pull to slow the melee attacker, Fireball is the filler
+        # while the target is healthy, Fire Blast executes a nearly-dead
+        # target.  Frostbolt re-applies only after the slow drops, ranked
+        # below Fireball so the filler wins otherwise.
         RotationRule('Fire Blast', 5, max_target_health_fraction=.25),
-        RotationRule('Frostbolt', 10),
-        # Preserve instant damage when Frostbolt is unavailable.
-        RotationRule('Fire Blast', 15),
-        RotationRule('Fireball', 20),
+        RotationRule('Frostbolt', 10, required_target_debuff_absent='Frostbolt'),
+        RotationRule('Fireball', 15),
+        # Preserve instant damage when Fireball is unusable (silence, mana).
+        RotationRule('Fire Blast', 20),
+        RotationRule('Frostbolt', 25),
     )),
     'PRIEST': Rotation('PRIEST', (
         # Friendly-target heals and shields require an explicit self-target

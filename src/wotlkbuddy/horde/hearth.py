@@ -188,17 +188,32 @@ BIND_RETRY_SECONDS = 600.0
 # the innkeeper for it) but is never assumed as a ride destination.
 # Lower-cased keys.
 _BIND_TOWN_MAPS = {
-    'brill': 0, 'the undercity': 0, 'undercity': 0, 'tarren mill': 0,
+    'brill': 0, "gallows' end tavern": 0,
+    'the undercity': 0, 'undercity': 0, 'tarren mill': 0,
     "grom'gol base camp": 0, 'the sepulcher': 0,
     'splintertree post': 1, 'the crossroads': 1, 'ratchet': 1,
     'stonetalon peak': 1, 'thunder bluff': 1, 'freewind post': 1,
 }
 
 # Innkeepers whose hearth must carry a specific town name, keyed by
-# creature entry. Sean's rule: the stone belongs next to the quests, so a
-# fresh character's spawn bind ('The Undercity') is not a substitute for
-# 'Brill' while questing there.
-_EXPECTED_BIND_TOWNS = {5688: 'brill'}
+# creature entry. Sean's rule: the stone belongs next to the quests. The
+# value is the string this realm's GetBindLocation reports for that inn —
+# observed live (run 20261129-172314: Innkeeper Renee's inn reports
+# "Gallows' End Tavern"; Brill is the surrounding zone, not the bind
+# string). Never fill these from prose; verify on the realm first.
+_EXPECTED_BIND_TOWNS = {5688: "gallows' end tavern"}
+
+
+def bind_matches_inn(hearth, inn_entry: int) -> bool:
+    """True when telemetry already reports this innkeeper's expected town.
+
+    Lets town service skip a bind walk that would only re-bind the stone
+    where it provably already is; an unknown inn has no expectation, so it
+    keeps the old walk-on-suspicion behavior."""
+    expected = _EXPECTED_BIND_TOWNS.get(inn_entry)
+    if expected is None or hearth is None:
+        return False
+    return (hearth.bind_name or '').strip().lower() == expected
 
 
 def _bind_reported(hearth, baseline: str, map_id: int) -> bool:
@@ -245,11 +260,16 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
         if (inn is not None and expected is not None
                 and bind_name.lower() != expected
                 and hearth.bind_map_id != here.map_id):
-            log(f'Hearthstone is bound to "{bind_name or "an unknown place"}" '
-                f'instead of {expected.title()}; walking to {inn["name"]} '
-                'to set it next to the quests')
+            log(f'Hearthstone is bound to "{bind_name or "an unknown place"}"; '
+                f'walking to {inn["name"]} (entry {inn["entry"]}) to set it '
+                'next to the quests')
         else:
-            memory['bind_entry'] = 'known'
+            # A bind verified against this innkeeper's expected town settles
+            # town-service too: after_town_service skips its bind walk on a
+            # matching bind_entry and must not re-walk Renee every trip.
+            memory['bind_entry'] = ('known' if not (
+                inn is not None and expected is not None and
+                bind_name.lower() == expected) else inn['entry'])
             bound_map = (hearth.bind_map_id if hearth.bind_map_id is not None
                          else _BIND_TOWN_MAPS.get(bind_name.lower()))
             if bound_map is not None:

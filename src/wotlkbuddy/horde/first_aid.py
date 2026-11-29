@@ -21,6 +21,11 @@ from wotlkbuddy.live.control import LiveControlError
 FIRST_AID_MIN_LEVEL = 5
 FIRST_AID_VISIT_RADIUS = 3500.0
 FIRST_AID_RETRY_SECONDS = 1800.0
+# A finished trainer audit is trusted this many character levels. New
+# bandage ranks arrive with skill points (Journeyman at skill 50), and
+# skill grows with crafting, which grows with play; a few levels of play
+# is the cheapest honest re-trigger for "ask the trainer again".
+FIRST_AID_RECHECK_LEVELS = 4
 
 
 class TrainerCandidate(NamedTuple):
@@ -48,6 +53,11 @@ FIRST_AID_TRAINERS = _load_trainers()
 class FirstAidMemory:
     known: bool = False
     last_visit: float = 0.0
+    # Character level at the last completed trainer audit (or the level
+    # that proved knowledge by crafting). A known=True audit is trusted
+    # within FIRST_AID_RECHECK_LEVELS levels; further levels re-verify,
+    # because new skill ranks arrive with skill gained by crafting.
+    level: int = 0
 
 
 def memory_path(guid, name, root=None):
@@ -63,7 +73,8 @@ def load_memory(guid, name, root=None):
         if raw['guid'] != guid or raw['name'] != name:
             return None
         return FirstAidMemory(bool(raw['goal']['known']),
-                              float(raw['goal']['last_visit']))
+                              float(raw['goal']['last_visit']),
+                              int(raw['goal'].get('level', 0)))
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -133,7 +144,10 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
                 if memory is None or not memory.known:
                     save_memory(guid, name,
                                 FirstAidMemory(True, memory.last_visit
-                                               if memory else 0.0),
+                                               if memory else 0.0,
+                                               getattr(getattr(state, 'player',
+                                                               None), 'level',
+                                                       0)),
                                 memory_root)
                     log('First Aid knowledge confirmed by crafting; '
                         'learn visit no longer needed')
@@ -201,10 +215,16 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
         if state.player.level < FIRST_AID_MIN_LEVEL:
             return
         guid, name = state.player.guid, state.player.name
+        level = state.player.level
         memory = load_memory(guid, name, memory_root)
-        if memory is not None and (memory.known or
-                clock() - memory.last_visit < FIRST_AID_RETRY_SECONDS):
-            return
+        if memory is not None:
+            # An audit stands until the character has gained real levels:
+            # new bandage ranks arrive with skill, which tracks play time.
+            if (memory.known and
+                    level - memory.level < FIRST_AID_RECHECK_LEVELS):
+                return
+            if clock() - memory.last_visit < FIRST_AID_RETRY_SECONDS:
+                return
         trainer = first_aid_trainer(spawns=db, map_id=current.map_id,
                                     origin=current.position)
         if trainer is None:
@@ -229,15 +249,24 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
                           destination_hint=trainer.position, log=log,
                           service=service)
         report['first_aid_services'] = list(services)
-        learned = any(str(item).lower().startswith('first aid')
-                      for item in services)
-        save_memory(guid, name,
-                    FirstAidMemory(known=learned, last_visit=clock()),
+        # A trainer sells the skill as 'Apprentice First Aid'; the old
+        # startswith('first aid') check missed that exact string, so even a
+        # successful skill purchase never set known and the walk repeated.
+        skill = any('first aid' in str(item).lower() for item in services)
+        # A completed visit is proof for right now: it either bought
+        # something or the refreshed frame offered nothing learnable at the
+        # current skill. At level 5+ an unlearned character is ALWAYS
+        # offered Apprentice First Aid, so a silent frame means the skill
+        # is held; either way the audit stands until FIRST_AID_RECHECK_LEVELS.
+        save_memory(guid, name, FirstAidMemory(True, clock(), level),
                     memory_root)
-        if learned:
-            log('First Aid learned; linen bandage crafting policy active')
+        if skill:
+            log('First Aid skill purchased; linen bandage crafting policy active')
         elif services:
             log(f'First Aid trainer purchased: {", ".join(services)}')
+        else:
+            log('First Aid trainer had nothing learnable now; audit recorded, '
+                f'next check in {FIRST_AID_RECHECK_LEVELS} levels')
     except (OSError, RuntimeError, ValueError, TimeoutError,
             LiveControlError) as exc:
         log(f'First Aid visit deferred: {exc}')

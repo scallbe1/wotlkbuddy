@@ -109,6 +109,8 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     progress_dps_talents(capture=cap, driver=driver, log=log, max_points=1)
     reconcile_mage_hotbar(capture=cap,driver=driver,log=log)
     first = cap()
+    from wotlkbuddy.horde.knowledge_audit import startup_audit
+    startup_audit(first, log=log)
     if args.only in ('all', 'objectives', 'collect', 'continuous'):
         from wotlkbuddy.combat.runtime import require_verified_combat_key
         require_verified_combat_key(first)

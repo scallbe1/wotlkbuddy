@@ -19,7 +19,8 @@ class Spawns:
         return [NS(position=p) for p in self.points.get(entry, [])]
 
 
-def _phase(monkeypatch, tmp_path, logs=None, db=None, cap_state=None):
+def _phase(monkeypatch, tmp_path, logs=None, db=None, cap_state=None,
+           offer=('First Aid',), level=8):
     visits = []
     purchases = []
     def fake_visit(**kw):
@@ -29,11 +30,11 @@ def _phase(monkeypatch, tmp_path, logs=None, db=None, cap_state=None):
             service(None)
     monkeypatch.setattr(first_aid, 'visit_service_npc', fake_visit)
     monkeypatch.setattr(first_aid, 'train_available_mage_spells',
-                        lambda **kw: purchases.append(kw) or ('First Aid',))
+                        lambda **kw: purchases.append(kw) or tuple(offer))
     report = {}
     first_aid.first_aid_phase(
-        object(), cap=lambda: _scene()[0], driver=object(),
-        location=lambda: _scene(), pid=1, nav=object(),
+        object(), cap=lambda: _scene(level)[0], driver=object(),
+        location=lambda: _scene(level), pid=1, nav=object(),
         db=db if db is not None else Spawns({5759: [Vec3(2246.0, 240.0, 34.0)]}),
         hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
         report=report, log=(logs if logs is not None else []).append,
@@ -83,16 +84,51 @@ def test_phase_learns_once_and_persists(monkeypatch, tmp_path):
     assert len(visits) == 1 and len(purchases) == 1
     assert purchases[0]['name_filter'] is first_aid.first_aid_service
     assert report['first_aid_services'] == ['First Aid']
-    assert any('First Aid learned' in line for line in logs)
+    assert any('First Aid skill purchased' in line for line in logs)
     memory = first_aid.load_memory('GUID-1', 'Aarr', tmp_path)
-    assert memory is not None and memory.known
+    assert memory is not None and memory.known and memory.level == 8
 
 
 def test_phase_skips_when_known(monkeypatch, tmp_path):
     first_aid.save_memory('GUID-1', 'Aarr',
-                          first_aid.FirstAidMemory(True, 0.0), tmp_path)
+                          first_aid.FirstAidMemory(True, 0.0, 8), tmp_path)
     visits, purchases, _ = _phase(monkeypatch, tmp_path)
     assert not visits and not purchases
+
+
+def test_trainer_selling_apprentice_first_aid_marks_skill(monkeypatch, tmp_path):
+    # The realm sells the skill as 'Apprentice First Aid' (creature_template
+    # name); the old startswith('first aid') check missed it and re-walked
+    # the trainer on every start despite a successful purchase.
+    logs = []
+    _phase(monkeypatch, tmp_path, logs, offer=('Apprentice First Aid',))
+    assert any('First Aid skill purchased' in line for line in logs)
+    memory = first_aid.load_memory('GUID-1', 'Aarr', tmp_path)
+    assert memory is not None and memory.known
+
+
+def test_empty_completed_visit_is_an_audit_not_a_retry(monkeypatch, tmp_path):
+    # Run 20261129-172314: the walk bought nothing ('no observed level-
+    # eligible spells'), known stayed False and the next start re-walked
+    # Neela for the same empty frame. A completed visit is proof for now.
+    logs = []
+    visits, _, _ = _phase(monkeypatch, tmp_path, logs, offer=())
+    assert len(visits) == 1
+    assert any('nothing learnable' in line for line in logs)
+    memory = first_aid.load_memory('GUID-1', 'Aarr', tmp_path)
+    assert memory is not None and memory.known and memory.level == 8
+    # Same level, same start: no second walk.
+    again, _, _ = _phase(monkeypatch, tmp_path)
+    assert not again
+
+
+def test_known_audit_rechecks_after_four_levels(monkeypatch, tmp_path):
+    first_aid.save_memory('GUID-1', 'Aarr',
+                          first_aid.FirstAidMemory(True, 0.0, 13), tmp_path)
+    visits, _, _ = _phase(monkeypatch, tmp_path, level=16)
+    assert not visits          # three levels: audit still stands
+    visits, _, _ = _phase(monkeypatch, tmp_path, level=17)
+    assert len(visits) == 1    # four levels: re-audit, skill may have grown
 
 
 def test_phase_skips_below_level_five(monkeypatch, tmp_path):
