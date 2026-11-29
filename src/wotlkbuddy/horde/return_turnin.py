@@ -16,6 +16,7 @@ from wotlkbuddy.horde.interaction import navigate_with_status
 from wotlkbuddy.horde.height_recovery import HeightRecovery
 from wotlkbuddy.horde.hunt_routes import unsafe_route_encounter, detour_around_encounters, EncounterRouteUnavailable
 from wotlkbuddy.horde.turnin import turnin_profile_quest
+from wotlkbuddy.horde.delivery_readiness import active_receiver_candidate, can_visit_receiver
 from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase, distance_world
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
@@ -124,8 +125,7 @@ def finish_delivery(*,profile,step,quest_id,pid,capture,driver,world_position,pl
     if (arrival_pid != pid or arrived.map_id!=map_id or arrival.player.guid != player.guid
             or arrival.truncated or arrival.player.dead
             or arrival.player.in_combat
-            or not any(q.quest_id == quest_id and q.complete
-                       for q in arrival.quests)):
+            or not active_receiver_candidate(profile, arrival, quest_id)):
         raise LiveControlError('Character or quest state changed before turn-in')
     if moving:
         from wotlkbuddy.horde.npc_patrol import npc_window_open,creature_entry_from_guid
@@ -168,7 +168,7 @@ def patrol_delivery(*,profile,step,quest_id,pid,capture,driver,nav,spawns,world,
         state=capture()
         if (state.truncated or state.player.guid!=player.guid or state.player.dead
                 or driver.emergency_stop_requested() or not driver.wow_is_foreground()
-                or not any(q.quest_id==quest_id and q.complete for q in state.quests)):
+                or not active_receiver_candidate(profile, state, quest_id)):
             raise LiveControlError('Completed quest or verified player state changed during patrol delivery')
         return state
 
@@ -234,7 +234,7 @@ def return_and_turnin(
             or initial.resources.race_token.lower() not in ('undead', 'scourge')):
         raise LiveControlError('Verified living out-of-combat Undead Mage required')
     quest = next((q for q in initial.quests if q.quest_id == quest_id), None)
-    if quest is None or not quest.complete:
+    if not can_visit_receiver(profile, quest):
         raise LiveControlError(
             f'Quest {quest_id} not confirmed complete in live journal; no travel')
     if driver.emergency_stop_requested() or not driver.wow_is_foreground():
@@ -258,7 +258,7 @@ def return_and_turnin(
             raise LiveControlError('Remote turn-in destination not corroborated by same-map creature spawn')
     if not nav.ping():
         raise LiveControlError('Navmesh worker unavailable for quest delivery')
-    log(f'Quest {quest_id} complete: returning to {step.npc_name} '
+    log(f'Quest {quest_id} receiver eligible: returning to {step.npc_name} '
         f'(NPC {step.entry}) using Detour path')
     start_time = monotonic()
     moving=patrol_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
@@ -282,7 +282,7 @@ def return_and_turnin(
             state = capture()
             if state.truncated or state.player.guid != player.guid:
                 raise LiveControlError('Character/telemetry changed during return')
-            if not any(q.quest_id == quest_id and q.complete for q in state.quests):
+            if not active_receiver_candidate(profile, state, quest_id):
                 raise LiveControlError('Completed quest vanished during return')
             sample_pid, observed = world_position(state)
             if sample_pid != pid or observed.map_id!=world.map_id:
