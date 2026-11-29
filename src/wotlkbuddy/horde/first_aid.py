@@ -86,25 +86,33 @@ def first_aid_service(name, rank):
             label.endswith('first aid'))
 
 
+_FIRST_AID_CRAFT_SPELLS = ('Heavy Linen Bandage', 'Linen Bandage')
+
+
 def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
                     memory_root=None, guid=None, name=None):
-    """Convert linen cloth into linen bandages during a safe rest window.
+    """Convert linen cloth into bandages during a safe rest window.
 
+    Prefers the highest rank the character actually knows: Heavy Linen
+    Bandage first, falling back once to the basic rank when the heavy cast
+    produces no verified item change (tier unknown, or a single cloth left).
     Success is the telemetry delta (cloth down, bandage stack present), the
-    same verification style as conjuration; a cast with no delta stops the
-    loop instead of spamming, because First Aid may still be unlearned.
+    same verification style as conjuration; a cast with no delta on the
+    basic rank stops the loop instead of spamming, because First Aid may
+    still be unlearned.
     """
     supply = state.mage_supplies
     if supply is None or supply.cloth_count <= 0:
         return state
     log(f'First aid: converting {supply.cloth_count} linen cloth into bandages')
     casts = 0
+    spell = 0
     while casts < max_casts and state.mage_supplies.cloth_count > 0:
         if state.resources.free_bag_slots < 1:
             log('No free bag slots to hold a crafted bandage; not casting')
             break
         before = state.mage_supplies.cloth_count
-        driver.chat('/cast "Linen Bandage"')
+        driver.chat(f'/cast "{_FIRST_AID_CRAFT_SPELLS[spell]}"')
         state = fresh(state, 4.0)
         if state.mage_supplies is None:
             break
@@ -122,6 +130,11 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
             log(f'First aid: linen cloth {before}->'
                 f'{state.mage_supplies.cloth_count}, bandage stack '
                 f'{state.mage_supplies.bandage_quantity}')
+            continue
+        if spell == 0:
+            spell = 1
+            log('Heavy Linen Bandage cast produced no verified item change; '
+                'falling back to Linen Bandage')
             continue
         log('Linen Bandage cast produced no verified item change; '
             'First Aid may still be unlearned; not repeating this rest')

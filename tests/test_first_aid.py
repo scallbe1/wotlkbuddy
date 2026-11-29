@@ -137,11 +137,26 @@ def test_craft_converts_every_cloth_and_persists_knowledge(tmp_path):
         _craft_state(3), driver=driver, log=logs.append,
         fresh=lambda previous, delay=.6: next(states),
         guid='GUID-1', name='Aarr', memory_root=tmp_path)
-    assert driver.chat_log == ['/cast "Linen Bandage"'] * 3
+    assert driver.chat_log == ['/cast "Heavy Linen Bandage"'] * 3
     assert final.mage_supplies.cloth_count == 0
     assert any('knowledge confirmed by crafting' in line for line in logs)
     memory = first_aid.load_memory('GUID-1', 'Aarr', tmp_path)
     assert memory is not None and memory.known
+
+
+def test_craft_falls_back_to_linen_when_higher_rank_unknown(tmp_path):
+    states = iter([_craft_state(2, 0), _craft_state(1, 1), _craft_state(0, 2)])
+    driver = Driver()
+    logs = []
+    final = first_aid.craft_all_cloth(
+        _craft_state(2), driver=driver, log=logs.append,
+        fresh=lambda previous, delay=.6: next(states),
+        guid='GUID-2', name='Aarr', memory_root=tmp_path)
+    assert driver.chat_log == ['/cast "Heavy Linen Bandage"',
+                               '/cast "Linen Bandage"',
+                               '/cast "Linen Bandage"']
+    assert any('falling back to Linen Bandage' in line for line in logs)
+    assert final.mage_supplies.cloth_count == 0
 
 
 def test_craft_stops_after_one_unverified_cast(tmp_path):
@@ -150,7 +165,8 @@ def test_craft_stops_after_one_unverified_cast(tmp_path):
     final = first_aid.craft_all_cloth(
         _craft_state(2), driver=driver, log=logs.append,
         fresh=lambda previous, delay=.6: _craft_state(2))
-    assert driver.chat_log == ['/cast "Linen Bandage"']
+    assert driver.chat_log == ['/cast "Heavy Linen Bandage"',
+                               '/cast "Linen Bandage"']
     assert any('may still be unlearned' in line for line in logs)
     assert final.mage_supplies.cloth_count == 2
 
