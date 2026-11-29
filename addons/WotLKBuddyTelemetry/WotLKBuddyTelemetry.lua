@@ -975,7 +975,7 @@ local function tickData()
     end
     -- First aid supplies: known bandage items (observe the best stack) and
     -- total linen cloth held. Crafting and use decisions live in Python.
-    local bandageRanks = {[1251]=1}
+    local bandageRanks = {[1251]=1,[2581]=2}
     local clothIds = {[2589]=1}
     local bandageBag,bandageSlot,bandageID,bandageQty,bandageRank = -1,0,0,0,0
     local clothCount = 0

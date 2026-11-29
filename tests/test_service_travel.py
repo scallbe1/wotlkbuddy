@@ -53,6 +53,38 @@ def test_remote_vendor_route_stages_then_uses_local_identity_checks():
     assert calls==['transit','visit']
 
 
+def test_service_hook_runs_before_town_bind_and_skips_retarget(monkeypatch):
+    state, where, kwargs = service_fixture()
+    calls = []
+    driver = NS(wow_is_foreground=lambda: True,
+                emergency_stop_requested=lambda: False,
+                hearth_memory={'bind_entry': 999})
+
+    def transit(s, dest, **opts):
+        where.position = Vec3(TOWN.x, TOWN.y - 5, TOWN.z)
+        return state
+
+    def visit(**opts):
+        calls.append('visit')
+        return state
+
+    def service(result):
+        calls.append('service')
+        return result
+
+    def bind(*args, **opts):
+        calls.append('bind')
+        assert opts['retarget'] is None
+        return state
+
+    import wotlkbuddy.horde.service_travel as service_travel_module
+    monkeypatch.setattr(service_travel_module, 'after_town_service', bind)
+    result = visit_service_npc(**dict(kwargs, driver=driver), visit=visit,
+                               transit=transit, service=service)
+    assert result is state
+    assert calls == ['visit', 'service', 'bind']
+
+
 def test_no_progress_is_recoverable_not_an_infinite_movement_loop():
     state,where,kwargs=service_fixture()
     with pytest.raises(EncounterRouteUnavailable,match='did not make measured progress'):
