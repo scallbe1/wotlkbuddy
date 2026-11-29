@@ -49,3 +49,6 @@ jobs:
         run: lua5.1 tests/lua_equipment_repair.lua
       - name: Exercise trainer service observation and completeness
         run: lua5.1 tests/lua_trainer_service_audit.lua
+
+      - name: Exercise native activity priority HUD
+        run: lua5.1 tests/lua_activity_priority_hud.lua
