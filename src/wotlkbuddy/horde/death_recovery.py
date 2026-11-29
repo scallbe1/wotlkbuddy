@@ -225,8 +225,25 @@ def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     try:
         approach = approach_path(nav,corpse_map,position.position,corpse)
     except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
-        log('Initial corpse path unavailable; searching alternative reclaim-side routes')
-        approach=alternate_approach_path(nav,corpse_map,position.position,corpse,log=log)
+        # A read taken across the death transition can be stale or garbage;
+        # re-measure before committing to any route work.
+        sleep(1.5)
+        state, position = observe()
+        if (position.position.distance_to(corpse) <= 36.0 and
+                abs(position.position.z - corpse.z) <= 10.0):
+            # Standing on the body already satisfies reclaim range; tower and
+            # turret terrain often has no navmesh vertex to route to.
+            log('Ghost already within reclaim range; skipping corpse route search')
+            approach = ()
+        else:
+            log('Initial corpse path unavailable; searching alternative reclaim-side routes')
+            try:
+                approach=alternate_approach_path(nav,corpse_map,position.position,corpse,log=log)
+            except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
+                sleep(2.0)
+                state, position = observe()
+                log('Corpse route search failed once; re-measuring position and retrying')
+                approach=alternate_approach_path(nav,corpse_map,position.position,corpse,log=log)
     work('clear')
     if approach:
         log(f'Running toward corpse as ghost; stopping near reclaim range '
