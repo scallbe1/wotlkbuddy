@@ -1,0 +1,67 @@
+"""Mob role and detection-radius lookups compiled from the live realm.
+
+The data file ``mob_roles.tsv`` sits next to this module and is regenerated
+by ``tools/build_mob_roles.py`` from the realm database plus the deployed
+client's Spell.dbc -- never hand-edited, never copied from a wiki.  Roles:
+``healer`` (casts a heal), ``caster`` (casts a hostile spell), ``ranged``
+(ranged physical attacker), ``melee`` (everything else).  Entries missing
+from the roster default to melee with no measured detection radius.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+_DATA = Path(__file__).with_name('mob_roles.tsv')
+_DEFAULT_DETECTION_YARDS = 20.0
+
+
+@lru_cache(maxsize=1)
+def _roster() -> dict[int, tuple[str, float]]:
+    roster: dict[int, tuple[str, float]] = {}
+    try:
+        lines = _DATA.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return roster
+    for line in lines:
+        if not line or line.startswith('#'):
+            continue
+        parts = line.split('\t')
+        if len(parts) < 4:
+            continue
+        try:
+            roster[int(parts[0])] = (parts[2], float(parts[3]))
+        except ValueError:
+            continue
+    return roster
+
+
+def role_of(entry: object) -> str:
+    record = _roster().get(_as_entry(entry))
+    return record[0] if record else 'melee'
+
+
+def is_healer(entry: object) -> bool:
+    return role_of(entry) == 'healer'
+
+
+def is_caster(entry: object) -> bool:
+    """True for any mob whose role threatens an in-progress cast."""
+    return role_of(entry) in ('healer', 'caster')
+
+
+def detection_yards(entry: object) -> float | None:
+    """Realm ``creature_template.detection_range`` for rostered entries."""
+    record = _roster().get(_as_entry(entry))
+    return record[1] if record else None
+
+
+def default_detection_yards() -> float:
+    return _DEFAULT_DETECTION_YARDS
+
+
+def _as_entry(entry: object) -> int:
+    try:
+        return int(entry)
+    except (TypeError, ValueError):
+        return -1

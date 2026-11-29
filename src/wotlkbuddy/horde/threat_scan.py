@@ -10,6 +10,7 @@ from time import sleep as real_sleep
 from typing import Callable, Sequence
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.horde.defense import defend_against_aggro
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -170,7 +171,26 @@ def corridor_geometry_clear(check,origin,actual,guid,log):
 def corridor_relevant(mob,origin,path_ahead):
     return (abs(mob.position.z-origin.z)<=8 and
             (mob.position.distance_to(origin)<=20 or
-             distance_to_corridor(mob.position,origin,path_ahead)<=18))
+             distance_to_corridor(mob.position,origin,path_ahead)<=18 or
+             roster_threat_reaches_route(mob.entry,mob.position,origin,path_ahead)))
+
+
+def roster_threat_reaches_route(entry,position,origin,path_ahead):
+    """True when the realm detection circle around a rostered mob reaches
+    the remaining route.  ``mob_roles`` carries each rostered entry's
+    ``creature_template.detection_range``; a mob whose circle crosses the
+    route will pull itself as Detour walks past, so deferring its pull is
+    not a real safety win -- engage on our terms instead."""
+    detection=mob_roles.detection_yards(entry)
+    return detection is not None and distance_to_corridor(
+        position,origin,path_ahead)<=detection+2.0
+
+
+def beyond_corridor(entry,position,origin,path_ahead,corridor_yards):
+    """Off-corridor unless a rostered mob's detection circle still crosses."""
+    if distance_to_corridor(position,origin,path_ahead)<=corridor_yards:
+        return False
+    return not roster_threat_reaches_route(entry,position,origin,path_ahead)
 
 
 def approaching_unknown(mob,origin,path_ahead):
@@ -190,10 +210,10 @@ def verified_ranged_target(target,entry):
 def weaker_corridor(state,enemies,unknown,pack_positions):
     """Use live levels and HP rather than geometry alone to assess a small pack."""
     from wotlkbuddy.horde.encounter import manageable_corridor_budget
-    from wotlkbuddy.combat.crowd_control import is_healer
+    from wotlkbuddy.combat.crowd_control import is_caster
     pack=tuple(e for e in enemies if e.position in pack_positions)
     # Do not ignore other observed enemies or unknown units in the corridor.
-    return (not unknown and len(pack)==len(enemies) and not any(is_healer(e) for e in pack)
+    return (not unknown and len(pack)==len(enemies) and not any(is_caster(e) for e in pack)
             and manageable_corridor_budget(state.player,state.resources,pack))
 
 
@@ -341,7 +361,7 @@ def scan_and_clear_hostiles(
         for enemy in enemies:
             distance=enemy.position.distance_to(origin)
             corridor=distance_to_corridor(enemy.position,origin,path_ahead)
-            if distance>detection_yards or corridor>corridor_yards:
+            if distance>detection_yards or beyond_corridor(enemy.entry,enemy.position,origin,path_ahead,corridor_yards):
                 continue
             # A verified detour that moves away from the hostile is not a
             # reason to turn back and pull it. Reactive defense stays armed.
@@ -390,10 +410,10 @@ def scan_and_clear_hostiles(
             except (WorldPositionError,OSError,ValueError):
                 continue
             distance=player_position.position.distance_to(position)
-            if (distance>detection_yards or
-                    abs(position.z-player_position.z)>6 or
-                    distance_to_corridor(position,player_position.position,
-                                         path_ahead)>corridor_yards):
+            if (distance>detection_yards or abs(position.z-player_position.z)>6 or
+                    beyond_corridor(target.entry_id,position,
+                                    player_position.position,path_ahead,
+                                    corridor_yards)):
                 continue
             pack_positions.append(position)
             if previously_blocked:
@@ -472,12 +492,12 @@ def scan_and_clear_hostiles(
     actual=target_position(state)
     measured=player_position.position.distance_to(actual)
     if (measured>detection_yards or abs(actual.z-player_position.z)>6 or
-            distance_to_corridor(actual,player_position.position,
-                                 path_ahead)>corridor_yards):
+            beyond_corridor(chosen_entry,actual,player_position.position,
+                            path_ahead,corridor_yards)):
         # Dynamic mobs can walk between the first corridor observation and
         # exact GUID reacquisition. A stale candidate isn't a navigation
-        # failure: stop this pull, clear the target, and let the existing
-        # Detour path continue. Combat is still handled reactively.
+        # failure: stop this pull and let Detour continue; rostered mobs
+        # still covering the route were kept by beyond_corridor instead.
         log(f'Scanned hostile {chosen_guid} moved outside the verified '
             'travel corridor; deferring pull and continuing Detour')
         if state.player.in_combat:
