@@ -123,3 +123,29 @@ def test_offer_acceptance_waits_for_remote_visit(monkeypatch):
         cap=lambda: state, driver=driver, nav=NS(find_path=lambda m, a, b: [a, b]), db=None,
         pid=1, hud=Mock(), set_native_status=Mock(), log=Mock(), memory={}, now=lambda: 0)
     assert result == {'Giver': (1,)} and steps[0] == 'walk' and steps[-1] == 'target'
+
+
+def test_rejected_candidates_explain_themselves():
+    _, world, _ = environment()
+    def path(map_id, origin, destination):
+        if destination.x == 40:
+            raise ValueError('no mesh')
+        return [origin, Vec3(20, 0, 0), destination]
+    messages = []
+    chosen = choose_recovery_route((offer(40, 4), offer(60, 6)), nav=NS(find_path=path),
+        world=world, guard=lambda: None, hazards=(Vec3(20, 0, 0),), now=lambda: 0,
+        log=messages.append)
+    assert chosen is None
+    assert any('no route to Giver (entry 4)' in m for m in messages)
+    assert any('crosses an observed unsafe pack' in m for m in messages)
+
+
+def test_guard_move_abort_is_logged_then_reraised():
+    state, world, driver = environment()
+    moved = NS(map_id=0, position=Vec3(100, 0, 0))
+    messages = []
+    with pytest.raises(EncounterRouteUnavailable, match='Player moved'):
+        plan_recovery_offer((offer(100),), nav=NS(find_path=lambda m, a, b: [a, b]),
+            world=world, state=state, location=lambda: (state, moved),
+            driver=driver, log=messages.append)
+    assert any('route comparison aborted' in m for m in messages)
