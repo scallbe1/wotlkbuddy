@@ -48,3 +48,30 @@ def test_ambiguous_corpse_floor_does_not_trigger_staged_movement(monkeypatch):
         ghost_staging.resolve_with_ghost_staging(state,pos,nav=Mock(),sample=lambda:(state,pos),
             driver=Mock(),log=lambda _:None,supervise=lambda:None,travel=travel)
     travel.assert_not_called()
+
+
+def test_distant_marker_walks_the_ghost_closer_instead_of_aborting(monkeypatch):
+    from wotlkbuddy.live.lua_corpse_position import CorpseMarkerDistant
+    state,pos,_=setup_marker()
+    origin=replace(pos,x=2000.0,y=0.0,z=30.0)
+    marker=NS(map_id=0,x=3000.0,y=0.0)
+    current=[origin]
+    def resolve(s,p,**kwargs):
+        distance=ghost_staging.remaining(p.position,marker)
+        if distance>800:
+            raise CorpseMarkerDistant(0,marker.x,marker.y,distance)
+        return (0,marker.x,marker.y,30.0)
+    monkeypatch.setattr(ghost_staging,'resolve_lua_corpse',resolve)
+    nav=NS(nearest_point=lambda m,p:p,find_path=lambda m,a,b:[a,b])
+    walks=[]
+    def walk(path,**kwargs):
+        assert kwargs['ghost_only']
+        end=path[-1]
+        walks.append(end)
+        current[0]=replace(origin,x=end.x,y=end.y,z=end.z)
+        return NS(stopped_reason='complete')
+    result=ghost_staging.resolve_with_ghost_staging(state,origin,nav=nav,
+        sample=lambda:(state,current[0]),driver=Mock(),log=lambda _:None,
+        supervise=lambda:None,travel=walk)
+    assert result==(0,marker.x,marker.y,30.0)
+    assert len(walks)>=2
