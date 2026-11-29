@@ -138,11 +138,11 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
 
 class DestinationDistance:
     """Publish at existing stopped checkpoints, never during held movement."""
-    def __init__(self, callback, destination, guard, *, now=monotonic):
+    def __init__(self, callback, destination, guard, *, now=None):
         self.callback = callback
         self.destination = destination
         self.guard = guard
-        self.now = now
+        self.now = now or monotonic
         self.last_at = None
         self.last_yards = None
 
