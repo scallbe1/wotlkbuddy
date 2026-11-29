@@ -456,3 +456,15 @@ def test_creature_detail_still_requires_target_identity():
     poster = matching_direct_offer(
         _profile([_poster_step()]), frame_no_target_name, 711, 'Wanted!')
     assert poster is not None and poster.quest_id == 398
+
+
+def test_object_offer_respects_realm_level_requirements(tmp_path):
+    # The same metadata gate applies to every object starter, not just this
+    # particular wanted poster. Supply a local realm export to verify it.
+    (tmp_path / 'QuestMetadata.local.tsv').write_text(
+        '398\t8\t10\t0\t0\t0\t0\t0\t2\t0\n', encoding='utf-8')
+    db = NS(path=tmp_path / 'CreatureSpawns.db')
+    args = dict(profile=_profile([_poster_step()]), origin=POSTER,
+                map_id=0, spawns=db)
+    assert profile_object_givers(telemetry=_telemetry(level=1), **args) == ()
+    assert profile_object_givers(telemetry=_telemetry(level=10), **args)[0].entry == 711

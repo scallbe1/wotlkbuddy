@@ -21,7 +21,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     givers=nearby_profile_quest_givers(profile=profile,telemetry=state,
         spawns=db,origin=current.position,map_id=current.map_id,note=log)
     objects=list(profile_object_givers(profile=profile,telemetry=state,
-        origin=current.position,map_id=current.map_id))
+        origin=current.position,map_id=current.map_id,spawns=db))
     near_objects=[g for g in objects if g.distance<=160 and
         (not local or offer_retry_due(memory,state.player,g.entry,now()))]
     for giver in objects:
