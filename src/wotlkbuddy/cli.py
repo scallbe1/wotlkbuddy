@@ -373,8 +373,8 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                 driver=driver,nav=nav,db=db,pid=pid,hud=hud,
                 set_native_status=set_native_status,report=report,log=log)
 
-            from wotlkbuddy.horde.session_training import execute_training_phase
-            execute_training_phase(
+            from wotlkbuddy.horde.session_training import run_training_phases
+            run_training_phases(
                 args, quest_profile=quest_profile, profiles_root=profiles_root,
                 cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
                 hud=hud, set_native_status=set_native_status,

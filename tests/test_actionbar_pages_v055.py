@@ -104,7 +104,7 @@ def test_continuous_cli_uses_guarded_hotbar_reconciler_not_legacy_mutation():
     # Verify the actual delegation path, not a particular source location
     # or whitespace. Startup and post-training both use the guarded editor.
     assert calls_named(cli._horde_progress, 'prepare_phase')
-    assert calls_named(cli._horde_progress, 'execute_training_phase')
+    assert calls_named(cli._horde_progress, 'run_training_phases')
     assert calls_named(execute_training_phase, 'visit_and_train')
     for function in (prepare_phase, visit_and_train):
         guarded = calls_named(function, 'reconcile_mage_hotbar')

@@ -1,0 +1,158 @@
+"""First aid learn-phase memory, selection and failure containment."""
+from types import SimpleNamespace as NS
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.horde import first_aid
+from wotlkbuddy.live.control import LiveControlError
+
+
+def _scene(level=8):
+    return (NS(player=NS(level=level, guid='GUID-1', name='Aarr')),
+            NS(position=Vec3(2200.0, 200.0, 30.0), map_id=0))
+
+
+class Spawns:
+    def __init__(self, points):
+        self.points = points
+
+    def find(self, entry, map_id, limit):
+        return [NS(position=p) for p in self.points.get(entry, [])]
+
+
+def _phase(monkeypatch, tmp_path, logs=None, db=None, cap_state=None):
+    visits = []
+    purchases = []
+    monkeypatch.setattr(first_aid, 'visit_service_npc',
+                        lambda **kw: visits.append(kw))
+    monkeypatch.setattr(first_aid, 'train_available_mage_spells',
+                        lambda **kw: purchases.append(kw) or ('First Aid',))
+    report = {}
+    first_aid.first_aid_phase(
+        object(), cap=lambda: _scene()[0], driver=object(),
+        location=lambda: _scene(), pid=1, nav=object(),
+        db=db if db is not None else Spawns({5759: [Vec3(2246.0, 240.0, 34.0)]}),
+        hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
+        report=report, log=(logs if logs is not None else []).append,
+        memory_root=tmp_path)
+    return visits, purchases, report
+
+
+def test_memory_roundtrip(tmp_path):
+    first_aid.save_memory('g', 'Aarr',
+                          first_aid.FirstAidMemory(True, 123.0), tmp_path)
+    memory = first_aid.load_memory('g', 'Aarr', tmp_path)
+    assert memory is not None and memory.known and memory.last_visit == 123.0
+    assert first_aid.load_memory('other', 'Aarr', tmp_path) is None
+
+
+def test_service_filter_matches_first_aid_only():
+    assert first_aid.first_aid_service('First Aid', '')
+    assert first_aid.first_aid_service('First Aid', 'Apprentice')
+    assert first_aid.first_aid_service('Linen Bandage', '')
+    assert not first_aid.first_aid_service('Frostbolt', 'Rank 2')
+
+
+def test_trainer_selected_only_within_radius():
+    near = Vec3(2246.0, 240.0, 34.0)
+    far = Vec3(9000.0, 9000.0, 34.0)
+    origin = Vec3(2200.0, 200.0, 30.0)
+    picked = first_aid.first_aid_trainer(spawns=Spawns({5759: [far, near]}),
+                                         map_id=0, origin=origin)
+    assert picked is not None and picked.name == 'Nurse Neela'
+    assert picked.position == near
+    assert first_aid.first_aid_trainer(spawns=Spawns({5759: [far]}),
+                                       map_id=0, origin=origin) is None
+
+
+def test_phase_learns_once_and_persists(monkeypatch, tmp_path):
+    logs = []
+    visits, purchases, report = _phase(monkeypatch, tmp_path, logs)
+    assert len(visits) == 1 and len(purchases) == 1
+    assert purchases[0]['name_filter'] is first_aid.first_aid_service
+    assert report['first_aid_services'] == ['First Aid']
+    assert any('First Aid learned' in line for line in logs)
+    memory = first_aid.load_memory('GUID-1', 'Aarr', tmp_path)
+    assert memory is not None and memory.known
+
+
+def test_phase_skips_when_known(monkeypatch, tmp_path):
+    first_aid.save_memory('GUID-1', 'Aarr',
+                          first_aid.FirstAidMemory(True, 0.0), tmp_path)
+    visits, purchases, _ = _phase(monkeypatch, tmp_path)
+    assert not visits and not purchases
+
+
+def test_phase_skips_below_level_five(monkeypatch, tmp_path):
+    def scene():
+        state, current = _scene()
+        return NS(player=NS(level=4, guid='GUID-1', name='Aarr')), current
+    monkeypatch.setattr(first_aid, 'visit_service_npc',
+                        lambda **kw: (_ for _ in ()).throw(AssertionError))
+    first_aid.first_aid_phase(
+        object(), cap=lambda: scene()[0], driver=object(), location=scene,
+        pid=1, nav=object(), db=Spawns({5759: [Vec3(2246.0, 240.0, 34.0)]}),
+        hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
+        report={}, log=lambda message: None, memory_root=tmp_path)
+
+
+def test_phase_defers_failures_without_raising(monkeypatch, tmp_path):
+    def boom(**kw):
+        raise LiveControlError('Safe living player required before service travel')
+    monkeypatch.setattr(first_aid, 'visit_service_npc', boom)
+    logs = []
+    first_aid.first_aid_phase(
+        object(), cap=lambda: _scene()[0], driver=object(), location=_scene,
+        pid=1, nav=object(), db=Spawns({5759: [Vec3(2246.0, 240.0, 34.0)]}),
+        hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
+        report={}, log=logs.append, memory_root=tmp_path)
+    assert any('First Aid visit deferred' in line for line in logs)
+
+
+def _craft_state(cloth, bandage=0, free=6):
+    return NS(mage_supplies=NS(cloth_count=cloth, bandage_quantity=bandage),
+              resources=NS(free_bag_slots=free))
+
+
+class Driver:
+    def __init__(self):
+        self.chat_log = []
+
+    def chat(self, line):
+        self.chat_log.append(line)
+
+
+def test_craft_converts_every_cloth_and_persists_knowledge(tmp_path):
+    states = iter([_craft_state(2, 1), _craft_state(1, 2), _craft_state(0, 3)])
+    driver = Driver()
+    logs = []
+    final = first_aid.craft_all_cloth(
+        _craft_state(3), driver=driver, log=logs.append,
+        fresh=lambda previous, delay=.6: next(states),
+        guid='GUID-1', name='Aarr', memory_root=tmp_path)
+    assert driver.chat_log == ['/cast "Linen Bandage"'] * 3
+    assert final.mage_supplies.cloth_count == 0
+    assert any('knowledge confirmed by crafting' in line for line in logs)
+    memory = first_aid.load_memory('GUID-1', 'Aarr', tmp_path)
+    assert memory is not None and memory.known
+
+
+def test_craft_stops_after_one_unverified_cast(tmp_path):
+    driver = Driver()
+    logs = []
+    final = first_aid.craft_all_cloth(
+        _craft_state(2), driver=driver, log=logs.append,
+        fresh=lambda previous, delay=.6: _craft_state(2))
+    assert driver.chat_log == ['/cast "Linen Bandage"']
+    assert any('may still be unlearned' in line for line in logs)
+    assert final.mage_supplies.cloth_count == 2
+
+
+def test_craft_idle_without_cloth_or_bag_space():
+    driver = Driver()
+    first_aid.craft_all_cloth(_craft_state(0), driver=driver,
+                              log=lambda message: None,
+                              fresh=lambda previous, delay=.6: previous)
+    first_aid.craft_all_cloth(_craft_state(4, free=0), driver=driver,
+                              log=lambda message: None,
+                              fresh=lambda previous, delay=.6: previous)
+    assert driver.chat_log == []

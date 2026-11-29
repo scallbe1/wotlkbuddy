@@ -1,0 +1,186 @@
+"""First aid: one-shot learn visit, persistent knowledge and visit throttling.
+
+Sean supplies linen cloth; the bot must hold First Aid as a standing
+capability so bandages exist for the low-health healing window that the
+Polymorph recontrol policy creates. This module owns only the learn side;
+crafting and bandage use read the supplies telemetry directly.
+"""
+from dataclasses import asdict, dataclass
+from pathlib import Path
+import json
+import os
+import re
+from time import time
+from typing import Callable, NamedTuple
+
+from wotlkbuddy.horde.npc_visit import visit_npc
+from wotlkbuddy.horde.service_travel import visit_service_npc
+from wotlkbuddy.horde.training import train_available_mage_spells
+from wotlkbuddy.live.control import LiveControlError
+
+FIRST_AID_MIN_LEVEL = 5
+FIRST_AID_VISIT_RADIUS = 3500.0
+FIRST_AID_RETRY_SECONDS = 1800.0
+
+
+class TrainerCandidate(NamedTuple):
+    entry: int
+    name: str
+    source: str
+    position: object | None = None
+
+
+def _load_trainers():
+    rows = []
+    path = Path(__file__).with_name('verified_first_aid_trainers.tsv')
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if not line or line.startswith('#'):
+            continue
+        entry, name, source = line.split('\t')[:3]
+        rows.append(TrainerCandidate(int(entry), name, source))
+    return tuple(rows)
+
+
+FIRST_AID_TRAINERS = _load_trainers()
+
+
+@dataclass(frozen=True)
+class FirstAidMemory:
+    known: bool = False
+    last_visit: float = 0.0
+
+
+def memory_path(guid, name, root=None):
+    # GUID + name, no executable input or arbitrary path components.
+    token = re.sub(r'[^A-Za-z0-9_-]', '_', str(guid) + '_' + str(name))[:120]
+    return (Path(root) if root is not None
+            else Path.home() / '.wotlkbuddy' / 'first_aid') / (token + '.json')
+
+
+def load_memory(guid, name, root=None):
+    try:
+        raw = json.loads(memory_path(guid, name, root).read_text(encoding='utf-8'))
+        if raw['guid'] != guid or raw['name'] != name:
+            return None
+        return FirstAidMemory(bool(raw['goal']['known']),
+                              float(raw['goal']['last_visit']))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save_memory(guid, name, memory, root=None):
+    path = memory_path(guid, name, root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(
+        {'guid': guid, 'name': name, 'goal': asdict(memory)}, indent=2),
+        encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def first_aid_service(name, rank):
+    label = (name or '').strip().lower()
+    return label in ('first aid', 'linen bandage')
+
+
+def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
+                    memory_root=None, guid=None, name=None):
+    """Convert linen cloth into linen bandages during a safe rest window.
+
+    Success is the telemetry delta (cloth down, bandage stack present), the
+    same verification style as conjuration; a cast with no delta stops the
+    loop instead of spamming, because First Aid may still be unlearned.
+    """
+    supply = state.mage_supplies
+    if supply is None or supply.cloth_count <= 0:
+        return state
+    log(f'First aid: converting {supply.cloth_count} linen cloth into bandages')
+    casts = 0
+    while casts < max_casts and state.mage_supplies.cloth_count > 0:
+        if state.resources.free_bag_slots < 1:
+            log('No free bag slots to hold a crafted bandage; not casting')
+            break
+        before = state.mage_supplies.cloth_count
+        driver.chat('/cast "Linen Bandage"')
+        state = fresh(state, 4.0)
+        if state.mage_supplies is None:
+            break
+        casts += 1
+        if state.mage_supplies.cloth_count < before:
+            if guid and name:
+                memory = load_memory(guid, name, memory_root)
+                if memory is None or not memory.known:
+                    save_memory(guid, name,
+                                FirstAidMemory(True, memory.last_visit
+                                               if memory else 0.0),
+                                memory_root)
+                    log('First Aid knowledge confirmed by crafting; '
+                        'learn visit no longer needed')
+            log(f'First aid: linen cloth {before}->'
+                f'{state.mage_supplies.cloth_count}, bandage stack '
+                f'{state.mage_supplies.bandage_quantity}')
+            continue
+        log('Linen Bandage cast produced no verified item change; '
+            'First Aid may still be unlearned; not repeating this rest')
+        break
+    return state
+
+
+def first_aid_trainer(*, spawns, map_id, origin, radius=FIRST_AID_VISIT_RADIUS,
+                      trainers=FIRST_AID_TRAINERS):
+    """Nearest verified First Aid trainer spawn inside the detour radius."""
+    best = None
+    best_distance = None
+    for candidate in trainers:
+        for spawn in spawns.find(candidate.entry, map_id, 100):
+            distance = origin.distance_to(spawn.position)
+            if distance <= radius and (best_distance is None
+                                       or distance < best_distance):
+                best = candidate._replace(position=spawn.position)
+                best_distance = distance
+    return best
+
+
+def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
+                    set_native_status, report, log,
+                    memory_root=None, clock=time):
+    """Learn First Aid once from a verified trainer; never break questing."""
+    try:
+        state, current = location()
+        if state.player.level < FIRST_AID_MIN_LEVEL:
+            return
+        guid, name = state.player.guid, state.player.name
+        memory = load_memory(guid, name, memory_root)
+        if memory is not None and (memory.known or
+                clock() - memory.last_visit < FIRST_AID_RETRY_SECONDS):
+            return
+        trainer = first_aid_trainer(spawns=db, map_id=current.map_id,
+                                    origin=current.position)
+        if trainer is None:
+            return
+        set_native_status('train')
+        hud.set(goal=f'Learn First Aid at {trainer.name}',
+                action='Navigating to First Aid trainer')
+        log(f'First Aid visit: {trainer.name} ({trainer.entry}); '
+            'verified realm spawn')
+        visit_service_npc(npc_name=trainer.name, npc_id=trainer.entry,
+                          pid=pid, capture=cap, driver=driver, nav=nav,
+                          spawns=db, visit=visit_npc,
+                          destination_hint=trainer.position, log=log)
+        bought = train_available_mage_spells(
+            npc_name=trainer.name, npc_id=trainer.entry, capture=cap,
+            driver=driver, log=log, max_spells=4,
+            name_filter=first_aid_service)
+        report['first_aid_services'] = list(bought)
+        learned = any(str(item).lower().startswith('first aid')
+                      for item in bought)
+        save_memory(guid, name,
+                    FirstAidMemory(known=learned, last_visit=clock()),
+                    memory_root)
+        if learned:
+            log('First Aid learned; linen bandage crafting policy active')
+        elif bought:
+            log(f'First Aid trainer purchased: {", ".join(bought)}')
+    except (OSError, RuntimeError, ValueError, TimeoutError,
+            LiveControlError) as exc:
+        log(f'First Aid visit deferred: {exc}')

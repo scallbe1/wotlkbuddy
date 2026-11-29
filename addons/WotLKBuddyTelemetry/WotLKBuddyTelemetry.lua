@@ -1272,11 +1272,16 @@ local function tickData()
         end
     end
     -- Distinguish an empty list from an incomplete/filtered trainer scan.
-    if ClassTrainerFrame and ClassTrainerFrame:IsShown() and
+    -- N = class trainer frame; N2 = generic (profession) trainer frame.
+    local trainerFrameKind = 0
+    if ClassTrainerFrame and ClassTrainerFrame:IsShown() then trainerFrameKind = 1
+    elseif TrainerFrame and TrainerFrame:IsShown() then trainerFrameKind = 2 end
+    if trainerFrameKind > 0 and
             GetNumTrainerServices and GetTrainerServiceInfo then
         local services,audit = trainerServiceRows()
         local function header(count)
-            return table.concat({'N','1',tostring(count),unpack(audit)}, '\t')
+            return table.concat({trainerFrameKind==2 and 'N2' or 'N','1',
+                tostring(count),unpack(audit)}, '\t')
         end
         local needed = string.len(header(#services))+1
         for _, row in ipairs(services) do needed = needed+string.len(row)+1 end
