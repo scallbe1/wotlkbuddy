@@ -241,6 +241,15 @@ def neutral_quest_target(state,quest_entries):
                 and creature_entry_from_guid(state.player.target_guid)==target.entry_id)
 
 
+def uncertain_near_pull(unknown,chosen_guid,position,plan):
+    """Unknown creatures near the player or any likely linked mob are risk,
+    not silent omissions. Mage prefers isolated pulls."""
+    return [m for m in unknown if m.guid != chosen_guid and
+            abs(m.position.z - position.z) <= 8 and
+            (m.position.distance_to(position.position) <= 18 or
+             any(m.position.distance_to(e.position) <= 16 for e in plan.enemies))]
+
+
 def survey_pull(*,initial,capture,driver,player_position,target_position,quest_entries=(),
                 log=lambda _:None,sleep=real_sleep):
     """Survey red targets around the current firing position; restore exact GUID."""
@@ -279,11 +288,7 @@ def survey_pull(*,initial,capture,driver,player_position,target_position,quest_e
         except (OSError,ValueError,RuntimeError):
             return state,PullPlan(False,(),'target position unavailable after spatial survey')
         plan=assess_encounter(state.player,state.resources,position.position,chosen,enemies,quest_entries)
-        # Unknown creatures near player or any likely linked mob are risk,
-        # not silent omissions. Mage prefers isolated pulls.
-        uncertain=[m for m in unknown if m.guid!=chosen_guid and abs(m.position.z-position.z)<=8 and
-                   (m.position.distance_to(position.position)<=18 or
-                    any(m.position.distance_to(e.position)<=16 for e in plan.enemies))]
+        uncertain=uncertain_near_pull(unknown,chosen_guid,position,plan)
         if uncertain:
             plan=PullPlan(False,plan.enemies,'unclassified creature near potential pull: '+
                           ', '.join(str(m.entry) for m in uncertain))
@@ -295,10 +300,7 @@ def survey_pull(*,initial,capture,driver,player_position,target_position,quest_e
                 return state,plan
             return assess_linked_pull(state,plan,chosen,driver,awareness,quest_entries,log)
         elif plan.allowed and len(plan.enemies)==1 and not neutral_quest_target(
-                state,quest_entries) and pull_is_required(
-                driver,plan.enemies[0],quest_entries):
-            # A required isolated target with a hostile close enough to run to it:
-            # sheep the escort before damage instead of reacting mid-fight.
+                state,quest_entries) and pull_is_required(driver,plan.enemies[0],quest_entries):
             return sheep_first_pull(state,plan,chosen,enemies,driver,awareness,
                                     quest_entries,log)
         log(f'Object encounter: {len(enemies)} red, {len(unknown)} unknown, '
