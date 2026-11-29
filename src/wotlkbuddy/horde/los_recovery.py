@@ -7,7 +7,7 @@ Never infer that movement alone guarantees LOS: combat must recheck damage.
 """
 from __future__ import annotations
 
-from math import hypot, isfinite
+from math import atan2, cos, hypot, isfinite, pi, sin
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.world_travel import validate_nav_path
@@ -74,3 +74,52 @@ def detour_firing_approach(nav, *, map_id: int, player: Vec3,
                 and abs(point.z-player.z) <= 6.0):
             return tuple(path[:i+1])
     return None
+
+
+def orbit_firing_position(nav, *, map_id: int, player: Vec3,
+                          target: Vec3, attempt: int,
+                          ring_yards: float = 14.0,
+                          max_route_yards: float = 55.0
+                          ) -> tuple[Vec3, ...] | None:
+    """Route completely around a building to a ring point with a firing line.
+
+    A target standing inside a house gives Detour only a partial path that
+    stubs against the near wall, so the route toward it is not trusted here.
+    Instead sample a ring point around the structure — left first, then
+    right, the way a player flanks to find a doorway — and require a
+    complete navmesh route to that point. Reaching the point is not LOS:
+    combat must still verify damage.
+    """
+    if attempt not in (0, 1) or not 0 <= map_id <= 9999:
+        raise ValueError('Invalid orbit attempt or map')
+    nearest = getattr(nav, 'nearest_point', None)
+    clearance = getattr(nav, 'segment_clear', None)
+    if not callable(nearest) or not callable(clearance):
+        return None
+    heading = atan2(player.y-target.y, player.x-target.x)
+    # Rotating the target->player vector clockwise points at the player's
+    # left flank, so attempt 0 circles left (the observed doorway side)
+    # and attempt 1 falls back to the right flank.
+    angle = heading + (-pi/2 if attempt == 0 else pi/2)
+    desired = Vec3(target.x+ring_yards*cos(angle),
+                   target.y+ring_yards*sin(angle), target.z)
+    try:
+        point = nearest(map_id, desired)
+        if (not isinstance(point, Vec3)
+                or not all(isfinite(v) for v in (point.x, point.y, point.z))
+                or point.distance_to(desired) > 5.0):
+            return None
+        distance = hypot(point.x-target.x, point.y-target.y)
+        if not 6.0 <= distance <= 22.0 or abs(point.z-target.z) > 6.0:
+            return None
+        raw = nav.find_path(map_id, player, point)
+        if not raw or raw[-1].distance_to(point) > 3.0:
+            return None
+        legs = validate_nav_path(raw, player, point,
+                                 max_distance=max_route_yards, max_step=5.0)
+        for a, b in zip(legs, legs[1:]):
+            if not clearance(map_id, a, b):
+                return None
+    except (LiveControlError, RuntimeError, OSError, ValueError, TimeoutError):
+        return None
+    return tuple(legs)
