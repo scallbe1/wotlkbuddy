@@ -8,6 +8,7 @@ from wotlkbuddy.horde import profile
 from wotlkbuddy.horde.profile import (
     HordeProfileError, load_horde_profile, load_horde_vendor_catalog,
     native_profiles_root, select_quest_profile,
+    choose_quest_profile,
 )
 
 
@@ -37,6 +38,21 @@ def test_unmigrated_route_uses_original_loader(monkeypatch, tmp_path, level, rac
     monkeypatch.setattr(profile, 'select_profile_from_loader', imported)
     assert select_quest_profile(tmp_path, level=level, race=race,
                                 class_name=cls) == expected
+
+
+def test_level_band_switch_keeps_profile_holding_active_journal_quests(monkeypatch, tmp_path):
+    barrens = tmp_path / 'Horde' / 'barrens.xml'
+    barrens.parent.mkdir(parents=True)
+    barrens.write_text('<HBProfile><Quests><Quest Id="787" Name="X"/></Quests></HBProfile>',
+                       encoding='utf-8')
+    monkeypatch.setattr(profile, 'select_profile_from_loader',
+                        lambda root, *, level, race, class_name: barrens)
+    # Run 20261129-081239: level 13 with quest 398 still in the journal must
+    # stay on Tirisfal instead of idling on the Barrens band.
+    assert choose_quest_profile(tmp_path, level=13, journal_quest_ids=(398,)) == \
+        native_profiles_root() / 'Horde/Starter/Tirisfal-Glades-1-12.xml'
+    assert choose_quest_profile(tmp_path, level=13) == barrens
+    assert choose_quest_profile(tmp_path, level=13, journal_quest_ids=(787,)) == barrens
 
 
 def test_missing_native_data_fails_explicitly(monkeypatch, tmp_path):
