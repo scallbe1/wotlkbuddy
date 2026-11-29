@@ -203,7 +203,8 @@ def run_route(services, *, distance_status, destination_status, on_threat,
                     continue
                 # Sharp corners or a final close approach use the original
                 # precise movement routine, including measured wall recovery.
-        from wotlkbuddy.live.travel_waypoint import execute_waypoint, corner_arrival_yards
+        from wotlkbuddy.live.travel_waypoint import (
+            execute_waypoint, corner_arrival_yards, height_floor_exceeded)
         leg_arrival=corner_arrival_yards(state.waypoints,index,arrival_yards,ghost_only=ghost_only,log=notify)
         rerouted = execute_waypoint(
             state, waypoint, index=index, waypoint_count=len(state.waypoints)-1,
@@ -218,14 +219,15 @@ def run_route(services, *, distance_status, destination_status, on_threat,
             index=1
             state.reached=0
             continue
-        if abs(state.world.z - waypoint.z) > 5:
+        dxy = _distance_xy(state.world.position, waypoint)
+        if height_floor_exceeded(dxy, abs(state.world.z - waypoint.z)):
             # Include the live-vs-mesh height disagreement so a failed
             # route can be diagnosed without guessing a different floor.
             raise LiveControlError(
                 f'Waypoint {index} is on another height/floor: '
                 f'live z={state.world.z:.2f}, Detour z={waypoint.z:.2f}, '
                 f'delta={state.world.z-waypoint.z:+.2f}y, '
-                f'XY remaining={_distance_xy(state.world.position, waypoint):.2f}y')
+                f'XY remaining={dxy:.2f}y')
         state.reached += 1
         if index == len(state.waypoints)-1 or index % 4 == 0:
             notify(f'World waypoint {index}/{len(state.waypoints)-1} reached; '
