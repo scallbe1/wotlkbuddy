@@ -80,7 +80,10 @@ def save_memory(guid, name, memory, root=None):
 
 def first_aid_service(name, rank):
     label = (name or '').strip().lower()
-    return label in ('first aid', 'linen bandage')
+    # A class trainer sells the skill as 'Apprentice First Aid'; the
+    # profession frame lists 'First Aid' and its recipes by bandage name.
+    return (label in ('first aid', 'linen bandage') or
+            label.endswith('first aid'))
 
 
 def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,

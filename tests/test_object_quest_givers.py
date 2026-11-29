@@ -214,3 +214,40 @@ def test_object_visit_error_defers_without_killing_run(monkeypatch):
         raise LiveControlError('No verified nearby spawn of Wanted! (711)')
     accepted, visits, logs = _sweep(monkeypatch, objects=near, visit=boom)
     assert any('unavailable' in line and 'deferring' in line for line in logs)
+
+
+def test_target_npc_accepts_object_guid_series():
+    from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable, target_npc
+    obj = NS(truncated=False, player=NS(guid='p', dead=False, in_combat=False,
+               target_name='', target_guid='0xF150000016380001'))
+    lines = []
+    driver = NS(chat=lambda _c: None, emergency_stop_requested=lambda: False,
+                wow_is_foreground=lambda: True)
+    times = [0.0]
+    state = target_npc('Wanted!', 711, 'p', lambda: obj, driver,
+                       lambda d: times.append(times[-1] + d),
+                       lambda: times[-1], lines.append, object_giver=True)
+    assert state is obj
+    assert lines[0] == 'Targeting Wanted! (entry 711)'
+    assert 'Target confirmed: Wanted!' in lines
+    import pytest
+    with pytest.raises(NpcTargetUnavailable):
+        target_npc('Wanted!', 711, 'p', lambda: obj, driver,
+                   lambda d: times.append(times[-1] + d),
+                   lambda: times[-1], lines.append)
+
+
+def test_accept_guard_trusts_object_targets_by_guid_series():
+    from wotlkbuddy.horde.quest_offers import accept_npc_offers
+    import pytest
+    st = NS(sequence=1, truncated=False, quests=[], dialog=None,
+            player=NS(guid='p', level=12, dead=False, in_combat=False,
+                      target_name='', target_guid='0xF150000016380001'))
+    driver = NS(emergency_stop_requested=lambda: False,
+                wow_is_foreground=lambda: True)
+    with pytest.raises(LiveControlError, match='telemetry missing'):
+        accept_npc_offers(npc_name='Wanted!', npc_id=711, capture=lambda: st,
+                          driver=driver, object_giver=True)
+    with pytest.raises(LiveControlError, match='changed during quest'):
+        accept_npc_offers(npc_name='Wanted!', npc_id=711, capture=lambda: st,
+                          driver=driver)

@@ -49,6 +49,10 @@ def test_service_filter_matches_first_aid_only():
     assert first_aid.first_aid_service('First Aid', '')
     assert first_aid.first_aid_service('First Aid', 'Apprentice')
     assert first_aid.first_aid_service('Linen Bandage', '')
+    # A class trainer lists the skill as 'Apprentice First Aid' (empty rank);
+    # that was the exact label missed on the live Neela visit.
+    assert first_aid.first_aid_service('Apprentice First Aid', '')
+    assert not first_aid.first_aid_service('Heavy Linen Bandage', '')
     assert not first_aid.first_aid_service('Frostbolt', 'Rank 2')
 
 

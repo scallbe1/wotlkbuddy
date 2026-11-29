@@ -73,7 +73,7 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
             return after_town_service(result,memory=memory,map_id=map_id,
                 spawns=spawns,capture=capture,driver=driver,
                 world_position=world_position,guard=guard,log=log,now=now,
-                sleep=sleep,retarget=retarget)
+                sleep=sleep,retarget=retarget,nav=nav)
         if now()-started>=450:
             break
         log(f'Town service travel: {npc_name} ({npc_id}), {distance:.1f}y remaining; using verified staged route')
@@ -94,7 +94,7 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
 
 
 def after_town_service(state,*,memory,map_id,spawns,capture,driver,
-                       world_position,guard,log,now,sleep,retarget=None):
+                       world_position,guard,log,now,sleep,retarget=None,nav=None):
     """Refresh the hearth bind at an innkeeper standing beside the service.
 
     Fail-open: a bind problem never undoes the completed vendor, trainer or
@@ -112,6 +112,14 @@ def after_town_service(state,*,memory,map_id,spawns,capture,driver,
             return state
         log(f'Town service done: walking to {inn["name"]} (entry {inn["entry"]}) to set the hearthstone')
         try:
+            if nav is not None:
+                # Binding needs real proximity: /targetexact reaches through
+                # walls but interact does not, so walk to the innkeeper first.
+                from wotlkbuddy.horde.npc_visit import visit_npc
+                state=visit_npc(npc_name=inn['name'],npc_id=inn['entry'],
+                    pid=_actual,capture=capture,driver=driver,nav=nav,
+                    spawns=spawns,radius=BIND_PROXIMITY_RADIUS,
+                    destination_hint=inn['position'],log=log)
             state=bind_hearth_at_innkeeper(npc_name=inn['name'],npc_id=inn['entry'],
                 map_id=map_id,memory=memory,capture=capture,driver=driver,
                 log=log,now=now,sleep=sleep)
