@@ -37,6 +37,24 @@ class ExtensionTests(unittest.TestCase):
         self.assertIsNone(state.combat_target.reaction)
         self.assertIsNone(state.mage_supplies)
 
+    def test_bandage_and_cloth_fields_parsed(self):
+        p=(b'P\tAarr\t'+GUID.encode()+
+           b'\t4\t60\t60\t0\t0\t0.4\t0.6\t2\t12\tDeathknell\t\t\n')
+        state=parse_payload(p+b'X\t1\t1\t0\t5\t-1\t0\t0\t0\t1\t5350'
+            b'\t-1\t0\t0\t0\t0\t6\t1251\t3\t12\n',2)
+        self.assertEqual(state.mage_supplies.bandage_quantity,3)
+        self.assertEqual(state.mage_supplies.bandage_item_id,1251)
+        self.assertEqual((state.mage_supplies.bandage_bag,
+                          state.mage_supplies.bandage_slot),(0,6))
+        self.assertEqual(state.mage_supplies.cloth_count,12)
+
+    def test_bandage_location_must_agree_with_count(self):
+        p=(b'P\tAarr\t'+GUID.encode()+
+           b'\t4\t60\t60\t0\t0\t0.4\t0.6\t2\t12\tDeathknell\t\t\n')
+        with self.assertRaises(ValueError):
+            parse_payload(p+b'X\t1\t1\t0\t5\t-1\t0\t0\t0\t1\t5350'
+                b'\t-1\t0\t0\t0\t0\t6\t1251\t0\t12\n',2)
+
     def test_bad_supply_location_rejected(self):
         p=(b'P\tAarr\t'+GUID.encode()+
            b'\t4\t60\t60\t0\t0\t0.4\t0.6\t2\t12\tDeathknell\t\t\n')
