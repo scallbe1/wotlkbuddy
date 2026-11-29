@@ -128,7 +128,7 @@ def nearby_profile_quest_givers(
             continue
         rule=metadata.get(step.quest_id)
         if rule is not None and not quest_eligible(metadata,rule,telemetry,in_journal,completed):
-            _skip(step, 'realm level/chain rules say not eligible now')
+            _skip(step, 'realm level/race rules say not eligible now')
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,

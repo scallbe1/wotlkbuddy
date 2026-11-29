@@ -33,6 +33,7 @@ class QuestSession:
     hunt_memory: dict = field(default_factory=dict)
     hearth_memory: dict = field(default_factory=dict)
     local_offer_memory: dict = field(default_factory=dict)
+    recovery_offer_memory: dict = field(default_factory=dict)
     training_route_memory: dict = field(default_factory=dict)
     repair_route_memory: dict = field(default_factory=dict)
     quest_deferrals: dict = field(default_factory=dict)
@@ -43,6 +44,10 @@ class QuestSession:
     def phase(self, mode: str) -> dict:
         self.args._hunt_memory = self.hunt_memory
         self.args._hearth_memory = self.hearth_memory
+        # The recovery-offer memo (per-giver walk cooldowns) must survive
+        # across phases; a child-namespace dict would reset every cycle and
+        # re-walk a giver that just declined.
+        self.args._recovery_offer_memory = self.recovery_offer_memory
         child = argparse.Namespace(**vars(self.args))
         child.only = mode
         child._continuous_training_check = mode == 'objectives'
@@ -274,7 +279,18 @@ class QuestSession:
             log_console(f'Continuous quest cycle {cycle}/{self.args.max_cycles}: '
                   'refreshing journal and objectives')
             report = self.guarded_phase('objectives', cycle)
-            if report is not None and self.handle_objectives(report, cycle):
+            if report is None:
+                # The hunt declined this cycle (blocked route, deferred
+                # objective).  Staying idle while the journal could still
+                # gain an unaccepted profile quest is how a stalled camp
+                # transit starves the rest of the zone; give catch-up the
+                # cycle instead.  The 120s deferral keeps the blocked
+                # objective from hogging every later cycle.
+                offers = self.guarded_phase('quests', cycle)
+                if offers is not None:
+                    self.handle_offers(offers, cycle)
+                continue
+            if self.handle_objectives(report, cycle):
                 offers = self.guarded_phase('quests', cycle)
                 if offers is not None:
                     self.handle_offers(offers, cycle)

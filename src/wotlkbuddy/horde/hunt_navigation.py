@@ -20,6 +20,44 @@ def verify_replan_position(state,world_position,pid,guid,map_id):
     return measured
 
 
+CAMP_PARTIAL_GAIN_YARDS = 25.0
+
+
+def camp_transit_legs(path, position, dest, last_partial_gap, validate, log,
+                      *, max_step=18.0):
+    """Validate a camp route, accepting a verified partial prefix once gained.
+
+    Detour's mesh can end short of a distant camp (wall, bridge, mesh seam)
+    while every reachable corner still shortens the trip.  Walking that
+    prefix and re-planning from the measured endpoint is a real route; a
+    second plan that fails to close the gap by a meaningful margin proves a
+    genuine mesh obstruction.  That typed failure defers the quest like any
+    other route obstruction instead of stalling every later cycle.
+    """
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    try:
+        legs = validate(path, position, dest, max_step=max_step, max_distance=6000)
+        return legs, None
+    except LiveControlError as exc:
+        if 'partial path' not in str(exc) or len(path) < 2:
+            raise
+    endpoint = path[-1]
+    gap = endpoint.distance_to(dest)
+    remaining = hypot(position.x - dest.x, position.y - dest.y)
+    approaching = hypot(endpoint.x - dest.x, endpoint.y - dest.y)
+    if approaching >= remaining:
+        raise EncounterRouteUnavailable(
+            'Navmesh route does not reach the quest destination (partial path)')
+    if last_partial_gap is not None and gap > last_partial_gap - CAMP_PARTIAL_GAIN_YARDS:
+        raise EncounterRouteUnavailable(
+            'Navmesh mesh gap short of the quest destination stops shrinking; '
+            'route needs a different approach')
+    legs = validate(path, position, endpoint, max_step=max_step, max_distance=6000)
+    log(f'Partial mesh route toward camp: verified prefix ends {gap:.0f}y from '
+        f'destination; walking it and re-planning from there')
+    return legs, gap
+
+
 def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None,
                   pid, guid, quest_id, capture, driver, nav, world_position,
                   guard, fresh, travel, max_seconds, now, started, log) -> ClientTelemetry:
@@ -34,6 +72,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
     displacement_replans = 0
     height_limit = 1
     camp_recovery = None
+    last_partial_gap = None
     precise = approach_path is not None
     while True:
         if now()-started >= max_seconds:
@@ -52,9 +91,15 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             return s
         path = approach_path if approach_path is not None else nav.find_path(world.map_id, world.position, dest)
         approach_path = None
-        legs = validate_nav_path(
-            path, world.position, dest, max_step=5.0 if precise else 18.0,
-            max_distance=6000 if camp_transit else 800)
+        if camp_transit:
+            legs, last_partial_gap = camp_transit_legs(
+                path, world.position, dest, last_partial_gap,
+                validate_nav_path, log,
+                max_step=5.0 if precise else 18.0)
+        else:
+            legs = validate_nav_path(
+                path, world.position, dest, max_step=5.0 if precise else 18.0,
+                max_distance=800)
         if camp_transit:
             from wotlkbuddy.horde.return_turnin import delivery_legs
             segments=delivery_legs(legs)

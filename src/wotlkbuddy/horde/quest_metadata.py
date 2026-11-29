@@ -40,14 +40,18 @@ class QuestMetadata:
 
     def character_eligible(self,state):
         level=state.player.level
-        race,cls=character_tokens(state)
+        race,_cls=character_tokens(state)
         def mask_allows(mask,token,ids):
             return not mask or (token in ids and bool(mask & (1<<(ids[token]-1))))
+        # The live realm enforces MinLevel/MaxLevel/QuestLevel/AllowableRaces
+        # and nothing else: its quest_template has no class column, and class
+        # quests here are separate quest IDs already gated by profile <If>
+        # conditions.  A static class mask can therefore only produce false
+        # negatives against this realm, so it is deliberately not applied.
         return (self.quest_type!=1 and level>=self.minimum
                 and (not self.maximum or level<=self.maximum)
                 and (self.level<=0 or self.level<=level)
-                and mask_allows(self.races,race,RACES)
-                and mask_allows(self.classes,cls,CLASSES))
+                and mask_allows(self.races,race,RACES))
 
     def previous_ready(self,active,done):
         return (self.previous==0 or
@@ -68,17 +72,21 @@ class QuestCatalog(dict):
                 self.groups.setdefault(rule.exclusive_group,set()).add(qid)
 
     def eligible(self,rule,state,active,done):
-        if not rule.character_eligible(state):
-            return False
-        group=rule.exclusive_group
-        if group>0 and (self.groups.get(group,set())-{rule.quest_id}) & (active|done):
-            return False
-        previous=set(self.previous_links.get(rule.quest_id,()))
-        if rule.previous:
-            previous.add(rule.previous)
-        if not previous:
-            return True
-        return any(self.predecessor_ready(p,active,done) for p in previous)
+        """Realm-enforced gates only: level and race.
+
+        Static upstream chain/class/exclusive-group facts are NOT enforced at
+        runtime because this realm has no chain tables and no class/group
+        columns to match them — the static file can only starve quests that
+        the live NPC offers right now.  A stale example: 'A Rogue's Deal' is
+        quest 590 here, but the upstream chain marks it after legacy quest 8,
+        which this realm treats as an independent duplicate.  Enforcing that
+        link left Calvin Montague un-offerable forever even while he stood in
+        Brill with the quest available.  Quest ORDER remains enforced where it
+        is real: the profile's earlier-same-giver rule (pending turn-ins and
+        profile step order) still gates successors, and every offer is
+        finally validated against live gossip before acceptance.
+        """
+        return rule is not None and rule.character_eligible(state)
 
     def predecessor_ready(self,p,active,done):
         if p<0:

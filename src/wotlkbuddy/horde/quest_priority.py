@@ -177,14 +177,26 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
 
 @contextmanager
 def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic):
-    """Remember only typed temporary route failures, not telemetry/focus errors."""
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    """Remember only verified temporary hunt failures, not telemetry/focus errors.
+
+    Typed route obstructions always defer.  A recoverable hunt failure whose
+    message matches the hunt-retry markers (partial mesh route, exhausted
+    camp segments, no forward progress, …) also defers: repeating the same
+    blocked objective every cycle is how a run idled with other profile
+    quests still available.
+    """
+    from wotlkbuddy.horde.hunt_routes import (EncounterRouteUnavailable,
+                                              recoverable_hunt_failure)
+    from wotlkbuddy.live.control import LiveControlError
     try:
         yield
-    except EncounterRouteUnavailable:
+    except (EncounterRouteUnavailable, LiveControlError) as exc:
+        if not isinstance(exc, EncounterRouteUnavailable) \
+                and not recoverable_hunt_failure(exc):
+            raise
         if isinstance(memory,dict):
             quest=next((q for q in state.quests if q.quest_id==quest_id and not q.complete),None)
             if quest is not None:
                 memory[(state.player.guid,quest_id)]=(now()+120.,state.player.level,quest_progress(quest))
-                log(f'Quest {quest_id}: temporary route obstruction; deprioritized for 120s while other objectives are available')
+                log(f'Quest {quest_id}: temporary hunt obstruction; deprioritized for 120s while other objectives are available')
         raise

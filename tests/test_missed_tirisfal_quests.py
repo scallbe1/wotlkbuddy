@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.profile import HordeProfile,OrderStep,load_horde_profile,native_profiles_root
 from wotlkbuddy.horde.missed_quests import recovery_offers
-from wotlkbuddy.horde.quest_metadata import QuestMetadata,read_quest_metadata
+from wotlkbuddy.horde.quest_metadata import QuestCatalog,QuestMetadata,read_quest_metadata
 
 
 def fixture():
@@ -41,7 +41,9 @@ def test_arbitrary_profile_character_and_level_based_ranking():
     rules={701:meta(701,3,800,32,1024),702:meta(702,7),
            703:meta(703,12),704:meta(704,5,999),705:meta(705,1),706:meta(706,1)}
     found=recovery_offers(p,s,c,db,{},now=1000,metadata=rules)
-    assert [o.quest_ids for o in found]==[frozenset({701}),frozenset({702})]
+    # The realm gates only level and race, so quest 704's stale 'previous=999'
+    # chain id no longer suppresses it; ranking is by profile opportunity.
+    assert [o.quest_ids for o in found]==[frozenset({701}),frozenset({704}),frozenset({702})]
     assert found[0].giver.distance==300
 
 
@@ -68,15 +70,19 @@ def test_calvin_followup_is_not_excluded_by_quest_id():
     assert 590 not in ids(recovery_offers(p,s,c,db,{},now=1000,metadata={}))
 
 
-def test_server_metadata_reads_actual_ids_and_checks_masks_and_dependencies(tmp_path):
+def test_server_metadata_reads_actual_ids_and_checks_level_and_race(tmp_path):
     path=tmp_path/'QuestMetadata.local.tsv'
     path.write_text('701\t1\t5\t0\t32\t1024\t800\t0\t2\n',encoding='utf8')
     rule=read_quest_metadata(path)[701]
     _,s,_,_=fixture()
-    assert rule.permits(s,set(),{800})
-    assert not rule.permits(s,set(),set())
+    assert rule.character_eligible(s)
+    # This realm has no class column, so the class token cannot gate an
+    # offer; and the live-eligibility path ignores the stale 'previous' id.
     s.resources.class_token='MAGE'
-    assert not rule.permits(s,set(),{800})
+    assert rule.character_eligible(s)
+    assert QuestCatalog({701:rule}).eligible(rule,s,set(),set())
+    s.player.level=4
+    assert not rule.character_eligible(s)
     path.write_text('invalid\n',encoding='utf8')
     import pytest
     with pytest.raises(ValueError):
