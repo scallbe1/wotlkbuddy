@@ -59,3 +59,29 @@ def test_blocked_inventory_does_not_fall_through_to_quest_offers():
     result = s.run()
     assert result['status'] == 'bag_space_blocked'
     s.progress.assert_called_once()
+
+
+def test_real_hunt_yields_when_corpse_loot_fills_last_slot():
+    from wotlkbuddy.horde.combat import _run_hunt
+
+    before, after = frame(2), frame(0)
+    objectives = NS(current=Mock(return_value=(object(), object())))
+    rest = Mock()
+    attack = Mock()
+    services = NS(
+        progress=NS(kills=0), objectives=objectives, routes=NS(),
+        loot_stats=NS(), blocked=NS(), unhittable_guids=set(),
+        unhittable_positions=[], telemetry=NS(
+            guard=Mock(), fresh=Mock(), qlog=Mock(), rest=rest, buffs=Mock()),
+        navigate=Mock(), clear_remaining_aggro=Mock(), attack=attack,
+        loot=Mock(), drain_travel_corpses=Mock(return_value=after))
+    with pytest.raises(BagSpaceRequired) as blocked:
+        _run_hunt(services=services, profile=None, quest_id=376, pid=1,
+                  capture=lambda: before, driver=Mock(), nav=Mock(), spawns=Mock(),
+                  max_kills=18, sleep=Mock(), now=Mock(), log=Mock(),
+                  target_xyz=Mock(), world_position=Mock(), collect_items=True,
+                  reference_search_points=())
+    assert blocked.value.free_slots == 0
+    services.drain_travel_corpses.assert_called_once_with(before)
+    rest.assert_not_called()
+    attack.assert_not_called()
