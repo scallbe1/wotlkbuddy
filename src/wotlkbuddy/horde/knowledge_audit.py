@@ -9,22 +9,14 @@ trainer/First-Aid audits already prove, and says UNCONFIRMED out loud for
 anything they do not prove — an unproven ability is never assumed held
 and never called missing from memory either.
 """
-from wotlkbuddy.combat.mage_hotbar import MAGE_ACTIONS
+from wotlkbuddy.combat.mage_hotbar import eligible_mage_actions
 from wotlkbuddy.horde import first_aid, training_goals
-
-
-MAGE_MIN_LEVEL = {
-    'Fireball': 1, 'Frost Armor': 1, 'Frostbolt': 4,
-    'Conjure Water': 4, 'Fire Blast': 6, 'Conjure Food': 6,
-    'Polymorph': 8, 'Arcane Intellect': 8, 'Frost Nova': 10,
-}
 
 
 def _hotbar_line(state) -> str:
     names = {name for row in (state.visible_hotbar or ())
              if len(row) == 4 and (name := row[3])}
-    expected = [spell for spell in MAGE_ACTIONS
-                if state.player.level >= MAGE_MIN_LEVEL[spell]]
+    expected = eligible_mage_actions(state.player.level)
     missing = [spell for spell in expected if spell not in names]
     held = len(expected) - len(missing)
     return (f'Startup audit (level {state.player.level}): hotbar {held}/'
