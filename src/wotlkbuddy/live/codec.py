@@ -306,6 +306,7 @@ class BagArmor:
     score: int
     equippable: bool
     name: str
+    stats: str = ''
 
 
 @dataclass(frozen=True)
@@ -314,6 +315,68 @@ class EquippedArmor:
     item_id: int
     item_level: int
     score: int
+    name: str = ''
+    stats: str = ''
+
+
+_STAT_PREFIXES = frozenset(('SPD', 'INT', 'SPI', 'STA', 'HST', 'CRT'))
+
+
+def _stat_str_ok(text: str) -> bool:
+    """Compact caster-stat tokens from the addon, e.g. 'SPD23,INT15,HST6'."""
+    if not text:
+        return True
+    if len(text) > 96:
+        return False
+    for token in text.split(','):
+        digits = token[3:]
+        if token[:3] not in _STAT_PREFIXES or not digits or digits == '-':
+            return False
+        if len(digits) > 5 or not digits.lstrip('-').isdigit():
+            return False
+    return True
+
+
+def _parse_bag_armor_row(parts, bag_armor):
+    if len(parts) not in (10, 11):
+        raise TelemetryError('Invalid bag armor record')
+    try:
+        bag, slot, item_id, inventory_slot, level, required, score = map(
+            int, parts[1:8])
+    except ValueError as exc:
+        raise TelemetryError('Malformed bag armor record') from exc
+    key = (bag, slot)
+    stats = parts[10] if len(parts) == 11 else ''
+    if (not 0 <= bag <= 4 or not 1 <= slot <= 36 or
+            not 1 <= item_id < 2**31 or inventory_slot not in
+            (1, 3, 5, 6, 7, 8, 9, 10, 15, 16) or
+            not 0 <= level <= 1000 or not 0 <= required <= 100 or
+            not 0 <= score <= 1000000 or parts[8] not in ('0', '1') or
+            not parts[9] or len(parts[9]) > 55 or
+            not _stat_str_ok(stats) or key in bag_armor):
+        raise TelemetryError('Invalid or duplicate bag armor')
+    bag_armor[key] = BagArmor(bag, slot, item_id, inventory_slot,
+                              level, required, score, parts[8] == '1',
+                              parts[9], stats)
+
+
+def _parse_equipped_armor_row(parts, worn_armor):
+    if len(parts) not in (5, 7):
+        raise TelemetryError('Invalid equipped armor record')
+    try:
+        slot, item_id, level, score = map(int, parts[1:5])
+    except ValueError as exc:
+        raise TelemetryError('Malformed equipped armor record') from exc
+    name = parts[5] if len(parts) == 7 else ''
+    stats = parts[6] if len(parts) == 7 else ''
+    if (slot not in (1, 3, 5, 6, 7, 8, 9, 10, 15, 16) or
+            not 1 <= item_id < 2**31 or
+            not 0 <= level <= 1000 or not 0 <= score <= 1000000 or
+            (len(parts) == 7 and (not name or len(name) > 55)) or
+            not _stat_str_ok(stats) or
+            slot in worn_armor):
+        raise TelemetryError('Invalid or duplicate equipped armor')
+    worn_armor[slot] = EquippedArmor(slot, item_id, level, score, name, stats)
 
 
 @dataclass(frozen=True)
@@ -1157,37 +1220,9 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
         elif parts[0] == 'IQ':
             parse_item_quest_starter(parts,item_quest_starters)
         elif parts[0] == 'U':
-            if len(parts) != 10:
-                raise TelemetryError('Invalid bag armor record')
-            try:
-                bag, slot, item_id, inventory_slot, level, required, score = map(
-                    int, parts[1:8])
-            except ValueError as exc:
-                raise TelemetryError('Malformed bag armor record') from exc
-            key = (bag, slot)
-            if (not 0 <= bag <= 4 or not 1 <= slot <= 36 or
-                    not 1 <= item_id < 2**31 or inventory_slot not in
-                    (1, 3, 5, 6, 7, 8, 9, 10, 15, 16) or
-                    not 0 <= level <= 1000 or not 0 <= required <= 100 or
-                    not 0 <= score <= 1000000 or parts[8] not in ('0','1') or
-                    not parts[9] or len(parts[9]) > 55 or key in bag_armor):
-                raise TelemetryError('Invalid or duplicate bag armor')
-            bag_armor[key] = BagArmor(bag, slot, item_id, inventory_slot,
-                                      level, required, score, parts[8] == '1',
-                                      parts[9])
+            _parse_bag_armor_row(parts, bag_armor)
         elif parts[0] == 'W':
-            if len(parts) != 5:
-                raise TelemetryError('Invalid equipped armor record')
-            try:
-                slot, item_id, level, score = map(int, parts[1:])
-            except ValueError as exc:
-                raise TelemetryError('Malformed equipped armor record') from exc
-            if (slot not in (1, 3, 5, 6, 7, 8, 9, 10, 15, 16) or
-                    not 1 <= item_id < 2**31 or
-                    not 0 <= level <= 1000 or not 0 <= score <= 1000000 or
-                    slot in worn_armor):
-                raise TelemetryError('Invalid or duplicate equipped armor')
-            worn_armor[slot] = EquippedArmor(slot, item_id, level, score)
+            _parse_equipped_armor_row(parts, worn_armor)
         elif parts[0] == 'Z':
             if len(parts) != 2 or parts[1] not in ('0','1') or gear_scan_seen:
                 raise TelemetryError('Invalid or repeated gear-scan status')

@@ -10,6 +10,27 @@ from typing import Callable
 from wotlkbuddy.live.codec import ClientTelemetry, BagArmor
 from wotlkbuddy.live.control import LiveControlError
 
+SLOT_NAMES = {1: 'head', 3: 'shoulders', 5: 'chest', 6: 'waist', 7: 'legs',
+              8: 'feet', 9: 'wrists', 10: 'hands', 15: 'back', 16: 'main hand'}
+_STAT_WORDS = {'SPD': 'Spell Power', 'INT': 'Intellect', 'SPI': 'Spirit',
+               'STA': 'Stamina', 'HST': 'Haste', 'CRT': 'Crit'}
+
+
+def _stats_human(stats: str) -> str:
+    """Render 'INT15,STA8' as '+15 Intellect, +8 Stamina' for the log."""
+    words = []
+    for token in (t for t in stats.split(',') if t):
+        word = _STAT_WORDS.get(token[:3])
+        if word:
+            value = token[3:]
+            words.append(f'{value if value.startswith("-") else "+" + value} {word}')
+    return ', '.join(words) if words else 'no caster stats'
+
+
+def _item_human(name: str, item_level: int, stats: str, score: int) -> str:
+    return (f'{name} (item level {item_level}; '
+            f'{_stats_human(stats)}; mage score {score})')
+
 
 def best_cloth_upgrade(state: ClientTelemetry) -> BagArmor | None:
     if not state.gear_scan_complete:
@@ -89,8 +110,20 @@ def equip_mage_upgrades(
         if verified is None:
             raise LiveControlError('Gear inventory changed before equip; abort')
         kind='weapon' if candidate.inventory_slot==16 else 'cloth'
-        log(f'Equipping better Mage {kind}: {candidate.name} '
-            f'(item {candidate.item_id}, slot {candidate.inventory_slot})')
+        worn = {i.inventory_slot: i for i in verified.equipped_armor}.get(
+            candidate.inventory_slot)
+        place = SLOT_NAMES.get(candidate.inventory_slot,
+                               f'inventory slot {candidate.inventory_slot}')
+        if worn is None:
+            log(f'Inspecting Mage {kind} {place}: empty')
+        else:
+            log(f'Inspecting Mage {kind} {place}: worn '
+                f'{_item_human(worn.name or f"item {worn.item_id}", worn.item_level, worn.stats, worn.score)}')
+        verdict = (f'better than worn (mage score {worn.score})' if worn and candidate.score != worn.score
+                   else 'replaces empty slot' if worn is None
+                   else f'equal score at higher item level than worn')
+        log(f'Found {kind} {_item_human(candidate.name, candidate.item_level, candidate.stats, candidate.score)}: '
+            f'{verdict}, equipping')
         driver.chat(f'/run EquipItemByName({candidate.item_id},{candidate.inventory_slot})')
         before = verified
         deadline = now() + 6
