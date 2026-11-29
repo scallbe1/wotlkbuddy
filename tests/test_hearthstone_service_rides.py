@@ -235,14 +235,18 @@ class Bind(unittest.TestCase):
             'D', (), {'kind': 'gossip'})(),
             gossip_services=(inn_option,), gossip_services_complete=True)
         # The client renders the confirmation as a StaticPopup: telemetry
-        # never shows it, so only the scripted Accept click can move on.
-        bound = replace(gossip, sequence=4, dialog=None,
-                        gossip_services=(), gossip_services_complete=False,
-                        hearth=HearthState(0, 1800))
-        self._bind([greeting, targeted, targeted, gossip, bound])
+        # never shows it, but the closed gossip frame is the cue, and the
+        # hearthstone row flipping to bound is the full stop.
+        dismissed = replace(gossip, sequence=4, dialog=None,
+                            gossip_services=(), gossip_services_complete=False,
+                            hearth=HearthState(None, None))
+        bound = replace(dismissed, sequence=5, hearth=HearthState(0, 1800))
+        self._bind([greeting, targeted, targeted, gossip, dismissed,
+                    dismissed, bound])
         popup = [line for line in self.driver.sent if 'StaticPopup' in line]
-        self.assertEqual(len(popup), 12)
+        self.assertEqual(len(popup), 8)
         self.assertEqual(popup[0], '/click StaticPopup1Button1')
+        self.assertEqual(popup[-1], '/click StaticPopup4Button1')
         self.assertEqual(self.memory, {'bind_entry': 5688, 'bind_map': 0})
 
     def test_staticpopup_accept_clicks_pass_chat_whitelist(self):
@@ -266,7 +270,8 @@ class Bind(unittest.TestCase):
             gossip_services=(inn_option,), gossip_services_complete=True)
         accept = GossipServiceOption(1, 'close', 'Accept')
         cancel = GossipServiceOption(2, 'close', 'Cancel')
-        confirming = replace(gossip, sequence=4, gossip_services=(accept, cancel))
+        confirming = replace(gossip, sequence=4, gossip_services=(accept, cancel),
+                             hearth=HearthState(None, None))
         bound = replace(confirming, sequence=5, dialog=None,
                         gossip_services=(), gossip_services_complete=False,
                         hearth=HearthState(0, 1800))
