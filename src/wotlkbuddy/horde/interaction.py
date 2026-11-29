@@ -40,6 +40,13 @@ _SPECIAL = {' ': (0x39, False), '/': (0x35, False), ',': (0x33, False),
             # by /targetexact, and '.'/'?' appear in quest-style punctuation.
             '!': (0x02, True), '?': (0x35, True), '.': (0x34, False)}
 _INTERACT_KEYS = {'f': 0x21, 'g': 0x22}
+_TURN_RIGHT = 0x20  # 'd' (turn right), Set-1
+# Game-object interact aims at a facing cone (~±30 degrees). Observed
+# calibrated turn rates on this client run 3.04-3.26 rad/s, so one sweep
+# of 2.6s with 9 taps spaces taps <=54 degrees apart: every direction is
+# aimed at the object at least once at any turn rate in that band.
+_OBJECT_SWEEP_SECONDS = 2.6
+_OBJECT_SWEEP_TAPS = 9
 _ENTER = 0x1c
 _TAB = 0x0f  # WoW default: target nearest enemy (binding must remain Tab)
 _SHIFT = 0x2a
@@ -50,6 +57,7 @@ class QuestInput(Protocol):
     def emergency_stop_requested(self) -> bool: ...
     def chat(self, command: str) -> None: ...
     def interact(self) -> None: ...
+    def sweep_turn_and_interact(self) -> None: ...
 
 
 def navigate_with_status(
@@ -369,6 +377,27 @@ class KeyboardQuestInput:
 
     def interact(self) -> None:
         self._tap(_INTERACT_KEYS[self.interact_key])
+
+    def sweep_turn_and_interact(self, *, seconds: float = _OBJECT_SWEEP_SECONDS,
+                                taps: int = _OBJECT_SWEEP_TAPS) -> None:
+        """One in-place turn with periodic interact taps.
+
+        The interact key activates game objects only inside the facing
+        cone, and facing is not in telemetry; sweeping a full turn while
+        tapping aims the cone at any nearby object without needing to
+        know the current heading."""
+        self._guard()
+        interact_code = _INTERACT_KEYS[self.interact_key]
+        self.keyboard.key_down(_TURN_RIGHT)
+        try:
+            for _ in range(taps):
+                real_sleep(seconds / taps)
+                self._guard()
+                self.keyboard.key_down(interact_code)
+                real_sleep(0.018)
+                self.keyboard.key_up(interact_code)
+        finally:
+            self.keyboard.key_up(_TURN_RIGHT)
 
 
 @dataclass(frozen=True)

@@ -224,6 +224,29 @@ class Bind(unittest.TestCase):
             self._bind([greeting, targeted, targeted, gossip, unbound])
         self.assertEqual(self.memory, {})
 
+    def test_home_confirm_gossip_option_is_accepted(self):
+        greeting = state(1)
+        targeted = replace(greeting, sequence=2,
+                           player=replace(greeting.player,
+                                          target_guid=INN_GUID,
+                                          target_name='Innkeeper Renee'))
+        inn_option = GossipServiceOption(2, 'innkeeper', 'Make this inn your home.')
+        gossip = replace(targeted, sequence=3, dialog=type(
+            'D', (), {'kind': 'gossip'})(),
+            gossip_services=(inn_option,), gossip_services_complete=True)
+        accept = GossipServiceOption(1, 'close', 'Accept')
+        cancel = GossipServiceOption(2, 'close', 'Cancel')
+        confirming = replace(gossip, sequence=4, gossip_services=(accept, cancel))
+        bound = replace(confirming, sequence=5, dialog=None,
+                        gossip_services=(), gossip_services_complete=False,
+                        hearth=HearthState(0, 1800))
+        result = self._bind([greeting, targeted, targeted, gossip,
+                             confirming, bound])
+        self.assertEqual(self.memory, {'bind_entry': 5688, 'bind_map': 0})
+        self.assertIn('/run SelectGossipOption(1)', self.driver.sent)
+        self.assertIn('confirming the new home bind', ' '.join(self.log))
+        self.assertEqual(result.hearth, HearthState(0, 1800))
+
 
 class AfterService(unittest.TestCase):
     def test_missing_memory_is_transparent(self):
