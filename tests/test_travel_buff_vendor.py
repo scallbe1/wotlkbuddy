@@ -22,6 +22,15 @@ def test_verified_white_junk_is_sellable_but_quest_protection_remains():
     assert safe_sale_candidates(s,protected_item_ids=frozenset())==(item,)
     assert not safe_sale_candidates(s,protected_item_ids=frozenset({123}))
 
+def test_first_aid_cloth_and_bandages_are_never_sold():
+    cloth=MerchantItem(0,1,2589,1,1,8,0,False,'INVTYPE_NONE')
+    bandage=MerchantItem(0,2,1251,0,1,6,0,False,'INVTYPE_NONE')
+    junk=MerchantItem(0,3,61,0,1,4,0,False,'VENDOR_JUNK')
+    s=NS(merchant_open=True,merchant_scan_complete=True,resources=object(),
+         truncated=False,inventory_sale_scan=False,
+         merchant_items=(cloth,bandage,junk))
+    assert safe_sale_candidates(s,protected_item_ids=frozenset())==(junk,)
+
 def test_intellect_falls_back_to_plain_cast_after_clearing_target():
     d=NS(chat=Mock(),emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
     counter=0
