@@ -112,6 +112,28 @@ def ready_position(nav,where,memory):
         return False
 
 
+def nearby_selected_target(state, targets, where, memory):
+    """Allow a close, verified target a normal guarded pull before path recovery.
+
+    Spell range is not proof of LOS; the ordinary attack executor still
+    verifies damage and performs bounded LOS recovery. Never retry the same
+    already-offered firing position for the same GUID.
+    """
+    t = state.combat_target
+    if not t or not t.attackable or t.dead or t.fireball_in_range is not True:
+        return None
+    target = next((m for m in targets if m.guid == state.player.target_guid
+                   and m.entry == t.entry_id), None)
+    if target is None or where.position.distance_to(target.position) > 12:
+        return None
+    if abs(where.position.z - target.position.z) > 4:
+        return None
+    if memory and memory.guid == target.guid and any(
+            where.position.distance_to(p) < 4 for p in memory.offered):
+        return None
+    return target
+
+
 def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,log):
     """None = not applicable; True = handled movement; False = try the pull."""
     entries=getattr(driver,'active_quest_entries',())
@@ -130,7 +152,8 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
     memory=terrain.entrance
     if memory and (memory.map_id!=where.map_id or memory.entry!=entries[0]):
         terrain.entrance=memory=None
-    target=next((m for m in targets if memory and m.guid==memory.guid),None)
+    nearby = nearby_selected_target(state, targets, where, memory) if not routes.force_spawn_search else None
+    target=nearby or next((m for m in targets if memory and m.guid==memory.guid),None)
     if target is None and targets:
         target=min(targets,key=lambda m:m.position.distance_to(origin))
     if target is None:
@@ -147,6 +170,11 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
         if memory.target.distance_to(target.position)>2:
             memory.pending_path=()
         memory.target=target.position
+    if nearby is not None:
+        memory.offered.append(origin)
+        terrain.failures=0
+        log('Entrance model: nearby verified quest target; assessing encounter before more navigation')
+        return False
     if ready_position(nav,where,memory):
         if routes.force_spawn_search:
             routes.force_spawn_search=False

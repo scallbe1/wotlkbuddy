@@ -19,16 +19,16 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             rows=awareness.read(s,where.position)
             possible=[m for m in rows if m.entry in allowed_sources and
                       m.guid not in unhittable_guids and
+                      (getattr(m, 'health', None) is None or m.health > 0) and
                       abs(m.position.z-where.z)<=4]
             for mob in rows:
                 if mob.entry in allowed_sources and abs(mob.position.z-where.z)>4:
                     log(f'Target skipped: {mob.entry} {mob.guid}; height difference {mob.position.z-where.z:+.1f}y exceeds 4y')
             def rank(m):
-                neighbors=sum(other.guid!=m.guid and
-                              other.position.distance_to(m.position)<=16
-                              for other in rows)
                 distance=m.position.distance_to(where.position)
-                return (neighbors, distance>35, abs(distance-32))
+                # Choose a nearby viable source before chasing an ideal
+                # maximum-range pull. The encounter survey still vetoes unsafe packs.
+                return (distance > 35, distance)
             selected=False
             for mob in sorted(possible,key=rank)[:3]:
                 s=awareness.acquire(s,mob.guid,mob.entry)
