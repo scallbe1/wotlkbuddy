@@ -157,7 +157,7 @@ def nearby_profile_quest_givers(
 
 
 def profile_object_givers(*, profile, telemetry: ClientTelemetry,
-                          origin: Vec3, map_id: int) -> tuple[NpcDestination, ...]:
+                          origin: Vec3, map_id: int, spawns=None) -> tuple[NpcDestination, ...]:
     """Unresolved pickups whose profile giver is a game object (wanted
     poster, keg, crate).
 
@@ -167,8 +167,9 @@ def profile_object_givers(*, profile, telemetry: ClientTelemetry,
     """
     if profile is None:
         return ()
-    from wotlkbuddy.horde.quest_metadata import character_tokens
+    from wotlkbuddy.horde.quest_metadata import character_tokens, metadata_for, quest_eligible
     race, cls = character_tokens(telemetry)
+    metadata = metadata_for(spawns)
     in_journal = {q.quest_id for q in telemetry.quests}
     completed = {qid for qid, done in telemetry.quest_completions if done}
     results: list[NpcDestination] = []
@@ -183,6 +184,9 @@ def profile_object_givers(*, profile, telemetry: ClientTelemetry,
                and (prior.quest_id not in completed
                     or prior.quest_id in in_journal)
                for prior in profile.steps[:index]):
+            continue
+        rule = metadata.get(step.quest_id)
+        if rule is not None and not quest_eligible(metadata, rule, telemetry, in_journal, completed):
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,
