@@ -68,7 +68,7 @@ def test_object_givers_exclude_journal_and_completed():
         origin=Vec3(0, 0, 0), map_id=0) == ()
 
 
-def _sweep(monkeypatch, *, objects, accept):
+def _sweep(monkeypatch, *, objects, accept=None, visit=None):
     state = _telemetry()
     where = NS(position=Vec3(2280., 250., 35.), map_id=0)
     visits = []
@@ -77,8 +77,9 @@ def _sweep(monkeypatch, *, objects, accept):
     monkeypatch.setattr(local_offers, 'profile_object_givers',
                         lambda **kw: objects)
     monkeypatch.setattr(local_offers, 'visit_npc',
-                        lambda **kw: visits.append(kw['npc_id']) or NS(dialog=None))
-    monkeypatch.setattr(local_offers, 'accept_npc_offers', accept)
+                        visit or (lambda **kw: visits.append(kw['npc_id']) or NS(dialog=None)))
+    monkeypatch.setattr(local_offers, 'accept_npc_offers',
+                        accept or (lambda **kw: ()))
     logs = []
     accepted = local_offers.collect_profile_offers(
         profile=_profile([_poster_step()]), location=lambda: (state, where),
@@ -181,3 +182,35 @@ def test_continuous_recovery_skipped_without_memory(monkeypatch):
     accepted, visits, logs = _continuous(
         monkeypatch, givers=[], offer=_offer(), recovery_memory=None)
     assert accepted == {} and visits == []
+
+
+def test_resolve_spawn_object_giver_uses_step_position():
+    from wotlkbuddy.horde.npc_visit import resolve_npc_spawn
+    world = NS(map_id=0, position=Vec3(2240., 240., 34.))
+    dest = resolve_npc_spawn(None, world, 711, 'Wanted!', 240, POSTER,
+                             object_giver=True)
+    assert dest == POSTER
+
+
+def test_recovery_offers_include_object_steps_without_spawn_db():
+    # A poster pickup must reach catch-up using the step's own coordinates;
+    # an empty spawn DB must not exclude it.
+    from wotlkbuddy.horde.missed_quests import recovery_offers
+    profile = _profile([_poster_step()])
+    state = _telemetry(quests=())
+    current = NS(position=Vec3(2240., 240., 34.), map_id=0)
+    offers = recovery_offers(profile, state, current, Mock(), {},
+                             now=100., radius=4000)
+    assert [o.giver.entry for o in offers] == [711]
+    assert offers[0].giver.role == 'object'
+    assert offers[0].giver.position == POSTER
+
+
+def test_object_visit_error_defers_without_killing_run(monkeypatch):
+    near = [NS(name='Wanted!', entry=711, distance=22.0, position=POSTER,
+               source='profile object step', role='object')]
+
+    def boom(**kw):
+        raise LiveControlError('No verified nearby spawn of Wanted! (711)')
+    accepted, visits, logs = _sweep(monkeypatch, objects=near, visit=boom)
+    assert any('unavailable' in line and 'deferring' in line for line in logs)
