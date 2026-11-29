@@ -262,3 +262,18 @@ def test_bandage_stops_after_unverified_use():
                               fresh=lambda previous, delay=.6: stuck)
     assert driver.chat_log == ['/use 0 5']
     assert any('no verified count change' in line for line in logs)
+
+
+def test_continuous_first_aid_defers_remote_trainer(monkeypatch, tmp_path):
+    logs, report = [], {}
+    monkeypatch.setattr(first_aid, 'visit_service_npc',
+                        lambda **kw: (_ for _ in ()).throw(AssertionError('remote detour')))
+    first_aid.first_aid_phase(
+        NS(_hunt_memory={}), cap=lambda: _scene()[0], driver=object(),
+        location=_scene, pid=1, nav=object(),
+        db=Spawns({5759: [Vec3(3200., 200., 30.)]}),
+        hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
+        report=report, log=logs.append, memory_root=tmp_path)
+    assert report['first_aid_deferred']['distance_yards'] == 1000
+    assert 'deferred until nearby quest travel reaches town' in logs[-1]
+    assert first_aid.load_memory('GUID-1', 'Aarr', tmp_path) is None
