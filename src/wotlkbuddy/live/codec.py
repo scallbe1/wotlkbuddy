@@ -264,6 +264,7 @@ class HearthState:
     """Server-side hearthstone bind map and cooldown, read-only."""
     bind_map_id: int | None        # None when the stone has no bind point
     cooldown_remaining: int | None  # seconds; 0 = ready; None = addon too old
+    bind_name: str = ''            # 3.3.5 GetBindLocation town name; '' = none
 
 
 @dataclass(frozen=True)
@@ -527,7 +528,7 @@ class ClientTelemetry:
 
 
 def _parse_hearth_row(parts, hearth):
-    if len(parts) != 3 or hearth is not None:
+    if len(parts) not in (3, 4) or hearth is not None:
         raise TelemetryError('Invalid or repeated hearthstone record')
     if parts[1] == '-1':
         bind_map = None
@@ -541,7 +542,11 @@ def _parse_hearth_row(parts, hearth):
         cooldown = int(parts[2])
     else:
         raise TelemetryError('Malformed hearthstone cooldown')
-    return HearthState(bind_map, cooldown)
+    # Optional 4th column: the 3.3.5 GetBindLocation town name ('Brill').
+    # Empty means the addon could not read a bind name, not that no bind
+    # exists; only Python's town table turns this into a map id.
+    bind_name = parts[3].strip() if len(parts) == 4 else ''
+    return HearthState(bind_map, cooldown, bind_name)
 
 
 def _parse_mage_supplies(parts, supplies):

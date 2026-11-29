@@ -471,3 +471,100 @@ def test_plain_valueerror_from_bind_never_ends_the_run():
     assert result is False
     assert 'bind_attempt' in memory
     assert any('Hearthstone bind skipped' in line for line in logs)
+
+
+class BindLocationName(unittest.TestCase):
+    """The 3.3.5 client reports the home bind only via GetBindLocation:
+    GetHearthstoneInfo (4.x+) and GetHomeContinent/GetHomeZone (Vanilla/
+    TBC) are both absent, which is why the bind in run 20261129-162321
+    succeeded in the game but was never observable by the bot."""
+
+    def test_fourth_column_reports_bind_town_name(self):
+        row = parse_payload(_BASE + b'HS\t-1\t-1\tBrill\n', 2)
+        self.assertEqual(row.hearth, HearthState(None, None, 'Brill'))
+
+    def test_three_column_row_keeps_empty_name(self):
+        row = parse_payload(_BASE + b'HS\t-1\t0\n', 2)
+        self.assertEqual(row.hearth, HearthState(None, 0, ''))
+
+    def test_confirms_bind_by_town_name_flip_alone(self):
+        # Map id stays -1 forever on this client; the only proof is the
+        # reported town changing after the inn option.
+        greeting = state(1, hearth=HearthState(None, 0, 'The Undercity'))
+        targeted = replace(greeting, sequence=2,
+                           player=replace(greeting.player,
+                                          target_guid=INN_GUID,
+                                          target_name='Innkeeper Renee'))
+        inn_option = GossipServiceOption(2, 'innkeeper', 'Make this inn your home.')
+        gossip = replace(targeted, sequence=3, dialog=type(
+            'D', (), {'kind': 'gossip'})(),
+            gossip_services=(inn_option,), gossip_services_complete=True)
+        bound = replace(gossip, sequence=4, hearth=HearthState(None, 1800, 'Brill'))
+        memory, driver, log = {}, FakeDriver(), []
+        bind_hearth_at_innkeeper(
+            npc_name='Innkeeper Renee', npc_id=5688, map_id=0, memory=memory,
+            capture=scripted([greeting, targeted, targeted, gossip, bound]),
+            driver=driver, log=log.append, sleep=lambda _s: None,
+            now=FakeClock(0.0, .5))
+        self.assertEqual(memory, {'bind_entry': 5688, 'bind_map': 0})
+
+    def _ensure(self, frame, *, entry=5688):
+        from unittest import mock
+        from wotlkbuddy.game.types import Vec3
+        from wotlkbuddy.horde import hearth as hearth_mod, npc_visit
+        driver = FakeDriver()
+        driver.hearth_memory = {}
+        log = []
+        visited = []
+        inn = {'name': 'Innkeeper Renee', 'entry': entry,
+               'position': Vec3(2216.0, 304.0, 35.0)}
+        with mock.patch.object(hearth_mod, 'town_innkeeper',
+                               return_value=inn), \
+             mock.patch.object(npc_visit, 'visit_npc',
+                               side_effect=lambda **kw: visited.append(kw)), \
+             mock.patch.object(hearth_mod, 'bind_hearth_at_innkeeper',
+                               side_effect=lambda **kw: visited.append(
+                                   {'bind': kw.get('npc_id')})):
+            walked = hearth_mod.ensure_hearth_bound(
+                cap=lambda: frame, driver=driver, nav='NAV', spawns='SP',
+                location=lambda: (frame, location(2216.0, 304.0)),
+                pid=1, log=log.append)
+        return walked, driver.hearth_memory, log, visited
+
+    def test_expected_town_reported_means_no_walk(self):
+        frame = state(1, hearth=HearthState(None, 0, 'Brill'))
+        walked, memory, log, visited = self._ensure(frame)
+        self.assertFalse(walked)
+        self.assertEqual(visited, [])
+        self.assertEqual(memory['bind_map'], 0)
+        self.assertIn('already bound to map 0 (Brill)', ' '.join(log))
+
+    def test_spawn_bind_is_reset_to_the_quest_town(self):
+        frame = state(1, hearth=HearthState(None, 0, 'The Undercity'))
+        walked, memory, log, visited = self._ensure(frame)
+        self.assertIn('instead of Brill', ' '.join(log))
+        self.assertEqual([v['npc_id'] for v in visited[:1]], [5688])
+
+    def test_unknown_town_counts_bound_but_resolves_no_map(self):
+        # An innkeeper with no required town accepts any reported bind.
+        frame = state(1, hearth=HearthState(None, 0, 'Sunken Ring'))
+        walked, memory, log, visited = self._ensure(frame, entry=16445)
+        self.assertFalse(walked)
+        self.assertEqual(visited, [])
+        self.assertNotIn('bind_map', memory)
+        self.assertIn('map not resolved', ' '.join(log))
+
+    def test_ride_ready_from_bind_name_alone(self):
+        # After a restart memory re-resolves Brill to map 0; the frame has
+        # no map id ever, so name resolution is the only readiness proof.
+        memory = {'bind_entry': 5688, 'bind_map': 0}
+        driver = FakeDriver()
+        log = []
+        positions = iter([location(-5.0, -942.0), location(2270.0, 290.0)])
+        bound = state(1, hearth=HearthState(None, 0, 'Brill'))
+        ride_hearthstone(dest=Vec3(2259.0, 275.0, 70.0), memory=memory,
+                         capture=scripted([bound, state(2)]), driver=driver,
+                         world_position=lambda s: (1, next(positions)),
+                         log=log.append, sleep=lambda _s: None,
+                         now=FakeClock())
+        self.assertEqual(driver.sent, ['/use 0 5'])

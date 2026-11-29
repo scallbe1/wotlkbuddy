@@ -1012,8 +1012,20 @@ local function tickData()
     -- Bind map and remaining stone cooldown, from the server's own state.
     -- The stone's bag slot already exists in bag_candidates; the ride is
     -- verified through position telemetry, never through this row.
-    local hearthMap,hearthCd = -1,-1
-    if GetHearthstoneInfo then
+    local hearthMap,hearthCd,bindName = -1,-1,''
+    if GetBindLocation then
+        -- WotLK 3.3.5's native hearth API: GetBindLocation() returns the
+        -- bound subzone name (e.g. 'Brill'). GetHearthstoneInfo is a 4.x+
+        -- API and GetHomeContinent/GetHomeZone are Vanilla/TBC-era: this
+        -- client has neither, so both guards below were always false and
+        -- the bot could not observe a bind that had actually succeeded
+        -- (runs 20261129-074831 and 20261129-162321). Python resolves the
+        -- map from this town name; the row stays tab-separated.
+        local ok,name = pcall(GetBindLocation)
+        if ok and type(name) == 'string' and name ~= '' and name ~= HOME_INN then
+            bindName = name
+        end
+    elseif GetHearthstoneInfo then
         -- Unbound returns nil or a 0,0 point; a real bind never sits at 0,0.
         -- Map id 0 (Eastern Kingdoms) is valid, so the point decides bound.
         local ok,m,x,y = pcall(GetHearthstoneInfo)
@@ -1040,7 +1052,7 @@ local function tickData()
         end
     end
     appendLine(table.concat({'HS', tostring(hearthMap),
-        tostring(hearthCd)}, '\t'))
+        tostring(hearthCd), safe(bindName, 64)}, '\t'))
     -- END HEARTHSTONE TELEMETRY
     -- Fast, observable Fireball input. Never guess an action-bar slot:
     -- export a digit key ONLY when its bound button actually holds the
