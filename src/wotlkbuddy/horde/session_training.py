@@ -168,6 +168,8 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
             'profile XML and corroborated by CreatureSpawns.db')
     trainer = trainers[0]
     set_native_status('train')
+    from wotlkbuddy.horde.activity_priority_hud import show_activity_priority
+    show_activity_priority(driver, 'training', current.position.distance_to(trainer.position))
     hud.set(goal=f'Train Mage at {trainer.name}',
             action='Navigating to class trainer')
     log(f'Profile-selected Mage trainer: {trainer.name} '
