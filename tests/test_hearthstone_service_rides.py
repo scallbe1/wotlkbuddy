@@ -258,6 +258,31 @@ class AfterService(unittest.TestCase):
         self.assertEqual(retargeted, [1])
         self.assertIsNot(out, current)
 
+    def test_bind_walk_reaches_innkeeper_before_binding(self):
+        from unittest import mock
+        from wotlkbuddy.game.types import Vec3
+        from wotlkbuddy.horde import npc_visit, service_travel
+        current = state(1)
+        inn = {'name': 'Innkeeper Renee', 'entry': 5688,
+               'position': Vec3(2216.0, 304.0, 35.0)}
+        walked = []
+        with mock.patch.object(service_travel, 'town_innkeeper',
+                               return_value=inn), \
+             mock.patch.object(npc_visit, 'visit_npc',
+                               side_effect=lambda **kw: walked.append(kw) or current), \
+             mock.patch.object(service_travel, 'bind_hearth_at_innkeeper',
+                               return_value=current):
+            service_travel.after_town_service(
+                current, memory={}, map_id=0, spawns='SP',
+                capture=lambda: current, driver=FakeDriver(),
+                world_position=lambda s: (1, location(0, 0)),
+                guard=lambda s: None, log=lambda m: None,
+                now=FakeClock(), sleep=lambda _s: None, nav='NAV')
+        self.assertEqual(len(walked), 1)
+        self.assertEqual(walked[0]['npc_id'], 5688)
+        self.assertEqual(walked[0]['destination_hint'], inn['position'])
+        self.assertEqual(walked[0]['nav'], 'NAV')
+
     def test_bind_success_retargets_service_npc(self):
         from unittest import mock
         from wotlkbuddy.horde import service_travel

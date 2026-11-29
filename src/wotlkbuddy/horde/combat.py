@@ -58,6 +58,13 @@ def creature_entry_from_guid(guid: str) -> int:
     return int(guid[6:12], 16)
 
 
+def game_object_guid(guid: str) -> bool:
+    """3.3.5a game-object GUIDs carry the F150 series and no UnitName."""
+    import re
+    return bool(re.fullmatch(r'0xF150[0-9a-fA-F]{12}', guid or '',
+                             re.IGNORECASE))
+
+
 def next_kill_objective(profile: HordeProfile, snap: ClientTelemetry, quest_id: int):
     """Use XML objective ordering and quest journal's observed completion bits.
 

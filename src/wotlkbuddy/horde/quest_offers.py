@@ -10,7 +10,7 @@ from typing import Callable
 
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.horde.combat import creature_entry_from_guid
+from wotlkbuddy.horde.combat import creature_entry_from_guid, game_object_guid
 from wotlkbuddy.horde.dialog_cleanup import dismiss_quest_dialog
 from wotlkbuddy.horde.aggro_recovery import guard_interaction_aggro
 from wotlkbuddy.horde.profile import HordeProfile, condition_value
@@ -92,11 +92,21 @@ def interaction_capture(capture,guid,driver,log):
     return state
 
 
+def _offer_identity_confirmed(s: ClientTelemetry, *, npc_name: str,
+                              npc_id: int, object_giver: bool) -> bool:
+    """Objects report no UnitName and carry the F150 GUID series."""
+    if object_giver:
+        return game_object_guid(s.player.target_guid)
+    return (s.player.target_name == npc_name and
+            creature_entry_from_guid(s.player.target_guid) == npc_id)
+
+
 def accept_npc_offers(
     *, npc_name: str, npc_id: int, capture: Callable[[], ClientTelemetry],
     driver, max_quests: int = 4, profile: HordeProfile | None = None,
     accept_existing_detail: bool = False, confirmed_completed: tuple[int,...] = (),
     allowed_quest_ids: frozenset[int] | None = None,
+    object_giver: bool = False,
     sleep: Callable[[float], None] = real_sleep,
     now: Callable[[], float] = monotonic,
     log: Callable[[str], None] = lambda _: None,
@@ -109,9 +119,8 @@ def accept_npc_offers(
 
     def guard(s: ClientTelemetry):
         guard_interaction_aggro(s,owner=guid,driver=driver,capture=capture,log=log)
-        if (s.player.target_name != npc_name or
-                creature_entry_from_guid(s.player.target_guid) != npc_id):
-            raise LiveControlError(f'NPC {npc_name} or player changed during quest acceptance')
+        if not _offer_identity_confirmed(s, npc_name=npc_name, npc_id=npc_id, object_giver=object_giver):
+            raise LiveControlError(f'{"Object" if object_giver else "NPC"} {npc_name} or player changed during quest acceptance')
 
     def fresh(previous: ClientTelemetry, *, timeout=7) -> ClientTelemetry:
         deadline = now() + timeout
