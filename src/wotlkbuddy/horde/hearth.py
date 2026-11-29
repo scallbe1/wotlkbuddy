@@ -25,6 +25,14 @@ BIND_CONFIRM_TIMEOUT_SECONDS = 4.0
 # 3.3.5 innkeepers confirm the bind in a second gossip step: "Would you
 # like to set <inn> as your new home?" with Accept and Cancel options.
 _BIND_CONFIRM_TEXTS = frozenset(('accept', 'yes'))
+# Some clients render that same confirmation as a StaticPopup instead of a
+# gossip menu, and StaticPopups are invisible to telemetry. This one-line
+# script clicks Accept on a SHOWN popup only when its text is the home-bind
+# question, so firing it when nothing is up is a no-op.
+_BIND_CONFIRM_POPUP_LUA = (
+    "/run for i=1,4 do local f=_G['StaticPopup'..i] if f and f:IsShown() "
+    "and f.text and f.text:GetText() and f.text:GetText():find('new home') "
+    "then f.button1:Click() break end end")
 BIND_PROXIMITY_RADIUS = 140.0  # only bind when the innkeeper is already at hand
 
 
@@ -181,6 +189,9 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
         raise HearthRideUnavailable(f'{npc_name}: no gossip frame opened')
     option = _inn_option(state)
     driver.chat(f'/run SelectGossipOption({option.index})')
+    for popup_delay in (.6, 1.0):
+        sleep(popup_delay)
+        driver.chat(_BIND_CONFIRM_POPUP_LUA)
     confirm_deadline = now() + BIND_CONFIRM_TIMEOUT_SECONDS
     while now() < confirm_deadline:
         sleep(.4)

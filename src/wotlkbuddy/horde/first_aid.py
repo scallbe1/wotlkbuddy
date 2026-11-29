@@ -191,24 +191,30 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
                 action='Navigating to First Aid trainer')
         log(f'First Aid visit: {trainer.name} ({trainer.entry}); '
             'verified realm spawn')
+        services=[]
+
+        def service(result):
+            services.extend(train_available_mage_spells(
+                npc_name=trainer.name, npc_id=trainer.entry, capture=cap,
+                driver=driver, log=log, max_spells=4,
+                name_filter=first_aid_service))
+            return result
+
         visit_service_npc(npc_name=trainer.name, npc_id=trainer.entry,
                           pid=pid, capture=cap, driver=driver, nav=nav,
                           spawns=db, visit=visit_npc,
-                          destination_hint=trainer.position, log=log)
-        bought = train_available_mage_spells(
-            npc_name=trainer.name, npc_id=trainer.entry, capture=cap,
-            driver=driver, log=log, max_spells=4,
-            name_filter=first_aid_service)
-        report['first_aid_services'] = list(bought)
+                          destination_hint=trainer.position, log=log,
+                          service=service)
+        report['first_aid_services'] = list(services)
         learned = any(str(item).lower().startswith('first aid')
-                      for item in bought)
+                      for item in services)
         save_memory(guid, name,
                     FirstAidMemory(known=learned, last_visit=clock()),
                     memory_root)
         if learned:
             log('First Aid learned; linen bandage crafting policy active')
-        elif bought:
-            log(f'First Aid trainer purchased: {", ".join(bought)}')
+        elif services:
+            log(f'First Aid trainer purchased: {", ".join(services)}')
     except (OSError, RuntimeError, ValueError, TimeoutError,
             LiveControlError) as exc:
         log(f'First Aid visit deferred: {exc}')

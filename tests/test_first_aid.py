@@ -22,8 +22,12 @@ class Spawns:
 def _phase(monkeypatch, tmp_path, logs=None, db=None, cap_state=None):
     visits = []
     purchases = []
-    monkeypatch.setattr(first_aid, 'visit_service_npc',
-                        lambda **kw: visits.append(kw))
+    def fake_visit(**kw):
+        visits.append(kw)
+        service = kw.get('service')
+        if service is not None:
+            service(None)
+    monkeypatch.setattr(first_aid, 'visit_service_npc', fake_visit)
     monkeypatch.setattr(first_aid, 'train_available_mage_spells',
                         lambda **kw: purchases.append(kw) or ('First Aid',))
     report = {}

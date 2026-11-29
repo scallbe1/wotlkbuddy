@@ -273,6 +273,68 @@ def test_object_interact_sweep_opens_dialog_after_direct_miss():
     assert log_lines[-1] == 'Object dialog opened (interact attempt 2)'
 
 
+def test_object_cursor_click_opens_dialog_after_verified_hover():
+    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    none_state = NS(truncated=False, dialog=NS(kind='none'),
+                    mouse_world_name='', player=NS(target_name='',
+                                                   target_guid=''))
+    hovered = NS(truncated=False, dialog=NS(kind='none'),
+                 mouse_world_name='Wanted!', player=NS())
+    opened = NS(truncated=False, dialog=NS(kind='quest'),
+                mouse_world_name='Wanted!', player=NS())
+    events = []
+    driver = NS(interact=lambda: events.append('interact'),
+                sweep_turn_and_interact=lambda: events.append('sweep'))
+    mouse = NS(move=lambda x, y: events.append('move'),
+               right_click=lambda: events.append('click'))
+
+    def capture():
+        if 'click' in events:
+            return opened
+        if events[-1:] == ['move']:
+            return hovered
+        return none_state
+
+    times = [0.0]
+    log_lines = []
+    result = open_object_giver_dialog(
+        capture, driver, lambda d: times.append(times[-1] + d),
+        lambda: times[-1], log_lines.append, name='Wanted!', mouse=mouse)
+    assert result is opened
+    assert events == ['interact', 'sweep', 'move', 'click']
+    assert log_lines[-1] == "Object dialog opened (cursor click on 'Wanted!')"
+
+
+def test_object_cursor_click_requires_two_consecutive_hovers():
+    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    none_state = NS(truncated=False, dialog=NS(kind='none'),
+                    mouse_world_name='', player=NS(target_name='',
+                                                   target_guid=''))
+    events = []
+    driver = NS(interact=lambda: events.append('interact'))
+    mouse = NS(move=lambda x, y: events.append('move'),
+               right_click=lambda: events.append('click'))
+    hovers = [0]
+
+    def capture():
+        # Tooltip flickers on the first probe hover only: never click it.
+        if events[-1:] == ['move']:
+            hovers[0] += 1
+            if hovers[0] == 1:
+                return NS(truncated=False, dialog=NS(kind='none'),
+                          mouse_world_name='Wanted!', player=NS())
+        return none_state
+
+    times = [0.0]
+    log_lines = []
+    result = open_object_giver_dialog(
+        capture, driver, lambda d: times.append(times[-1] + d),
+        lambda: times[-1], log_lines.append, name='Wanted!', mouse=mouse)
+    assert result is None
+    assert 'click' not in events
+    assert log_lines[-1].startswith('Object cursor click found no')
+
+
 def test_accept_guard_trusts_object_targets_by_guid_series():
     from wotlkbuddy.horde.quest_offers import accept_npc_offers
     import pytest

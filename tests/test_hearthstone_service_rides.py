@@ -224,6 +224,28 @@ class Bind(unittest.TestCase):
             self._bind([greeting, targeted, targeted, gossip, unbound])
         self.assertEqual(self.memory, {})
 
+    def test_home_bind_popup_accept_is_typed(self):
+        greeting = state(1)
+        targeted = replace(greeting, sequence=2,
+                           player=replace(greeting.player,
+                                          target_guid=INN_GUID,
+                                          target_name='Innkeeper Renee'))
+        inn_option = GossipServiceOption(2, 'innkeeper', 'Make this inn your home.')
+        gossip = replace(targeted, sequence=3, dialog=type(
+            'D', (), {'kind': 'gossip'})(),
+            gossip_services=(inn_option,), gossip_services_complete=True)
+        # The client renders the confirmation as a StaticPopup: telemetry
+        # never shows it, so only the scripted Accept click can move on.
+        bound = replace(gossip, sequence=4, dialog=None,
+                        gossip_services=(), gossip_services_complete=False,
+                        hearth=HearthState(0, 1800))
+        self._bind([greeting, targeted, targeted, gossip, bound])
+        popup = [line for line in self.driver.sent if 'StaticPopup' in line]
+        self.assertEqual(len(popup), 2)
+        self.assertIn("find('new home')", popup[0])
+        self.assertIn('button1:Click()', popup[0])
+        self.assertEqual(self.memory, {'bind_entry': 5688, 'bind_map': 0})
+
     def test_home_confirm_gossip_option_is_accepted(self):
         greeting = state(1)
         targeted = replace(greeting, sequence=2,

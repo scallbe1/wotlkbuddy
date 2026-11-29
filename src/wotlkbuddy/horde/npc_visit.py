@@ -381,16 +381,53 @@ def visit_npc(
         raise LiveControlError('NPC arrival/character state not confirmed')
     if _waypoint is not None:
         return after
-    return _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver, sleep, now, log, object_giver)
+    return _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver, sleep, now, log, object_giver, pid)
 
 
-def open_object_giver_dialog(capture, driver, sleep, now, log):
+def _hover_confirmed(snapshot, name):
+    return (getattr(snapshot, 'mouse_world_name', '') or '').casefold() == name.casefold()
+
+
+def _click_hovered_object(mouse, capture, name, sleep, log, now):
+    """Last attempt, aimed the way the gatherer aims: move the real cursor
+    until the mouseover tooltip carries this object's exact name twice, then
+    right-click it. Interact keys aim at whoever is nearest; a verified
+    tooltip hover aims at exactly one object."""
+    from wotlkbuddy.live.world_mouse import world_mouse_probe_points
+    log(f'Object cursor click: probing for {name!r} tooltip')
+    for point in world_mouse_probe_points():
+        mouse.move(*point)
+        sleep(.5)
+        if not _hover_confirmed(capture(), name):
+            continue
+        sleep(.35)
+        if not _hover_confirmed(capture(), name):
+            continue
+        mouse.right_click()
+        deadline = now() + 3
+        while now() < deadline:
+            state = capture()
+            if (state.dialog is not None and
+                    state.dialog.kind in ('quest', 'gossip', 'greeting')):
+                log(f'Object dialog opened (cursor click on {name!r})')
+                return state
+            sleep(.3)
+        log('Object cursor click opened no dialog; deferring this giver')
+        return None
+    log(f'Object cursor click found no {name!r} tooltip in the safe frame area')
+    return None
+
+
+def open_object_giver_dialog(capture, driver, sleep, now, log,
+                             name=None, mouse=None):
     """Open a game-object quest giver with the interact key: an object has
     no UnitName and /targetexact may not match it at all, so standing at its
     coordinates and pressing interact is the click, and the dialog that
     follows is the identity proof (the accept pass matches quest ids).
     Interact only aims inside the facing cone, so a direct miss is retried
-    as one full turn with interact taps sweeping every direction."""
+    as one full turn with interact taps sweeping every direction; when the
+    keys still fail, the cursor itself aims and clicks (Sean's client does
+    not let the poster's interact key land at all)."""
     sweep = getattr(driver, 'sweep_turn_and_interact', None)
     for attempt in (1, 2):
         if attempt == 2 and sweep is not None:
@@ -416,13 +453,26 @@ def open_object_giver_dialog(capture, driver, sleep, now, log):
             ' opened no dialog (client target: ' +
             (getattr(player, 'target_name', '') or 'none') + ' / ' +
             (getattr(player, 'target_guid', '') or 'none') + ')')
+    if name and mouse is not None:
+        try:
+            return _click_hovered_object(mouse, capture, name, sleep, log, now)
+        except (OSError, ValueError, LiveControlError) as exc:
+            log(f'Object cursor click unavailable: {exc}')
     return None
 
 
 def _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver,
-                        sleep, now, log, object_giver):
+                        sleep, now, log, object_giver, pid=None):
     if object_giver:
-        opened = open_object_giver_dialog(capture, driver, sleep, now, log)
+        mouse = None
+        if pid is not None:
+            try:
+                from wotlkbuddy.live.world_mouse import WorldObjectMouse
+                mouse = WorldObjectMouse(pid=pid)
+            except OSError:
+                mouse = None
+        opened = open_object_giver_dialog(capture, driver, sleep, now, log,
+                                          name=npc_name, mouse=mouse)
         return after if opened is None else opened
     return target_npc(npc_name, npc_id, player.guid, capture, driver, sleep, now, log)
 

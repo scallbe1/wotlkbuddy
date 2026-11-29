@@ -28,8 +28,12 @@ def service_candidates(*,profile,spawns,origin,map_id,role,profiles_root,
 
 def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                       destination_hint,visit,log,now=monotonic,sleep=real_sleep,
-                      world_position=None,transit=navigate_hunt):
-    """Resolve the real spawn, approach in verified legs, then use normal NPC UI."""
+                      world_position=None,transit=navigate_hunt,service=None):
+    """Resolve the real spawn, approach in verified legs, then use normal NPC UI.
+
+    ``service`` runs against the visit result BEFORE the hearthstone side
+    trip, so the actual service (trainer/vendor work) never waits behind a
+    bind walk and a bind failure can no longer interrupt it mid-visit."""
     world_position=world_position or (lambda s:verified_live_position(s,pid=pid))
     first=capture()
     owner=first.player.guid
@@ -66,6 +70,8 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
             result=visit(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
                          driver=driver,nav=nav,spawns=spawns,radius=LOCAL_RADIUS,
                          destination_hint=dest,log=log)
+            if service is not None:
+                result=service(result)
             def retarget():
                 return visit(npc_name=npc_name,npc_id=npc_id,pid=pid,
                     capture=capture,driver=driver,nav=nav,spawns=spawns,
@@ -73,7 +79,8 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
             return after_town_service(result,memory=memory,map_id=map_id,
                 spawns=spawns,capture=capture,driver=driver,
                 world_position=world_position,guard=guard,log=log,now=now,
-                sleep=sleep,retarget=retarget,nav=nav)
+                sleep=sleep,retarget=None if service is not None else retarget,
+                nav=nav)
         if now()-started>=450:
             break
         log(f'Town service travel: {npc_name} ({npc_id}), {distance:.1f}y remaining; using verified staged route')
