@@ -52,6 +52,7 @@ def next_ready_profile_turnin(profile: HordeProfile, state: ClientTelemetry, *, 
     """
     if state.truncated or state.resources is None:
         raise LiveControlError('Quest journal state incomplete before hand-in')
+    from wotlkbuddy.horde.delivery_readiness import can_visit_receiver
     journal = {q.quest_id: q for q in state.quests}
     history = dict(state.quest_completions)
     ready = []
@@ -60,7 +61,7 @@ def next_ready_profile_turnin(profile: HordeProfile, state: ClientTelemetry, *, 
                 not step.npc_name or step.entry <= 0):
             continue
         quest = journal.get(step.quest_id)
-        if quest is None or not quest.complete or quest.title != step.name:
+        if quest is None or quest.title != step.name or not can_visit_receiver(profile, quest):
             continue
         if history.get(quest.quest_id) is True:
             raise LiveControlError(
