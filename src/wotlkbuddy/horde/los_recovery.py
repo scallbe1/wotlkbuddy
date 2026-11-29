@@ -35,8 +35,12 @@ def detour_firing_approach(nav, *, map_id: int, player: Vec3,
         return None
     try:
         raw = nav.find_path(map_id, player, target)
+        # A mob wandering inside a house leaves Detour with a partial path
+        # that ends at the door. Validate the geometry that exists, then let
+        # the firing window below judge whether that end is a usable perch.
+        anchor = raw[-1] if raw else target
         # Expand only real Detour segments for controlled stopping positions.
-        path = validate_nav_path(raw, player, target,
+        path = validate_nav_path(raw, player, anchor,
                                  max_distance=65.0, max_step=5.0)
     except (LiveControlError, RuntimeError, OSError, ValueError, TimeoutError):
         return None
@@ -47,9 +51,11 @@ def detour_firing_approach(nav, *, map_id: int, player: Vec3,
     if not callable(clearance):
         return None
     # Demand measurable progress toward the same GUID, leaving spell-casting
-    # distance. An initial bend *away* from the creature is permitted.
+    # distance. An initial bend *away* from the creature is permitted. The
+    # far bound is 18y, not melee range: a target inside a building is hit
+    # through its doorway from a perch the navmesh can actually reach.
     reduction = 2.5 if attempt == 0 else 4.0
-    desired = max(7.5, min(12.0, initial-reduction))
+    desired = max(7.5, min(18.0, initial-reduction))
     accumulated = 0.0
     for i in range(1, len(path)):
         a, point = path[i-1], path[i]

@@ -214,8 +214,8 @@ def execute_engagement(s, expected, corpse_xyz, *, blocked, unhittable_guids,
         if blocked.count>=3:
             raise LiveControlError(
                 'Three verified creatures were unreachable '
-                'after bounded Detour LOS recovery; '
-                'stop for manual LOS diagnosis') from exc
+                'after bounded Detour LOS recovery; wait out the '
+                'wander behind cover, then re-plan from live position') from exc
         if latest.player.target_guid == exc.target_guid:
             driver.chat('/cleartarget')
             latest=fresh(latest)

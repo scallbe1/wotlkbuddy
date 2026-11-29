@@ -49,6 +49,23 @@ class LoSRouteTests(unittest.TestCase):
         self.assertIsNone(detour_firing_approach(
             nav,map_id=0,player=start,target=target,attempt=0))
 
+    def test_partial_path_ending_at_a_house_door_is_a_valid_perch(self):
+        # Run 20261129-075138: Maggot Eye wandered inside a house. Detour
+        # returns a partial path ending at the door; rejecting it as an
+        # incomplete route meant no firing perch existed and the hunt died.
+        player=Vec3(0,0,0)
+        target=Vec3(25,0,0)
+        nav=AroundCornerNav((player,Vec3(4,4,0),Vec3(10,0,0)))
+        legs=detour_firing_approach(
+            nav,map_id=0,player=player,target=target,attempt=0)
+        self.assertIsNotNone(legs)
+        if legs is None:
+            return
+        self.assertEqual(legs[-1],Vec3(10,0,0))
+        remaining=legs[-1].distance_to(target)
+        self.assertGreaterEqual(remaining,6.0)
+        self.assertLessEqual(remaining,18.0)
+
 
 class ThreatCaveTests(unittest.TestCase):
     def scan(self,game,*,target_position=None,direct_path_clear=None):
