@@ -66,9 +66,14 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
             result=visit(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
                          driver=driver,nav=nav,spawns=spawns,radius=LOCAL_RADIUS,
                          destination_hint=dest,log=log)
+            def retarget():
+                return visit(npc_name=npc_name,npc_id=npc_id,pid=pid,
+                    capture=capture,driver=driver,nav=nav,spawns=spawns,
+                    radius=LOCAL_RADIUS,destination_hint=dest,log=log)
             return after_town_service(result,memory=memory,map_id=map_id,
                 spawns=spawns,capture=capture,driver=driver,
-                world_position=world_position,guard=guard,log=log,now=now,sleep=sleep)
+                world_position=world_position,guard=guard,log=log,now=now,
+                sleep=sleep,retarget=retarget)
         if now()-started>=450:
             break
         log(f'Town service travel: {npc_name} ({npc_id}), {distance:.1f}y remaining; using verified staged route')
@@ -89,11 +94,13 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
 
 
 def after_town_service(state,*,memory,map_id,spawns,capture,driver,
-                       world_position,guard,log,now,sleep):
+                       world_position,guard,log,now,sleep,retarget=None):
     """Refresh the hearth bind at an innkeeper standing beside the service.
 
     Fail-open: a bind problem never undoes the completed vendor, trainer or
-    quest visit; it only means the stone stays where it was.
+    quest visit; it only means the stone stays where it was. The bind walk
+    retargets the player, so after any bind attempt the caller's service NPC
+    is retargeted (``retarget``) to leave the interaction sequence intact.
     """
     if memory is None or state.player.in_combat:
         return state
@@ -104,9 +111,16 @@ def after_town_service(state,*,memory,map_id,spawns,capture,driver,
         if inn is None or memory.get('bind_entry')==inn['entry']:
             return state
         log(f'Town service done: walking to {inn["name"]} (entry {inn["entry"]}) to set the hearthstone')
-        return bind_hearth_at_innkeeper(npc_name=inn['name'],npc_id=inn['entry'],
-            map_id=map_id,memory=memory,capture=capture,driver=driver,
-            log=log,now=now,sleep=sleep)
+        try:
+            state=bind_hearth_at_innkeeper(npc_name=inn['name'],npc_id=inn['entry'],
+                map_id=map_id,memory=memory,capture=capture,driver=driver,
+                log=log,now=now,sleep=sleep)
+        except (HearthRideUnavailable,LiveControlError) as exc:
+            log(f'Hearthstone bind skipped: {exc}')
+            guard(state)
+        if retarget is not None:
+            state=retarget()
+        return state
     except (HearthRideUnavailable,LiveControlError) as exc:
         log(f'Hearthstone bind skipped: {exc}')
         guard(state)

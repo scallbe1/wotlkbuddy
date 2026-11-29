@@ -170,7 +170,10 @@ class ObjectAwareness:
                 enemies.append(replace(enemy,guid=mob.guid,position=mob.position,
                                        health=mob.health if mob.health is not None else enemy.health,
                                        level=mob.level if mob.level is not None else enemy.level))
-        if rows:
+        if rows and (enemies or unknown
+                     or monotonic() - getattr(self, '_last_aware_note', 0.)
+                     >= 15.):
+            self._last_aware_note = monotonic()
             self.log(f'Object awareness: {len(rows)} nearby objects, {len(enemies)-inferred} confirmed hostile, '
                      f'{inferred} potential faction/template hostile, {passive} passive ignored, '
                      f'{len(unknown)} unclassified; 0 scan Tabs')

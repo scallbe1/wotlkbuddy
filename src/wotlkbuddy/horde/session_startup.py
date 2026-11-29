@@ -112,7 +112,7 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     if args.only in ('all', 'objectives', 'collect', 'continuous'):
         from wotlkbuddy.combat.runtime import require_verified_combat_key
         require_verified_combat_key(first)
-        log('Combat ready: verified damage action-bar key; learned Polymorph fallback available only if verified')
+        log('Combat ready: verified damage action key')
     pid, world = verified_live_position(first, pid=pid)
     from wotlkbuddy.horde.threat_scan import scan_and_clear_hostiles, scan_with_tactical_status
     from wotlkbuddy.horde.encounter import survey_pull
@@ -133,4 +133,9 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
                       first.resources.mana/max(1,first.resources.max_mana)<.45)
     if not needs_recovery or args.only not in ('all','quests','train','vendor','objectives','collect','objects','turnin'):
         first=prepare_travel_resources(cap=cap,driver=driver,log=log)
+    from wotlkbuddy.live.console_log import set_run_log_identity
+    if first.player.name:
+        set_run_log_identity(first.player.name,
+            (first.resources.class_token if first.resources else '') or 'class',
+            first.player.level)
     return PhaseStartup(first, driver, pid, world, needs_recovery)

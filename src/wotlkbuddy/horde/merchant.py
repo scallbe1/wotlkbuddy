@@ -218,13 +218,23 @@ def _observe_sale(baseline, latest, item, seconds, *, capture, guard, sleep, now
         return any(x.bag == item.bag and x.slot == item.slot and
                    x.item_id == item.item_id for x in s.merchant_items)
     deadline = now() + seconds
+    emptied = None
     while True:
-        if (latest.merchant_open and latest.merchant_scan_complete and
-                not held(latest) and
-                latest.resources.money_copper >=
+        cleared = (latest.merchant_open and latest.merchant_scan_complete
+                   and not held(latest))
+        if (cleared and latest.resources.money_copper >=
                 baseline.resources.money_copper +
                 item.vendor_price * item.quantity):
             return 'confirmed', latest
+        if cleared:
+            # Auto-use items (right-click equips/consumes) empty the slot with
+            # no payment ever arriving; a short grace covers payment lag, then
+            # stop burning the full observation window on a dead sale.
+            emptied = emptied or now()
+            if now() - emptied >= 2.5:
+                return 'gone-unpaid', latest
+        else:
+            emptied = None
         if now() >= deadline:
             break
         latest = _capture_fresh(capture, latest, guard, sleep=sleep,
