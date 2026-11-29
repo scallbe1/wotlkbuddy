@@ -118,3 +118,66 @@ def test_object_accept_error_defers_without_crashing(monkeypatch):
     accepted, visits, logs = _sweep(monkeypatch, objects=near, accept=boom)
     assert accepted == {'Wanted!': ()}
     assert any('object giver stopped' in line for line in logs)
+
+
+CALVIN = Vec3(2126.65, 1305.98, 53.99)
+
+
+def _continuous(monkeypatch, *, givers, offer, recovery_memory):
+    from wotlkbuddy.horde import missed_quests
+    state = _telemetry()
+    where = NS(position=Vec3(2240., 240., 34.), map_id=0)
+    visits, logs = [], []
+    monkeypatch.setattr(local_offers, 'nearby_profile_quest_givers',
+                        lambda **kw: givers)
+    monkeypatch.setattr(local_offers, 'profile_object_givers', lambda **kw: [])
+    monkeypatch.setattr(missed_quests, 'recovery_offers',
+                        lambda *a, **kw: () if offer is None else (offer,))
+    monkeypatch.setattr(local_offers, 'plan_recovery_offer',
+                        lambda candidates, **kw: candidates[0] if candidates else None)
+    monkeypatch.setattr(local_offers, 'visit_npc',
+                        lambda **kw: visits.append(kw['npc_id']) or NS(dialog=None))
+    monkeypatch.setattr(local_offers, 'visit_remote_quest_giver',
+                        lambda giver, **kw: visits.append(giver.entry) or NS(dialog=None))
+    monkeypatch.setattr(local_offers, 'accept_npc_offers',
+                        lambda **kw: tuple(sorted(kw.get('allowed_quest_ids') or ())))
+    accepted = local_offers.collect_profile_offers(
+        profile=_profile([_poster_step()]), location=lambda: (state, where),
+        cap=lambda: state,
+        driver=NS(emergency_stop_requested=lambda: False,
+                  wow_is_foreground=lambda: True),
+        nav=None, db=object(), pid=1, hud=Mock(), set_native_status=Mock(),
+        log=logs.append, memory=None, now=lambda: 100.,
+        recovery_memory=recovery_memory)
+    return accepted, visits, logs
+
+
+def _offer():
+    giver = NS(name='Calvin Montague', entry=6784, distance=1071.0,
+               position=CALVIN, source='quest catch-up', role='quest')
+    return NS(giver=giver, quest_ids=frozenset({8, 590}))
+
+
+def test_continuous_run_walks_to_distant_giver(monkeypatch):
+    memory = {}
+    accepted, visits, logs = _continuous(
+        monkeypatch, givers=[], offer=_offer(), recovery_memory=memory)
+    assert accepted == {'Calvin Montague': (8, 590)}
+    assert visits == [6784]
+    assert any('Quest catch-up' in line for line in logs)
+    assert ('p', 12, 6784) in memory  # stamp prevents retry ping-pong
+
+
+def test_continuous_recovery_only_when_nothing_local(monkeypatch):
+    nearby = [NS(name='A', entry=1, distance=10.0, position=Vec3(10, 0, 0),
+                 source='profile', role='quest')]
+    called = []
+    accepted, visits, logs = _continuous(
+        monkeypatch, givers=nearby, offer=_offer(), recovery_memory={})
+    assert visits == [1]  # local giver handled; no long walk planned
+
+
+def test_continuous_recovery_skipped_without_memory(monkeypatch):
+    accepted, visits, logs = _continuous(
+        monkeypatch, givers=[], offer=_offer(), recovery_memory=None)
+    assert accepted == {} and visits == []

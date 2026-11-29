@@ -10,7 +10,8 @@ from wotlkbuddy.horde.quest_travel import DISCOVERY_RADIUS, plan_recovery_offer,
 
 
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
-                           hud, set_native_status, log, memory=None, now=monotonic):
+                           hud, set_native_status, log, memory=None, now=monotonic,
+                           recovery_memory=None):
     """Local sweeps complement, rather than replace, ordinary quest discovery."""
     local=memory is not None
     state,current=location()
@@ -34,15 +35,23 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         givers=sorted(givers,key=lambda g:g.distance)
         givers=[g for g in givers if offer_retry_due(memory,state.player,g.entry,now())]
     recovery=None
+    from wotlkbuddy.horde.missed_quests import recovery_offers
     if local:
-        from wotlkbuddy.horde.missed_quests import recovery_offers
         candidates=recovery_offers(profile,state,current,db,memory,now=now(),radius=DISCOVERY_RADIUS)
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,nav=nav,
                                      state=state,world=current,now=now,log=log)
-        if recovery:
-            givers=[recovery.giver]
-            log(f'Quest catch-up: checking unresolved quests {sorted(recovery.quest_ids)} '
-                f'at {recovery.giver.name}, {recovery.giver.distance:.0f}y away')
+    elif not givers and recovery_memory is not None:
+        # In ordinary quest runs nobody is at the feet to visit, and walking
+        # to the next unaccepted profile giver is exactly catch-up's job.
+        candidates=recovery_offers(profile,state,current,db,recovery_memory,
+                                   now=now(),radius=DISCOVERY_RADIUS)
+        recovery=plan_recovery_offer(candidates,location=location,driver=driver,
+                                     nav=nav,state=state,world=current,now=now,
+                                     log=log) if candidates else None
+    if recovery:
+        givers=[recovery.giver]
+        log(f'Quest catch-up: checking unresolved quests {sorted(recovery.quest_ids)} '
+            f'at {recovery.giver.name}, {recovery.giver.distance:.0f}y away')
     if near_objects and not recovery:
         log('Object quest givers in range: '
             + ', '.join(f'{g.name} ({g.distance:.0f}y)' for g in near_objects))
@@ -103,17 +112,27 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
             if giver.name in accepted and not accepted[giver.name]:
                 memory[('no_offer',*key)]=now()
                 log(f'{giver.name}: no matching quest accepted; deferring this NPC for 30 minutes or until level changes')
+        elif recovery and recovery_memory is not None:
+            recovery_memory[(before.player.guid,before.player.level,giver.entry)]=now()
     return accepted
 
 def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
                     hud, set_native_status, report, log):
     memory=getattr(args,'_local_offer_memory',None)
     local=args.only=='objectives'
+    recovery_memory=None
+    if not local and args.only in ('all','quests') and db is not None:
+        # Persistent per-process memory so continuous runs can walk to
+        # distant unaccepted givers (catch-up) without retry ping-pong.
+        recovery_memory=getattr(args,'_recovery_offer_memory',None)
+        if recovery_memory is None:
+            recovery_memory=args._recovery_offer_memory={}
     if args.only not in ('all','quests') and not (local and memory is not None):
         return
     offers=collect_profile_offers(profile=profile,location=location,cap=cap,
         driver=driver,nav=nav,db=db,pid=pid,hud=hud,
-        set_native_status=set_native_status,log=log,memory=memory if local else None)
+        set_native_status=set_native_status,log=log,memory=memory if local else None,
+        recovery_memory=recovery_memory)
     report['local_accepted_quests' if local else 'accepted_quests']=offers
     if (args.only!='quests' or memory is None or any(offers.values())):
         return
