@@ -100,13 +100,17 @@ class SamuelFloorRepathTests(unittest.TestCase):
         self.assertNotIn('/cast Fireball', game.commands)
 
     def test_world_follower_reports_measured_z_disagreement(self):
-        # The navmesh rises six yards but simulated terrain stays at z=140.
-        # Existing strict floor guard MUST still stop before reporting arrival.
+        # The navmesh rises ten yards (a story height) while simulated
+        # terrain stays at z=140. A disagreement beyond one floor's
+        # height is not hillside terrain error: the strict floor guard
+        # MUST still stop before reporting arrival. (A 5-7 yard
+        # disagreement at arrival XY is accepted as terrain-vs-mesh
+        # slope error — see tests/test_slope_height_tolerance.py.)
         game = SimGame()
-        report = game.run([Vec3(12, 18, 140), Vec3(30, 18, 146)])
+        report = game.run([Vec3(12, 18, 140), Vec3(30, 18, 150)])
         self.assertIn('height/floor', report.stopped_reason)
         self.assertIn('live z=140.00', report.stopped_reason)
-        self.assertIn('Detour z=146.00', report.stopped_reason)
+        self.assertIn('Detour z=150.00', report.stopped_reason)
         self.assertIsNone(game.key)
 
 

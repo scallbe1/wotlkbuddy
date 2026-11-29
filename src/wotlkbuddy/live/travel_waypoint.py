@@ -23,6 +23,21 @@ def _angle(value):
     return (value + pi) % (2*pi) - pi
 
 
+# A live-vs-mesh z disagreement is treated as a floor change unless the
+# player is essentially on the waypoint in XY and the disagreement fits
+# inside one floor's height. On a steep hillside the client follows the
+# terrain surface while the coarse navmesh leg interpolates between its
+# endpoints, so the two legitimately disagree there; a real floor change
+# at the same XY sits a full story-height (9+ yards) away.
+HEIGHT_FLOOR_BASE = 5.0
+HEIGHT_SLOPE_ACCEPT_YARDS = 2.5
+HEIGHT_SLOPE_Z_LIMIT = 7.0
+
+def height_floor_exceeded(dxy, dz, base=HEIGHT_FLOOR_BASE):
+    if dz <= base:
+        return False
+    return not (dxy <= HEIGHT_SLOPE_ACCEPT_YARDS and dz <= HEIGHT_SLOPE_Z_LIMIT)
+
 def corner_arrival_yards(path,index,default,*,ghost_only=False,log=lambda _:None):
     """Keep measured arrival tight at short, sharply angled mesh corners."""
     if ghost_only or default<=.8 or not 0<index<len(path)-1:
@@ -55,7 +70,7 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
         # A vertical-only or unreachable waypoint isn't a reason to
         # walk indefinitely; avoid confusing Z with horizontal arrival.
         dxy = _distance_xy(state.world.position, waypoint)
-        if dxy <= arrival_yards and abs(state.world.z - waypoint.z) > 5:
+        if dxy <= arrival_yards and height_floor_exceeded(dxy, abs(state.world.z - waypoint.z)):
             raise LiveControlError('Waypoint reached in 2D but wrong height/floor')
         desired = atan2(waypoint.y - state.world.y, waypoint.x - state.world.x)
         delta = _angle(desired - state.world.facing_rad)
