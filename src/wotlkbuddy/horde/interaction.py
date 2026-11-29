@@ -35,7 +35,10 @@ _SPECIAL = {' ': (0x39, False), '/': (0x35, False), ',': (0x33, False),
             "'": (0x28, False), ';': (0x27, False),
             ':': (0x27, True), '_': (0x0c, True),
             '-': (0x0c, False), '[': (0x1a, False),
-            ']': (0x1b, False), '=': (0x0d, False)}
+            ']': (0x1b, False), '=': (0x0d, False),
+            # Giver names carry punctuation: "Wanted!" posters are accepted
+            # by /targetexact, and '.'/'?' appear in quest-style punctuation.
+            '!': (0x02, True), '?': (0x35, True), '.': (0x34, False)}
 _INTERACT_KEYS = {'f': 0x21, 'g': 0x22}
 _ENTER = 0x1c
 _TAB = 0x0f  # WoW default: target nearest enemy (binding must remain Tab)

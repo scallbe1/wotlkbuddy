@@ -109,7 +109,12 @@ def nearby_profile_quest_givers(
     for index, step in enumerate(profile.steps):
         if (step.kind != 'pickup' or not step.supported or step.entry <= 0
                 or step.quest_id in in_journal or step.quest_id in completed
-                or step.entry in seen):
+                or step.entry in seen
+                # Object givers arrive through profile_object_givers, which
+                # uses the step's own coordinates; the creature-spawn path
+                # below can never verify them and must not report them as
+                # missing spawns.
+                or getattr(step, 'giver_type', 'npc') == 'object'):
             continue
         # QuestOrder follow-up pickup requires confirmed completion of
         # every earlier turn-in from this same NPC. Mere absence from the
