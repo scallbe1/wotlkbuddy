@@ -5,6 +5,16 @@ from wotlkbuddy.live.control import LiveControlError
 MAGE_ACTIONS=('Fireball','Frostbolt','Frost Nova','Polymorph','Fire Blast',
               'Arcane Intellect','Frost Armor','Conjure Food','Conjure Water')
 FROST_REQUIRED_LEVELS={'Frostbolt':4,'Frost Nova':10}
+MAGE_MIN_LEVEL = {
+    'Fireball': 1, 'Frost Armor': 1, 'Frostbolt': 4,
+    'Conjure Water': 4, 'Fire Blast': 6, 'Conjure Food': 6,
+    'Polymorph': 8, 'Arcane Intellect': 8, 'Frost Nova': 10,
+}
+
+
+def eligible_mage_actions(level):
+    """Preserve priority order, probing only level-eligible managed spells."""
+    return tuple(name for name in MAGE_ACTIONS if level >= MAGE_MIN_LEVEL[name])
 
 
 def cleanup_plan(rows,bound):
@@ -83,7 +93,7 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
         changed.append('removed '+name)
         log(f'Hotbar: removed {name} from button {b}; empty slot confirmed in two frames')
         state=after
-    for name in MAGE_ACTIONS:
+    for name in eligible_mage_actions(state.player.level):
         existing=next((r for r in state.visible_hotbar if r[1]=='spell' and r[3]==name and r[0] in bound(state)),None)
         empty=next((r[0] for r in state.visible_hotbar if r[1]=='empty' and r[0] in bound(state)),None)
         if existing is None and (not full(state) or empty is None) and name not in FROST_REQUIRED_LEVELS:
