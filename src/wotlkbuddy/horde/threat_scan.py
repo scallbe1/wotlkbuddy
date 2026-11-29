@@ -186,6 +186,13 @@ def roster_threat_reaches_route(entry,position,origin,path_ahead):
         position,origin,path_ahead)<=detection+2.0
 
 
+def beyond_corridor(entry,position,origin,path_ahead,corridor_yards):
+    """Off-corridor unless a rostered mob's detection circle still crosses."""
+    if distance_to_corridor(position,origin,path_ahead)<=corridor_yards:
+        return False
+    return not roster_threat_reaches_route(entry,position,origin,path_ahead)
+
+
 def approaching_unknown(mob,origin,path_ahead):
     distance=mob.position.distance_to(origin)
     corridor=distance_to_corridor(mob.position,origin,path_ahead)
@@ -354,9 +361,8 @@ def scan_and_clear_hostiles(
         for enemy in enemies:
             distance=enemy.position.distance_to(origin)
             corridor=distance_to_corridor(enemy.position,origin,path_ahead)
-            if distance>detection_yards or (
-                    corridor>corridor_yards and not roster_threat_reaches_route(
-                        enemy.entry,enemy.position,origin,path_ahead)):
+            if distance>detection_yards or beyond_corridor(
+                    enemy.entry,enemy.position,origin,path_ahead,corridor_yards):
                 continue
             # A verified detour that moves away from the hostile is not a
             # reason to turn back and pull it. Reactive defense stays armed.
@@ -405,13 +411,10 @@ def scan_and_clear_hostiles(
             except (WorldPositionError,OSError,ValueError):
                 continue
             distance=player_position.position.distance_to(position)
-            if (distance>detection_yards or
-                    abs(position.z-player_position.z)>6 or
-                    (distance_to_corridor(position,player_position.position,
-                                          path_ahead)>corridor_yards and
-                     not roster_threat_reaches_route(target.entry_id,position,
-                                                     player_position.position,
-                                                     path_ahead))):
+            if (distance>detection_yards or abs(position.z-player_position.z)>6 or
+                    beyond_corridor(target.entry_id,position,
+                                    player_position.position,path_ahead,
+                                    corridor_yards)):
                 continue
             pack_positions.append(position)
             if previously_blocked:
@@ -490,11 +493,8 @@ def scan_and_clear_hostiles(
     actual=target_position(state)
     measured=player_position.position.distance_to(actual)
     if (measured>detection_yards or abs(actual.z-player_position.z)>6 or
-            (distance_to_corridor(actual,player_position.position,
-                                  path_ahead)>corridor_yards and
-             not roster_threat_reaches_route(chosen_entry,actual,
-                                             player_position.position,
-                                             path_ahead))):
+            beyond_corridor(chosen_entry,actual,player_position.position,
+                            path_ahead,corridor_yards)):
         # Dynamic mobs can walk between the first corridor observation and
         # exact GUID reacquisition. A stale candidate isn't a navigation
         # failure: stop this pull, clear the target, and let the existing
