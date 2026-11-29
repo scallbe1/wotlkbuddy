@@ -94,3 +94,31 @@ def test_interaction_combat_cleared_refreshes_next_cycle_without_route_wait(mode
     assert s.guarded_phase(mode,1) is None
     s.recover.assert_not_called()
     assert s.steps==[{'cycle':1,'action':'interaction_combat_cleared','reason':'journal refresh'}]
+
+
+def test_recoverable_route_failure_waits_instead_of_death_recovery(monkeypatch):
+    ok = NS(truncated=False,
+            player=NS(guid='player', dead=False, in_combat=False))
+    monkeypatch.setattr('wotlkbuddy.horde.session_controller.capture_monitor',
+        lambda _: ok)
+    monkeypatch.setattr('wotlkbuddy.horde.session_controller.WindowsKeyboard',
+        lambda: NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True))
+    monkeypatch.setattr('wotlkbuddy.horde.session_controller.time.sleep', lambda _s: None)
+    error = LiveControlError('Navmesh route does not reach the quest destination (partial path)')
+    s = session(progress=Mock(side_effect=error))
+    assert s.guarded_phase('objectives', 1) is None
+    s.recover.assert_not_called()
+    assert s.recoveries == 0
+    assert s.steps == [{'cycle': 1, 'action': 'retry_blocked_route',
+                        'reason': str(error)}]
+
+
+def test_unrecoverable_live_error_still_uses_death_recovery(monkeypatch):
+    s = session(progress=Mock(side_effect=LiveControlError('player died')))
+    calls = []
+    monkeypatch.setattr(s, 'recover_phase',
+                        lambda exc, cycle: calls.append((exc, cycle)))
+    s.guarded_phase('objectives', 1)
+    assert len(calls) == 1
+    assert str(calls[0][0]) == 'player died'
+    assert calls[0][1] == 1

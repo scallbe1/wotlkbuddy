@@ -19,7 +19,7 @@ from wotlkbuddy.live.transport_plan import elevator_source
 from wotlkbuddy.horde.transport_visit import walk_with_elevator
 from wotlkbuddy.live.world_position import verified_live_position
 from wotlkbuddy.live.world_travel import validate_nav_path, follow_world_path
-from wotlkbuddy.horde.combat import creature_entry_from_guid, game_object_guid
+from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.horde.dialog_cleanup import dismiss_quest_dialog
 from wotlkbuddy.horde.return_turnin import encounter_route_failure, height_route_failure
 from wotlkbuddy.horde.hunt_routes import (unsafe_route_encounter, detour_around_encounters,
@@ -381,11 +381,46 @@ def visit_npc(
         raise LiveControlError('NPC arrival/character state not confirmed')
     if _waypoint is not None:
         return after
-    return target_npc(npc_name, npc_id, player.guid, capture, driver, sleep, now, log, object_giver=object_giver)
+    return _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver, sleep, now, log, object_giver)
 
 
-def target_npc(npc_name, npc_id, owner, capture, driver, sleep, now, log,
-               *, object_giver=False):
+def open_object_giver_dialog(capture, driver, sleep, now, log):
+    """Open a game-object quest giver with the interact key: an object has
+    no UnitName and /targetexact may not match it at all, so standing at its
+    coordinates and pressing interact is the click, and the dialog that
+    follows is the identity proof (the accept pass matches quest ids)."""
+    for attempt in (1, 2):
+        driver.interact()
+        deadline = now() + 3
+        final = None
+        while now() < deadline:
+            sleep(.4)
+            s = capture()
+            if s.truncated:
+                final = s
+                continue
+            if (s.dialog is not None and
+                    s.dialog.kind in ('quest', 'gossip', 'greeting')):
+                log(f'Object dialog opened (interact attempt {attempt})')
+                return s
+            final = s
+        player = getattr(final, 'player', None)
+        log('Object interact attempt ' + str(attempt) +
+            ' opened no dialog (client target: ' +
+            (getattr(player, 'target_name', '') or 'none') + ' / ' +
+            (getattr(player, 'target_guid', '') or 'none') + ')')
+    return None
+
+
+def _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver,
+                        sleep, now, log, object_giver):
+    if object_giver:
+        opened = open_object_giver_dialog(capture, driver, sleep, now, log)
+        return after if opened is None else opened
+    return target_npc(npc_name, npc_id, player.guid, capture, driver, sleep, now, log)
+
+
+def target_npc(npc_name, npc_id, owner, capture, driver, sleep, now, log):
     log(f'Targeting {npc_name} (entry {npc_id})')
     driver.chat('/targetexact ' + npc_name)
     deadline = now() + 7
@@ -396,16 +431,8 @@ def target_npc(npc_name, npc_id, owner, capture, driver, sleep, now, log,
                 s.player.in_combat or driver.emergency_stop_requested() or
                 not driver.wow_is_foreground()):
             raise LiveControlError('Unsafe player state while targeting NPC')
-        if object_giver:
-            # A targeted game object reports no UnitName and the F150 GUID
-            # series; the object's own quest dialog proves identity later.
-            if game_object_guid(s.player.target_guid):
-                log(f'Target confirmed: {npc_name}')
-                return s
-        elif s.player.target_name == npc_name and \
+        if s.player.target_name == npc_name and \
                 creature_entry_from_guid(s.player.target_guid) == npc_id:
             log(f'Target confirmed: {npc_name}')
             return s
-    raise NpcTargetUnavailable(
-        f'{"Object" if object_giver else "NPC"} {npc_name} entry {npc_id} '
-        'not verified after targeting')
+    raise NpcTargetUnavailable(f'NPC {npc_name} entry {npc_id} not verified after targeting')
