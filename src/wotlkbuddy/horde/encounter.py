@@ -142,7 +142,7 @@ def arriving_escort(chosen, enemies):
     a mob at up to 22 yards still runs to its ally mid-fight. For the opening
     decision only, such a mob is an escort worth controlling before damage.
     """
-    from wotlkbuddy.combat.crowd_control import is_healer
+    from wotlkbuddy.combat.crowd_control import is_caster, is_healer
 
     def flat(m):
         return hypot(m.position.x - chosen.position.x,
@@ -152,7 +152,7 @@ def arriving_escort(chosen, enemies):
             flat(m) <= SHEEP_FIRST_ESCORT_YARDS]
     if not pool:
         return None
-    pool.sort(key=lambda m: (not is_healer(m), flat(m)))
+    pool.sort(key=lambda m: (not is_healer(m), not is_caster(m), flat(m)))
     return pool[0]
 
 
@@ -194,8 +194,8 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
 
 
 def assess_linked_pull(state, plan, chosen, driver, awareness, quest_entries, log):
-    from wotlkbuddy.combat.crowd_control import prepare_linked_pull, exact_hostile, is_healer
-    if any(is_healer(e) for e in plan.enemies):
+    from wotlkbuddy.combat.crowd_control import prepare_linked_pull, exact_hostile, is_caster
+    if any(is_caster(e) for e in plan.enemies):
         return prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                    quest_entries=quest_entries,log=log)
     # Prefer crowd control, but do not discard an independently approved

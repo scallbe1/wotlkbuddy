@@ -1,0 +1,55 @@
+# Mob roles compiled from the live realm (see tools/build_mob_roles.py). Columns: entry, name, role, detection_range, casts. Role "healer" casts a listed heal; "caster" casts a listed hostile spell; "melee" casts only stances/auras/melee procs. Entries absent here are treated as melee at runtime.
+1525	Rotting Dead	melee	18	3234:Disease Touch
+1526	Ravaged Corpse	melee	18	3234:Disease Touch
+1527	Hungering Dead	melee	18	3234:Disease Touch
+1528	Shambling Horror	melee	18	3234:Disease Touch
+1529	Bleeding Horror	melee	18	3235:Rancid Blood
+1532	Wandering Spirit	melee	18	7713:Wailing Dead
+1534	Wailing Ancestor	melee	18	7713:Wailing Dead
+1538	Scarlet Friar	healer	18	1243:Power Word: Fortitude; 2052:Lesser Heal
+1539	Scarlet Neophyte	caster	18	12544:Frost Armor; 13322:Frostbolt
+1540	Scarlet Vanguard	melee	18	7164:Defensive Stance; 72:Shield Bash
+1544	Vile Fin Minor Oracle	caster	18	324:Lightning Shield; 9532:Lightning Bolt; 2607:Shock
+1545	Vile Fin Muckdweller	melee	18	7159:Backstab
+1553	Greater Duskbat	melee	18	3242:Ravage
+1554	Vampiric Duskbat	melee	18	3242:Ravage
+1555	Vicious Night Web Spider	melee	18	3616:Poison Proc
+1660	Scarlet Bodyguard	melee	18	12169:Shield Block
+1664	Captain Vachon	melee	18	7164:Defensive Stance; 72:Shield Bash; 3248:Improved Blocking
+1665	Captain Melrache	melee	18	8258:Devotion Aura; 11976:Strike
+1674	Rot Hide Gnoll	melee	18	3237:Curse of Thule
+1675	Rot Hide Mongrel	melee	18	3237:Curse of Thule
+1753	Maggot Eye	melee	18	3237:Curse of Thule; 3243:Life Harvest
+1817	Diseased Wolf	melee	18	3427:Infected Wound
+1821	Carrion Lurker	melee	18	3616:Poison Proc; 745:Web
+1827	Scarlet Sentinel	melee	20	17198:Overpower; 12057:Strike
+1832	Scarlet Magus	caster	20	14034:Fireball; 15744:Blast Wave; 17203:Fireball Volley; 15041:Fire Ward
+1833	Scarlet Knight	melee	18	6713:Disarm; 8242:Shield Slam
+1834	Scarlet Paladin	healer	20	14518:Crusader Strike; 17143:Holy Strike; 13952:Holy Light
+1836	Scarlet Cavalier	melee	20	16856:Mortal Strike; 15284:Cleave; 6253:Backhand
+1837	Scarlet Judge	melee	20	14518:Crusader Strike; 13953:Holy Strike; 13005:Hammer of Justice
+1838	Scarlet Interrogator	caster	20	20294:Immolate
+1841	Scarlet Executioner	melee	20	8599:Enrage; 16856:Mortal Strike; 15284:Cleave; 7160:Execute
+1842	Highlord Taelan Fordring	healer	20	17232:Devotion Aura; 17281:Crusader Strike; 17233:Lay on Hands
+1843	Foreman Jerris	melee	20	12787:Thrash; 15618:Snap Kick
+1844	Foreman Marcrid	melee	20	11976:Strike; 15284:Cleave
+1845	High Protector Tarsen	melee	18	8258:Devotion Aura; 10833:Arcane Blast; 8242:Shield Slam; 13953:Holy Strike
+1846	High Protector Lorik	healer	20	8990:Retribution Aura; 10833:Arcane Blast; 15655:Shield Slam; 13874:Divine Shield; 15493:Holy Light
+1883	Scarlet Worker	melee	18	9791:Head Crack; 11971:Sunder Armor
+1884	Scarlet Lumberjack	melee	18	11977:Rend; 15496:Cleave
+1885	Scarlet Smith	melee	20	11428:Knockdown; 12057:Strike
+1911	Deeb	caster	20	9532:Lightning Bolt; 2607:Shock
+1941	Rot Hide Graverobber	melee	18	3237:Curse of Thule
+2130	Marion Call	melee	18	21100:Conjure Elegant Letter
+4280	Scarlet Preserver	healer	20	13953:Holy Strike; 13952:Holy Light
+4281	Scarlet Scout	ranged	20	6660:Shoot; 6979:Fire Shot
+4282	Scarlet Magician	caster	20	8457:Fire Ward; 9053:Fireball
+4284	Scarlet Augur	caster	20	9613:Shadow Bolt
+4285	Scarlet Disciple	healer	20	9734:Holy Smite; 8362:Renew; 6063:Heal
+10358	Fellicent's Shade	caster	20	7068:Veil of Shadow; 13901:Arcane Bolt; 11975:Arcane Explosion
+10359	Sri'skulk	melee	20	3583:Deadly Poison
+10608	Scarlet Priest	healer	20	13864:Power Word: Fortitude; 15498:Holy Smite; 8362:Renew; 12039:Heal
+15760	Winter Reveler	melee	18	26218:Mistletoe
+16096	Steamwheedle Bruiser	ranged	20	6660:Shoot; 12024:Net
+16422	Skeletal Soldier	melee	18	55090:Scourge Strike
+16423	Spectral Apparition	melee	18	55090:Scourge Strike
