@@ -81,9 +81,19 @@ def save_memory(guid, name, memory, root=None):
 def first_aid_service(name, rank):
     label = (name or '').strip().lower()
     # A class trainer sells the skill as 'Apprentice First Aid'; the
-    # profession frame lists 'First Aid' and its recipes by bandage name.
-    return (label in ('first aid', 'linen bandage') or
+    # profession frame lists 'First Aid' and its recipes by product name.
+    # Full 3.3.5 recipe list (evowow npc=5759): every bandage rank plus
+    # Anti-Venom; skill gates decide what the frame marks available.
+    return (label in _FIRST_AID_RECIPE_NAMES or
             label.endswith('first aid'))
+
+
+_FIRST_AID_RECIPE_NAMES = frozenset((
+    'linen bandage', 'heavy linen bandage', 'wool bandage',
+    'heavy wool bandage', 'silk bandage', 'heavy silk bandage',
+    'mageweave bandage', 'heavy mageweave bandage', 'runecloth bandage',
+    'heavy runecloth bandage', 'anti-venom',
+))
 
 
 _FIRST_AID_CRAFT_SPELLS = ('Heavy Linen Bandage', 'Linen Bandage')

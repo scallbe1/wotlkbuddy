@@ -241,10 +241,18 @@ class Bind(unittest.TestCase):
                         hearth=HearthState(0, 1800))
         self._bind([greeting, targeted, targeted, gossip, bound])
         popup = [line for line in self.driver.sent if 'StaticPopup' in line]
-        self.assertEqual(len(popup), 2)
-        self.assertIn("find('new home')", popup[0])
-        self.assertIn('button1:Click()', popup[0])
+        self.assertEqual(len(popup), 12)
+        self.assertEqual(popup[0], '/click StaticPopup1Button1')
         self.assertEqual(self.memory, {'bind_entry': 5688, 'bind_map': 0})
+
+    def test_staticpopup_accept_clicks_pass_chat_whitelist(self):
+        from wotlkbuddy.horde.interaction import KeyboardQuestInput
+        quest_input = KeyboardQuestInput.__new__(KeyboardQuestInput)
+        quest_input._tap = lambda code, shifted=False, typing=False: None
+        for i in range(1, 5):
+            quest_input.chat(f'/click StaticPopup{i}Button1')
+        self.assertRaises(ValueError, quest_input.chat,
+                          '/run if true then end')
 
     def test_home_confirm_gossip_option_is_accepted(self):
         greeting = state(1)
@@ -444,3 +452,17 @@ def test_far_from_any_inn_does_not_walk():
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_plain_valueerror_from_bind_never_ends_the_run():
+    # Run 8 crash: the chat whitelist raises plain ValueError (no
+    # LiveControlError family) for unapproved commands; a bind phase that
+    # only catches LiveControlError let it kill the whole quest run.
+    result, memory, calls, logs = _bind_env(
+        hearth=HearthState(None, None),
+        bind_error=ValueError(
+            'Only verified quest-targeting and fixed quest API commands '
+            'are allowed'))
+    assert result is False
+    assert 'bind_attempt' in memory
+    assert any('Hearthstone bind skipped' in line for line in logs)
