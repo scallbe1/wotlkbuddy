@@ -64,3 +64,16 @@ def test_keyboard_allows_actual_high_trainer_index():
         with pytest.raises(ValueError):
             driver.chat(command)
         assert not pressed
+
+
+def test_profession_trainer_frame_is_distinguished():
+    state=parse_payload(PLAYER+b'N2\t1\t1\t1\t1\t0\t0\t0\t0\t0\t1\t1\n'+
+        b'Y\t1\tFirst Aid\t\t100\t0\n',1)
+    assert state.trainer_open and state.trainer_frame_kind==2
+    assert trainer_scan_complete(state)
+    assert [s.name for s in state.trainer_services]==['First Aid']
+
+
+def test_class_trainer_frame_keeps_kind_one():
+    state=parse_payload(PLAYER+b'N\t1\t0\n',1)
+    assert state.trainer_frame_kind==1

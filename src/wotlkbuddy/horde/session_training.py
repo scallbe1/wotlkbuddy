@@ -134,6 +134,21 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
 
 
 
+def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
+                        location, pid, nav, db, hud, set_native_status,
+                        serialize_vendor_sale, report, log):
+    """Class training priority first, then the one-shot First Aid visit."""
+    execute_training_phase(args, quest_profile=quest_profile,
+        profiles_root=profiles_root, cap=cap, driver=driver,
+        location=location, pid=pid, nav=nav, db=db, hud=hud,
+        set_native_status=set_native_status,
+        serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
+    from wotlkbuddy.horde.first_aid import first_aid_phase
+    first_aid_phase(args, cap=cap, driver=driver, location=location,
+        pid=pid, nav=nav, db=db, hud=hud,
+        set_native_status=set_native_status, report=report, log=log)
+
+
 def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
                     cap, driver, pid, nav, db, hud, set_native_status, report, log):
     """Visit a verified trainer, record purchases and reconcile the character."""

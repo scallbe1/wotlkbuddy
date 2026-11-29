@@ -486,6 +486,7 @@ class ClientTelemetry:
     weapon_swap_safe: bool | None = None
     inventory_sale_scan: bool = False
     trainer_open: bool = False
+    trainer_frame_kind: int = 0
     trainer_services: tuple[TrainerService, ...] = ()
     trainer_audit: TrainerAudit | None = None
     gossip_services: tuple[GossipServiceOption, ...] = ()
@@ -685,7 +686,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     worn_armor: dict[int, EquippedArmor] = {}
     gear_scan_complete = False
     gear_scan_seen = False
-    trainer_seen = False
+    trainer_seen, trainer_frame_kind = False, 0
     trainer_count, trainer_audit = None, None
     trainer_services: dict[int, TrainerService] = {}
     gossip_service_total: int | None = None
@@ -1237,11 +1238,11 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                 raise TelemetryError('Invalid or repeated gear-scan status')
             gear_scan_seen = True
             gear_scan_complete = parts[1] == '1'
-        elif parts[0] == 'N':
+        elif parts[0] in ('N', 'N2'):
             if trainer_seen:
                 raise TelemetryError('Invalid or repeated trainer state')
             trainer_count, trainer_audit = parse_trainer_header(parts)
-            trainer_seen = True
+            trainer_seen, trainer_frame_kind = True, 2 if parts[0] == 'N2' else 1
         elif parts[0] == 'Y':
             service = parse_trainer_service(parts, trainer_seen, trainer_audit, trainer_services)
             trainer_services[service.index] = service
@@ -1381,7 +1382,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            gear_scan_complete=gear_scan_complete,
                            weapon_swap_safe=weapon_swap_safe,
                            inventory_sale_scan=inventory_sale_scan,
-                           trainer_open=trainer_seen,
+                           trainer_open=trainer_seen, trainer_frame_kind=trainer_frame_kind,
                            trainer_services=tuple(trainer_services.values()), trainer_audit=trainer_audit,
                            gossip_services=tuple(gossip_service_options[i]
                              for i in sorted(gossip_service_options)),

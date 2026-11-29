@@ -110,6 +110,7 @@ def train_available_mage_spells(
     now: Callable[[], float] = monotonic,
     log: Callable[[str], None] = lambda _: None,
     on_budget: Callable[[ClientTelemetry, tuple], None] | None = None,
+    name_filter: Callable[[str, str], bool] | None = None,
 ) -> tuple[str, ...]:
     if not 1 <= max_spells <= 20:
         raise ValueError('Invalid trainer purchase limit')
@@ -214,14 +215,11 @@ def train_available_mage_spells(
             break
         available = [v for v in s.trainer_services if
                      v.cost <= s.resources.money_copper and
-                     v.required_level <= s.player.level]
+                     v.required_level <= s.player.level and
+                     (name_filter is None or
+                      name_filter(v.name, v.rank))]
         if not available:
-            eligible=[v for v in s.trainer_services if v.required_level<=s.player.level]
-            if eligible:
-                log(f'{npc_name}: cash {s.resources.money_copper}c; outstanding '+
-                    ', '.join(f'{v.name} {v.rank} ({v.cost}c)' for v in eligible))
-            else:
-                log(f'{npc_name}: no observed level-eligible spells in refreshed list; not proof that missing spells are learned')
+            log_unpurchasable_services(npc_name,s,log)
             break
         available.sort(key=trainer_purchase_priority)
         choice = available[0]
@@ -264,9 +262,21 @@ def train_available_mage_spells(
     return tuple(bought)
 
 
+def log_unpurchasable_services(npc_name,s,log):
+    eligible=[v for v in s.trainer_services if v.required_level<=s.player.level]
+    if eligible:
+        log(f'{npc_name}: cash {s.resources.money_copper}c; outstanding '+
+            ', '.join(f'{v.name} {v.rank} ({v.cost}c)' for v in eligible))
+    else:
+        log(f'{npc_name}: no observed level-eligible spells in refreshed list; not proof that missing spells are learned')
+
+
 def close_trainer(s,*,npc_name,driver,fresh,now,log):
-    log(f'{npc_name}: closing class trainer window after training')
-    driver.chat('/click ClassTrainerFrameCloseButton')
+    kind = getattr(s, 'trainer_frame_kind', 0) or 1
+    button = ('TrainerFrameCloseButton' if kind == 2
+              else 'ClassTrainerFrameCloseButton')
+    log(f'{npc_name}: closing trainer window after training')
+    driver.chat(f'/click {button}')
     deadline = now() + 6
     previous = s
     while now() < deadline:
