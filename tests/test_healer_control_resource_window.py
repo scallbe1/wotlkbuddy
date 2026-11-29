@@ -97,3 +97,48 @@ def test_cleanup_reopens_on_verified_healer_after_rest():
                                      log=Mock(),now=lambda:0.)
     assert out is engaged
     driver.cast_action_spell.assert_called_once_with(sheep,143)
+
+
+def test_low_health_after_primary_death_recontrols_escort_instead_of_cleanup():
+    from time import monotonic
+    from wotlkbuddy.combat.crowd_control import linked_focus
+    fight=LinkedFight(ZEALOT,FRIAR,RULE,monotonic()+22,primary_dead=True)
+    hurt=frame(FRIAR,combat=True,hp=60)
+    sheeped=frame(FRIAR,combat=True,aura=('Polymorph',),hp=60)
+    frames=iter([hurt,sheeped])
+    actions=[]
+    logs=[]
+    driver=NS(linked_fight=fight,chat=actions.append,
+              cast_action_spell=lambda s,i:actions.append(i))
+    out,authorized=linked_focus(hurt,driver=driver,fresh=lambda *_:next(frames),
+                                log=logs.append)
+    assert authorized is False
+    assert 118 in actions
+    assert any('recontrolling' in line for line in logs)
+    assert any('recontrolled' in line for line in logs)
+    assert fight.expires > monotonic() + RULE.duration
+
+
+def test_hurt_mage_waits_out_the_sheep_window_before_cleanup():
+    from time import monotonic
+    from wotlkbuddy.combat.crowd_control import linked_focus
+    fight=LinkedFight(ZEALOT,FRIAR,RULE,monotonic()+22,primary_dead=True)
+    sheeped=frame(FRIAR,combat=True,aura=('Polymorph',),hp=60)
+    driver=NS(linked_fight=fight,chat=Mock(),cast_action_spell=Mock())
+    out,authorized=linked_focus(sheeped,driver=driver,fresh=Mock(),log=Mock())
+    assert authorized is False
+    driver.cast_action_spell.assert_not_called()
+    driver.chat.assert_not_called()
+
+
+def test_healthy_mage_still_releases_the_escort_for_cleanup():
+    from time import monotonic
+    from wotlkbuddy.combat.crowd_control import linked_focus
+    fight=LinkedFight(ZEALOT,FRIAR,RULE,monotonic()+22,primary_dead=True)
+    healthy=frame(FRIAR,combat=True)
+    logs=[]
+    driver=NS(linked_fight=fight,chat=Mock(),cast_action_spell=Mock())
+    out,authorized=linked_focus(healthy,driver=driver,fresh=Mock(),log=logs.append)
+    assert authorized is True
+    driver.cast_action_spell.assert_not_called()
+    assert any('cleanup' in line for line in logs)
