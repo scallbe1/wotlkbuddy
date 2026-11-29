@@ -78,9 +78,13 @@ def quest_giver_position(spawns, step, *, map_id, origin, radius):
 
 def nearby_profile_quest_givers(
     *, profile: HordeProfile, telemetry: ClientTelemetry, spawns,
-    origin: Vec3, map_id: int, radius: float = 160,
+    origin: Vec3, map_id: int, radius: float = 160, note=None,
 ) -> tuple[NpcDestination, ...]:
-    """Find unresolved local pickups, preserving profile order and conditions."""
+    """Find unresolved local pickups, preserving profile order and conditions.
+
+    When ``note`` is given, a giver within ``radius`` that is skipped gets one
+    line explaining why — silence here made questing logic unanswerable.
+    """
     if not 30 <= radius <= 600:
         raise ValueError('Quest-giver discovery radius out of bounds')
     from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,quest_eligible
@@ -94,6 +98,14 @@ def nearby_profile_quest_givers(
             names.setdefault(step.entry, set()).add(step.npc_name)
     results: list[NpcDestination] = []
     seen: set[int] = set()
+
+    def _skip(step, reason):
+        pos = step.world_position
+        if (note is not None and pos is not None
+                and distance_world(origin, pos) <= radius):
+            note(f'Quest sweep: {step.npc_name} quest {step.quest_id} '
+                 f'({step.name}) skipped: {reason}')
+
     for index, step in enumerate(profile.steps):
         if (step.kind != 'pickup' or not step.supported or step.entry <= 0
                 or step.quest_id in in_journal or step.quest_id in completed
@@ -107,23 +119,28 @@ def nearby_profile_quest_givers(
                and (prior.quest_id not in completed
                     or prior.quest_id in in_journal)
                for prior in profile.steps[:index]):
+            _skip(step, 'earlier quest from this giver not turned in yet')
             continue
         rule=metadata.get(step.quest_id)
         if rule is not None and not quest_eligible(metadata,rule,telemetry,in_journal,completed):
+            _skip(step, 'realm level/chain rules say not eligible now')
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,
             class_name=cls, map_id=map_id, active_quests=in_journal,
             completed_quests=completed) for expr in step.conditions]
         if any(value is not True for value in checks):
+            _skip(step, 'profile condition not met (class/race/quest chain)')
             continue  # Do not execute unknown/false profile conditions.
         candidates = names.get(step.entry, set())
         name = step.npc_name or (next(iter(candidates)) if len(candidates) == 1 else '')
         if not name or (step.npc_name and len(candidates) > 1):
+            _skip(step, 'giver name ambiguous in profile')
             continue
         position = quest_giver_position(
             spawns, step, map_id=map_id, origin=origin, radius=radius)
         if position is None:
+            _skip(step, 'no verified spawn of the giver nearby')
             continue
         seen.add(step.entry)
         results.append(NpcDestination(

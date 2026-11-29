@@ -1,0 +1,93 @@
+"""Zone-first questing: finish the profile's own zone before quests that
+require leaving it; skip-reason transparency; 'Wanted!' passes name gates."""
+from types import SimpleNamespace as NS
+from unittest.mock import Mock
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.horde.interaction import _NPC_NAME
+from wotlkbuddy.horde.npc_catalog import nearby_profile_quest_givers
+from wotlkbuddy.horde.quest_priority import describe_priority, quest_ranker
+
+
+def _steps(n=8):
+    return [NS(kind='runto', quest_id=0, world_position=Vec3(0, 0, 0))
+            for _ in range(n)]
+
+
+def _profile(quests):
+    return NS(steps=_steps(), quests=quests)
+
+
+def _state(quests):
+    return NS(quests=[NS(quest_id=q, level=l, objectives=(), complete=False)
+                      for q, l in quests])
+
+
+NEAR = NS(quest_id=1, objectives=[NS(hotspots=(Vec3(300, 0, 0),))])
+FAR = NS(quest_id=2, objectives=[NS(hotspots=(Vec3(6000, 0, 0),))])
+
+
+def test_exclamation_giver_names_pass_the_gate():
+    assert _NPC_NAME.fullmatch('Wanted!')
+    assert _NPC_NAME.fullmatch("Haggard's Anchor")
+    assert _NPC_NAME.fullmatch('Bad|Name') is None
+    assert _NPC_NAME.fullmatch('! Leading') is None
+
+
+def test_zone_work_beats_lower_level_cross_zone_quest():
+    profile = _profile((NEAR, FAR))
+    state = _state([(1, 10), (2, 4)])
+    rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
+    candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
+    assert min(candidates, key=rank).quest_id == 1  # zone rule outranks level
+
+
+def test_priority_line_states_the_zone_verdict():
+    profile = _profile((NEAR, FAR))
+    state = _state([(1, 10), (2, 4)])
+    text = describe_priority(profile, state, NS(position=Vec3(0, 0, 0)),
+                             NS(quest_id=2, title='Conscript of the Horde',
+                                profile_step=2))
+    assert 'cross-zone work' in text and 'finish the zone' in text
+
+
+def test_recovery_lists_in_zone_givers_first():
+    from wotlkbuddy.horde.missed_quests import recovery_offers
+    far_step = NS(kind='pickup', giver_type='object', supported=True,
+                  entry=200, npc_name='Far Giver', quest_id=2, conditions=(),
+                  world_position=Vec3(100, 0, 0), name='Far Quest')
+    near_step = NS(kind='pickup', giver_type='object', supported=True,
+                   entry=100, npc_name='Near Giver', quest_id=1,
+                   conditions=(), world_position=Vec3(0, 50, 0),
+                   name='Near Quest')
+    profile = NS(steps=_steps() + [far_step, near_step], quests=(NEAR, FAR))
+    state = _state([])
+    state.player = NS(guid='p', level=10, dead=False, in_combat=False)
+    state.truncated = False
+    state.quest_completions = []
+    state.resources = NS(race_token='SCOURGE', class_token='MAGE')
+    current = NS(position=Vec3(0, 0, 0), map_id=0)
+    offers = recovery_offers(profile, state, current, Mock(), {},
+                             now=100., radius=4000)
+    assert [o.giver.name for o in offers][0] == 'Near Giver'
+
+
+def test_nearby_sweep_states_why_a_local_giver_was_skipped():
+    turnin = NS(kind='turnin', supported=True, entry=1, quest_id=10,
+                npc_name='Gilda', name='Q10', conditions=(),
+                world_position=Vec3(20, 0, 0))
+    pickup = NS(kind='pickup', supported=True, entry=1, quest_id=11,
+                npc_name='Gilda', name='Q11', conditions=(),
+                world_position=Vec3(20, 0, 0))
+    profile = NS(steps=[turnin, pickup])
+    telemetry = NS(player=NS(guid='p', level=10, dead=False, in_combat=False),
+                   resources=NS(race_token='SCOURGE', class_token='MAGE'),
+                   quests=[NS(quest_id=10)], quest_completions=[],
+                   truncated=False, merchant_open=False, dialog=None)
+    notes = []
+    found = nearby_profile_quest_givers(
+        profile=profile, telemetry=telemetry, spawns=Mock(),
+        origin=Vec3(0, 0, 0), map_id=0, note=notes.append)
+    assert found == ()
+    assert any('earlier quest from this giver not turned in' in line
+               for line in notes)

@@ -19,7 +19,9 @@ from wotlkbuddy.horde.planner import plan_mage
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, WindowsKeyboard
 
-_NPC_NAME = re.compile(r"[A-Za-z][A-Za-z '\-]{0,79}\Z")
+# '!' is legal because game-object quest givers are named things like
+# "Wanted!"; it has no special meaning inside a slash command argument.
+_NPC_NAME = re.compile(r"[A-Za-z][A-Za-z '\-!]{0,79}\Z")
 
 # Set-1 keyboard scan codes (US QWERTY). Commands are ASCII and fixed/validated.
 _LETTERS = dict(zip('qwertyuiopasdfghjklzxcvbnm',
