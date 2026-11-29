@@ -229,7 +229,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         nearby_service_npcs)
     from wotlkbuddy.horde.npc_visit import visit_npc
     from wotlkbuddy.horde.quest_offers import accept_npc_offers
-    from wotlkbuddy.horde.profile import load_horde_profile, select_quest_profile
+    from wotlkbuddy.horde.profile import load_horde_profile, choose_quest_profile
     from wotlkbuddy.horde.training import train_available_mage_spells
     from wotlkbuddy.horde.npc_service_turnin import turnin_ready_quests_at_npc
     from wotlkbuddy.live.status_hud import GoalActionHUD
@@ -305,8 +305,8 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             raise ValueError('NPC visits need Navigation.dll, adjacent mmaps and x86 Python')
         profiles_root = str(Path(args.profiles_root or
                                 (Path.home() / 'Questing-profiles')).expanduser())
-        chosen = select_quest_profile(
-            profiles_root, level=first.player.level, race='Undead')
+        chosen = choose_quest_profile(profiles_root, level=first.player.level,
+            race='Undead', journal_quest_ids=tuple(q.quest_id for q in first.quests), log=log)
         quest_profile = load_horde_profile(chosen)
         driver.awareness.names.update({src.entry:src.name
             for quest in quest_profile.quests for objective in quest.objectives

@@ -466,6 +466,55 @@ def select_quest_profile(profiles_root: str | Path, *, level: int,
                                       class_name=class_name)
 
 
+def _profile_quest_ids(path: Path) -> frozenset[int]:
+    try:
+        return frozenset(q.quest_id for q in load_horde_profile(path).quests)
+    except Exception:
+        return frozenset()
+
+
+def journal_loyal_profile(chosen: Path, journal_quest_ids,
+                          profiles_root: str | Path) -> Path | None:
+    """Return a profile covering journal quests the level-selected one misses.
+
+    Levelling past a band must not orphan active quests: the character at
+    level 13 still carrying 'Wanted: Maggot Eye' (398) must finish Tirisfal
+    before The Barrens profile goes live (run 20261129-081239: the level-13
+    band switch unloaded the only profile that mentioned the journal's sole
+    quest, and the bot idled beside a paw that was 48y away).
+    """
+    journal = frozenset(int(i) for i in journal_quest_ids)
+    if not journal or (_profile_quest_ids(chosen) & journal):
+        return None
+    candidates = [native_profiles_root() / 'Horde' / 'Starter' /
+                  'Tirisfal-Glades-1-12.xml']
+    root = Path(profiles_root).resolve()
+    if root.is_dir():
+        candidates += sorted(root.glob('**/Horde/**/*.xml'))
+    best: Path | None = None
+    best_hits = 0
+    for path in candidates:
+        hits = len(_profile_quest_ids(path) & journal)
+        if hits > best_hits:
+            best, best_hits = path, hits
+    return best
+
+
+def choose_quest_profile(profiles_root: str | Path, *, level: int,
+                         race: str = 'Undead', class_name: str = 'Mage',
+                         journal_quest_ids=(), log=None) -> Path:
+    """Level-band profile, overridden by loyalty to the live journal."""
+    chosen = select_quest_profile(profiles_root, level=level, race=race,
+                                  class_name=class_name)
+    loyal = journal_loyal_profile(chosen, journal_quest_ids, profiles_root)
+    if loyal is not None:
+        if log is not None:
+            log(f'Journal still holds quests from {loyal.name}; '
+                'keeping that profile until the journal clears')
+        return loyal
+    return chosen
+
+
 def select_profile_from_loader(profiles_root: str | Path, *, level: int,
                                race: str = 'Undead', class_name: str = 'Mage') -> Path:
     """Follow the *first* Horde LoadProfile match in CopilotBuddy Auto-Loader.
