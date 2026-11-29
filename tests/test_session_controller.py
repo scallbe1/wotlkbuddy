@@ -122,3 +122,24 @@ def test_unrecoverable_live_error_still_uses_death_recovery(monkeypatch):
     assert len(calls) == 1
     assert str(calls[0][0]) == 'player died'
     assert calls[0][1] == 1
+
+
+def test_local_delivery_pickup_refreshes_before_empty_offer_stop():
+    s = session(Mock(side_effect=[
+        {'local_accepted_quests': {'Mordo': [363]},
+         'active_objective': {'status': 'no_supported_objective'}},
+        {'quest_turnin': {'status': 'turned_in', 'quest_id': 363}},
+    ]))
+    s.args.max_cycles = 2
+    result = s.run()
+    assert result['quest_ids_accepted'] == [363]
+    assert result['quest_ids_turned_in'] == [363]
+    assert [c.args[0].only for c in s.progress.call_args_list] == ['objectives', 'objectives']
+
+
+def test_duplicate_local_pickup_does_not_force_endless_refresh():
+    s = session()
+    report = {'local_accepted_quests': {'Mordo': [363]},
+              'active_objective': {'status': 'no_supported_objective'}}
+    assert s.handle_objectives(report, 1) is False
+    assert s.handle_objectives(report, 2) is True
