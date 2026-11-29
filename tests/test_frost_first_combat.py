@@ -29,8 +29,10 @@ def test_fire_blast_finishes_low_health_target():
 
 
 def test_opening_fallback_preserves_range_and_readiness():
-    for s in (state(frost_range=False),state(frost_range=None),
-              state(frost_usable=False),state(frost_cd=1500)):
-        assert selected_action(s,opening=True).name=='Fireball'
-        assert selected_action(s).name=='Fire Blast'
-    assert selected_action(state(casting=True),opening=True) is None
+    for s in (state(frost_range=False), state(frost_range=None),
+              state(frost_usable=False), state(frost_cd=1500)):
+        assert selected_action(s, opening=True).name == 'Fireball'
+        # Doctrine (20261129): Fireball is the filler even when Frostbolt
+        # is unavailable; Fire Blast is reserved for the execute rule.
+        assert selected_action(s).name == 'Fireball'
+    assert selected_action(state(casting=True), opening=True) is None

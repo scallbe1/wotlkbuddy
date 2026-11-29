@@ -1,0 +1,65 @@
+"""Startup knowledge audit: expected versus proven, with zero walks.
+
+Sean's debrief ask (run 20261129-172314): before questing begins, state
+whether the character holds the Mage and First Aid abilities it should at
+this level, and whether every combat button is on the verified hotbar.
+Deliberate limits: this audit never walks to a trainer and never casts.
+It reports what live verified telemetry (the hotbar) and the durable
+trainer/First-Aid audits already prove, and says UNCONFIRMED out loud for
+anything they do not prove — an unproven ability is never assumed held
+and never called missing from memory either.
+"""
+from wotlkbuddy.combat.mage_hotbar import MAGE_ACTIONS, FROST_REQUIRED_LEVELS
+from wotlkbuddy.horde import first_aid, training_goals
+
+
+def _hotbar_line(state) -> str:
+    names = {name for row in (state.visible_hotbar or ())
+             if len(row) == 4 and (name := row[3])}
+    missing = [spell for spell in MAGE_ACTIONS
+               if spell not in names
+               and state.player.level >= FROST_REQUIRED_LEVELS.get(spell, 1)]
+    held = len(MAGE_ACTIONS) - len(missing)
+    return (f'Startup audit (level {state.player.level}): hotbar {held}/'
+            f'{len(MAGE_ACTIONS)} combat spells on verified buttons'
+            + ('' if not missing else f'; MISSING: {", ".join(missing)}'))
+
+
+def _first_aid_line(state, memory_root) -> str:
+    memory = first_aid.load_memory(state.player.guid, state.player.name,
+                                   memory_root)
+    if memory is None:
+        detail = 'no audit recorded; trainer visit runs when due'
+    elif memory.known and (state.player.level - memory.level
+                           < first_aid.FIRST_AID_RECHECK_LEVELS):
+        detail = f'held per completed audit at level {memory.level}'
+    elif memory.known:
+        detail = (f'audit at level {memory.level} aged out; recheck due '
+                  'at next town service')
+    else:
+        detail = 'unconfirmed; trainer visit runs when due'
+    return f'Startup audit: First Aid {detail}'
+
+
+def _trainer_line(state, memory_root) -> str:
+    goal = training_goals.load_goal(state.player.guid, state.player.name,
+                                    memory_root)
+    if goal is None:
+        detail = 'no trainer audit recorded; even-level sync will run'
+    elif not goal.pending:
+        detail = f'no ranks outstanding per level {goal.level} audit'
+    else:
+        detail = (f'{len(goal.pending)} rank(s) outstanding since level '
+                  f'{goal.level} audit: '
+                  + ', '.join(f'{name} {rank}' for name, rank, _ in goal.pending))
+    return f'Startup audit: mage trainer ranks {detail}'
+
+
+def startup_audit(state, *, log, memory_root=None) -> None:
+    """Log the three startup facts; never raise into the session."""
+    try:
+        log(_hotbar_line(state))
+        log(_first_aid_line(state, memory_root))
+        log(_trainer_line(state, memory_root))
+    except Exception as exc:  # noqa: BLE001 - an audit must never block a run
+        log(f'Startup audit skipped: {type(exc).__name__}: {exc}')

@@ -532,17 +532,35 @@ class BindLocationName(unittest.TestCase):
         return walked, driver.hearth_memory, log, visited
 
     def test_expected_town_reported_means_no_walk(self):
-        frame = state(1, hearth=HearthState(None, 0, 'Brill'))
+        # The realm reports Renee's bind as "Gallows' End Tavern" — a
+        # subzone name no prose of mine contains (Sean's naming
+        # correction).  The stone reporting the expected town is proof to
+        # stand still AND settle the entry, so the next town service does
+        # not walk here again.
+        frame = state(1, hearth=HearthState(None, 0, "Gallows' End Tavern"))
         walked, memory, log, visited = self._ensure(frame)
         self.assertFalse(walked)
         self.assertEqual(visited, [])
         self.assertEqual(memory['bind_map'], 0)
-        self.assertIn('already bound to map 0 (Brill)', ' '.join(log))
+        self.assertEqual(memory['bind_entry'], 5688)
+        joined = ' '.join(log)
+        self.assertIn('already bound to map 0 (Gallows\' End Tavern)', joined)
+        self.assertNotIn('walking to', joined)
+
+    def test_prose_town_name_does_not_satisfy_the_innkeeper(self):
+        # Regression (run 20261129-172314): 'Brill' came from my prompt,
+        # not from the realm.  A town name may only satisfy verification
+        # when the realm itself reports it for this innkeeper.
+        frame = state(1, hearth=HearthState(None, 0, 'Brill'))
+        walked, memory, log, visited = self._ensure(frame)
+        self.assertIn('Hearthstone is bound to "Brill"; walking', ' '.join(log))
+        self.assertEqual([v['npc_id'] for v in visited[:1]], [5688])
 
     def test_spawn_bind_is_reset_to_the_quest_town(self):
         frame = state(1, hearth=HearthState(None, 0, 'The Undercity'))
         walked, memory, log, visited = self._ensure(frame)
-        self.assertIn('instead of Brill', ' '.join(log))
+        self.assertIn('Hearthstone is bound to "The Undercity"; walking',
+                      ' '.join(log))
         self.assertEqual([v['npc_id'] for v in visited[:1]], [5688])
 
     def test_unknown_town_counts_bound_but_resolves_no_map(self):

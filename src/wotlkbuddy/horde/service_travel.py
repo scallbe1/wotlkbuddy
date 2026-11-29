@@ -4,8 +4,8 @@ from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.horde.defense import guard_defense, fresh_defense
 from wotlkbuddy.horde.hearth import (BIND_PROXIMITY_RADIUS, HearthRideUnavailable,
-                                     bind_hearth_at_innkeeper, ride_hearthstone,
-                                     town_innkeeper)
+                                     bind_hearth_at_innkeeper, bind_matches_inn,
+                                     ride_hearthstone, town_innkeeper)
 from wotlkbuddy.horde.hunt_navigation import navigate_hunt
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.horde.npc_catalog import _verified_spawn, nearby_service_npcs
@@ -116,6 +116,12 @@ def after_town_service(state,*,memory,map_id,spawns,capture,driver,
         inn=town_innkeeper(spawns,origin=here.position,map_id=map_id,
                            radius=BIND_PROXIMITY_RADIUS)
         if inn is None or memory.get('bind_entry')==inn['entry']:
+            return state
+        # Live telemetry already reports this inn's expected town: the stone
+        # is provably set beside the quests, so a walk to re-bind is waste.
+        if bind_matches_inn(state.hearth, inn['entry']):
+            memory['bind_entry'] = inn['entry']
+            memory['bind_map'] = map_id
             return state
         log(f'Town service done: walking to {inn["name"]} (entry {inn["entry"]}) to set the hearthstone')
         try:
