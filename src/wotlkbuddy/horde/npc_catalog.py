@@ -134,6 +134,50 @@ def nearby_profile_quest_givers(
     return tuple(results)
 
 
+def profile_object_givers(*, profile, telemetry: ClientTelemetry,
+                          origin: Vec3, map_id: int) -> tuple[NpcDestination, ...]:
+    """Unresolved pickups whose profile giver is a game object (wanted
+    poster, keg, crate).
+
+    Object givers carry their own coordinates in the profile step, so no
+    spawn-database lookup is involved; every unresolved candidate is returned
+    with its distance and the caller decides the sweep radius and logging.
+    """
+    if profile is None:
+        return ()
+    from wotlkbuddy.horde.quest_metadata import character_tokens
+    race, cls = character_tokens(telemetry)
+    in_journal = {q.quest_id for q in telemetry.quests}
+    completed = {qid for qid, done in telemetry.quest_completions if done}
+    results: list[NpcDestination] = []
+    seen: set[int] = set()
+    for index, step in enumerate(profile.steps):
+        if (step.kind != 'pickup' or step.giver_type != 'object'
+                or not step.supported or step.entry <= 0 or not step.npc_name
+                or step.quest_id in in_journal or step.quest_id in completed
+                or step.entry in seen):
+            continue
+        if any(prior.kind == 'turnin' and prior.entry == step.entry
+               and (prior.quest_id not in completed
+                    or prior.quest_id in in_journal)
+               for prior in profile.steps[:index]):
+            continue
+        checks = [condition_value(
+            expr, level=telemetry.player.level, race=race,
+            class_name=cls, map_id=map_id, active_quests=in_journal,
+            completed_quests=completed) for expr in step.conditions]
+        if any(value is not True for value in checks):
+            continue
+        if step.world_position is None:
+            continue
+        seen.add(step.entry)
+        results.append(NpcDestination(
+            step.npc_name, step.entry, step.world_position,
+            distance_world(origin, step.world_position),
+            'profile object step', 'object'))
+    return tuple(sorted(results, key=lambda g: g.distance))
+
+
 def _matching_kind(vendor: VendorSpec, role: str) -> bool:
     kind = vendor.kind.strip().lower()
     if role == 'train':

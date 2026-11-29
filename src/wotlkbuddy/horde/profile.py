@@ -63,6 +63,7 @@ class OrderStep:
     supported: bool = True
     detail: str = ''
     npc_name: str = ''  # source GiverName/TurnInName; never infer from NPC ID
+    giver_type: str = 'npc'  # 'object' when GiverType="Object" (poster/keg givers)
 
 
 @dataclass(frozen=True)
@@ -211,7 +212,10 @@ def load_horde_profile(path: str | Path) -> HordeProfile:
                                    entry, a.get('type', ''), count,
                                    _xyz(a), conditions, True,
                                    npc_name=a.get('givername' if tag == 'pickup'
-                                                  else 'turninname', '')))
+                                                  else 'turninname', ''),
+                                   giver_type=('object' if tag == 'pickup'
+                                               and a.get('givertype', '').strip().lower()
+                                               == 'object' else 'npc')))
             return
         # UserSettings and Message are passive metadata / display hints. No
         # side effects are applied merely by loading the profile.

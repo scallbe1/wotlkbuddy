@@ -1,6 +1,6 @@
 """Opportunistic collection of nearby profile-backed quest offers."""
 from time import monotonic
-from wotlkbuddy.horde.npc_catalog import nearby_profile_quest_givers
+from wotlkbuddy.horde.npc_catalog import nearby_profile_quest_givers, profile_object_givers
 from wotlkbuddy.horde.npc_visit import visit_npc, NpcTargetUnavailable
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
@@ -19,6 +19,16 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         return {}
     givers=nearby_profile_quest_givers(profile=profile,telemetry=state,
         spawns=db,origin=current.position,map_id=current.map_id,radius=160)
+    objects=list(profile_object_givers(profile=profile,telemetry=state,
+        origin=current.position,map_id=current.map_id))
+    near_objects=[g for g in objects if g.distance<=160 and
+        (not local or offer_retry_due(memory,state.player,g.entry,now()))]
+    for giver in objects:
+        if giver.distance>160:
+            log(f'Object quest giver {giver.name} ({giver.entry}) is '
+                f'{giver.distance:.0f}y away; outside sweep distance this cycle')
+        elif local and not any(g.entry==giver.entry for g in near_objects):
+            log(f'Object quest giver {giver.name}: on visit cooldown; retrying later')
     if local:
         # Avoid a vendor/quest ping-pong loop; retry after a cooldown or level gain.
         givers=sorted(givers,key=lambda g:g.distance)
@@ -33,7 +43,12 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
             givers=[recovery.giver]
             log(f'Quest catch-up: checking unresolved quests {sorted(recovery.quest_ids)} '
                 f'at {recovery.giver.name}, {recovery.giver.distance:.0f}y away')
-    log(f'{"Local quest sweep" if local else "Unresolved, reachable profile quest givers"}: {len(givers)} eligible NPCs')
+    if near_objects and not recovery:
+        log('Object quest givers in range: '
+            + ', '.join(f'{g.name} ({g.distance:.0f}y)' for g in near_objects))
+        givers=(sorted(list(givers)+near_objects,key=lambda g:g.distance)
+                if local else list(givers)+near_objects)
+    log(f'{"Local quest sweep" if local else "Unresolved, reachable profile quest givers"}: {len(givers)} eligible givers')
     accepted={}
     if not givers:
         return accepted
@@ -66,10 +81,22 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         else:
             slots=max(0,23-len(cap().quests)) if local else 4
             if slots:
-                accepted[giver.name]=accept_npc_offers(npc_name=giver.name,npc_id=giver.entry,
-                    capture=cap,driver=driver,max_quests=min(4,slots),profile=profile,log=log,
-                    accept_existing_detail=bool(visited and getattr(visited,'dialog',None) and visited.dialog.kind=='detail'),
-                    **({'allowed_quest_ids':recovery.quest_ids} if recovery else {}))
+                if getattr(giver,'role','quest')=='object':
+                    # Object givers cannot be GUID-verified the way creatures
+                    # are; a stopped acceptance defers the object, not the run.
+                    try:
+                        accepted[giver.name]=accept_npc_offers(
+                            npc_name=giver.name,npc_id=giver.entry,
+                            capture=cap,driver=driver,max_quests=min(4,slots),
+                            profile=profile,log=log)
+                    except LiveControlError as exc:
+                        log(f'{giver.name}: object giver stopped: {exc}; deferring')
+                        accepted[giver.name]=()
+                else:
+                    accepted[giver.name]=accept_npc_offers(npc_name=giver.name,npc_id=giver.entry,
+                        capture=cap,driver=driver,max_quests=min(4,slots),profile=profile,log=log,
+                        accept_existing_detail=bool(visited and getattr(visited,'dialog',None) and visited.dialog.kind=='detail'),
+                        **({'allowed_quest_ids':recovery.quest_ids} if recovery else {}))
         if local:
             key=(before.player.guid,before.player.level,giver.entry)
             memory[key]=now()
