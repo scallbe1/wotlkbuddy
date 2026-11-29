@@ -9,7 +9,7 @@ from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 from wotlkbuddy.live.travel_forward import smooth_forward
 
 
-def position(x=0, y=0, z=0, facing=0, map_id=0, guid='player'):
+def position(x=0., y=0., z=0., facing=0., map_id=0, guid='player'):
     return NS(x=x, y=y, z=z, position=Vec3(x, y, z),
               facing_rad=facing, map_id=map_id, player_guid=guid)
 
@@ -60,8 +60,20 @@ def test_observation_failure_releases_steering_and_forward():
 def test_forward_burst_is_bounded_even_when_position_does_not_change():
     args = context()
     elapsed, interrupted, steering = smooth_forward(position(), Vec3(10, 0, 0), object(), **args)
-    assert 2 <= elapsed <= 2.03
-    assert not interrupted and steering == 0
+    # The in-burst stall watchdog releases W within 0.6 s of no ground
+    # covered, well before the time bound; the caller then recovers.
+    assert 0.6 <= elapsed <= 0.8
+    assert interrupted and steering == 0
+    args['travel_input'].key_up.assert_called_once_with(_MOVEMENT_SCANCODES['forward'])
+
+
+def test_forward_burst_releases_when_drifting_from_waypoint():
+    # Slideways wall-slide: ground is covered, but distance to the
+    # waypoint grows; the burst must not blind-hold through it.
+    seen = [(position(x=-0.3, y=0.0), False), (position(x=-2.0, y=0.0), False)]
+    args = context(fast_observe=Mock(side_effect=[(position(), False)] + seen))
+    _, interrupted, _ = smooth_forward(position(), Vec3(10, 0, 0), object(), **args)
+    assert interrupted
     args['travel_input'].key_up.assert_called_once_with(_MOVEMENT_SCANCODES['forward'])
 
 
