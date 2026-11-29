@@ -27,31 +27,44 @@ def complete_quest_route(nav, world, destination):
                              max_distance=PATH_BUDGET)
 
 
-def choose_recovery_route(candidates, *, nav, world, guard, hazards=(), now=monotonic):
-    """Compare actual path lengths among eligible quests, with bounded planning."""
+def choose_recovery_route(candidates, *, nav, world, guard, hazards=(), now=monotonic,
+                          log=lambda _message: None):
+    """Compare actual path lengths among eligible quests, with bounded planning.
+
+    Every rejected candidate is logged so a persistent refusal (for example
+    one distant quest giver never being visited) is diagnosable from the
+    run log instead of looking like the NPC is ignored.
+    """
     ranked = []
     deadline = now() + 12
     for index, offer in enumerate(candidates[:8]):
         guard()
         if now() >= deadline:
+            log(f'Quest catch-up: route planning deadline reached with '
+                f'{len(candidates[:8]) - index} candidate(s) unplanned')
             break
         if world.position.distance_to(offer.giver.position) <= 3:
             length = 0
         else:
             try:
                 path = complete_quest_route(nav, world, offer.giver.position)
-            except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError):
+            except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError) as exc:
+                log(f'Quest catch-up: no route to {offer.giver.name} '
+                    f'(entry {offer.giver.entry}): {exc}')
                 guard()  # Player state failures must never be swallowed as a bad route.
                 continue
             guard()
             if not path_avoids_pack(path, hazards):
+                log(f'Quest catch-up: route to {offer.giver.name} '
+                    f'(entry {offer.giver.entry}) crosses an observed unsafe pack')
                 continue
             length = sum(a.distance_to(b) for a, b in zip(path, path[1:]))
         ranked.append((offer.level_rank, length, index, offer))
     return min(ranked, default=(None, None, None, None))[-1]
 
 
-def plan_recovery_offer(candidates, *, location, driver, nav, state, world, now=monotonic):
+def plan_recovery_offer(candidates, *, location, driver, nav, state, world, now=monotonic,
+                        log=lambda _message: None):
     if not candidates:
         return None
     def guard():
@@ -60,8 +73,12 @@ def plan_recovery_offer(candidates, *, location, driver, nav, state, world, now=
             raise EncounterRouteUnavailable('Player moved during quest route comparison')
     hazards = [p for p, timestamp in getattr(driver, 'dangerous_hunt_positions', [])
                if now() - timestamp < 90]
-    return choose_recovery_route(candidates, nav=nav, world=world, guard=guard,
-                                 hazards=hazards, now=now)
+    try:
+        return choose_recovery_route(candidates, nav=nav, world=world, guard=guard,
+                                     hazards=hazards, now=now, log=log)
+    except EncounterRouteUnavailable as exc:
+        log(f'Quest catch-up: route comparison aborted: {exc}')
+        raise
 
 
 def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monotonic, **kwargs):

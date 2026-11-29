@@ -28,7 +28,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         from wotlkbuddy.horde.missed_quests import recovery_offers
         candidates=recovery_offers(profile,state,current,db,memory,now=now(),radius=DISCOVERY_RADIUS)
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,nav=nav,
-                                     state=state,world=current,now=now)
+                                     state=state,world=current,now=now,log=log)
         if recovery:
             givers=[recovery.giver]
             log(f'Quest catch-up: checking unresolved quests {sorted(recovery.quest_ids)} '
