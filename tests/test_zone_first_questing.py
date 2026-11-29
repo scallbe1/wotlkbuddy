@@ -91,3 +91,19 @@ def test_nearby_sweep_states_why_a_local_giver_was_skipped():
     assert found == ()
     assert any('earlier quest from this giver not turned in' in line
                for line in notes)
+
+
+def test_target_command_for_wanted_is_typeable():
+    from wotlkbuddy.horde.interaction import _SPECIAL
+    command = '/targetexact Wanted!'
+    assert all(ch.isalpha() and ch.isascii() or ch.isdigit() or ch in _SPECIAL
+               for ch in command)
+
+
+def test_object_steps_are_left_to_the_object_path():
+    from test_object_quest_givers import _poster_step, _telemetry
+    notes = []
+    found = nearby_profile_quest_givers(
+        profile=NS(steps=[_poster_step()]), telemetry=_telemetry(),
+        spawns=Mock(), origin=Vec3(2285, 288, 35), map_id=0, note=notes.append)
+    assert found == () and notes == []
