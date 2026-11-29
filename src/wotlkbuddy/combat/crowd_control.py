@@ -7,21 +7,11 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from time import monotonic
 
+from wotlkbuddy.combat.tactics import (CONTROL_RULES, ControlRule,
+                                        control_rules, declared_intents)
 from wotlkbuddy.live.control import LiveControlError
 
 
-@dataclass(frozen=True)
-class ControlRule:
-    spell: str
-    aura: str
-    creature_types: frozenset[str]
-    duration: float
-
-
-CONTROL_RULES = {
-    'MAGE': (ControlRule('Polymorph','Polymorph',
-                         frozenset({'Humanoid','Beast','Critter'}),20.),),
-}
 
 
 @dataclass
@@ -173,7 +163,7 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
             or any(e.classification not in ('normal','unknown') or e.level is None
                    or not 0<e.level<=player.level+1 or e.health<=0 for e in plan.enemies)):
         return state,denied
-    rules=CONTROL_RULES.get(resources.class_token.upper(),())
+    rules=control_rules(state,driver)
     if not rules:
         return state,denied
     fresh=awareness._fresh
@@ -223,7 +213,7 @@ def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries
             or state.player.in_combat or state.resources is None):
         log(f'Linked pull deferred: {len(plan.enemies)} linked enemies; required entries {quest_entries}; primary {chosen.entry}')
         return state,denied
-    rules=CONTROL_RULES.get(state.resources.class_token.upper(),())
+    rules=control_rules(state,driver)
     ready_names={a.name for a in state.action_spells}
     if not rules or not (any(r.spell in ready_names for r in rules) or type(getattr(driver,'verified_polymorph_id',None)) is int):
         log(f'Linked pull deferred: no supported bound control spell; observed actions {sorted(ready_names)}')
@@ -285,6 +275,7 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
         if rule.aura in state.target_auras:
             driver.linked_fight=LinkedFight(primary,escort,rule,monotonic()+rule.duration+2,
                 prior_kills=frozenset(getattr(state,'recent_kills',())),remaining=remaining)
+            log('Tactical plan: '+'; '.join(declared_intents(state,driver)))
             log(f'Crowd control confirmed on {escort.guid}; priority target {primary.guid}')
             state=select_exact(state,primary,driver=driver,fresh=fresh)
             if exact_hostile(state,primary):
@@ -427,7 +418,7 @@ def reactive_control(state, *, driver, fresh, log):
             not callable(locate) or awareness is None or
             isinstance(getattr(driver,'linked_fight',None),LinkedFight)):
         return state
-    rules=CONTROL_RULES.get(state.resources.class_token.upper(),())
+    rules=control_rules(state,driver)
     if not rules or not (any(a.name==r.spell for a in state.action_spells for r in rules)
                          or type(getattr(driver,'verified_polymorph_id',None)) is int):
         return state
