@@ -48,7 +48,7 @@ def test_vendor_protects_potions_and_hearthstone_even_if_reported():
                 for i,item in enumerate((118,858,2455,6948,2589,3434),1))
     state=NS(truncated=False,merchant_open=True,merchant_scan_complete=True,
              resources=NS(),inventory_sale_scan=False,merchant_items=items)
-    assert [i.item_id for i in safe_sale_candidates(state,protected_item_ids=frozenset())]==[2589,3434]
+    assert [i.item_id for i in safe_sale_candidates(state,protected_item_ids=frozenset())]==[3434]  # 2589 linen cloth is a first aid keep item
     assert [i.item_id for i in safe_sale_candidates(state,protected_item_ids=frozenset({2589}))]==[3434]
 
 
@@ -59,7 +59,7 @@ def test_broad_white_vendor_stock_sells_priced_food_water_but_protects_quest_ite
     state=NS(truncated=False,merchant_open=True,merchant_scan_complete=True,
              resources=NS(),inventory_sale_scan=False,merchant_items=items)
     assert [i.item_id for i in safe_sale_candidates(state,
-        protected_item_ids=frozenset({2875}))]==[5350,5349,2589,3434,999]
+        protected_item_ids=frozenset({2875}))]==[5350,5349,3434,999]
 
 
 def test_zero_value_conjured_supplies_not_sent_to_vendor():

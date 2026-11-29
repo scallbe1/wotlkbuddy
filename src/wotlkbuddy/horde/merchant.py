@@ -97,7 +97,9 @@ def safe_sale_candidates(
             if (a.inventory_slot==16 and state.weapon_swap_safe is not True) or current is None or (a.score,a.item_level)>(current.score,current.item_level):
                 retain.add(a.item_id)
     from wotlkbuddy.combat.consumables import HEALING_POTIONS
-    essentials={6948,2455,3385,3827,6149,13443,13444,22832,33448}
+    essentials={6948,2455,3385,3827,6149,13443,13444,22832,33448,
+                2589,1251}  # 2589 linen cloth, 1251 linen bandage: the
+    # first aid pipeline consumes these; a vendor sale would undo that work.
     for item in state.merchant_items:
         if item.vendor_price<=0 or item.item_id in HEALING_POTIONS or item.item_id in essentials:
             continue
