@@ -135,8 +135,10 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
             'creatures that drop it. No combat started.')
     else:
         from wotlkbuddy.horde.quest_priority import defer_blocked_quest
-        with defer_blocked_quest(state,target_quest.quest_id,
-                                 getattr(args,'_quest_deferrals',None),log=log):
+        from wotlkbuddy.horde.bag_pressure import recover_hunt_bag_space
+        with recover_hunt_bag_space(ensure_space=ensure_reward_bag_space, cap=cap,
+                                    report=report, log=log), defer_blocked_quest(
+                state,target_quest.quest_id,getattr(args,'_quest_deferrals',None),log=log):
             complete_objective(
                 args, quest_profile=quest_profile, target_mode=target_mode,
                 target_quest=target_quest, kill=kill, collection=collection,
