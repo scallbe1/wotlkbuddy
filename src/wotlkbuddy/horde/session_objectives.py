@@ -146,6 +146,8 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
     hud.set(goal=f'Complete active quest: {quest_title}',
             action='Selecting profile-verified objective enemy')
     set_native_status('hunt', target_quest.quest_id)
+    from wotlkbuddy.horde.activity_priority_hud import show_objective_priority
+    show_objective_priority(driver, quest_profile, target_quest, location)
     if target_mode=='gameobject':
         pass
     elif collecting:
