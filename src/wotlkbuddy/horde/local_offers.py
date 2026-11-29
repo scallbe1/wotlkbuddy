@@ -19,7 +19,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         log('Local quest sweep: reserving journal space')
         return {}
     givers=nearby_profile_quest_givers(profile=profile,telemetry=state,
-        spawns=db,origin=current.position,map_id=current.map_id,radius=160)
+        spawns=db,origin=current.position,map_id=current.map_id,note=log)
     objects=list(profile_object_givers(profile=profile,telemetry=state,
         origin=current.position,map_id=current.map_id))
     near_objects=[g for g in objects if g.distance<=160 and
