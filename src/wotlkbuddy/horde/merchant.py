@@ -428,7 +428,8 @@ def sell_at_verified_merchant(
             s = after
         under_target = s.resources.free_bag_slots < min_free_slots
         if under_target and not sold:
-            raise LiveControlError(f'Only {s.resources.free_bag_slots} free bag slots after {len(sold)} verified sales; require {min_free_slots}. Non-quest sellable items may be exhausted.')
+            from wotlkbuddy.horde.bag_pressure import BagSpaceBlocked
+            raise BagSpaceBlocked(f'Only {s.resources.free_bag_slots} free bag slots after {len(sold)} verified sales; require {min_free_slots}. Non-quest sellable items may be exhausted.')
         log(f'Vendor bag-space recovery {"partial" if under_target else "complete"}: {before_free} -> {s.resources.free_bag_slots} free slots; {len(sold)} stacks sold' + (f'; {len(skipped)} stacks skipped unconfirmed' if skipped else '') + (f'; require {min_free_slots}' if under_target else ''))
         result = VendorSaleReport(
             npc_name, npc_id, before_free, s.resources.free_bag_slots,
