@@ -76,14 +76,21 @@ def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=C
             continue
         if not offer_retry_due(memory,state.player,step.entry,now):
             continue
-        position=quest_giver_position(db,step,map_id=current.map_id,
-                                     origin=current.position,radius=radius)
+        if getattr(step,'giver_type',None)=='object':
+            # Game-object givers have no creature spawn row; the profile
+            # step's own coordinates are the verified destination.
+            position=step.world_position
+            role='object'
+        else:
+            position=quest_giver_position(db,step,map_id=current.map_id,
+                                         origin=current.position,radius=radius)
+            role='quest'
         if position is None:
             continue
         distance=distance_world(current.position,position)
         source=('profile name + quest relation + local spawn DB' if step.world_position is None
                 else 'profile quest discovery with server spawn verification')
-        giver=NpcDestination(step.npc_name,step.entry,position,distance,source,'quest')
+        giver=NpcDestination(step.npc_name,step.entry,position,distance,source,role)
         key=(step.entry,position.x,position.y,position.z)
         # Prefer known easy quests, then nearby destinations, then XML order.
         score=(rank[0],distance,rank[1])

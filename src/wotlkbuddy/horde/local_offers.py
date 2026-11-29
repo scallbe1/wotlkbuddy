@@ -72,21 +72,23 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         try:
             if recovery:
                 visited=visit_remote_quest_giver(giver,location=location,driver=driver,nav=nav,
-                    visit=visit_npc,now=now,pid=pid,capture=cap,spawns=db,log=log)
+                    visit=visit_npc,now=now,pid=pid,capture=cap,spawns=db,log=log,
+                    object_giver=(getattr(giver,'role','quest')=='object'))
             else:
                 visited=visit_npc(npc_name=giver.name,npc_id=giver.entry,pid=pid,capture=cap,
                 driver=driver,nav=nav,spawns=db,radius=CATCHUP_RADIUS if recovery else 240,
-                destination_hint=giver.position,log=log)
-        except (NpcTargetUnavailable,EncounterRouteUnavailable) as exc:
-            if not local:
-                raise
+                destination_hint=giver.position,log=log,
+                object_giver=(getattr(giver,'role','quest')=='object'))
+        except (NpcTargetUnavailable,EncounterRouteUnavailable,LiveControlError) as exc:
+            # An unreachable giver defers to a later cycle in every mode;
+            # only a genuinely unsafe player state may stop the run.
             after=cap()
             if (after.truncated or after.player.guid!=before.player.guid or
                     after.player.dead or after.player.in_combat or
                     after.merchant_open or (after.dialog and after.dialog.kind!='none') or
                     driver.emergency_stop_requested() or not driver.wow_is_foreground()):
-                raise LiveControlError('Unsafe state after local quest giver visit') from exc
-            log(f'Local quest sweep: {giver.name} unavailable: {exc}; checking other nearby NPCs')
+                raise LiveControlError('Unsafe state after quest giver visit') from exc
+            log(f'Quest sweep: {giver.name} unavailable: {exc}; deferring this giver')
         else:
             slots=max(0,23-len(cap().quests)) if local else 4
             if slots:

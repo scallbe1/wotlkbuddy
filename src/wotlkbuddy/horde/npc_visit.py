@@ -26,7 +26,14 @@ from wotlkbuddy.horde.hunt_routes import (unsafe_route_encounter, detour_around_
                                          EncounterRouteUnavailable)
 
 
-def resolve_npc_spawn(spawns, world, npc_id, npc_name, radius, destination_hint):
+def resolve_npc_spawn(spawns, world, npc_id, npc_name, radius, destination_hint,
+                      object_giver=False):
+    if object_giver and destination_hint is not None:
+        # Game-object givers (wanted posters etc.) live in the gameobject
+        # tables, not the creature spawn DB. The caller verified the profile
+        # step's own coordinates; identity is then proven by exact-name
+        # targeting at arrival, not by a creature row.
+        return destination_hint
     matches = [spot for spot in spawns.find(npc_id, world.map_id, 100)
                if distance_world(world.position, spot.position) <= radius]
     if destination_hint is not None:
@@ -193,7 +200,7 @@ def run_npc_leg(driver,npc_name,execute_visit,*,patrol_leg):
 def visit_npc(
     *, npc_name: str, npc_id: int, pid: int, capture: Callable[[], ClientTelemetry],
     driver, nav, spawns, radius: float = 160,
-    destination_hint=None,
+    destination_hint=None, object_giver=False,
     sleep: Callable[[float], None] = real_sleep,
     now: Callable[[], float] = monotonic,
     world_position: Callable[[ClientTelemetry], tuple[int, object]] | None = None,
@@ -226,7 +233,7 @@ def visit_npc(
         if actual_pid != pid:
             raise LiveControlError('Active WoW PID changed during UI cleanup')
     dest = _waypoint if _waypoint is not None else resolve_npc_spawn(
-        spawns, world, npc_id, npc_name, radius, destination_hint)
+        spawns, world, npc_id, npc_name, radius, destination_hint, object_giver=object_giver)
     if _waypoint is None:
         found = visit_known_patrol(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
             driver=driver,nav=nav,spawns=spawns,world=world,owner=player.guid,dest=dest,
