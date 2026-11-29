@@ -229,8 +229,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         nearby_service_npcs)
     from wotlkbuddy.horde.npc_visit import visit_npc
     from wotlkbuddy.horde.quest_offers import accept_npc_offers
-    from wotlkbuddy.horde.profile import (load_horde_profile,
-                                          choose_quest_profile)
+    from wotlkbuddy.horde.profile import load_horde_profile, choose_quest_profile
     from wotlkbuddy.horde.training import train_available_mage_spells
     from wotlkbuddy.horde.npc_service_turnin import turnin_ready_quests_at_npc
     from wotlkbuddy.live.status_hud import GoalActionHUD
