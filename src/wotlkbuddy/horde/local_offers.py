@@ -36,11 +36,13 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         givers=[g for g in givers if offer_retry_due(memory,state.player,g.entry,now())]
     recovery=None
     from wotlkbuddy.horde.missed_quests import recovery_offers
-    if local:
-        candidates=recovery_offers(profile,state,current,db,memory,now=now(),radius=DISCOVERY_RADIUS)
+    if local and not givers and not near_objects:
+        radius = 160 if state.quests else DISCOVERY_RADIUS
+        candidates=recovery_offers(profile,state,current,db,memory,now=now(),radius=radius)
+        candidates=tuple(c for c in candidates if c.giver.distance<=radius)
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,nav=nav,
                                      state=state,world=current,now=now,log=log)
-    elif not givers and recovery_memory is not None:
+    elif not local and not givers and not near_objects and recovery_memory is not None:
         # In ordinary quest runs nobody is at the feet to visit, and walking
         # to the next unaccepted profile giver is exactly catch-up's job.
         candidates=recovery_offers(profile,state,current,db,recovery_memory,

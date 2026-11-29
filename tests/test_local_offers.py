@@ -60,3 +60,22 @@ def test_empty_offer_has_longer_cooldown():
     assert offer_retry_due(memory,player,10666,1900.)
     player.level=12
     assert offer_retry_due(memory,player,10666,400.)
+
+
+def test_active_journal_does_not_trigger_remote_opportunistic_pickup(monkeypatch):
+    from wotlkbuddy.horde import missed_quests
+    state=NS(player=NS(guid='player',level=5),quests=[NS(quest_id=371)])
+    where=NS(position=Vec3(0,0,0),map_id=0)
+    candidate=NS(giver=NS(distance=900))
+    discovery=Mock(return_value=[candidate])
+    plan=Mock(return_value=None)
+    monkeypatch.setattr(local_offers,'nearby_profile_quest_givers',lambda **kw:[])
+    monkeypatch.setattr(local_offers,'profile_object_givers',lambda **kw:[])
+    monkeypatch.setattr(missed_quests,'recovery_offers',discovery)
+    monkeypatch.setattr(local_offers,'plan_recovery_offer',plan)
+    result=local_offers.collect_profile_offers(profile=None,location=lambda:(state,where),
+        cap=None,driver=None,nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),
+        log=Mock(),memory={})
+    assert result=={}
+    assert discovery.call_args.kwargs['radius']==160
+    assert plan.call_args.args[0]==()

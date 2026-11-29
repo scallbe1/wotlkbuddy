@@ -20,6 +20,7 @@ from wotlkbuddy.live.control import LiveControlError
 
 FIRST_AID_MIN_LEVEL = 5
 FIRST_AID_VISIT_RADIUS = 3500.0
+FIRST_AID_LOCAL_DETOUR_YARDS = 200.0
 FIRST_AID_RETRY_SECONDS = 1800.0
 # A finished trainer audit is trusted this many character levels. New
 # bandage ranks arrive with skill points (Journeyman at skill 50), and
@@ -229,11 +230,20 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
                                     origin=current.position)
         if trainer is None:
             return
+        distance = current.position.distance_to(trainer.position)
+        automatic = (getattr(args, '_hunt_memory', None) is not None
+                     or getattr(args, '_continuous_training_check', False))
+        if automatic and distance > FIRST_AID_LOCAL_DETOUR_YARDS:
+            report['first_aid_deferred'] = {'trainer': trainer.name, 'distance_yards': round(distance),
+                                            'reason': 'optional town service outside local detour budget'}
+            log(f'First Aid priority: {trainer.name} is {distance:.0f}y away; '
+                'deferred until nearby quest travel reaches town')
+            return
         set_native_status('train')
         hud.set(goal=f'Learn First Aid at {trainer.name}',
                 action='Navigating to First Aid trainer')
         log(f'First Aid visit: {trainer.name} ({trainer.entry}); '
-            'verified realm spawn')
+            f'{distance:.0f}y away; verified realm spawn')
         services=[]
 
         def service(result):
