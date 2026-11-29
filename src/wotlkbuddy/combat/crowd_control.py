@@ -328,9 +328,35 @@ def linked_focus(state, *, driver, fresh, log):
     if (t and t.attacks_player is True and not t.dead and
             state.player.target_guid!=fight.secondary.guid):
         return state,False
-    if not exact_hostile(state,fight.secondary):
-        state=select_exact(state,fight.secondary,driver=driver,fresh=fresh,max_tabs=3)
-    if exact_hostile(state,fight.secondary):
+    if not exact_hostile(state, fight.secondary):
+        state=select_exact(state, fight.secondary, driver=driver, fresh=fresh, max_tabs=3)
+    if exact_hostile(state, fight.secondary):
+        hpv=getattr(state.player,'health',None)
+        mx=getattr(state.player,'max_health',None)
+        hurt=bool(hpv is not None and mx and hpv < .35 * mx)
+        controlled=(state.player.target_guid==fight.secondary.guid and
+                    fight.rule.aura in state.target_auras)
+        if hurt and controlled:
+            return state,False
+        if hurt and control_action(state, fight.secondary, fight.rule, driver) is not None:
+            log(f'Critical health: recontrolling {fight.rule.spell} escort instead of cleanup')
+            driver.chat('/stopattack')
+            state=fresh(state)
+            action=control_action(state, fight.secondary, fight.rule, driver)
+            if action is not None:
+                if getattr(action,'named_fallback',False):
+                    driver.chat('/cast Polymorph')
+                else:
+                    driver.cast_action_spell(state,action.spell_id)
+                for _ in range(20):
+                    state=fresh(state,.12)
+                    if state.player.target_guid!=fight.secondary.guid:
+                        break
+                    if fight.rule.aura in state.target_auras:
+                        fight.expires=monotonic()+fight.rule.duration+2.0
+                        log('Escort recontrolled; recover before cleanup')
+                        break
+            return state,False
         log(f'Priority enemy defeated; releasing {fight.rule.spell} escort for cleanup')
         return state,True
     return state,False
