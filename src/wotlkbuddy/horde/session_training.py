@@ -147,6 +147,12 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
     first_aid_phase(args, cap=cap, driver=driver, location=location,
         pid=pid, nav=nav, db=db, hud=hud,
         set_native_status=set_native_status, report=report, log=log)
+    # The hearth bind must not depend on a town service existing this
+    # cycle: once First Aid is known and no ranks are outstanding, no
+    # visit would ever walk past the innkeeper again.
+    from wotlkbuddy.horde.hearth import ensure_hearth_bound
+    ensure_hearth_bound(cap=cap, driver=driver, nav=nav, spawns=db,
+                        location=location, pid=pid, log=log)
 
 
 def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
