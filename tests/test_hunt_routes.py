@@ -9,4 +9,7 @@ def test_retreat_from_nearby_pack_allowed():
 
 def test_pack_failure_is_recoverable_not_focus_loss():
     assert recoverable_hunt_failure('3 verified hostile mobs; possible pack, stopping')
+    assert recoverable_hunt_failure(
+        'Three verified creatures were unreachable after bounded Detour '
+        'LOS recovery; wait out the wander behind cover')
     assert not recoverable_hunt_failure('Escape pressed or WoW lost focus')

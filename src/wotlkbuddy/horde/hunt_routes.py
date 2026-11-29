@@ -22,7 +22,8 @@ def recoverable_hunt_failure(reason):
         'navmesh route does not reach the quest destination (partial path)',
         'navmesh returned no usable bounded waypoint path',
         'no complete verified route to distant quest camp',
-        'route requires unverified vertical transport'))
+        'route requires unverified vertical transport',
+        'unreachable after bounded detour los recovery'))
 
 
 def remember_pack(driver, positions, now):
