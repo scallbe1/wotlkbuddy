@@ -93,10 +93,22 @@ def stone_slot(state: ClientTelemetry):
     return None
 
 
+def _frame_bind_matches(hearth, memory: dict, map_id: int) -> bool:
+    """The frame must confirm the bind the memory holds: a map-id match,
+    or (3.3.5) a town name that resolves to this map. A bind in an unknown
+    town never proves this map, so no ride fires on a guess."""
+    if hearth is None:
+        return False
+    if hearth.bind_map_id is not None:
+        return hearth.bind_map_id == memory.get('bind_map') == map_id
+    return _BIND_TOWN_MAPS.get((hearth.bind_name or '').strip().lower()) == map_id
+
+
 def _ready(state: ClientTelemetry, memory: dict, map_id: int) -> bool:
-    return (bool(memory.get('bind_entry')) and state.hearth is not None
-            and state.hearth.bind_map_id == memory.get('bind_map') == map_id
-            and state.hearth.cooldown_remaining == 0
+    hearth = state.hearth
+    return (bool(memory.get('bind_entry')) and hearth is not None
+            and _frame_bind_matches(hearth, memory, map_id)
+            and hearth.cooldown_remaining == 0
             and stone_slot(state) is not None)
 
 
@@ -170,6 +182,38 @@ def _inn_option(state: ClientTelemetry):
 TOWN_BIND_RADIUS = 200.0
 BIND_RETRY_SECONDS = 600.0
 
+# The 3.3.5 client reports the home bind as a subzone name via
+# GetBindLocation (e.g. 'Brill'). This table resolves the towns this bot
+# actually binds in; an unknown town still counts as BOUND (never re-walk
+# the innkeeper for it) but is never assumed as a ride destination.
+# Lower-cased keys.
+_BIND_TOWN_MAPS = {
+    'brill': 0, 'the undercity': 0, 'undercity': 0, 'tarren mill': 0,
+    "grom'gol base camp": 0, 'the sepulcher': 0,
+    'splintertree post': 1, 'the crossroads': 1, 'ratchet': 1,
+    'stonetalon peak': 1, 'thunder bluff': 1, 'freewind post': 1,
+}
+
+# Innkeepers whose hearth must carry a specific town name, keyed by
+# creature entry. Sean's rule: the stone belongs next to the quests, so a
+# fresh character's spawn bind ('The Undercity') is not a substitute for
+# 'Brill' while questing there.
+_EXPECTED_BIND_TOWNS = {5688: 'brill'}
+
+
+def _bind_reported(hearth, baseline: str, map_id: int) -> bool:
+    """True when telemetry now proves a home bind on this map.
+
+    Proof is either a map-id match (modern clients) or, on 3.3.5, a
+    non-empty town name that changed because we just set it; the inn we
+    stood in defines the map, so no town lookup is needed after a bind."""
+    if hearth is None:
+        return False
+    if hearth.bind_map_id == map_id:
+        return True
+    name = (hearth.bind_name or '').strip().lower()
+    return bool(name) and name != baseline
+
 
 def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
                         radius=TOWN_BIND_RADIUS, now=monotonic,
@@ -193,14 +237,30 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
     hearth = state.hearth
     if hearth is None:
         return False
-    if hearth.bind_map_id is not None:
-        memory['bind_entry'] = 'known'
-        memory['bind_map'] = hearth.bind_map_id
-        log(f'Hearthstone already bound to map {hearth.bind_map_id}; '
-            'no innkeeper walk needed')
-        return False
     inn = town_innkeeper(spawns, origin=here.position, map_id=here.map_id,
                          radius=radius)
+    bind_name = (hearth.bind_name or '').strip()
+    expected = _EXPECTED_BIND_TOWNS.get(inn['entry']) if inn else None
+    if hearth.bind_map_id is not None or bind_name:
+        if (inn is not None and expected is not None
+                and bind_name.lower() != expected
+                and hearth.bind_map_id != here.map_id):
+            log(f'Hearthstone is bound to "{bind_name or "an unknown place"}" '
+                f'instead of {expected.title()}; walking to {inn["name"]} '
+                'to set it next to the quests')
+        else:
+            memory['bind_entry'] = 'known'
+            bound_map = (hearth.bind_map_id if hearth.bind_map_id is not None
+                         else _BIND_TOWN_MAPS.get(bind_name.lower()))
+            if bound_map is not None:
+                memory['bind_map'] = bound_map
+                log(f'Hearthstone already bound to map {bound_map}'
+                    + (f' ({bind_name})' if bind_name else '')
+                    + '; no innkeeper walk needed')
+            else:
+                log(f'Hearthstone bound to "{bind_name}"; map not resolved, '
+                    'no ride assumed; no innkeeper walk needed')
+            return False
     if inn is None:
         return False
     log(f'Hearthstone unbound: walking to {inn["name"]} (entry '
@@ -236,6 +296,8 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
         raise HearthRideUnavailable('Safe out-of-combat player required at the inn')
     if memory.get('bind_entry') == npc_id:
         return first
+    baseline = ((first.hearth.bind_name or '').strip().lower()
+                if first.hearth is not None else '')
     from wotlkbuddy.horde.npc_visit import target_npc
     state = target_npc(npc_name, npc_id, guid, capture, driver, sleep, now, log)
     deadline = now() + BIND_TIMEOUT_SECONDS
@@ -260,7 +322,7 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
     while now() < confirm_deadline:
         sleep(.4)
         state = capture()
-        if state.hearth is not None and state.hearth.bind_map_id == map_id:
+        if _bind_reported(state.hearth, baseline, map_id):
             break
         if (state.dialog is not None and state.dialog.kind == 'gossip' and
                 state.gossip_services_complete and
@@ -280,16 +342,17 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
     deadline = now() + BIND_TIMEOUT_SECONDS
     while now() < deadline:
         fresh = capture()
-        if (not fresh.truncated and fresh.hearth is not None and
-                fresh.hearth.bind_map_id == bound_map):
+        if (not fresh.truncated and _bind_reported(fresh.hearth, baseline,
+                                                   bound_map)):
             state = fresh
             break
         sleep(.5)
         state = fresh
     driver.chat('/run CloseGossip()')
-    if (state.hearth is None or state.hearth.bind_map_id != bound_map):
+    if not _bind_reported(state.hearth, baseline, bound_map):
         raise HearthRideUnavailable(
-            f'{npc_name}: bind map not observed after selecting the inn option')
+            f'{npc_name}: bind not observed after selecting the inn option '
+            f'(stone still reports "{baseline or "unbound"}")')
     memory['bind_entry'] = npc_id
     memory['bind_map'] = bound_map
     log(f'{npc_name}: hearthstone now bound to map {bound_map}')
