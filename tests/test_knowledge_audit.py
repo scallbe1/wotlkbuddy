@@ -37,6 +37,12 @@ class KnowledgeAuditTests(unittest.TestCase):
         self.assertIn('hotbar 9/9', text)
         self.assertNotIn('MISSING', text)
 
+    def test_level_one_only_expects_starting_spells(self):
+        bar = tuple(row for row in BAR if row[3] in ('Fireball', 'Frost Armor'))
+        text = self.audit(scene(1, bar))
+        self.assertIn('hotbar 2/2', text)
+        self.assertNotIn('MISSING', text)
+
     def test_missing_button_is_named(self):
         short = tuple(row for row in BAR if row[3] != 'Fire Blast')
         text = self.audit(scene(13, short))
