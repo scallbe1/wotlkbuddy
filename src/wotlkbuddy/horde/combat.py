@@ -237,6 +237,7 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
               collect_items, reference_search_points) -> HuntReport:
     """Coordinate a bounded hunt using prepared services and verified snapshots."""
     from wotlkbuddy.horde.hunt_engagement import prepare_engagement, execute_engagement
+    from wotlkbuddy.horde.bag_pressure import require_pull_space
     from wotlkbuddy.horde.hunt_retry import run_spawn_route, select_spawn_goal
     from wotlkbuddy.horde.hunt_targeting import acquire_hunt_target
     from wotlkbuddy.horde.hunt_search import search_spawn_candidates
@@ -260,6 +261,7 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
                 progress.last_target, objectives.last_description,
                 loot_stats.attempts, loot_stats.confirmed, loot_stats.skipped,
                 collected)
+        require_pull_space(s)
         if progress.kills >= max_kills:
             raise LiveControlError('Kill limit reached before objective completion')
         spec, observed = current_objective
@@ -285,6 +287,7 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
             driver.chat('/cleartarget')
             s = fresh(s)
 
+        require_pull_space(s)
         s = acquire_hunt_target(
             s, driver=driver, spec=spec, allowed_sources=allowed_sources,
             unhittable_guids=unhittable_guids, force_spawn_search=routes.force_spawn_search,
@@ -306,6 +309,7 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
         if decision == 'retry':
             continue
         if decision == 'attack':
+            require_pull_space(s)
             execute_engagement(
                 s, expected, corpse_xyz, blocked=blocked,
                 unhittable_guids=unhittable_guids, unhittable_positions=unhittable_positions,
