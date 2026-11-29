@@ -11,7 +11,7 @@ from typing import Callable
 
 from wotlkbuddy.live.control import LiveControlError, WindowsKeyboard
 from wotlkbuddy.live.capture import capture_monitor
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
 from wotlkbuddy.horde.aggro_recovery import NpcInteractionInterrupted
 from wotlkbuddy.horde.session_activity import Activity, ActivityGate
 
@@ -143,7 +143,12 @@ class QuestSession:
             with self.activity.claim(Activity.ROUTE_WAIT):
                 self.retry_blocked_route(exc, cycle)
         except LiveControlError as exc:
-            self.recover_phase(exc, cycle)
+            # A route the navmesh cannot finish is a blocked route, not a
+            # death: wait out patrols instead of burning the recovery budget.
+            if recoverable_hunt_failure(exc):
+                self.retry_blocked_route(exc, cycle)
+            else:
+                self.recover_phase(exc, cycle)
         return None
 
     def train(self, cycle: int, level: int, *, resumed: bool = False) -> None:

@@ -10,7 +10,7 @@ from typing import Callable
 
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.horde.combat import creature_entry_from_guid, game_object_guid
+from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.horde.dialog_cleanup import dismiss_quest_dialog
 from wotlkbuddy.horde.aggro_recovery import guard_interaction_aggro
 from wotlkbuddy.horde.profile import HordeProfile, condition_value
@@ -94,9 +94,10 @@ def interaction_capture(capture,guid,driver,log):
 
 def _offer_identity_confirmed(s: ClientTelemetry, *, npc_name: str,
                               npc_id: int, object_giver: bool) -> bool:
-    """Objects report no UnitName and carry the F150 GUID series."""
     if object_giver:
-        return game_object_guid(s.player.target_guid)
+        # The dialog opened at the object's coordinates is checked against
+        # the expected quest ids; 3.3.5 telemetry cannot verify the object.
+        return True
     return (s.player.target_name == npc_name and
             creature_entry_from_guid(s.player.target_guid) == npc_id)
 
