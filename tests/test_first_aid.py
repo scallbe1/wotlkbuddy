@@ -156,3 +156,44 @@ def test_craft_idle_without_cloth_or_bag_space():
                               log=lambda message: None,
                               fresh=lambda previous, delay=.6: previous)
     assert driver.chat_log == []
+
+
+def _bandage_state(health, max_health=200, bandages=3, free=6):
+    state = _craft_state(0, bandages, free)
+    state.player = NS(health=health, max_health=max_health)
+    state.mage_supplies.bandage_bag = 0
+    state.mage_supplies.bandage_slot = 5
+    state.mage_supplies.bandage_item_id = 1251
+    return state
+
+
+def test_bandage_used_below_threshold_and_confirmed():
+    driver = Driver()
+    logs = []
+    after_state = _bandage_state(120)
+    after_state.mage_supplies.bandage_quantity = 2
+    final = first_aid.bandage_if_hurt(
+        _bandage_state(50), driver=driver, log=logs.append,
+        fresh=lambda previous, delay=.6: after_state)
+    assert driver.chat_log == ['/use 0 5']
+    assert final is after_state
+    assert any('bandage applied' in line for line in logs)
+
+
+def test_bandage_idle_when_healthy_or_out_of_stock():
+    driver = Driver()
+    for state in (_bandage_state(150), _bandage_state(40, bandages=0)):
+        first_aid.bandage_if_hurt(state, driver=driver,
+                                  log=lambda message: None,
+                                  fresh=lambda previous, delay=.6: previous)
+    assert driver.chat_log == []
+
+
+def test_bandage_stops_after_unverified_use():
+    driver = Driver()
+    logs = []
+    stuck = _bandage_state(40)
+    first_aid.bandage_if_hurt(stuck, driver=driver, log=logs.append,
+                              fresh=lambda previous, delay=.6: stuck)
+    assert driver.chat_log == ['/use 0 5']
+    assert any('no verified count change' in line for line in logs)
