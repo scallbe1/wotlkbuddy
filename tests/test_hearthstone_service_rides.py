@@ -365,5 +365,82 @@ class AfterService(unittest.TestCase):
         self.assertIs(out, current)
 
 
+class BindDriver(FakeDriver):
+    def __init__(self, memory):
+        super().__init__()
+        self.hearth_memory = memory
+
+
+def _bind_env(*, hearth, inn=True, bind_error=None):
+    """Run ensure_hearth_bound with a scripted stone and inn availability."""
+    from unittest import mock
+    from wotlkbuddy.horde import hearth as hearth_module
+    from wotlkbuddy.horde import npc_visit as npc_visit_module
+    calls = []
+    logs = []
+    clock = [1000.0]
+    memory = {}
+    driver = BindDriver(memory)
+    frames = state(1, hearth=hearth)
+    def visit(**kw):
+        calls.append('visit')
+    def bind(**kw):
+        calls.append('bind')
+        if bind_error is not None:
+            raise bind_error
+        kw['memory']['bind_entry'] = kw['npc_id']
+        kw['memory']['bind_map'] = kw['map_id']
+    with mock.patch.object(hearth_module, 'town_innkeeper',
+                           return_value=(dict(entry=5688, name='Innkeeper Renee',
+                                              position=location(2221.0, -51.0).position)
+                                         if inn else None)), \
+         mock.patch.object(hearth_module, 'bind_hearth_at_innkeeper', bind), \
+         mock.patch.object(npc_visit_module, 'visit_npc', visit):
+        result = hearth_module.ensure_hearth_bound(
+            cap=lambda: frames, driver=driver, nav=object(), spawns=None,
+            location=lambda: (frames, location(2220.0, -50.0)),
+            pid=1, log=logs.append, now=lambda: clock[0],
+            sleep=lambda _s: None)
+    return result, memory, calls, logs
+
+
+def test_unbound_stone_in_town_walks_and_binds():
+    result, memory, calls, logs = _bind_env(hearth=HearthState(None, None))
+    assert result is True
+    assert calls == ['visit', 'bind']
+    assert memory['bind_entry'] == 5688 and memory['bind_map'] == 0
+    assert any('Hearthstone unbound: walking' in line for line in logs)
+    assert any('bind map 0' in line for line in logs)
+
+
+def test_bound_stone_records_memory_without_walking():
+    result, memory, calls, logs = _bind_env(hearth=HearthState(0, 433))
+    assert result is False
+    assert calls == []
+    assert memory['bind_entry'] == 'known' and memory['bind_map'] == 0
+    assert any('already bound to map 0' in line for line in logs)
+
+
+def test_stone_without_telemetry_row_never_walks():
+    result, memory, calls, logs = _bind_env(hearth=None)
+    assert result is False and calls == [] and 'bind_attempt' not in memory
+
+
+def test_failed_bind_throttles_next_cycle():
+    result, memory, calls, logs = _bind_env(
+        hearth=HearthState(None, None),
+        bind_error=HearthRideUnavailable('gossip frame never opened'))
+    assert result is False
+    assert memory.get('bind_entry') is None
+    assert 'bind_attempt' in memory
+    assert any('Hearthstone bind skipped' in line for line in logs)
+
+
+def test_far_from_any_inn_does_not_walk():
+    result, memory, calls, logs = _bind_env(
+        hearth=HearthState(None, None), inn=False)
+    assert result is False and calls == [] and 'bind_attempt' not in memory
+
+
 if __name__ == '__main__':
     unittest.main()

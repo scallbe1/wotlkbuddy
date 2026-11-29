@@ -54,3 +54,23 @@ def test_trainer_quest_requires_server_completion_and_journal_removal(history, a
             training.verify_trainer_quests(**kwargs)
     assert report['post_training_quest_verification']['364'] == {
         'server_history_complete': history, 'still_in_journal': active}
+
+
+def test_training_phases_always_reach_the_hearth_bind(monkeypatch):
+    # First Aid learned and no ranks outstanding would otherwise let a
+    # cycle finish with no innkeeper walk ever scheduled again.
+    from wotlkbuddy.horde import first_aid as first_aid_module
+    from wotlkbuddy.horde import hearth as hearth_module
+    calls = []
+    monkeypatch.setattr(training, 'execute_training_phase',
+                        lambda *a, **kw: calls.append('class'))
+    monkeypatch.setattr(first_aid_module, 'first_aid_phase',
+                        lambda *a, **kw: calls.append('first_aid'))
+    monkeypatch.setattr(hearth_module, 'ensure_hearth_bound',
+                        lambda **kw: calls.append('bind'))
+    training.run_training_phases(
+        NS(), quest_profile=None, profiles_root=None,
+        cap=lambda: None, driver=NS(), location=lambda: None, pid=1,
+        nav=None, db=None, hud=Mock(), set_native_status=Mock(),
+        serialize_vendor_sale=Mock(), report={}, log=lambda _m: None)
+    assert calls == ['class', 'first_aid', 'bind']

@@ -20,8 +20,7 @@ from wotlkbuddy.horde.quest_metadata import character_tokens
 def matching_direct_offer(profile, state, npc_id, npc_name, confirmed_completed=()):
     """Resolve repeated titles using explicit ID or verified profile chain order."""
     d=state.dialog
-    if (profile is None or d is None or d.kind!='detail' or not d.title or
-            state.player.target_name!=npc_name):
+    if profile is None or d is None or d.kind!='detail' or not d.title:
         return None
     guid_entry = creature_entry_from_guid(state.player.target_guid)
     active={q.quest_id for q in state.quests}
@@ -31,10 +30,13 @@ def matching_direct_offer(profile, state, npc_id, npc_name, confirmed_completed=
               if step.kind=='pickup' and step.supported and step.entry==npc_id and
               step.npc_name in ('',npc_name) and step.name==d.title and
               step.quest_id>0 and d.quest_id in (0,step.quest_id) and
-              # Creature givers must match the target GUID's entry. Object
-              # givers report a spawn GUID, so identity rests on the exact
-              # displayed title + giver name + profile entry instead.
-              (guid_entry==npc_id or step.giver_type=='object')]
+              # Creature givers must match the target GUID's entry and name.
+              # Object givers report a spawn GUID and often no target name
+              # (a cursor-clicked game object is not a unit target), so their
+              # identity rests on the exact displayed title + giver name +
+              # profile entry instead.
+              (step.giver_type=='object' or
+               (state.player.target_name==npc_name and guid_entry==npc_id))]
     candidates={}
     for index,step in matching:
         if step.quest_id in active or step.quest_id in done:

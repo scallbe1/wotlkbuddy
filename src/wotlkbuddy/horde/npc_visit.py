@@ -408,7 +408,7 @@ def _click_hovered_object(mouse, capture, name, sleep, log, now):
         while now() < deadline:
             state = capture()
             if (state.dialog is not None and
-                    state.dialog.kind in ('quest', 'gossip', 'greeting')):
+                    state.dialog.kind in ('quest', 'gossip', 'greeting', 'detail')):
                 log(f'Object dialog opened (cursor click on {name!r})')
                 return state
             sleep(.3)
@@ -444,7 +444,7 @@ def open_object_giver_dialog(capture, driver, sleep, now, log,
                 final = s
                 continue
             if (s.dialog is not None and
-                    s.dialog.kind in ('quest', 'gossip', 'greeting')):
+                    s.dialog.kind in ('quest', 'gossip', 'greeting', 'detail')):
                 log(f'Object dialog opened (interact attempt {attempt})')
                 return s
             final = s

@@ -351,3 +351,108 @@ def test_accept_guard_trusts_object_targets_by_guid_series():
     with pytest.raises(LiveControlError, match='changed during quest'):
         accept_npc_offers(npc_name='Wanted!', npc_id=711, capture=lambda: st,
                           driver=driver)
+
+
+def test_object_detail_panel_counts_as_opened_dialog():
+    # A single-offer poster opens QuestFrameDetailPanel directly, with no
+    # gossip frame; 'detail' IS the opened dialog and must not be dismissed.
+    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    none_state = NS(truncated=False, dialog=NS(kind='none'),
+                    mouse_world_name='', player=NS(target_name='',
+                                                   target_guid=''))
+    hovered = NS(truncated=False, dialog=NS(kind='none'),
+                 mouse_world_name='Wanted!', player=NS())
+    opened = NS(truncated=False, dialog=NS(kind='detail'),
+                mouse_world_name='Wanted!', player=NS())
+    events = []
+    driver = NS(interact=lambda: events.append('interact'),
+                sweep_turn_and_interact=lambda: events.append('sweep'))
+    mouse = NS(move=lambda x, y: events.append('move'),
+               right_click=lambda: events.append('click'))
+
+    def capture():
+        if 'click' in events:
+            return opened
+        if events[-1:] == ['move']:
+            return hovered
+        return none_state
+
+    times = [0.0]
+    log_lines = []
+    result = open_object_giver_dialog(
+        capture, driver, lambda d: times.append(times[-1] + d),
+        lambda: times[-1], log_lines.append, name='Wanted!', mouse=mouse)
+    assert result is opened
+    assert events == ['interact', 'sweep', 'move', 'click']
+    assert log_lines[-1] == "Object dialog opened (cursor click on 'Wanted!')"
+
+
+def test_sweep_passes_object_detail_visit_to_accept(monkeypatch):
+    near = [NS(name='Wanted!', entry=711, distance=42.0, position=POSTER,
+               source='profile object step', role='object')]
+    seen = {}
+    def accept(**kw):
+        seen.update(kw)
+        return (398,)
+    def visit(**kw):
+        return NS(dialog=NS(kind='detail'))
+    accepted, _, _ = _sweep(monkeypatch, objects=near, accept=accept,
+                            visit=visit)
+    assert accepted == {'Wanted!': (398,)}
+    assert seen['object_giver'] is True
+    assert seen['accept_existing_detail'] is True
+
+
+def _offer_frame(seq, *, dialog, quests=()):
+    return NS(truncated=False, sequence=seq, quests=list(quests),
+              quest_completions=[], merchant_open=False, dialog=dialog,
+              resources=NS(race_token='SCOURGE', class_token='MAGE'),
+              player=NS(guid='p', level=12, dead=False, in_combat=False,
+                        target_name='', target_guid='F130000000000001'))
+
+
+def test_object_detail_accepts_without_unit_target(monkeypatch):
+    # The poster run: cursor click already opened the detail panel, the
+    # player has no unit target, and the profile alone must authorize the
+    # single AcceptQuest() for quest 398.
+    from itertools import count
+    from wotlkbuddy.horde.quest_offers import accept_npc_offers
+    detail = NS(kind='detail', quest_id=398, title='Wanted: Maggot Eye')
+    journal_entry = NS(quest_id=398, title='Wanted: Maggot Eye')
+    frames = [
+        _offer_frame(1, dialog=detail),
+        _offer_frame(2, dialog=detail),
+        _offer_frame(3, dialog=NS(kind='none', quest_id=0, title=''),
+                     quests=[journal_entry]),
+    ]
+    ticks = count()
+    def capture():
+        return frames[min(next(ticks), len(frames) - 1)]
+    commands = []
+    driver = NS(chat=commands.append, interact=lambda: None,
+                emergency_stop_requested=lambda: False,
+                wow_is_foreground=lambda: True, on_aggro=lambda s: None)
+    accepted = accept_npc_offers(
+        npc_name='Wanted!', npc_id=711, capture=capture, driver=driver,
+        profile=_profile([_poster_step()]), object_giver=True,
+        accept_existing_detail=True, sleep=lambda _s: None)
+    assert accepted == (398,)
+    assert '/run AcceptQuest()' in commands
+    assert 'F' not in commands  # no re-interact: the panel was already ours
+
+
+def test_creature_detail_still_requires_target_identity():
+    from wotlkbuddy.horde.quest_offers import matching_direct_offer
+    creature_step = NS(kind='pickup', giver_type='npc', supported=True,
+                       entry=5759, npc_name='Nurse Neela', quest_id=100,
+                       conditions=(), world_position=None,
+                       name='Apprentice First Aid (test)')
+    frame = _offer_frame(1, dialog=NS(kind='detail', quest_id=100,
+                                      title='Apprentice First Aid (test)'))
+    profile = _profile([creature_step])
+    assert matching_direct_offer(profile, frame, 5759, 'Nurse Neela') is None
+    frame_no_target_name = _offer_frame(1, dialog=NS(
+        kind='detail', quest_id=398, title='Wanted: Maggot Eye'))
+    poster = matching_direct_offer(
+        _profile([_poster_step()]), frame_no_target_name, 711, 'Wanted!')
+    assert poster is not None and poster.quest_id == 398

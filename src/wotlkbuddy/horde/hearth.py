@@ -162,6 +162,67 @@ def _inn_option(state: ClientTelemetry):
     return matches[0]
 
 
+# A stone bound server-side in an earlier session is normal; an unbound
+# stone while the character stands in town is the only case that walks to
+# the innkeeper. Town-service visits refresh the bind on their way past,
+# but a cycle with no merchant or trainer business would otherwise never
+# bind at all — the stone stayed unbound beside Innkeeper Renee.
+TOWN_BIND_RADIUS = 200.0
+BIND_RETRY_SECONDS = 600.0
+
+
+def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
+                        radius=TOWN_BIND_RADIUS, now=monotonic,
+                        sleep=real_sleep):
+    """Bind an unbound hearthstone whenever the character stands in town.
+
+    Runs every cycle at zero cost once resolved: telemetry says the stone
+    is bound, the memory remembers, and the phase stops touching it. Only
+    an observed-unbound stone (telemetry row present, bind map absent)
+    while a verified inn sits within ``radius`` triggers the walk. A stone
+    with no telemetry row is never chased on a guess, and a failed bind
+    throttles retries instead of raising into the quest loop.
+    """
+    memory = getattr(driver, 'hearth_memory', None)
+    if memory is None or memory.get('bind_entry') is not None:
+        return False
+    attempt = memory.get('bind_attempt')
+    if attempt is not None and now() - attempt < BIND_RETRY_SECONDS:
+        return False
+    state, here = location()
+    hearth = state.hearth
+    if hearth is None:
+        return False
+    if hearth.bind_map_id is not None:
+        memory['bind_entry'] = 'known'
+        memory['bind_map'] = hearth.bind_map_id
+        log(f'Hearthstone already bound to map {hearth.bind_map_id}; '
+            'no innkeeper walk needed')
+        return False
+    inn = town_innkeeper(spawns, origin=here.position, map_id=here.map_id,
+                         radius=radius)
+    if inn is None:
+        return False
+    log(f'Hearthstone unbound: walking to {inn["name"]} (entry '
+        f'{inn["entry"]}) to set the hearthstone')
+    try:
+        from wotlkbuddy.horde.npc_visit import visit_npc
+        visit_npc(npc_name=inn['name'], npc_id=inn['entry'], pid=pid,
+                  capture=cap, driver=driver, nav=nav, spawns=spawns,
+                  radius=BIND_PROXIMITY_RADIUS,
+                  destination_hint=inn['position'], log=log)
+        bind_hearth_at_innkeeper(npc_name=inn['name'], npc_id=inn['entry'],
+                                 map_id=here.map_id, memory=memory,
+                                 capture=cap, driver=driver, log=log,
+                                 now=now, sleep=sleep)
+    except (LiveControlError, OSError) as exc:
+        memory['bind_attempt'] = now()
+        log(f'Hearthstone bind skipped: {exc}')
+        return False
+    log(f'Hearthstone bound at {inn["name"]}: bind map {here.map_id}')
+    return True
+
+
 def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory: dict,
                              capture: Callable[[], ClientTelemetry], driver,
                              log: Callable[[str], None],

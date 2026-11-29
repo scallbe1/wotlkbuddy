@@ -99,7 +99,8 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                         accepted[giver.name]=accept_npc_offers(
                             npc_name=giver.name,npc_id=giver.entry,
                             capture=cap,driver=driver,max_quests=min(4,slots),
-                            profile=profile,log=log,object_giver=True)
+                            profile=profile,log=log,object_giver=True,
+                            accept_existing_detail=bool(visited and getattr(visited,'dialog',None) and visited.dialog.kind=='detail'))
                     except LiveControlError as exc:
                         log(f'{giver.name}: object giver stopped: {exc}; deferring')
                         accepted[giver.name]=()
