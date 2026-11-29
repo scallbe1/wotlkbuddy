@@ -32,7 +32,7 @@ _DIGITS = dict(zip('1234567890', [0x02, 0x03, 0x04, 0x05, 0x06,
                                    0x07, 0x08, 0x09, 0x0a, 0x0b]))
 _SPECIAL = {' ': (0x39, False), '/': (0x35, False), ',': (0x33, False),
             '(': (0x0a, True), ')': (0x0b, True),
-            "'": (0x28, False), ';': (0x27, False),
+            "'": (0x28, False), '"': (0x28, True), ';': (0x27, False),
             ':': (0x27, True), '_': (0x0c, True),
             '-': (0x0c, False), '[': (0x1a, False),
             ']': (0x1b, False), '=': (0x0d, False),
@@ -209,11 +209,16 @@ class KeyboardQuestInput:
             r'/wbtgoal (0|[1-9][0-9]{0,5})', command) is not None
         allowed_consumable = re.fullmatch(
             r'/use [0-4] ([1-9]|[12][0-9]|3[0-6])', command) is not None
+        # First Aid crafting quotes the recipe name; the spell name itself is
+        # fixed here so a new bandage tier needs an explicit whitelist entry.
+        allowed_bandage = re.fullmatch(
+            r'/cast "(?:Heavy )?(?:Linen|Wool|Silk|Mageweave|Runecloth) Bandage"',
+            command) is not None
         allowed_item_track = re.fullmatch(
             r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None
         if (not allowed_work and not allowed_combat and not allowed_goal and
                 not allowed_npc_travel and not allowed_item_track and
-                not allowed_consumable and
+                not allowed_consumable and not allowed_bandage and
                 command not in ('/run AcceptQuest()', '/run CompleteQuest()', '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()') and
                 not re.fullmatch(r'/run GetQuestReward\((0|[1-9]|1[0-2])\)', command) and
                 not re.fullmatch(r'/run EquipItemByName\(([1-9][0-9]{0,7}),(1|3|5|6|7|8|9|10|15|16|20|21|22|23)\)', command) and
