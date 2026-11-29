@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import hypot
+from time import monotonic
 from typing import Callable
 
 from wotlkbuddy.game.types import Vec3
@@ -135,6 +136,29 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
                           right_sign, turn_rate, ghost_route_burst=ghost_burst)
 
 
+class DestinationDistance:
+    """Publish at existing stopped checkpoints, never during held movement."""
+    def __init__(self, callback, destination, guard, *, now=monotonic):
+        self.callback = callback
+        self.destination = destination
+        self.guard = guard
+        self.now = now
+        self.last_at = None
+        self.last_yards = None
+
+    def update(self, position):
+        if self.callback is None:
+            return
+        stamp = self.now()
+        yards = round(position.distance_to(self.destination))
+        if self.last_at is not None and (stamp-self.last_at < 4 or yards == self.last_yards):
+            return
+        self.guard()
+        self.callback(self.destination, position)
+        self.last_at = self.now()
+        self.last_yards = yards
+
+
 def run_route(services, *, distance_status, destination_status, on_threat,
               continuous_forward, fast_observe, arrival_yards, sample,
               ghost_only, replan_path, notify, passive_route_scan=False):
@@ -144,16 +168,14 @@ def run_route(services, *, distance_status, destination_status, on_threat,
     smooth_forward = services.smooth_forward
     recover_collision, recover_around_wall = services.recover_collision, services.recover_around_wall
     right_sign, turn_rate = services.right_sign, services.turn_rate
-    # Publish the destination once, before movement. Never interrupt a
-    # route to type HUD-only distance updates. Live XYZ remains available
-    # to steering, encounter checks, and the console progress log.
-    if destination_status is not None:
+    # Both native callbacks accept the same destination; the distance command
+    # includes XYZ too. Publish initial yards and refresh only at natural stops.
+    display = DestinationDistance(distance_status, destination, guard)
+    if distance_status is not None:
+        display.update(state.world.position)
+    elif destination_status is not None:
         guard()
         destination_status(destination)
-    elif distance_status is not None:
-        # Legacy callers may publish one initial distance snapshot only.
-        guard()
-        distance_status(destination,state.world.position)
     if on_threat is not None:
         state.current, state.world = checked(force_scan=True)
     if continuous_forward and fast_observe is not None:
@@ -161,6 +183,7 @@ def run_route(services, *, distance_status, destination_status, on_threat,
                'Smooth travel: bounded continuous W with passive position and threat checks')
     index=1
     while index<len(state.waypoints):
+        display.update(state.world.position)
         waypoint=state.waypoints[index]
         state.next_waypoint_index = index
         notify(f'Action: navigating waypoint {index}/{len(state.waypoints)-1} XYZ '
