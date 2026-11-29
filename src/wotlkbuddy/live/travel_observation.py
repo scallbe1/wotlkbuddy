@@ -15,6 +15,15 @@ class TravelObservationState:
     aggro_fights: int = 0
 
 
+def _note_scan(notify, state, now, seconds=15.):
+    """Repeat the scan notice at most once per window; the scan always runs."""
+    last = getattr(state, 'last_scan_note', 0.)
+    if now() - last >= seconds:
+        state.last_scan_note = now()
+        notify('Scanning upcoming path legs for nearby creature threats '
+               'before advancing')
+
+
 def _distance_xy(a: Vec3, b: Vec3) -> float:
     return hypot(a.x-b.x, a.y-b.y)
 
@@ -69,7 +78,7 @@ def observe_travel(state, *, sample, guid, expected_map_id, valid_life_state,
         guard()
         origin=pos
         upcoming=upcoming_legs()
-        notify('Scanning upcoming path legs for nearby creature threats before advancing')
+        _note_scan(notify, state, now)
         travel_input.interrupt('threat_scan', on_threat, snap, pos, upcoming)
         snap,pos=sample()
         if (snap.truncated or snap.player.guid != guid or

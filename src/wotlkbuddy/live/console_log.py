@@ -59,6 +59,76 @@ def category_color(line: str) -> str:
     return ''
 
 
+_run_log = None  # active mirror target, set by start_run_log()
+
+
+def start_run_log(directory, *, version, stamp=None, force=False):
+    """Mirror subsequent log_console lines to a dated file under ``directory``.
+
+    One file per CLI process, created lazily-safe: failures disable mirroring
+    rather than interrupting the run. ``set_run_log_identity`` renames the
+    file with character name, class and level once telemetry identifies them.
+    Tests driving the session entry points opt out automatically (no stray
+    files, no leaked global) unless they pass ``force=True``.
+    """
+    global _run_log
+    import atexit
+    import datetime
+    if not force and os.environ.get('PYTEST_CURRENT_TEST'):
+        return None
+    if _run_log is not None:
+        return _run_log['path']
+    stamp = stamp or datetime.datetime.now(
+        datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')
+    try:
+        os.makedirs(os.fspath(directory), exist_ok=True)
+        path = os.path.join(os.fspath(directory), f'run-{stamp}.log')
+        handle = open(path, 'a', encoding='utf-8')
+    except OSError:
+        return None
+    _run_log = {'path': path, 'handle': handle, 'version': str(version),
+                'stamp': stamp}
+    atexit.register(stop_run_log)
+    return path
+
+
+def set_run_log_identity(name, player_class, level):
+    """Rename the active run log once the active character is verified."""
+    global _run_log
+    if _run_log is None:
+        return None
+    def keep(text):
+        cleaned = ''.join(ch for ch in str(text)
+                          if ch.isalnum() or ch in ('-', '_'))
+        return cleaned or 'unknown'
+    old = _run_log['path']
+    target = os.path.join(os.path.dirname(old),
+        f"{keep(name)}_{keep(player_class)}_lvl{int(level)}"
+        f"_v{_run_log['version']}_{_run_log['stamp']}.log")
+    try:
+        _run_log['handle'].close()
+        os.replace(old, target)
+        _run_log['handle'] = open(target, 'a', encoding='utf-8')
+        _run_log['path'] = target
+    except OSError:
+        try:
+            _run_log['handle'] = open(old, 'a', encoding='utf-8')
+        except OSError:
+            _run_log = None
+    return _run_log['path'] if _run_log else None
+
+
+def stop_run_log():
+    global _run_log
+    if _run_log is None:
+        return
+    try:
+        _run_log['handle'].close()
+    except OSError:
+        pass
+    _run_log = None
+
+
 def log_console(line: str, *, stream=None) -> None:
     """Color terminal diagnostics only; preserve redirected text and JSON."""
     stream=sys.stderr if stream is None else stream
@@ -75,3 +145,9 @@ def log_console(line: str, *, stream=None) -> None:
     line = '\n'.join(elapsed_prefix()+part for part in line.split('\n'))
     print(f'\x1b[{color}m{line}\x1b[0m' if enabled else line,
           file=stream,flush=True)
+    if _run_log is not None:
+        try:
+            _run_log['handle'].write(line + '\n')
+            _run_log['handle'].flush()
+        except OSError:
+            stop_run_log()

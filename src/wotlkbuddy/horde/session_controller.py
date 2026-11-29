@@ -289,6 +289,12 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
         raise ValueError('Continuous questing needs armed input and 2..20s countdown')
     if not 1 <= args.max_cycles <= 250 or not 5 <= args.auto_minutes <= 720:
         raise ValueError('Invalid continuous progression budgets')
+    from pathlib import Path
+    from wotlkbuddy import __version__
+    from wotlkbuddy.live.console_log import start_run_log
+    log_path = start_run_log(Path.cwd() / 'logs', version=__version__)
+    if log_path is not None:
+        log_console(f'Run log file: {log_path}')
     log_console(f'Switch to WoW now; continuous quest progression starts in '
           f'{args.countdown:g}s.')
     time.sleep(args.countdown)

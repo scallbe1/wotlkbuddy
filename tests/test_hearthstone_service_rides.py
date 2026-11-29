@@ -237,6 +237,63 @@ class AfterService(unittest.TestCase):
                                  now=FakeClock(), sleep=lambda _s: None)
         self.assertIs(out, current)
 
+    def test_bind_attempt_retargets_service_npc_after_skip(self):
+        from unittest import mock
+        from wotlkbuddy.horde import service_travel
+        current = state(1)
+        retargeted = []
+        with mock.patch.object(service_travel, 'town_innkeeper',
+                               return_value={'name': 'Innkeeper Renee',
+                                             'entry': 5688}), \
+             mock.patch.object(service_travel, 'bind_hearth_at_innkeeper',
+                               side_effect=HearthRideUnavailable(
+                                   'Innkeeper Renee: no gossip frame opened')):
+            out = service_travel.after_town_service(
+                current, memory={}, map_id=0, spawns=None,
+                capture=lambda: current, driver=FakeDriver(),
+                world_position=lambda s: (1, location(0, 0)),
+                guard=lambda s: None, log=lambda m: None,
+                now=FakeClock(), sleep=lambda _s: None,
+                retarget=lambda: retargeted.append(1) or state(2))
+        self.assertEqual(retargeted, [1])
+        self.assertIsNot(out, current)
+
+    def test_bind_success_retargets_service_npc(self):
+        from unittest import mock
+        from wotlkbuddy.horde import service_travel
+        current = state(1)
+        retargeted = []
+        with mock.patch.object(service_travel, 'town_innkeeper',
+                               return_value={'name': 'Innkeeper Renee',
+                                             'entry': 5688}), \
+             mock.patch.object(service_travel, 'bind_hearth_at_innkeeper',
+                               return_value=state(2)):
+            out = service_travel.after_town_service(
+                current, memory={}, map_id=0, spawns=None,
+                capture=lambda: current, driver=FakeDriver(),
+                world_position=lambda s: (1, location(0, 0)),
+                guard=lambda s: None, log=lambda m: None,
+                now=FakeClock(), sleep=lambda _s: None,
+                retarget=lambda: retargeted.append(1) or state(3))
+        self.assertEqual(retargeted, [1])
+
+    def test_no_bind_attempt_means_no_retarget(self):
+        from unittest import mock
+        from wotlkbuddy.horde import service_travel
+        current = state(1)
+        retargeted = []
+        with mock.patch.object(service_travel, 'town_innkeeper',
+                               return_value=None):
+            out = service_travel.after_town_service(
+                current, memory={}, map_id=0, spawns=None,
+                capture=lambda: current, driver=FakeDriver(),
+                world_position=lambda s: (1, location(0, 0)),
+                guard=lambda s: None, log=lambda m: None,
+                now=FakeClock(), sleep=lambda _s: None,
+                retarget=lambda: retargeted.append(1))
+        self.assertEqual(retargeted, [])
+        self.assertIs(out, current)
+
 
 if __name__ == '__main__':
     unittest.main()
