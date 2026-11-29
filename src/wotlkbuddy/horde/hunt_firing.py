@@ -41,10 +41,19 @@ def plan_firing_route(*, nav, player_pos, mob_pos, dx, dy, old_distance, attempt
             log(f'No safe short approach: {exc}; '
                 'checking an around-corner navmesh route')
     if not legs:
-        from wotlkbuddy.horde.los_recovery import detour_firing_approach
+        from wotlkbuddy.horde.los_recovery import (
+            detour_firing_approach, orbit_firing_position)
         legs = detour_firing_approach(
             nav, map_id=player_pos.map_id, player=player_pos.position,
             target=mob_pos, attempt=attempt)
+        if not legs:
+            legs = orbit_firing_position(
+                nav, map_id=player_pos.map_id, player=player_pos.position,
+                target=mob_pos, attempt=attempt)
+            if legs:
+                side = 'left' if attempt == 0 else 'right'
+                log(f'No corner perch found; orbiting {side} around the '
+                    'structure to a doorway firing line')
     return legs, short_route, short_step
 
 

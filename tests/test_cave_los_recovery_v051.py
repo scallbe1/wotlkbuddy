@@ -2,7 +2,8 @@
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.los_recovery import detour_firing_approach
+from wotlkbuddy.horde.los_recovery import (
+    detour_firing_approach, orbit_firing_position)
 from wotlkbuddy.horde.threat_scan import scan_and_clear_hostiles
 from wotlkbuddy.live.world_position import WorldPosition
 from test_mage_sustain_threat_v041 import FakeThreat, GUID
@@ -125,6 +126,72 @@ class ThreatCaveTests(unittest.TestCase):
         game=FakeThreat([(1505,15,0,3)])
         self.scan(game,direct_path_clear=lambda start,end:True)
         self.assertEqual(game.cast_count,1)
+
+
+class HouseStubNav:
+    """Detour behaviour for a mob inside a house.
+
+    Routes aimed at the mob stub against the near wall; a ring point
+    flanking the structure has a complete route.
+    """
+    def __init__(self, player, target):
+        self.player = player
+        self.target = target
+        self.ring_requests = []
+
+    def find_path(self, map_id, start, end):
+        if end.distance_to(self.target) < 1.0:
+            return [self.player,
+                    Vec3(self.player.x, self.player.y-10, self.player.z)]
+        return [self.player,
+                Vec3((start.x+end.x)/2, (start.y+end.y)/2, end.z), end]
+
+    def nearest_point(self, map_id, desired):
+        self.ring_requests.append(desired)
+        return desired
+
+    def segment_clear(self, map_id, start, end):
+        return True
+
+
+class HouseOrbitFiringTests(unittest.TestCase):
+    def test_house_wall_stub_leaves_the_direct_route_unusable(self):
+        player = Vec3(0, 30, 0)
+        target = Vec3(0, 0, 0)
+        self.assertIsNone(detour_firing_approach(
+            HouseStubNav(player, target), map_id=0,
+            player=player, target=target, attempt=0))
+
+    def test_first_orbit_flanks_left_to_a_reachable_ring_point(self):
+        player = Vec3(0, 30, 0)   # facing south; left flank is east (+x)
+        target = Vec3(0, 0, 0)
+        nav = HouseStubNav(player, target)
+        legs = orbit_firing_position(
+            nav, map_id=0, player=player, target=target, attempt=0)
+        self.assertIsNotNone(legs)
+        if legs is None:
+            return
+        self.assertGreater(legs[-1].x, 0)
+        self.assertLess(abs(legs[-1].distance_to(target) - 14.0), 6.0)
+
+    def test_second_orbit_flanks_right_when_left_fails(self):
+        player = Vec3(0, 30, 0)
+        target = Vec3(0, 0, 0)
+
+        class EastBlocked(HouseStubNav):
+            def nearest_point(self, map_id, desired):
+                point = super().nearest_point(map_id, desired)
+                return None if point.x > 0 else point
+
+        nav = EastBlocked(player, target)
+        self.assertIsNone(orbit_firing_position(
+            nav, map_id=0, player=player, target=target, attempt=0))
+        legs = orbit_firing_position(
+            nav, map_id=0, player=player, target=target, attempt=1)
+        self.assertIsNotNone(legs)
+        if legs is None:
+            return
+        self.assertLess(legs[-1].x, 0)
 
 
 if __name__=='__main__':
