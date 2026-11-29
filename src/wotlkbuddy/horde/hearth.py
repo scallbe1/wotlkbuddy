@@ -26,13 +26,13 @@ BIND_CONFIRM_TIMEOUT_SECONDS = 4.0
 # like to set <inn> as your new home?" with Accept and Cancel options.
 _BIND_CONFIRM_TEXTS = frozenset(('accept', 'yes'))
 # Some clients render that same confirmation as a StaticPopup instead of a
-# gossip menu, and StaticPopups are invisible to telemetry. This one-line
-# script clicks Accept on a SHOWN popup only when its text is the home-bind
-# question, so firing it when nothing is up is a no-op.
-_BIND_CONFIRM_POPUP_LUA = (
-    "/run for i=1,4 do local f=_G['StaticPopup'..i] if f and f:IsShown() "
-    "and f.text and f.text:GetText() and f.text:GetText():find('new home') "
-    "then f.button1:Click() break end end")
+# gossip menu, and StaticPopups are invisible to telemetry. Hidden template
+# buttons click as no-ops, so tapping Accept on all four popup slots right
+# after the inn gossip option is safe even when nothing (or only one thing)
+# is on screen. Arbitrary /run Lua is rejected by the chat-command whitelist,
+# which is why an earlier text-matching script here never reached the game.
+_BIND_CONFIRM_POPUP_CLICKS = tuple(
+    f'/click StaticPopup{i}Button1' for i in range(1, 5))
 BIND_PROXIMITY_RADIUS = 140.0  # only bind when the innkeeper is already at hand
 
 
@@ -215,7 +215,7 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
                                  map_id=here.map_id, memory=memory,
                                  capture=cap, driver=driver, log=log,
                                  now=now, sleep=sleep)
-    except (LiveControlError, OSError) as exc:
+    except Exception as exc:  # noqa: BLE001 - a failed bind must never end a run
         memory['bind_attempt'] = now()
         log(f'Hearthstone bind skipped: {exc}')
         return False
@@ -250,9 +250,10 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
         raise HearthRideUnavailable(f'{npc_name}: no gossip frame opened')
     option = _inn_option(state)
     driver.chat(f'/run SelectGossipOption({option.index})')
-    for popup_delay in (.6, 1.0):
-        sleep(popup_delay)
-        driver.chat(_BIND_CONFIRM_POPUP_LUA)
+    for _ in range(3):
+        sleep(.5)
+        for click in _BIND_CONFIRM_POPUP_CLICKS:
+            driver.chat(click)
     confirm_deadline = now() + BIND_CONFIRM_TIMEOUT_SECONDS
     while now() < confirm_deadline:
         sleep(.4)

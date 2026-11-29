@@ -56,7 +56,12 @@ def test_service_filter_matches_first_aid_only():
     # A class trainer lists the skill as 'Apprentice First Aid' (empty rank);
     # that was the exact label missed on the live Neela visit.
     assert first_aid.first_aid_service('Apprentice First Aid', '')
-    assert not first_aid.first_aid_service('Heavy Linen Bandage', '')
+    # Run 8 (20261129-073233): the frame showed Anti-Venom and Wool Bandage
+    # as available and the narrow filter bought neither. Every 3.3.5 recipe
+    # is now in scope; the frame's own available flag gates the purchase.
+    assert first_aid.first_aid_service('Heavy Linen Bandage', '')
+    assert first_aid.first_aid_service('Anti-Venom ', '')
+    assert first_aid.first_aid_service('Wool Bandage', '')
     assert not first_aid.first_aid_service('Frostbolt', 'Rank 2')
 
 

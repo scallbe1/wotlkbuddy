@@ -223,6 +223,7 @@ class KeyboardQuestInput:
                 not re.fullmatch(r'/run SelectGossipOption\(([1-9]|[12][0-9]|3[0-2])\)', command) and
                 not re.fullmatch(r'/run Select(?:GossipActiveQuest|ActiveQuest)\(([1-9]|[12][0-9]|3[0-2])\)', command) and
                 not re.fullmatch(r'/click (?:GossipTitleButton|QuestTitleButton)([1-9]|[12][0-9]|3[0-2])', command) and
+                not re.fullmatch(r'/click StaticPopup[1-4]Button1', command) and
                 not re.fullmatch(r'/run Select(?:GossipAvailableQuest|AvailableQuest)\(([1-9]|[12][0-9]|3[0-2])\)', command) and
                 not (command.startswith('/wbttalent ') and
                      re.fullmatch(r'[A-Za-z :]{1,48}',
