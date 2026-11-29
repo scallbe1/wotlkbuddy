@@ -1355,11 +1355,25 @@ local function tickData()
             3*(stats.ITEM_MOD_STAMINA_SHORT or 0) +
             6*(stats.ITEM_MOD_SPELL_HASTE_RATING_SHORT or 0) +
             6*(stats.ITEM_MOD_SPELL_CRIT_RATING_SHORT or 0) + 0.5)
+        -- Human-readable caster stat list for the Python side to narrate
+        -- the worn-vs-found comparison; only non-zero scored stats.
+        local shown = {}
+        local function pushStat(token, value)
+            value = tonumber(value) or 0
+            if value ~= 0 then table.insert(shown, token .. tostring(value)) end
+        end
+        pushStat('SPD', stats.ITEM_MOD_SPELL_POWER_SHORT)
+        pushStat('INT', stats.ITEM_MOD_INTELLECT_SHORT)
+        pushStat('SPI', stats.ITEM_MOD_SPIRIT_SHORT)
+        pushStat('STA', stats.ITEM_MOD_STAMINA_SHORT)
+        pushStat('HST', stats.ITEM_MOD_SPELL_HASTE_RATING_SHORT)
+        pushStat('CRT', stats.ITEM_MOD_SPELL_CRIT_RATING_SHORT)
         local canEquip = IsEquippableItem and IsEquippableItem(link) and 1 or 0
         if weapon and (not hasWeaponSkill(subtype) or offLink) then canEquip=0 end
         return {id=id, name=safe(name, 55), ilvl=tonumber(level) or -1,
                 req=tonumber(req) or -1, inv=weapon and 16 or armorSlots[equip],
-                score=score, allowed=canEquip}, false
+                score=score, allowed=canEquip,
+                statstr=safe(table.concat(shown, ','), 96)}, false
     end
     local rows = {}
     local gearComplete = 1
@@ -1371,7 +1385,7 @@ local function tickData()
             if gear and gear.inv == slot then
                 table.insert(rows, table.concat({'W', tostring(slot),
                     tostring(gear.id), tostring(gear.ilvl),
-                    tostring(gear.score)}, '\t'))
+                    tostring(gear.score), gear.name, gear.statstr}, '\t'))
             end
         end
     end
@@ -1389,7 +1403,7 @@ local function tickData()
                             tostring(slot), tostring(item.id), tostring(item.inv),
                             tostring(item.ilvl), tostring(item.req),
                             tostring(item.score), tostring(item.allowed),
-                            item.name}, '\t'))
+                            item.name, item.statstr}, '\t'))
                     else
                         gearComplete = 0
                     end
