@@ -126,6 +126,31 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
     return state
 
 
+def bandage_if_hurt(state, *, driver, log, fresh, threshold=0.30):
+    """Use one verified bandage when health is below threshold in a safe rest."""
+    supply = state.mage_supplies
+    if supply is None or supply.bandage_quantity <= 0:
+        return state
+    ratio = state.player.health / max(1, state.player.max_health)
+    if ratio >= threshold:
+        return state
+    if not (0 <= supply.bandage_bag <= 4 and 1 <= supply.bandage_slot <= 36
+            and supply.bandage_item_id > 0):
+        return state
+    log(f'First aid: bandaging at {ratio:.0%} health '
+        f'(bag {supply.bandage_bag} slot {supply.bandage_slot})')
+    driver.chat(f'/use {supply.bandage_bag} {supply.bandage_slot}')
+    after = fresh(state, 8.0)
+    if after.mage_supplies is None:
+        return state
+    if after.mage_supplies.bandage_quantity < supply.bandage_quantity:
+        log(f'First aid: bandage applied; health {state.player.health}->'
+            f'{after.player.health}')
+        return after
+    log('First aid: bandage use produced no verified count change; not repeating')
+    return after
+
+
 def first_aid_trainer(*, spawns, map_id, origin, radius=FIRST_AID_VISIT_RADIUS,
                       trainers=FIRST_AID_TRAINERS):
     """Nearest verified First Aid trainer spawn inside the detour radius."""

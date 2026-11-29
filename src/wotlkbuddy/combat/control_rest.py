@@ -23,14 +23,26 @@ def controlled_rest_window(state,fight,now):
 
 def supply_slot(state,kind):
     supplies=state.mage_supplies
-    bag,slot,item,count=(getattr(supplies,kind+'_'+field)
-                         for field in ('bag','slot','item_id','count'))
+    if kind=='bandage':
+        bag,slot,item=(supplies.bandage_bag,supplies.bandage_slot,
+                       supplies.bandage_item_id)
+        count=supplies.bandage_quantity
+    else:
+        bag,slot,item,count=(getattr(supplies,kind+'_'+field)
+                             for field in ('bag','slot','item_id','count'))
     if 0<=bag<=4 and 1<=slot<=36 and item>0 and count>0:
         return bag,slot,item,count
     return None
 
 
+def supply_count(state,kind):
+    return (state.mage_supplies.bandage_quantity if kind=='bandage'
+            else getattr(state.mage_supplies,kind+'_count'))
+
+
 def needs_resource(state,kind):
+    if kind=='bandage':
+        return state.player.health<.30*state.player.max_health
     if kind=='food':
         return state.player.health<.90*state.player.max_health
     return state.resources.mana<.85*state.resources.max_mana
@@ -45,7 +57,7 @@ def rest_with_controlled_healer(state,*,driver,fresh,log,now=monotonic):
             or getattr(state,'mage_supplies',None) is None
             or now()>=fight.expires-8 or not primary_defeated(state,fight)
             or not any(needs_resource(state,k) and supply_slot(state,k)
-                       for k in ('food','water'))):
+                       for k in ('bandage','food','water'))):
         return state
     fight.rest_attempted=True
     driver.chat('/stopattack')
@@ -55,9 +67,9 @@ def rest_with_controlled_healer(state,*,driver,fresh,log,now=monotonic):
     state=select_exact(state,fight.secondary,driver=driver,fresh=fresh,max_tabs=2)
     if not controlled_rest_window(state,fight,now):
         return state
-    log('Controlled healer: out of combat; brief food/water recovery before sheep expires')
+    log('Controlled healer: out of combat; brief supply recovery before sheep expires')
     used=False
-    for kind in ('food','water'):
+    for kind in ('bandage','food','water'):
         if not controlled_rest_window(state,fight,now):
             return state
         if not needs_resource(state,kind):
@@ -70,10 +82,11 @@ def rest_with_controlled_healer(state,*,driver,fresh,log,now=monotonic):
             return state
         bag,index,_,count=slot
         driver.chat(f'/use {bag} {index}')
-        state=fresh(state,.8)
+        # A bandage is a six-second channel; observe the full cast.
+        state=fresh(state,6.6 if kind=='bandage' else .8)
         if not controlled_rest_window(state,fight,now):
             return state
-        if getattr(state.mage_supplies,kind+'_count')>=count:
+        if supply_count(state,kind)>=count:
             log(f'Controlled healer: {kind} use not confirmed; no repeat')
             return state
         used=True

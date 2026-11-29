@@ -9,7 +9,7 @@ from __future__ import annotations
 from time import sleep as real_sleep
 from typing import Callable
 
-from wotlkbuddy.horde.first_aid import craft_all_cloth
+from wotlkbuddy.horde.first_aid import bandage_if_hurt, craft_all_cloth
 
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
@@ -236,6 +236,8 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
             continue
         if _post_recovery_satisfied(state):
             return state
+        state=bandage_if_hurt(state,driver=driver,log=log,
+            fresh=lambda previous,delay=.6:(sleep(delay),check(capture()))[1])
         log('Combat cleared; restoring health and mana before movement')
         try:
             state=maintain_mage_supplies(capture=capture,driver=driver,log=log,
