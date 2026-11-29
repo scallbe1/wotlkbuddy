@@ -80,6 +80,14 @@ def next_milestone(profile,state,*,map_id,before_step=None):
     return None
 
 
+def quest_needs_milestone(state, selected):
+    """Do not grind just because a profile directive precedes a viable quest."""
+    quest = next((q for q in state.quests if q.quest_id == selected.quest_id), None)
+    level = getattr(quest, 'level', None)
+    # A missing quest level is not evidence that grinding is required.
+    return isinstance(level, int) and level > state.player.level
+
+
 def xp_advanced(before,after):
     return (after.player.level>before.player.level or
             (before.player_xp is not None and after.player_xp is not None
