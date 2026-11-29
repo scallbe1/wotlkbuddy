@@ -250,14 +250,18 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
         raise HearthRideUnavailable(f'{npc_name}: no gossip frame opened')
     option = _inn_option(state)
     driver.chat(f'/run SelectGossipOption({option.index})')
-    for _ in range(3):
-        sleep(.5)
-        for click in _BIND_CONFIRM_POPUP_CLICKS:
-            driver.chat(click)
+    # Confirm either as a second gossip option (older behaviour) or as a
+    # StaticPopup, which telemetry cannot see. A closed gossip frame with no
+    # popup visible is indistinguishable from a shown one, so tap the popup
+    # Accept slots only while the gossip frame is gone, and stop the moment
+    # the hearthstone row itself reports the bind.
+    popup_rounds = 0
     confirm_deadline = now() + BIND_CONFIRM_TIMEOUT_SECONDS
     while now() < confirm_deadline:
         sleep(.4)
         state = capture()
+        if state.hearth is not None and state.hearth.bind_map_id == map_id:
+            break
         if (state.dialog is not None and state.dialog.kind == 'gossip' and
                 state.gossip_services_complete and
                 any(o.text.strip().lower() in _BIND_CONFIRM_TEXTS
@@ -267,6 +271,11 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
             log(f'{npc_name}: confirming the new home bind')
             driver.chat(f'/run SelectGossipOption({accept.index})')
             break
+        kind = state.dialog.kind if state.dialog is not None else 'none'
+        if kind == 'none' and popup_rounds < 3:
+            popup_rounds += 1
+            for click in _BIND_CONFIRM_POPUP_CLICKS:
+                driver.chat(click)
     bound_map = map_id
     deadline = now() + BIND_TIMEOUT_SECONDS
     while now() < deadline:

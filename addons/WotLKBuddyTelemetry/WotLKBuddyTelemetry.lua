@@ -1020,6 +1020,16 @@ local function tickData()
         if ok and m and x and y and x > 0 and y > 0 and m >= 0 then
             hearthMap = m
         end
+    elseif GetHomeContinent and GetHomeZone then
+        -- 3.3.5 clients have no GetHearthstoneInfo (retail-era API; run
+        -- 20261129-074831 proved the guard above never fired on this
+        -- client). The home bind is GetHomeContinent()+GetHomeZone(),
+        -- removed in 4.x: zone 0/nil means unbound, continent is the map.
+        local okC,c = pcall(GetHomeContinent)
+        local okZ,z = pcall(GetHomeZone)
+        if okC and c and c >= 0 and okZ and z and z > 0 then
+            hearthMap = c
+        end
     end
     if GetItemCooldown then
         local start,duration = GetItemCooldown(6948)
