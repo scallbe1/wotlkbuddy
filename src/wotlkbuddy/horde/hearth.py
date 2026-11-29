@@ -21,6 +21,10 @@ RIDE_MIN_DISTANCE = 300.0     # 300 yd is ~50 s on foot vs ~15 s cast-and-land
 RIDE_LANDING_RADIUS = 300.0   # measured distance to the town service that counts
 RIDE_TIMEOUT_SECONDS = 25.0   # 10 s cast plus travel and telemetry margin
 BIND_TIMEOUT_SECONDS = 8.0
+BIND_CONFIRM_TIMEOUT_SECONDS = 4.0
+# 3.3.5 innkeepers confirm the bind in a second gossip step: "Would you
+# like to set <inn> as your new home?" with Accept and Cancel options.
+_BIND_CONFIRM_TEXTS = frozenset(('accept', 'yes'))
 BIND_PROXIMITY_RADIUS = 140.0  # only bind when the innkeeper is already at hand
 
 
@@ -177,7 +181,19 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
         raise HearthRideUnavailable(f'{npc_name}: no gossip frame opened')
     option = _inn_option(state)
     driver.chat(f'/run SelectGossipOption({option.index})')
-    state = capture()
+    confirm_deadline = now() + BIND_CONFIRM_TIMEOUT_SECONDS
+    while now() < confirm_deadline:
+        sleep(.4)
+        state = capture()
+        if (state.dialog is not None and state.dialog.kind == 'gossip' and
+                state.gossip_services_complete and
+                any(o.text.strip().lower() in _BIND_CONFIRM_TEXTS
+                    for o in state.gossip_services)):
+            accept = next(o for o in state.gossip_services
+                          if o.text.strip().lower() in _BIND_CONFIRM_TEXTS)
+            log(f'{npc_name}: confirming the new home bind')
+            driver.chat(f'/run SelectGossipOption({accept.index})')
+            break
     bound_map = map_id
     deadline = now() + BIND_TIMEOUT_SECONDS
     while now() < deadline:

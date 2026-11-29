@@ -388,9 +388,16 @@ def open_object_giver_dialog(capture, driver, sleep, now, log):
     """Open a game-object quest giver with the interact key: an object has
     no UnitName and /targetexact may not match it at all, so standing at its
     coordinates and pressing interact is the click, and the dialog that
-    follows is the identity proof (the accept pass matches quest ids)."""
+    follows is the identity proof (the accept pass matches quest ids).
+    Interact only aims inside the facing cone, so a direct miss is retried
+    as one full turn with interact taps sweeping every direction."""
+    sweep = getattr(driver, 'sweep_turn_and_interact', None)
     for attempt in (1, 2):
-        driver.interact()
+        if attempt == 2 and sweep is not None:
+            log('Object interact sweep: turning once while tapping interact')
+            sweep()
+        else:
+            driver.interact()
         deadline = now() + 3
         final = None
         while now() < deadline:

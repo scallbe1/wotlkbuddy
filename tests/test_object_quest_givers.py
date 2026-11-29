@@ -253,6 +253,26 @@ def test_object_interact_gives_up_honestly_after_two_attempts():
     assert 'client target: Rat / 0xF130000000000001' in log_lines[-1]
 
 
+def test_object_interact_sweep_opens_dialog_after_direct_miss():
+    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    none_state = NS(truncated=False, dialog=NS(kind='none'),
+                    player=NS(target_name='', target_guid=''))
+    opened = NS(truncated=False, dialog=NS(kind='quest'), player=NS())
+    events = []
+    driver = NS(interact=lambda: events.append('interact'),
+                sweep_turn_and_interact=lambda: events.append('sweep'))
+    times = [0.0]
+    log_lines = []
+    result = open_object_giver_dialog(
+        lambda: opened if 'sweep' in events else none_state, driver,
+        lambda d: times.append(times[-1] + d), lambda: times[-1],
+        log_lines.append)
+    assert result is opened
+    assert events == ['interact', 'sweep']
+    assert any('sweep' in line for line in log_lines)
+    assert log_lines[-1] == 'Object dialog opened (interact attempt 2)'
+
+
 def test_accept_guard_trusts_object_targets_by_guid_series():
     from wotlkbuddy.horde.quest_offers import accept_npc_offers
     import pytest
