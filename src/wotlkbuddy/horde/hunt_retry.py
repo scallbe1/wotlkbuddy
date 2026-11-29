@@ -27,6 +27,7 @@ class HuntRouteState:
     tactical_retreats: int = 0
     terrain: HuntTerrain = field(default_factory=HuntTerrain)
     height_attempts: dict = field(default_factory=dict)
+    resource_gate_waits: dict = field(default_factory=dict)
 
 
 def wait_for_patrol_refresh(driver,sleep):
@@ -123,6 +124,19 @@ def handle_spawn_failure(exc, *, routes, key, allowed_sources, capture,
     if encounter_displaced_route(exc):
         routes.recently_visited.pop(key,None)
         raise EncounterRouteUnavailable('Encounter displaced route; refreshing same objective from current position') from exc
+    if 'resource-gated corridor pack' in str(exc).lower():
+        # The pack only blocked current resources; the realm links no
+        # assists there. Recovering in place is cheaper than a threat memo
+        # that rejects every alternate route (run 20261129: one low-mana
+        # AVOID closed 12 alternates and forced a 26y retreat). Two bounded
+        # waits, then fall through to the normal unsafe-pack rerouting.
+        waits=routes.resource_gate_waits.get(key,0)+1
+        routes.resource_gate_waits[key]=waits
+        if waits<=2:
+            routes.recently_visited[key]=0
+            log(f'Resource-gated pack near {key}; recovering in place '
+                f'(attempt {waits}/2), then retrying the same objective')
+            return
     routes.recently_visited[key] = 0 if unsafe_encounter and len(allowed_sources)==1 else 2
     if unsafe_encounter:
         routes.route_replans+=1

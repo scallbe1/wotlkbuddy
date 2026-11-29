@@ -243,10 +243,14 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
             state=maintain_mage_supplies(capture=capture,driver=driver,log=log,
                 sleep=sleep,health_goal=.90,mana_goal=MANA_AFTER_COMBAT_FLOOR,restock=False)
             # Rest is also the safe window to convert linen cloth into the
-            # bandage stack the low-health policy heals with.
-            state=craft_all_cloth(state,driver=driver,log=log,
-                fresh=lambda previous,delay=.6:(sleep(delay),check(capture()))[1],
-                guid=guid,name=initial.player.name)
+            # bandage stack the low-health policy heals with. A rejected
+            # craft command must never end the rest, let alone the run.
+            try:
+                state=craft_all_cloth(state,driver=driver,log=log,
+                    fresh=lambda previous,delay=.6:(sleep(delay),check(capture()))[1],
+                    guid=guid,name=initial.player.name)
+            except ValueError as craft_error:
+                log(f'First aid: cloth conversion skipped: {craft_error}')
         except SupplyCombatInterrupted:
             state=check(capture())
             if state.player.in_combat:

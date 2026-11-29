@@ -211,6 +211,36 @@ def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,
         return current,None,None
 
 
+def _reject_corridor_pack(log, driver, plan, player, resources, pack_positions):
+    """Reject a corridor pack: wait if resource-gated, else memo and detour.
+
+    A pack rejected only because current health/mana is low is a wait, not
+    a detour: the realm links no assist for these camp entries (empty
+    creature_formations, no SAI assist, no Friend aura), and the same pack
+    pulls fine once resources are back (run 20261129-145939: low-mana AVOID,
+    then a clean pair kill on the next pass at full mana)."""
+    from wotlkbuddy.horde.hunt_routes import remember_pack
+    from time import monotonic
+    if (plan is not None and not plan.allowed and 0 < len(plan.enemies) <= 3
+            and (player.health < .95 * max(1, player.max_health)
+                 or resources is None
+                 or resources.mana < .85 * max(1, resources.max_mana))):
+        log('Corridor pack rejection is resource-gated (HP '
+            f'{player.health}/{player.max_health}, mana '
+            f'{resources.mana if resources else 0}/'
+            f'{resources.max_mana if resources else 0}); recovering '
+            'before re-approach instead of abandoning the camp')
+        raise LiveControlError(
+            'Unsafe encounter: resource-gated corridor pack; '
+            'recover and re-approach same objective')
+    remember_pack(driver, ([m.position for m in plan.enemies]
+                           if plan and plan.enemies else pack_positions),
+                  monotonic())
+    raise LiveControlError('Unsafe encounter: ' + (
+        plan.reason if plan and not plan.allowed
+        else 'corridor pack not fully accounted for in assessment'))
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -485,8 +515,7 @@ def scan_and_clear_hostiles(
             return defend(state)
         corridor_guids={g for _,g,_ in candidates}|{g for d,g in blocked_nearby if d<=18}
         if plan is None or not plan.allowed or (awareness is None and corridor_count>crowd_limit and not corridor_guids.issubset({m.guid for m in plan.enemies})):
-            remember_pack(driver,([m.position for m in plan.enemies] if plan and plan.enemies else pack_positions),monotonic())
-            raise LiveControlError('Unsafe encounter: '+(plan.reason if plan and not plan.allowed else 'corridor pack not fully accounted for in assessment'))
+            _reject_corridor_pack(log, driver, plan, state.player, state.resources, pack_positions)
         target=state.combat_target
         if (plan and len(plan.enemies)==1 and state.player.target_guid==chosen_guid and
                 can_close_range(state,origin=player_position.position,ahead=path_ahead,
