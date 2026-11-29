@@ -10,6 +10,8 @@ from wotlkbuddy.horde.bags import equip_bag_upgrades
 from wotlkbuddy.horde.gear import equip_mage_upgrades
 from wotlkbuddy.horde.merchant import free_bag_space
 from wotlkbuddy.horde.encounter_loot import loot_encounter
+from wotlkbuddy.horde.bag_pressure import BagSpaceBlocked, MIN_PULL_FREE_SLOTS
+from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 
 
 @dataclass
@@ -42,14 +44,21 @@ class SessionInventory:
         minimum = max(2, quest_profile.min_free_bag_slots + 1)
         if not force_sale and state.resources.free_bag_slots >= minimum:
             return None
-        hud.set(goal='Free bag space for quest rewards',
+        hud.set(goal='Free bag space for loot and quest rewards',
                 action='Finding safe non-quest items to sell')
         set_native_status('vendor')
-        sold = free_bag_space(
-            profile=quest_profile, profiles_root=profiles_root,
-            pid=pid, capture=cap, driver=driver, nav=nav, spawns=db,
-            min_free_slots=minimum, force_sale=force_sale, log=log)
+        try:
+            sold = free_bag_space(
+                profile=quest_profile, profiles_root=profiles_root,
+                pid=pid, capture=cap, driver=driver, nav=nav, spawns=db,
+                min_free_slots=minimum, force_sale=force_sale, log=log)
+        except EncounterRouteUnavailable as exc:
+            if state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
+                raise BagSpaceBlocked(str(exc)) from exc
+            raise
         result=self.record_sale(sold)
+        if getattr(sold, 'after_free', minimum) < MIN_PULL_FREE_SLOTS:
+            raise BagSpaceBlocked('Merchant could not restore minimum loot capacity')
         if sold is not None:
             self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
         return result

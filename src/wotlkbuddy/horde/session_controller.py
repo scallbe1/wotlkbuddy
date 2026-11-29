@@ -14,6 +14,7 @@ from wotlkbuddy.live.capture import capture_monitor
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
 from wotlkbuddy.horde.aggro_recovery import NpcInteractionInterrupted
 from wotlkbuddy.horde.session_activity import Activity, ActivityGate
+from wotlkbuddy.horde.bag_pressure import BagSpaceBlocked
 
 
 @dataclass
@@ -142,6 +143,9 @@ class QuestSession:
     def guarded_phase(self, mode: str, cycle: int) -> dict | None:
         try:
             return self.phase(mode)
+        except BagSpaceBlocked as exc:
+            log_console(f'Inventory priority blocked: {exc}; no further questing until bags are cleared')
+            return {'bag_space_recovery': {'status': 'blocked', 'reason': str(exc)}}
         except NpcInteractionInterrupted as exc:
             self.steps.append({'cycle':cycle,'action':'interaction_combat_cleared','reason':str(exc)})
         except EncounterRouteUnavailable as exc:
@@ -224,6 +228,9 @@ class QuestSession:
             self.steps.append({'cycle':cycle,'action':'quest_vendor_purchase',
                                **report['quest_vendor_purchase']})
             return False
+        if report.get('bag_space_recovery'):
+            self.record_bag_recovery(report, cycle)
+            return False
         milestone=report.get('level_milestone')
         if milestone:
             self.steps.append({'cycle':cycle,'action':'level_milestone',**milestone})
@@ -245,7 +252,16 @@ class QuestSession:
             return False
         return True
 
+    def record_bag_recovery(self, report, cycle):
+        result = report['bag_space_recovery']
+        self.steps.append({'cycle': cycle, 'action': 'bag_space_recovery', **result})
+        if result['status'] != 'recovered':
+            self.reason = 'bag_space_blocked'
+
     def handle_offers(self, offers: dict, cycle: int) -> None:
+        if offers.get('bag_space_recovery'):
+            self.record_bag_recovery(offers, cycle)
+            return
         self.record_item_offers(offers,cycle)
         if isinstance(offers.get('training_checked_level'), int):
             self.train_level = offers['training_checked_level']
