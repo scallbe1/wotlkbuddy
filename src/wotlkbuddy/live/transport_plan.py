@@ -28,7 +28,7 @@ def _floor(point):
     return None
 
 
-def elevator_source(raw, start, destination, map_id):
+def elevator_source(raw, start, destination, map_id, *, log=lambda _:None):
     """Return source floor for a complete route crossing this known shaft."""
     if map_id != 0 or not raw or not 2 <= len(raw) <= 512:
         return None
@@ -42,8 +42,11 @@ def elevator_source(raw, start, destination, map_id):
     edges = transport_edges(raw)
     if not edges:
         return None
+    log(f'Transport classification: {len(raw)} route points, {len(edges)} vertical edges, '
+        f'{sum(a.distance_to(b) for a,b in zip(raw,raw[1:])):.1f}y raw route')
     alternate=alternate_undercity_source(raw,edges)
     if alternate is not None:
+        log(f'Known alternate Undercity shaft: redirecting from {alternate} floor to calibrated elevator')
         return alternate
     if any(not _shaft(p) or not -46 <= p.z <= 60
            for e in edges for p in (e.approach, e.destination)):
