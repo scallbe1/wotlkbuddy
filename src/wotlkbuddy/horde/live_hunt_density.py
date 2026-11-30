@@ -8,4 +8,4 @@ def nearby_threat_count(candidate,rows,state):
                 if m.guid!=candidate.guid and getattr(m,'health',None)!=0
                 and abs(m.position.z-candidate.position.z)<=4
                 and m.position.distance_to(candidate.position)<=15
-                and not passive_creature(m,race_token=race)})
+                and (not hasattr(m,'faction') or not passive_creature(m,race_token=race))})
