@@ -10,7 +10,7 @@ from wotlkbuddy.horde.missed_quests import offer_retry_due, CATCHUP_RADIUS
 from wotlkbuddy.horde.quest_travel import DISCOVERY_RADIUS, plan_recovery_offer, visit_remote_quest_giver
 
 
-def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log):
+def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=None):
     """One shared acceptance path; only object-specific failures are deferred."""
     is_object=getattr(giver,'role','quest')=='object'
     detail=getattr(visited,'dialog',None)
@@ -18,8 +18,9 @@ def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log):
         return accept_npc_offers(npc_name=giver.name,npc_id=giver.entry,
             capture=cap,driver=driver,max_quests=min(4,slots),profile=profile,log=log,
             accept_existing_detail=bool(detail and detail.kind=='detail'),
-            **({'object_giver':True} if is_object else
-               {'allowed_quest_ids':recovery.quest_ids} if recovery else {}))
+            **({'object_giver':True} if is_object else {}),
+            **({'allowed_quest_ids':allowed} if allowed is not None else
+               {'allowed_quest_ids':recovery.quest_ids} if recovery and not is_object else {}))
     except LiveControlError as exc:
         if not is_object:
             raise
@@ -92,6 +93,10 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         if local and (len(before.quests)>=23 or
                 where.position.distance_to(giver.position)>(DISCOVERY_RADIUS if recovery else 160)):
             continue
+        from wotlkbuddy.horde.realm_profile import eligible_giver_ids
+        allowed=eligible_giver_ids(profile,before,db,giver,where.map_id)
+        if allowed is not None and not allowed:
+            continue
         hud.set(goal=f'Accept quests from {giver.name}',action='Navigating to quest giver')
         show_activity_priority(driver, 'pickup', where.position.distance_to(giver.position))
         log(f'Profile quest giver: {giver.name} ({giver.entry}) from {giver.source}')
@@ -120,7 +125,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
             slots=max(0,23-len(cap().quests)) if local else 4
             if slots:
                 accepted[giver.name]=accept_giver(giver,visited,profile=profile,
-                    cap=cap,driver=driver,slots=slots,recovery=recovery,log=log)
+                    cap=cap,driver=driver,slots=slots,recovery=recovery,log=log,allowed=allowed)
         if memo is not None:
             key=(before.player.guid,before.player.level,giver.entry)
             memo[key]=now()
