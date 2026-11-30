@@ -231,3 +231,27 @@ def test_staged_lower_ride_preserves_existing_recovery(monkeypatch):
     _run_staged_ride(args=args, keyboard=None, pid=77, start=start, owner='test',
                      grab=None, guard=None, emit=None, read_position=lambda: start)
     assert calls == [(args, None, 77, start, 'test', None, None, None)]
+
+
+def test_lower_staging_accepts_coarse_pose_for_recovery_controller():
+    from wotlkbuddy.live.transport_recovery import recoverable_lower
+    from wotlkbuddy.live.transport_staging import staging_area, staged
+
+    point, facing = APPROACHES['lower']
+    pose = world(Vec3(point.x + .42, point.y + .30, point.z), facing + .08)
+    assert recoverable_lower(pose)
+    assert staging_area(pose)
+    assert not staged(pose)
+    assert staging_pulse(pose, 'lower') is None
+
+    # A coarse handoff does not bypass the stationary-ground or heading guards.
+    assert staging_pulse(world(point, facing + .5), 'lower')[0] in (0x1E, 0x20)
+    with pytest.raises(LiveControlError):
+        staging_pulse(world(MID, facing), 'lower')
+
+
+def test_upper_staging_keeps_existing_precision():
+    point, facing = APPROACHES['upper']
+    assert staging_pulse(world(Vec3(point.x + .42, point.y, point.z), facing),
+                         'upper') is not None
+    assert staging_pulse(world(point, facing + .08), 'upper') is not None
