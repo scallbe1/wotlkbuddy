@@ -66,3 +66,18 @@ def test_short_firing_route_uses_validated_detour_segment():
     assert short is True
     assert distance == pytest.approx(2.8)
     assert legs[-1].distance_to(Vec3(2.8, 0, 0)) < 1e-9
+
+
+def test_short_firing_position_rejects_known_mesh_edge(monkeypatch):
+    from wotlkbuddy.horde import hunt_firing,los_recovery
+    start=Vec3(0,0,0)
+    player=NS(x=0,y=0,z=0,position=start,map_id=7)
+    nav=Mock()
+    nav.segment_clear.return_value=True
+    nav.find_path.side_effect=lambda _,a,b:(a,b)
+    monkeypatch.setattr(hunt_firing,'firing_perch_risky',lambda mid,p:True)
+    alternative=(start,Vec3(0,8,0))
+    monkeypatch.setattr(los_recovery,'detour_firing_approach',lambda *a,**k:alternative)
+    legs,short,_=plan_firing_route(nav=nav,player_pos=player,mob_pos=Vec3(20,0,0),
+        dx=20,dy=0,old_distance=20,attempt=0,log=Mock())
+    assert legs==alternative and not short

@@ -30,3 +30,16 @@ def test_actual_realm_mesh_layout_and_world_coordinates():
     atlas=MeshAtlas(archives)
     assert atlas.heights(0,1843.35,1637.80)==heights
     assert atlas.heights(1,1843.35,1637.80) is None
+
+
+def test_perch_uses_matching_floor_not_lower_overlapping_floor():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.navigation.realm_mesh import narrow_firing_perch,surface_supported
+    point=Vec3(0,0,10)
+    atlas=NS(heights=lambda mid,x,y:(0,10) if x<=0 else (0,))
+    assert surface_supported(atlas,7,point) is True
+    assert narrow_firing_perch(atlas,7,point)
+    unknown=NS(heights=lambda mid,x,y:None if x>0 else (10,))
+    assert not narrow_firing_perch(unknown,7,point)
+    assert surface_supported(None,7,point) is None
+    assert not narrow_firing_perch(atlas,7,Vec3(0,0,20))

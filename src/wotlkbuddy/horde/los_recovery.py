@@ -12,6 +12,7 @@ from math import atan2, cos, hypot, isfinite, pi, sin
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.world_travel import validate_nav_path
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.navigation.realm_mesh import firing_perch_risky
 
 
 def detour_firing_approach(nav, *, map_id: int, player: Vec3,
@@ -71,7 +72,8 @@ def detour_firing_approach(nav, *, map_id: int, player: Vec3,
         if (accumulated >= 2.0 and 6.0 <= distance <= desired
                 and distance <= initial-reduction
                 and abs(point.z-target.z) <= 6.0
-                and abs(point.z-player.z) <= 6.0):
+                and abs(point.z-player.z) <= 6.0
+                and not firing_perch_risky(map_id,point)):
             return tuple(path[:i+1])
     return None
 
@@ -111,6 +113,8 @@ def orbit_firing_position(nav, *, map_id: int, player: Vec3,
             return None
         distance = hypot(point.x-target.x, point.y-target.y)
         if not 6.0 <= distance <= 22.0 or abs(point.z-target.z) > 6.0:
+            return None
+        if firing_perch_risky(map_id,point):
             return None
         raw = nav.find_path(map_id, player, point)
         if not raw or raw[-1].distance_to(point) > 3.0:

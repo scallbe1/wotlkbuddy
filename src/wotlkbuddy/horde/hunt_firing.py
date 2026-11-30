@@ -8,6 +8,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.live.world_travel import validate_nav_path
+from wotlkbuddy.navigation.realm_mesh import firing_perch_risky
 
 
 def plan_firing_route(*, nav, player_pos, mob_pos, dx, dy, old_distance, attempt, log):
@@ -30,7 +31,7 @@ def plan_firing_route(*, nav, player_pos, mob_pos, dx, dy, old_distance, attempt
                     straight, player_pos.position,destination,max_distance=10)
                 length = sum(a.distance_to(b)
                              for a,b in zip(candidate,candidate[1:]))
-                if length <= 5.5:
+                if length <= 5.5 and not firing_perch_risky(player_pos.map_id,candidate[-1]):
                     legs = candidate
                     short_route = True
             else:
