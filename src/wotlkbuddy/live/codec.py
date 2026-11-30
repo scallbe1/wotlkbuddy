@@ -301,6 +301,11 @@ class MageSupplies:
     bandage_item_id: int = 0
     bandage_quantity: int = 0
     cloth_count: int = 0
+    bandage_rank: int = -1
+    first_aid_skill: int = 0
+    first_aid_cap: int = 0
+    cloth_totals: tuple[int, ...] = ()
+    bandage_totals: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -560,7 +565,7 @@ def _parse_hearth_row(parts, hearth):
 
 
 def _parse_mage_supplies(parts, supplies):
-    if len(parts) not in (11,15,20) or supplies is not None or any(
+    if len(parts) not in (11,15,20,44) or supplies is not None or any(
             flag not in ('-1','0','1') for flag in parts[1:3]):
         raise TelemetryError('Invalid or duplicate Mage supplies record')
     try:
@@ -585,8 +590,16 @@ def _parse_mage_supplies(parts, supplies):
         raise TelemetryError('Invalid Mage consumable bag slot or count')
     def flag(value):
         return None if value == '-1' else value == '1'
-    return MageSupplies(flag(parts[1]), flag(parts[2]),
-                            *counts)
+    if len(parts) == 44:
+        rank, skill, cap = counts[17:20]
+        cloth, bandages = tuple(counts[20:27]), tuple(counts[27:41])
+        if (not -1 <= rank <= 14 or not 0 <= skill <= cap <= 450
+                or any(not 0 <= n <= 10000 for n in (*cloth, *bandages))
+                or cloth[0] != counts[16]):
+            raise TelemetryError('Invalid First Aid inventory or skill data')
+        return MageSupplies(flag(parts[1]), flag(parts[2]), *counts[:20],
+                            cloth, bandages)
+    return MageSupplies(flag(parts[1]), flag(parts[2]), *counts)
 
 
 def _parse_combat_target(parts, target):
