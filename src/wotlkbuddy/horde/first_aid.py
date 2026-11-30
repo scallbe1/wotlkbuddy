@@ -10,7 +10,7 @@ from pathlib import Path
 import json
 import os
 import re
-from time import time
+from time import time, sleep
 from typing import Callable, NamedTuple
 
 from wotlkbuddy.horde.npc_visit import visit_npc
@@ -148,7 +148,10 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
         if (not 1 <= rank <= len(BANDAGE_IDS) or len(supply.cloth_totals) != 7
                 or len(supply.bandage_totals) != 14
                 or getattr(state, 'truncated', False)
-                or getattr(state.player, 'dead', False) or state.player.in_combat):
+                or getattr(state.player, 'dead', False) or state.player.in_combat
+                or getattr(state, 'merchant_open', False) or getattr(state, 'trainer_open', False)
+                or getattr(state, 'loot_open', False)
+                or not driver.wow_is_foreground() or driver.emergency_stop_requested()):
             break
         tier = (rank-1)//2
         before = supply.cloth_totals[tier]
@@ -228,6 +231,37 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
             'First Aid may still be unlearned; not repeating this rest')
         break
     return state
+
+
+def craft_at_safe_stop(state, *, capture, driver, log):
+    """Use a normal stationary quest-cycle window, with fresh identity checks."""
+    if getattr(getattr(state, 'mage_supplies', None), 'bandage_rank', -1) <= 0:
+        return state
+    guid = state.player.guid
+
+    def safe(s):
+        return (not s.truncated and s.player.guid == guid and not s.player.dead
+                and not s.player.in_combat and s.resources is not None
+                and not s.merchant_open and not s.trainer_open and not s.loot_open
+                and (not s.dialog or s.dialog.kind == 'none')
+                and driver.wow_is_foreground() and not driver.emergency_stop_requested())
+
+    def fresh(previous, delay):
+        sleep(delay)
+        current = capture()
+        if not safe(current):
+            return current
+        if current.sequence == previous.sequence:
+            raise LiveControlError('First Aid telemetry did not refresh')
+        return current
+
+    if not safe(state):
+        return state
+    try:
+        return craft_all_cloth(state, driver=driver, log=log, fresh=fresh, max_casts=12)
+    except (ValueError, LiveControlError) as exc:
+        log(f'First Aid: deferred at safe stop: {exc}')
+        return capture()
 
 
 def bandage_if_hurt(state, *, driver, log, fresh, threshold=0.30):
