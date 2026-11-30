@@ -81,6 +81,8 @@ class SessionInventory:
         cooldown so an all-protected bag cannot pull a vendor walk every kill.
         """
         def service_bag_pressure(state):
+            if getattr(driver,'vendor_trip_active',False) is True:
+                return state
             if time.monotonic() < getattr(driver, 'bag_pressure_until', 0.):
                 return state
             driver.loot_no_space = 0
@@ -89,7 +91,7 @@ class SessionInventory:
                       if before_frame.resources else 0)
             try:
                 ensure_space(force_sale=True)
-            except Exception as exc:
+            except (EncounterRouteUnavailable, BagSpaceBlocked) as exc:
                 log(f'Bag-pressure vendoring unavailable: {exc}')
             after = cap()
             after_slots = (after.resources.free_bag_slots
