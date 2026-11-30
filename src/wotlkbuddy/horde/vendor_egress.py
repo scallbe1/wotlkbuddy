@@ -89,3 +89,14 @@ def reverse_ingress_path(nav,where,dest,anchors,hazards,guard):
         except (RuntimeError,OSError,ValueError,TimeoutError):
             continue
     return None
+
+
+def remember_travel_observer(driver,observe):
+    def remember(state,radius):
+        where,hazard=observe(state,radius)
+        terrain=getattr(driver,'hunt_terrain',None)
+        if (terrain is not None and not hazard and not state.player.in_combat
+                and not state.player.dead and where.player_guid.lower()==state.player.guid.lower()):
+            terrain.remember(where)
+        return where,hazard
+    return remember
