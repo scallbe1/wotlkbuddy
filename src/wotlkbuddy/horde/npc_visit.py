@@ -133,6 +133,19 @@ def _wait_for_patrol_route(*, driver, nav, map_id, dest, rejected, guard_retry,
     return raw
 
 
+def plan_npc_detour(driver,nav,map_id,measured,dest,hazards,rejected,guard,log):
+    if getattr(driver,'vendor_trip_active',False) is True:
+        from wotlkbuddy.horde.vendor_egress import reverse_ingress_path
+        terrain=getattr(driver,'hunt_terrain',None)
+        raw=reverse_ingress_path(nav,measured,dest,getattr(terrain,'anchors',[]),hazards,guard)
+        if raw:
+            log('Vendor egress: using measured ingress terrain before continuing to merchant')
+            return raw
+        raise EncounterRouteUnavailable('Vendor exit blocked; try home or another merchant')
+    return detour_around_encounters(nav,map_id,measured.position,dest,hazards,
+        rejected=rejected,guard=guard,log=log)
+
+
 def visit_known_patrol(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                        world,owner,dest,sleep,now,world_position,travel,log,open_window=True):
     from wotlkbuddy.horde.npc_patrol import visit_patrolling_npc
@@ -361,19 +374,7 @@ def visit_npc(
                     if not hazards:
                         raise EncounterRouteUnavailable(f'NPC visit to {npc_name}: blocking encounter has no verified positions')
                     try:
-                        raw=None
-                        if getattr(driver,'vendor_trip_active',False) is True:
-                            from wotlkbuddy.horde.vendor_egress import reverse_ingress_path
-                            terrain=getattr(driver,'hunt_terrain',None)
-                            raw=reverse_ingress_path(nav,measured,dest,
-                                getattr(terrain,'anchors',[]),hazards,guard_retry)
-                            if raw:
-                                log('Vendor egress: using measured ingress terrain before continuing to merchant')
-                            else:
-                                raise EncounterRouteUnavailable('Vendor exit blocked; try home or another merchant')
-                        if raw is None:
-                            raw=detour_around_encounters(nav,world.map_id,measured.position,dest,hazards,
-                                                        rejected=rejected,guard=guard_retry,log=log)
+                        raw=plan_npc_detour(driver,nav,world.map_id,measured,dest,hazards,rejected,guard_retry,log)
                         supervise()
                         if raw is None:
                             raw=_wait_for_patrol_route(
