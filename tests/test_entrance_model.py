@@ -64,3 +64,47 @@ def test_measured_failed_climb_records_blocked_corridor():
     assert memory.blocked_edges
     assert not memory.reached
     assert not memory.pending_path
+
+
+def test_entrance_does_not_advance_toward_recently_rejected_required_group():
+    from time import monotonic
+    import pytest
+    from unittest.mock import Mock
+    from wotlkbuddy.horde.entrance_model import advance_entrance
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.horde.rejected_encounters import remember_rejection
+    where=NS(map_id=7,position=Vec3(0,0,0))
+    primary=NS(entry=42,guid='required',health=100,position=Vec3(25,0,0))
+    add=NS(entry=43,guid='escort',health=100,position=Vec3(24,2,0))
+    state=NS(player=NS(guid='player',in_combat=False))
+    driver=NS(active_quest_entries=(42,),awareness=NS(read=lambda *_:[primary,add]))
+    remember_rejection(driver,where,NS(allowed=False,enemies=(primary,add),
+                       reason='linked pack exceeds budget'),monotonic())
+    nav,navigate=Mock(),Mock()
+    with pytest.raises(EncounterRouteUnavailable,match='rejected encounter memory'):
+        advance_entrance(HuntTerrain(),state,routes=NS(route_replans=2),
+            world_position=lambda s:(1,where),navigate=navigate,nav=nav,driver=driver,log=lambda _:None)
+    nav.find_path.assert_not_called()
+    navigate.assert_not_called()
+
+
+def test_entrance_stage_rejects_route_into_other_remembered_group():
+    from time import monotonic
+    from unittest.mock import Mock
+    import pytest
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    start=Vec3(0,0,0)
+    where=NS(map_id=7,position=start,x=0,y=0,z=0)
+    target=Vec3(30,0,0)
+    memory=EntranceMemory(7,42,'required',target)
+    state=NS(player=NS(guid='player',in_combat=False))
+    driver=NS(rejected_encounters={(7,'escort'):(Vec3(20,0,0),monotonic()+300)})
+    nav=NS(find_path=lambda *args:(start,Vec3(8,0,0),target))
+    awareness=NS(capture=lambda:state,_guard=lambda *_:None)
+    navigate=Mock()
+    with pytest.raises(EncounterRouteUnavailable,match='proposed stage enters'):
+        move_entrance(HuntTerrain(entrance=memory),memory,state,where,
+            routes=NS(force_spawn_search=True),world_position=lambda s:(1,where),
+            navigate=navigate,nav=nav,driver=driver,awareness=awareness,log=lambda _:None)
+    navigate.assert_not_called()
+    assert memory.steps==0

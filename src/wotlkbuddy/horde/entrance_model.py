@@ -4,7 +4,9 @@ from math import atan2, cos, sin, pi
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.hunt_routes import (
-    EncounterRouteUnavailable, recoverable_hunt_failure, unsafe_route_encounter, encounter_displaced_route)
+    EncounterRouteUnavailable, recoverable_hunt_failure, unsafe_route_encounter, encounter_displaced_route,
+    path_avoids_pack)
+from wotlkbuddy.horde.rejected_encounters import recent_rejection, rejected_route_hazards
 from wotlkbuddy.horde.ranged_pull import ranged_approach_clear
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path, route_reuses_collision
@@ -149,6 +151,15 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
     origin=where.position
     rows=awareness.read(state,origin)
     targets=[m for m in rows if m.entry==entries[0] and m.health is not None and m.health>0]
+    # Terrain recovery is not permission to approach a rejected encounter.
+    # Prefer a different live spawn of the same required entry, if one exists.
+    if targets:
+        safe=[m for m in targets if not recent_rejection(driver,where,m)]
+        if not safe:
+            terrain.entrance=None
+            raise EncounterRouteUnavailable(
+                'Entrance model: required target still in rejected encounter memory; deferring until fresh reassessment')
+        targets=safe
     memory=terrain.entrance
     if memory and (memory.map_id!=where.map_id or memory.entry!=entries[0]):
         terrain.entrance=memory=None
@@ -211,6 +222,11 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
     if point is None:
         raise EncounterRouteUnavailable('Entrance model has no further verified ramp/doorway route; not circling the same target')
     origin=where.position
+    prefix=path[:path.index(point)+1]
+    if not path_avoids_pack(prefix,rejected_route_hazards(driver,where.map_id),radius=15.):
+        memory.pending_path=()
+        raise EncounterRouteUnavailable(
+            'Entrance model: proposed stage enters remembered unsafe encounter; deferring rather than forcing approach')
     memory.steps+=1
     memory.last_remaining=path_length(path)
     log(f'Entrance model {memory.steps}/18: {memory.last_remaining:.1f}y remaining along mesh; '
@@ -226,7 +242,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
             return True
         driver.entrance_approach_guid=memory.guid
         try:
-            result=navigate(current,point,approach_path=path[:path.index(point)+1])
+            result=navigate(current,point,approach_path=prefix)
         finally:
             driver.entrance_approach_guid=None
     except LiveControlError as exc:
