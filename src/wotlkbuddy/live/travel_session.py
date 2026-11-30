@@ -210,6 +210,7 @@ def run_route(services, *, distance_status, destination_status, on_threat,
                     breadcrumbs.append(state.world.position)
                     del breadcrumbs[:-24]
                 if reason and not hazard:
+                    state.next_waypoint_index=min(next_index,len(state.waypoints)-1)
                     notify('Continuous movement interrupted: '+reason)
                     if recover_collision(reason):
                         index=1
