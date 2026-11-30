@@ -24,3 +24,16 @@ def test_frost_spells_prioritized_for_training_and_hotbar():
     assert MAGE_ACTIONS.index('Frostbolt')<MAGE_ACTIONS.index('Conjure Water')
     assert MAGE_ACTIONS.index('Frost Nova')<MAGE_ACTIONS.index('Conjure Food')
     assert FROST_REQUIRED_LEVELS=={'Frostbolt':4,'Frost Nova':10}
+
+
+def test_fire_blast_and_polymorph_override_stale_trainer_audit():
+    from wotlkbuddy.combat.mage_hotbar import ESSENTIAL_REQUIRED_LEVELS
+    assert ESSENTIAL_REQUIRED_LEVELS['Fire Blast']==6
+    assert ESSENTIAL_REQUIRED_LEVELS['Polymorph']==8
+    args=Namespace(_continuous_training_check=True)
+    for name in ('Fire Blast','Polymorph'):
+        driver=NS(missing_frost_spells=set(),missing_essential_spells={name})
+        assert missing_frost_requires_check(args,driver,NS(pending=()))
+    options=[NS(name='Arcane Missiles',cost=10,index=1),
+             NS(name='Fire Blast',cost=100,index=2)]
+    assert sorted(options,key=trainer_purchase_priority)[0].name=='Fire Blast'
