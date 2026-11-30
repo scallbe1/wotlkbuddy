@@ -57,12 +57,11 @@ def _stage(*, floor, keyboard, read_position, grab, guard, owner, deadline, log)
 
 
 def _run_staged_ride(*, args, keyboard, pid, start, owner, grab, guard, emit, read_position):
-    """Use the coordinate-guarded upper crossing without camera phase lock."""
+    """Use the centered, collision-synchronized descent for upper travel."""
     if args.floor == 'upper':
-        from wotlkbuddy.live.transport_collision import traverse
-        traverse(keyboard=keyboard, read_position=read_position, grab=grab,
-                 guard=guard, owner=owner, emit=emit, seconds=args.seconds,
-                 source_floor='upper')
+        from wotlkbuddy.live.transport_descent import traverse_descent
+        traverse_descent(keyboard=keyboard, read_position=read_position, grab=grab,
+                         guard=guard, owner=owner, emit=emit, seconds=args.seconds)
         return
     from wotlkbuddy.live.transport_board import _recovering_ride
     _recovering_ride(args, keyboard, pid, start, owner, grab, guard, emit)
