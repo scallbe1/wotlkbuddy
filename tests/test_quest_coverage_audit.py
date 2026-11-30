@@ -42,3 +42,34 @@ def test_live_status_argument_registration_and_default_profile_root():
     assert args.countdown == 0
     assert not parser.parse_args(['live-status']).quest_audit
     assert parser.parse_args(['live-status', '--profiles-root', 'custom']).profiles_root == 'custom'
+
+
+def test_active_coverage_accounts_for_unselected_and_missing_quests():
+    from wotlkbuddy.horde.objective_diagnostics import active_journal_coverage
+    profile=NS(quests=[NS(quest_id=10),NS(quest_id=11)],steps=[
+        NS(quest_id=10,kind='objective',supported=True),
+        NS(quest_id=11,kind='objective',supported=True),
+        NS(quest_id=12,kind='pickup',supported=True),
+        NS(quest_id=13,kind='turnin',supported=True)])
+    state=NS(quests=[NS(quest_id=q,title=f'Quest {q}',complete=q in (13,14),
+                        objectives=()) for q in (10,11,12,13,14,15)])
+    rows=active_journal_coverage(profile,state,NS(quest_id=10))
+    assert {r['quest_id']:r['status'] for r in rows}=={
+        10:'selected',11:'pending',12:'missing_objective_steps',
+        13:'ready_to_turn_in',14:'missing_turnin',15:'outside_profile'}
+
+
+def test_cross_zone_audit_calls_out_unfinished_unknown_quest():
+    from wotlkbuddy.horde.objective_diagnostics import report_active_journal
+    from wotlkbuddy.game.types import Vec3
+    profile=NS(quests=[NS(quest_id=20,objectives=[NS(hotspots=(Vec3(9000,0,0),))])],
+               steps=[NS(quest_id=20,kind='objective',supported=True,world_position=None),
+                      *[NS(quest_id=i,kind='pickup',supported=True,world_position=Vec3(0,0,0))
+                        for i in (1,2,3)]])
+    state=NS(quests=[NS(quest_id=20,title='Remote',complete=False,objectives=()),
+                     NS(quest_id=99,title='Unmapped',complete=False,objectives=())])
+    report={}
+    messages=[]
+    report_active_journal(profile,state,NS(quest_id=20),report,messages.append)
+    assert len(report['active_journal_coverage'])==2
+    assert any('Cross-zone objective' in m and '99 Unmapped' in m for m in messages)
