@@ -1009,6 +1009,7 @@ local function tickData()
         tostring(bandageBag), tostring(bandageSlot), tostring(bandageID),
         tostring(bandageQty), tostring(clothCount)}, '\t'))
     -- BEGIN HEARTHSTONE TELEMETRY
+    do
     -- Bind map and remaining stone cooldown, from the server's own state.
     -- Hearthstone is not an equippable bag; observe its exact slot separately.
     -- The ride is verified through position telemetry, never through this row.
@@ -1065,6 +1066,7 @@ local function tickData()
     end
     appendLine(table.concat({'HS', tostring(hearthMap),
         tostring(hearthCd), safe(bindName, 64),stoneBag,stoneSlot}, '\t'))
+    end
     -- END HEARTHSTONE TELEMETRY
     -- Fast, observable Fireball input. Never guess an action-bar slot:
     -- export a digit key ONLY when its bound button actually holds the
