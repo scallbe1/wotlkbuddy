@@ -25,6 +25,10 @@ class _Layout:
 _last_layout: _Layout | None = None
 
 
+class TransientFrameUnavailable(TelemetryError):
+    """Screen marker missing or mixed during bounded capture retries."""
+
+
 class _ValidChecksumPayloadError(TelemetryError):
     """The RGB frame was intact, but its decoded records are invalid."""
 
@@ -202,7 +206,7 @@ def capture_monitor(monitor_index: int = 0, *,
                 if isinstance(exc,_ValidChecksumPayloadError) or not (missing or mixed):
                     raise
                 if attempt == 2:
-                    raise TelemetryError(
+                    raise TransientFrameUnavailable(
                         'Telemetry marker not visible or checksum invalid in 3 consecutive frames; '
                         'keep WoW unobstructed and /wbt show') from exc
                 sleep(0.12)
