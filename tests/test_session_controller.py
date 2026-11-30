@@ -143,3 +143,30 @@ def test_duplicate_local_pickup_does_not_force_endless_refresh():
               'active_objective': {'status': 'no_supported_objective'}}
     assert s.handle_objectives(report, 1) is False
     assert s.handle_objectives(report, 2) is True
+
+
+def test_empty_offer_sweep_after_blocked_hunt_does_not_poison_next_turnin(monkeypatch):
+    s=session()
+    s.args.max_cycles=4
+    phase=Mock(side_effect=[
+        None, {'accepted_quests': {}},
+        None, {'accepted_quests': {}},
+        {'quest_turnin': {'status':'turned_in','quest_id':3901}},
+        {'quest_turnin': {'status':'turned_in','quest_id':3902}},
+    ])
+    monkeypatch.setattr(s,'guarded_phase',phase)
+    result=s.run()
+    assert result['status']=='cycle_limit'
+    assert result['quest_ids_turned_in']==[3901,3902]
+    assert [c.args for c in phase.call_args_list]==[
+        ('objectives',1),('quests',1),('objectives',2),('quests',2),
+        ('objectives',3),('objectives',4)]
+
+
+def test_blocked_bag_recovery_after_interrupted_objective_stays_terminal(monkeypatch):
+    s=session()
+    s.args.max_cycles=4
+    phase=Mock(side_effect=[None,{'bag_space_recovery':{'status':'blocked','reason':'no safe merchant'}}])
+    monkeypatch.setattr(s,'guarded_phase',phase)
+    assert s.run()['status']=='bag_space_blocked'
+    assert phase.call_count==2
