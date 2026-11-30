@@ -104,7 +104,7 @@ def search_spawn_candidates(*, spawns, world, spec, allowed_sources, expected,
     # Patrol refreshes may reset visits, but not proven terrain failures.
     nearby = [p for p in nearby
               if (round(p.x), round(p.y), round(p.z)) not in failed_navigation]
-    nearby.sort(key=lambda p: p.position.distance_to(world.position))
+    nearby=rank_spawn_density(nearby,spawns,world,reference_only=reference_only,log=log)
     return SpawnSearch(nearby, reference_only, remote_camp)
 
 
@@ -112,3 +112,31 @@ def next_unvisited_spawn(candidates, recently_visited):
     """Limit attempts at a spawn to two until the next patrol refresh."""
     places = [(p, (round(p.x), round(p.y), round(p.z))) for p in candidates]
     return next((p for p, key in places if recently_visited.get(key, 0) < 2), None)
+
+
+def rank_spawn_density(candidates, db, world, *, reference_only=False, log=lambda _:None):
+    """Prefer isolated search destinations before entering a crowded camp.
+
+    Static spawn rows are NOT evidence of current aggro or linked combat.
+    Density only changes search order; live encounter and navmesh checks
+    remain authoritative. Keep a distance fallback for legacy databases.
+    """
+    lookup=getattr(db,'nearby',None)
+    if reference_only or not callable(lookup) or len(candidates)<2:
+        return sorted(candidates,key=lambda p:p.position.distance_to(world.position))
+    ranked=[]
+    for spawn in candidates:
+        center=spawn.position
+        neighbors=lookup(world.map_id,center,24.)
+        # Ignore the candidate's own spawn, but not a different creature
+        # sharing the same coordinates. Deduplicate repeated database rows.
+        close={(m.entry,m.x,m.y,m.z) for m in neighbors
+               if abs(m.z-spawn.z)<=4 and m.position.distance_to(center)<=18
+               and (m.entry,m.x,m.y,m.z)!=(spawn.entry,spawn.x,spawn.y,spawn.z)}
+        # A modest distance premium is cheaper than a blocked pack/replan.
+        distance=center.distance_to(world.position)
+        ranked.append((distance+45*max(0,len(close)-1)+12*len(close),len(close),distance,spawn))
+    ranked.sort(key=lambda item:item[:3])
+    _,count,distance,first=ranked[0]
+    log(f'Spawn-density planning: {len(ranked)} candidates; preferred site {distance:.1f}y away with {count} nearby static creature spawns')
+    return [item[3] for item in ranked]
