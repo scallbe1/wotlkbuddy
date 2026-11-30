@@ -68,16 +68,19 @@ def augment_profile(profile,state,current,db,log=lambda _:None):
                 rule,state,set(active),done,recommended_level=True):
             continue
         node=catalog.records[qid]
-        objectives=delivery_objectives(node,quest)
-        if objectives is None:
-            continue
         receiver=local_relation_step(node,'turnin',db,current)
         if receiver is None:
             continue
-        if quest is None:
-            giver=local_relation_step(node,'pickup',db,current)
-            if giver is None:
-                continue
+        giver=local_relation_step(node,'pickup',db,current) if quest is None else None
+        if quest is None and giver is None:
+            continue
+        objectives=delivery_objectives(node,quest)
+        if objectives is None:
+            from wotlkbuddy.horde.realm_execution import compile_objectives
+            objectives=compile_objectives(node,quest,db,current)
+        if objectives is None:
+            continue
+        if giver is not None:
             new_steps.append(giver)
         definitions.append(QuestSpec(qid,node.attrib['title'],objectives))
         new_steps.extend(OrderStep('objective',quest_id=qid,name=node.attrib['title'],

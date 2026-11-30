@@ -12,7 +12,7 @@ from time import monotonic, sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.combat import objective_progress
+from wotlkbuddy.horde.combat import objective_progress, realm_objective_matches
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, unsafe_route_encounter, detour_around_encounters, path_avoids_pack
 from wotlkbuddy.horde.profile import HordeProfile, condition_value
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -83,6 +83,11 @@ def collect_object_source(spec):
     return catalog[0][0], catalog[0][1], True
 
 
+def verified_object_name(spec,entry):
+    names={s.name for s in spec.sources if s.kind=='gameobject' and s.entry==entry and s.name}
+    return next(iter(names)) if len(names)==1 else SPECIAL_OBJECT_NAMES.get(entry,'')
+
+
 def next_active_gameobject_quest(
     profile: HordeProfile, snap: ClientTelemetry, *, map_id: int, rank=None, collect_only=False,
 ) -> ActiveGameObjectQuest | None:
@@ -122,6 +127,8 @@ def next_active_gameobject_quest(
             if spec.kind=='UseObject' and any(not earlier.done for earlier in
                     quest.objectives[:definition.objectives.index(spec)]):
                 continue
+            if not realm_objective_matches(spec,observed):
+                continue
             progress=objective_progress(observed.description)
             if progress is not None and progress[1]!=spec.count:
                 continue
@@ -143,7 +150,7 @@ def next_active_gameobject_quest(
                 item_id=spec.entry
             else:
                 object_id=spec.entry
-                object_name=SPECIAL_OBJECT_NAMES.get(object_id,'')
+                object_name=verified_object_name(spec,object_id)
                 if not object_name:
                     continue  # cannot hover-confirm an unknown object
                 item_id=0

@@ -32,6 +32,7 @@ class ObjectiveSpec:
     count: int
     sources: tuple[Source, ...]
     hotspots: tuple[Vec3, ...]
+    realm_journal_name: str = ''  # exact evidence required for catalog-derived objectives
 
 
 @dataclass(frozen=True)

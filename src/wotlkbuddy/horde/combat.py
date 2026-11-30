@@ -58,6 +58,12 @@ def creature_entry_from_guid(guid: str) -> int:
     return int(guid[6:12], 16)
 
 
+def realm_objective_matches(spec,observed):
+    name=getattr(spec,'realm_journal_name','')
+    return not name or (observed.description.rpartition(':')[0].strip().casefold()==name.casefold()
+                        and (objective_progress(observed.description) or (None,None))[1]==spec.count)
+
+
 def next_kill_objective(profile: HordeProfile, snap: ClientTelemetry, quest_id: int):
     """Use XML objective ordering and quest journal's observed completion bits.
 
@@ -71,10 +77,14 @@ def next_kill_objective(profile: HordeProfile, snap: ClientTelemetry, quest_id: 
         return None
     if len(spec.objectives) != len(journal.objectives) or not journal.objectives:
         raise LiveControlError('Objective count/order not verified between XML and journal')
-    for objective, observed in zip(spec.objectives, journal.objectives):
+    for index,(objective, observed) in enumerate(zip(spec.objectives, journal.objectives)):
+        if not realm_objective_matches(objective,observed):
+            raise LiveControlError('Realm objective name or count conflicts with live journal')
         if observed.done:
             continue
         if objective.kind != 'KillMob' or objective.entry <= 0 or objective.count <= 0:
+            if index and objective.kind=='CollectItem' and any(o.kind=='KillMob' for o in spec.objectives[:index]):
+                return None  # completed kill stage; live journal decides next stage
             raise LiveControlError('Next objective is not a supported KillMob objective')
         if observed.kind.lower() not in ('monster','killmob','kill',''):
             raise LiveControlError(f'Journal objective type unexpected: {observed.kind}')
