@@ -48,7 +48,7 @@ def training_priority(args, *, cap, quest_profile, log):
 
 def missing_frost_requires_check(args, driver, goal):
     """A live negative spellbook probe overrides a stale empty training budget."""
-    missing=getattr(driver,'missing_frost_spells',None)
+    missing=getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None))
     return (getattr(args,'_continuous_training_check',False) is True
             and isinstance(missing,set) and bool(missing)
             and goal is not None and not goal.pending)
@@ -63,7 +63,7 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
     frost_recheck=missing_frost_requires_check(args,driver,training_goal)
     if frost_recheck:
         training_due=True
-        log('Training priority: live missing Frost spells override previous empty trainer check')
+        log('Training priority: live missing essential combat spells override previous empty trainer check')
     if args.only not in ('all', 'train') and not training_due:
         return
     automatic=args.only=='objectives' and training_due
@@ -114,9 +114,9 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
                 current=current, training_goal=training_goal, cap=cap, driver=driver,
                 pid=pid, nav=nav, db=db, hud=hud, set_native_status=set_native_status,
                 report=report, log=log)
-            if frost_recheck and memory is not None and getattr(driver,'missing_frost_spells',None):
+            if frost_recheck and memory is not None and getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None)):
                 memory[key]=time.monotonic()+300
-                log('Frost spells still missing after trainer visit; retry deferred for five minutes')
+                log('Essential combat spells still missing after trainer visit; retry deferred for five minutes')
         except (EncounterRouteUnavailable,NpcTargetUnavailable) as exc:
             if not automatic:
                 raise
@@ -215,10 +215,10 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
             for n,r,c in training_goal.pending:
                 if (n+' '+r).strip() not in bought:
                     merged.setdefault((n,r),c)
-        if merged or not getattr(driver,'missing_frost_spells',None):
+        if merged or not getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None)):
             record_budget(s,tuple((n,r,c) for (n,r),c in merged.items()))
         else:
-            log('Trainer list empty while Frost spells missing; training budget not marked complete')
+            log('Trainer list empty while essential combat spells missing; training budget not marked complete')
     report['training_checked_level']=cap().player.level
     report['hotbar_changes']=reconcile_mage_hotbar(capture=cap,driver=driver,log=log)
     maintain_mage_supplies(capture=cap,driver=driver,log=log)
