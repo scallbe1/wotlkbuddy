@@ -190,6 +190,12 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
                     if distance<=tolerance:
                         index+=1
                         target=waypoints[index]
+                        if living:
+                            from wotlkbuddy.navigation.realm_terrain import terrain_caution
+                            if terrain_caution(pos,target):
+                                # Release W at the boundary of the risky leg;
+                                # the next outer iteration uses short pulses.
+                                break
                         last_distance=_distance_xy(pos.position,target)
                     else:
                         # Don't cut a corner before its actual arrival radius.
