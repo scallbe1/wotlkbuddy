@@ -67,3 +67,18 @@ def test_successful_leg_records_breadcrumb():
     assert execute_waypoint(state, Vec3(4, 0, 0), **args) is False
     assert state.moves == 1
     assert args['breadcrumbs'][-1] == Vec3(3, 0, 0)
+
+
+def test_calibrated_quarter_turn_uses_one_hold_then_forward():
+    from math import pi
+    state = WaypointState(object(), position(facing=pi/2), 0, 0)
+    turned = (object(), position(facing=pi/40))
+    arrived = (object(), position(x=3, facing=pi/40))
+    args = context(sample=Mock(side_effect=[turned, arrived]),
+                   checked=Mock(side_effect=[turned, arrived]),
+                   turn_rate=3., pulse=Mock(return_value=.5))
+    assert execute_waypoint(state, Vec3(4, 0, 0), **args) is False
+    commands = args['pulse'].call_args_list
+    assert [c.args[0] for c in commands] == ['turn-left', 'forward']
+    assert .48 < commands[0].args[1] < .52
+    assert state.turns == 1
