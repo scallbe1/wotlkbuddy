@@ -41,3 +41,13 @@ def recent_rejection(driver,where,mob,*,now=monotonic):
         memo.pop(key,None)
         return False
     return True
+
+
+def rejected_route_hazards(driver,map_id,*,now=monotonic):
+    """Map-scoped, unexpired observed positions for conservative entrance checks."""
+    memo=getattr(driver,'rejected_encounters',None)
+    if not isinstance(memo,dict):
+        return ()
+    stamp=now()
+    return tuple(pos for (mid,_),(pos,expires) in memo.items()
+                 if mid==map_id and stamp<expires)
