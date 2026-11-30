@@ -117,6 +117,11 @@ def verify_menu_selection(verified,option,source):
         raise LiveControlError('Available quest list changed before selection')
 
 
+def note_no_offer(driver,log,message):
+    driver.last_offer_panel_checked=True
+    log(message)
+
+
 def accept_npc_offers(
     *, npc_name: str, npc_id: int, capture: Callable[[], ClientTelemetry],
     driver, max_quests: int = 4, profile: HordeProfile | None = None,
@@ -265,8 +270,7 @@ def accept_npc_offers(
             if state.dialog.kind in ('progress', 'reward', 'detail'):
                 # An active quest's objective/turn-in panel has no *available*
                 # quest list. Never call CompleteQuest for an incomplete quest.
-                driver.last_offer_panel_checked=True
-                log(f'{npc_name}: saw {state.dialog.kind} panel, not available '
+                note_no_offer(driver,log,f'{npc_name}: saw {state.dialog.kind} panel, not available '
                     'quests; closing without quest completion')
                 state = dismiss()
                 break
@@ -275,8 +279,7 @@ def accept_npc_offers(
         visible = [o for o in state.available_quest_menu
                    if o.source == source and o.title]
         if not visible:
-            driver.last_offer_panel_checked=True
-            log(f'{npc_name}: no additional quest offers in verified {source} list')
+            note_no_offer(driver,log,f'{npc_name}: no additional quest offers in verified {source} list')
             state = dismiss()
             break
         visible=filter_recovery_offers(visible,profile,npc_id,allowed_quest_ids)
