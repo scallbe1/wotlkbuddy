@@ -126,8 +126,8 @@ def nearby_profile_quest_givers(
                 for prior in profile.steps[:index]):
             _skip(step, 'earlier quest from this giver not turned in yet (no quest metadata)')
             continue
-        if not nearby_offer_eligible(rule, telemetry):
-            _skip(step, 'minimum level/race rules say not eligible now')
+        if not nearby_offer_eligible(rule, telemetry, metadata=metadata, active=in_journal, done=completed):
+            _skip(step, 'realm level/race/class or active prerequisite says not eligible now')
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,
