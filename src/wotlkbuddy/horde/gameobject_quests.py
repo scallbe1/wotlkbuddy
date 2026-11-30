@@ -432,6 +432,35 @@ def guard_object_quest(s, *, driver, guid, goal, now, started, max_seconds):
         raise LiveControlError('GameObject quest disappeared from journal')
 
 
+def object_probe_range(obj,world):
+    # The pre-click check allows 5 yards; use the same threshold at arrival.
+    # A terrain Z difference still matters; never probe across another floor.
+    return obj.position.distance_to(world.position)<=5 and abs(obj.position.z-world.z)<=3
+
+
+def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture,guard,log):
+    distance=obj.position.distance_to(world.position)
+    dx=(world.x-obj.position.x)/distance
+    dy=(world.y-obj.position.y)/distance
+    staging=Vec3(obj.position.x+dx*2.5,obj.position.y+dy*2.5,obj.position.z)
+    log(f'Approaching {obj.entry} GUID 0x{obj.guid:016X}: {distance:.1f}y away')
+    try:
+        state=navigate(state,staging)
+    except EncounterRouteUnavailable as exc:
+        log(f'Object approach blocked: {exc}; selecting another verified object')
+        state=capture()
+        guard(state)
+        return state,False
+    who,at=world_position(state)
+    if who!=pid or at.map_id!=world.map_id:
+        raise LiveControlError('Object approach changed PID/map')
+    if object_probe_range(obj,at):
+        return state,True
+    log(f'Object approach ended outside probe range ({obj.position.distance_to(at.position):.1f}y, '
+        f'height {abs(obj.position.z-at.z):.1f}y); selecting another exact object')
+    return state,False
+
+
 def execute_gameobject_quest(
     *, goal: ActiveGameObjectQuest, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav,
@@ -634,9 +663,9 @@ def execute_gameobject_quest(
         return current,True
 
     guard(first)
-    log(f'GameObject objective {goal.quest_id}: {goal.object_name} '
-        f'(template {goal.object_id}), {goal.objective_type} '
-        f'{goal.required_count} times')
+    log(f'Quest {goal.quest_id} [{"GATHER" if goal.objective_type=="CollectItem" else "INTERACT"}]: '
+        f'{goal.title} — {goal.object_name} (GO {goal.object_id}), '
+        f'{count(first)}/{goal.required_count}')
     state=first
     if goal.item_id:
         driver.chat(f'/wbttrack {goal.item_id}')
@@ -712,20 +741,14 @@ def execute_gameobject_quest(
             visited_hotspots.add(i)
             continue
         obj=options[0]
-        if obj.position.distance_to(world.position)>4.1:
-            distance=obj.position.distance_to(world.position)
-            dx=(world.x-obj.position.x)/distance
-            dy=(world.y-obj.position.y)/distance
-            staging=Vec3(obj.position.x+dx*2.5,
-                         obj.position.y+dy*2.5,obj.position.z)
-            try:
-                state=navigate(state,staging)
-            except EncounterRouteUnavailable as exc:
+        if not object_probe_range(obj,world):
+            state,ready=approach_loaded_object(state,obj,world,navigate=navigate,
+                world_position=world_position,pid=pid,capture=capture,guard=guard,log=log)
+            if not ready:
                 visited_guids.add(obj.guid)
-                log(f'Object approach blocked: {exc}; selecting another verified object')
-                state=capture()
-                guard(state)
-            continue
+                preferred_guid=None
+                continue
+        # Refresh exact coordinates after movement or defensive combat.
         # Memory candidate must STILL be present/near before probing mouse.
         loaded=observe_objects(state,goal.object_id)
         if not any(o.guid==obj.guid and
@@ -739,12 +762,12 @@ def execute_gameobject_quest(
         for x,y in world_mouse_probe_points():
             guard(state)
             mouse.move(x,y)
-            first_hover=fresh(state,.58)
+            first_hover=fresh(state,.15)
             if (first_hover.mouse_world_name or '').casefold()!=(
                     goal.object_name.casefold()):
                 state=first_hover
                 continue
-            again=fresh(first_hover,.58)
+            again=fresh(first_hover,.15)
             if (again.mouse_world_name or '').casefold()==(
                     goal.object_name.casefold()):
                 state=again
