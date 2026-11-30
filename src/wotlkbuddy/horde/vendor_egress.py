@@ -104,3 +104,65 @@ def remember_travel_observer(driver,observe):
             terrain.remember(where)
         return where,hazard
     return remember
+
+
+def local_escape_path(nav,where,hazards,guard):
+    """Small verified reverse-and-sideways route in the observed facing frame."""
+    from math import cos,sin,pi
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde.hunt_routes import path_avoids_pack
+    start=where.position
+    angle=where.facing_rad
+    def offset(point,heading,distance):
+        return Vec3(point.x+distance*cos(heading),point.y+distance*sin(heading),point.z)
+    def project(point):
+        guard()
+        nearest=nav.nearest_point(where.map_id,point)
+        if nearest is None or nearest.distance_to(point)>1.5 or abs(nearest.z-start.z)>1.5:
+            return None
+        return nearest
+    try:
+        back=project(offset(start,angle+pi,3))
+        if back is None or not nav.segment_clear(where.map_id,start,back):
+            return None
+        for distance in (6.,8.):
+            for side in (-1,1):
+                end=project(offset(back,angle+side*pi/2,distance))
+                if end is None or not nav.segment_clear(where.map_id,back,end):
+                    continue
+                path=(start,back,end)
+                if path_avoids_pack(path,hazards,radius=18):
+                    return path
+    except LiveControlError:
+        raise
+    except (RuntimeError,OSError,ValueError,TimeoutError):
+        return None
+    return None
+
+
+def walk_local_escape(driver,nav,where,dest,hazards,guard,walk,supervise,log):
+    """Execute just the short escape, then recalculate from real arrival."""
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable,unsafe_route_encounter
+    from wotlkbuddy.horde.npc_visit import verified_npc_route
+    attempts=getattr(driver,'vendor_escape_origins',None)
+    if not isinstance(attempts,list) or len(attempts)>=3:
+        return None
+    if any(p.distance_to(where.position)<4 for p in attempts):
+        return None
+    path=local_escape_path(nav,where,hazards,guard)
+    if path is None:
+        return None
+    attempts.append(where.position)
+    guard()
+    log('Vendor egress: short measured retreat and lateral bypass; replan after movement')
+    result=walk(path,30.)
+    if result.stopped_reason!='complete':
+        if unsafe_route_encounter(result.stopped_reason):
+            raise EncounterRouteUnavailable('Local vendor escape blocked by fresh encounter')
+        raise LiveControlError('Local vendor escape stopped: '+result.stopped_reason)
+    _,arrived=supervise()
+    if arrived.position.distance_to(path[-1])>2.5 or arrived.position.distance_to(where.position)<4:
+        raise EncounterRouteUnavailable('Local vendor escape did not reach verified staging point')
+    log('Vendor egress: lateral bypass reached; replanning from measured position')
+    return verified_npc_route(nav.find_path(arrived.map_id,arrived.position,dest),
+        arrived.position,dest,map_id=arrived.map_id)
