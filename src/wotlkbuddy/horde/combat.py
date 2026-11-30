@@ -113,7 +113,8 @@ def next_collect_objective(
     if (not item_specs or len(item_specs) != len(item_rows)
             or len(other_specs) != len(other_rows)
             or not collection_stage_allowed(quest_spec, journal, other_specs, other_rows)):
-        raise LiveControlError(
+        from wotlkbuddy.horde.mixed_objectives import UnsupportedMixedObjective
+        raise UnsupportedMixedObjective(
             'Mixed non-collection quest objectives require a separate executor')
     counts = {obj.count for obj in item_specs}
     for observed in item_rows:
