@@ -96,3 +96,18 @@ def test_living_route_burst_releases_for_new_hazard():
     result=ghost_route_burst(position(),(Vec3(0,0,0),Vec3(10,0,0)),1,object(),**args,living=True)
     assert result==(1,0,'passive hazard')
     args['travel_input'].key_up.assert_called_once_with(_MOVEMENT_SCANCODES['forward'])
+
+
+def test_lookahead_previews_only_gentle_corner_within_arrival_envelope():
+    from wotlkbuddy.live.travel_lookahead import corner_aim
+    path=(Vec3(0,0,0),Vec3(10,0,0),Vec3(20,3,0))
+    aim=corner_aim(path,1,Vec3(7,0,0),1.8)
+    assert aim.x>10 and aim.y>0
+    assert aim.distance_to(path[1])<=.5
+    assert corner_aim(path,1,Vec3(2,0,0),1.8)==path[1]
+    assert corner_aim(path,1,Vec3(7,0,0),.8)==path[1]
+    assert corner_aim(path,2,Vec3(18,2,0),1.8)==path[2]
+    sharp=(path[0],path[1],Vec3(10,10,0))
+    assert corner_aim(sharp,1,Vec3(7,0,0),1.8)==path[1]
+    slope=(path[0],path[1],Vec3(20,3,4))
+    assert corner_aim(slope,1,Vec3(7,0,0),1.8)==path[1]
