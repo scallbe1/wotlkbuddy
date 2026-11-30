@@ -20,6 +20,7 @@ GATES = {'upper': (280.5, 281.25, 279.5),
 
 @dataclass
 class Descent:
+    """Shared ride state (legacy name retained for existing imports)."""
     phase_at: float | None = None
     uncertainty_ms: float = 0.
     quiet_since: float | None = None
@@ -196,7 +197,7 @@ def traverse_descent(*, keyboard, read_position, grab, guard, owner, emit, secon
                     break
             pos = read_position()
             now = time.monotonic()
-            observed = route_region(pos, 'upper')
+            observed = route_region(pos, source_floor)
             key, terminal = descent_step(state, pos, region, observed, now, held, emit)
             held = change_key(keyboard, held, key)
             if terminal:
