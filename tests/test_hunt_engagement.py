@@ -56,9 +56,12 @@ def test_post_fight_defense_precedes_unified_loot():
     defense = Mock(return_value=recovered)
     driver = NS(drain_encounter_loot=Mock(return_value=looted), remember_defeated=Mock())
     fallback = Mock()
-    assert loot_after_fight(s, driver=driver, fresh=Mock(return_value=s),
+    refreshed = state('')
+    fresh = Mock(side_effect=[s, refreshed])
+    assert loot_after_fight(s, driver=driver, fresh=fresh,
                             clear_remaining_aggro=defense, loot=fallback,
-                            dead_guid='mob', expected=123, corpse_xyz=None, log=Mock()) is looted
+                            dead_guid='mob', expected=123, corpse_xyz=None, log=Mock()) is refreshed
+    fresh.assert_called_with(looted)
     defense.assert_called_once_with(s)
     driver.remember_defeated.assert_called_once_with(recovered)
     driver.drain_encounter_loot.assert_called_once_with(recovered)

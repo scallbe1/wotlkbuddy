@@ -108,7 +108,8 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
         log('Active encounter: suspending quest work until verified attackers are cleared')
         callback = getattr(driver, 'on_aggro', None)
         if callable(callback):
-            s = callback(s)
+            callback(s)
+            s = capture()  # retain this hunt's journal/inventory view
         else:
             from wotlkbuddy.horde.defense import defend_against_aggro
             s = defend_against_aggro(initial=s, capture=capture, driver=driver,
@@ -142,7 +143,8 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
     def drain_travel_corpses(s):
         drain=getattr(driver,'drain_encounter_loot',None)
         if callable(drain):
-            return drain(s)
+            drain(s)
+            return capture()  # shared loot callback may return unadapted journal
         pending=getattr(driver,'defeated_corpses',None)
         if not isinstance(pending,dict) or s.player.in_combat:
             return s
