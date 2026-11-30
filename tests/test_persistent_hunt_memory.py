@@ -51,3 +51,30 @@ def test_retreat_uses_fallback_when_no_history_exists():
         now=lambda:10,log=lambda _:None)
     assert destinations[0].distance_to(where.position)>=18
     assert routes.force_spawn_search
+
+
+def test_rejected_group_memory_survives_phase_not_map_or_character():
+    from wotlkbuddy.horde.rejected_encounters import remember_rejection,recent_rejection
+    memory={}
+    first,second,other=NS(),NS(),NS()
+    attach_hunt_memory(first,'A',memory)
+    where=NS(map_id=4)
+    enemy=NS(guid='a',position=Vec3(10,0,0))
+    escort=NS(guid='b',position=Vec3(12,0,0))
+    plan=NS(allowed=False,enemies=(enemy,escort),reason='linked group too strong')
+    remember_rejection(first,where,plan,10.)
+    attach_hunt_memory(second,'A',memory)
+    attach_hunt_memory(other,'B',memory)
+    assert recent_rejection(second,where,enemy,now=lambda:200.)
+    assert not recent_rejection(other,where,enemy,now=lambda:200.)
+    assert not recent_rejection(second,NS(map_id=5),enemy,now=lambda:200.)
+    assert not recent_rejection(second,where,NS(guid='a',position=Vec3(30,0,0)),now=lambda:200.)
+    assert not recent_rejection(second,where,escort,now=lambda:311.)
+
+
+def test_resource_only_rejection_is_not_persistent():
+    from wotlkbuddy.horde.rejected_encounters import remember_rejection
+    driver=NS(rejected_encounters={})
+    plan=NS(allowed=False,enemies=(NS(),NS()),reason='health or mana too low for a fresh pull')
+    remember_rejection(driver,NS(map_id=1),plan,10.)
+    assert not driver.rejected_encounters

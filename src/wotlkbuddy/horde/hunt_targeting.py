@@ -24,11 +24,12 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             for mob in rows:
                 if mob.entry in allowed_sources and abs(mob.position.z-where.z)>4:
                     log(f'Target skipped: {mob.entry} {mob.guid}; height difference {mob.position.z-where.z:+.1f}y exceeds 4y')
+            from wotlkbuddy.horde.rejected_encounters import recent_rejection
             def rank(m):
                 distance=m.position.distance_to(where.position)
                 # Choose a nearby viable source before chasing an ideal
                 # maximum-range pull. The encounter survey still vetoes unsafe packs.
-                return (distance > 35, distance)
+                return (recent_rejection(driver,where,m), distance > 35, distance)
             selected=False
             for mob in sorted(possible,key=rank)[:3]:
                 s=awareness.acquire(s,mob.guid,mob.entry)

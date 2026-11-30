@@ -97,6 +97,8 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                         routes.staging_visited.append(measured.position)
                     if plan is not None:
                         remember_pack(driver,[m.position for m in plan.enemies],now())
+                        from wotlkbuddy.horde.rejected_encounters import remember_rejection
+                        remember_rejection(driver,world_position(s)[1],plan,now())
                     routes.force_spawn_search=True
                     log('Quest pull rejected: '+(plan.reason if plan is not None else 'no assessment')+'; selecting another quest hunting location')
                     if s.player.target_guid:
