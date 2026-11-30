@@ -208,6 +208,13 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
         raise LiveControlError(
             f'Quest {target_quest.quest_id} objectives not '
             f'complete: {hunt.status}; no turn-in attempted')
+    # An executor can finish its own stage without completing the real quest.
+    latest=cap()
+    pending=next((q for q in latest.quests if q.quest_id==target_quest.quest_id),None)
+    if pending is not None and not pending.complete:
+        report['objective_stage_complete']={'quest_id':target_quest.quest_id,'mode':target_mode}
+        log(f'Quest {target_quest.quest_id}: stage complete; refreshing journal before next objective')
+        return
     from wotlkbuddy.horde.quest_batching import postpone_completed_objective
     if location is not None and postpone_completed_objective(args,quest_profile,location,
             target_quest.quest_id,report,log):
