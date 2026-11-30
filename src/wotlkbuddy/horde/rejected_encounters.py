@@ -1,0 +1,43 @@
+"""Session-persistent, map-scoped advisory memory of rejected linked pulls."""
+from time import monotonic
+
+REJECTION_TTL=300.
+RELOCATION_YARDS=15.
+MAX_RECORDS=256
+
+
+def remember_rejection(driver,where,plan,stamp):
+    # A low-resource failure or absent assessment is not lasting evidence
+    # of an unsafe encounter. Restrict to observed rejected multi-pulls.
+    if plan.allowed or len(plan.enemies)<2 or getattr(where,'map_id',None) is None:
+        return
+    if 'health or mana too low' in plan.reason.lower():
+        return
+    memo=getattr(driver,'rejected_encounters',None)
+    if not isinstance(memo,dict):
+        memo={}
+        driver.rejected_encounters=memo
+    for key,(_,expires) in list(memo.items()):
+        if stamp>=expires:
+            memo.pop(key,None)
+    for mob in plan.enemies:
+        if mob.guid:
+            memo[(where.map_id,mob.guid)]=(mob.position,stamp+REJECTION_TTL)
+    while len(memo)>MAX_RECORDS:
+        memo.pop(min(memo,key=lambda k:memo[k][1]))
+
+
+def recent_rejection(driver,where,mob,*,now=monotonic):
+    """Deprioritize only; never permanently exclude a required quest target."""
+    memo=getattr(driver,'rejected_encounters',None)
+    if not isinstance(memo,dict):
+        return False
+    key=(getattr(where,'map_id',None),mob.guid)
+    record=memo.get(key)
+    if record is None:
+        return False
+    position,expires=record
+    if now()>=expires or position.distance_to(mob.position)>RELOCATION_YARDS:
+        memo.pop(key,None)
+        return False
+    return True
