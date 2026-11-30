@@ -87,6 +87,11 @@ def town_innkeeper(spawns, *, origin, map_id: int, radius: float):
 
 def stone_slot(state: ClientTelemetry):
     """Exact (bag, slot) of the hearthstone from live bag telemetry, or None."""
+    hearth=getattr(state,'hearth',None)
+    bag,slot=getattr(hearth,'bag',-1),getattr(hearth,'slot',0)
+    if 0<=bag<=4 and 1<=slot<=36:
+        return bag,slot
+    # Compatibility with older synthetic/legacy frames.
     for bag, slot, item_id, _capacity in getattr(state, 'bag_candidates', ()):
         if item_id == HEARTH_ITEM_ID:
             return bag, slot
@@ -125,7 +130,7 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
     def guard(state: ClientTelemetry) -> None:
         if (state.truncated or state.player.guid != guid or state.player.dead or
                 driver.emergency_stop_requested() or not driver.wow_is_foreground()):
-            raise HearthRideUnavailable('Player identity, life state or focus changed')
+            raise LiveControlError('Player identity, life state or focus changed during Hearthstone travel')
 
     guard(first)
     _actual, where = world_position(first)

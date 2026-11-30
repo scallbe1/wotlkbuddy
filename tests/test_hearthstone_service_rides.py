@@ -586,3 +586,15 @@ class BindLocationName(unittest.TestCase):
                          log=log.append, sleep=lambda _s: None,
                          now=FakeClock())
         self.assertEqual(driver.sent, ['/use 0 5'])
+
+
+def test_actual_hearthstone_slot_is_independent_of_equippable_bags():
+    observed=parse_payload(_BASE + b"HS\t-1\t0\tGallows' End Tavern\t0\t16\n", 2)
+    assert observed.hearth==HearthState(None,0,"Gallows' End Tavern",0,16)
+    assert observed.bag_candidates==()
+    assert stone_slot(observed)==(0,16)
+
+
+def test_invalid_hearthstone_slot_rejected():
+    with unittest.TestCase().assertRaises(TelemetryError):
+        parse_payload(_BASE + b'HS\t0\t0\tBrill\t5\t37\n', 2)
