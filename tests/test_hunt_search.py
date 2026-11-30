@@ -67,3 +67,15 @@ def test_spawn_attempt_limit():
     a, b = Spawn(123, 0, 10, 0, 0), Spawn(123, 0, 20, 0, 0)
     assert next_unvisited_spawn([a, b], {(10, 0, 0): 2}) == b
     assert next_unvisited_spawn([a, b], {(10, 0, 0): 2, (20, 0, 0): 2}) is None
+
+
+def test_density_prefers_isolated_site_over_closest_pack_on_any_map():
+    a=Spawn(123,7,30,0,0)
+    b=Spawn(123,7,65,0,0)
+    rows=[a,Spawn(456,7,32,0,0),Spawn(789,7,33,0,0),b,
+          Spawn(999,7,65,0,15)]
+    lookup=Mock(side_effect=lambda mid,p,r:[m for m in rows if m.position.distance_to(p)<=r])
+    result=search(spawns=NS(nearby=lookup),world=NS(map_id=7,position=Vec3(0,0,0)),
+                  nearest_objective_spawns=Mock(return_value=[a,b]))
+    assert result.candidates==[b,a]
+    assert all(call.args[0]==7 for call in lookup.call_args_list)
