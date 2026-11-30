@@ -5,6 +5,7 @@ from wotlkbuddy.live.control import LiveControlError
 MAGE_ACTIONS=('Fireball','Frostbolt','Frost Nova','Polymorph','Fire Blast',
               'Arcane Intellect','Frost Armor','Conjure Food','Conjure Water')
 FROST_REQUIRED_LEVELS={'Frostbolt':4,'Frost Nova':10}
+ESSENTIAL_REQUIRED_LEVELS={**FROST_REQUIRED_LEVELS,'Fire Blast':6,'Polymorph':8}
 MAGE_MIN_LEVEL = {
     'Fireball': 1, 'Frost Armor': 1, 'Frostbolt': 4,
     'Conjure Water': 4, 'Fire Blast': 6, 'Conjure Food': 6,
@@ -43,6 +44,7 @@ def verified_empty(state,button):
 def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
     first=capture()
     driver.missing_frost_spells=set()
+    driver.missing_essential_spells=set()
     guid=first.player.guid
     def check(s):
         if (s.truncated or s.player.guid!=guid or
@@ -96,7 +98,7 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
     for name in eligible_mage_actions(state.player.level):
         existing=next((r for r in state.visible_hotbar if r[1]=='spell' and r[3]==name and r[0] in bound(state)),None)
         empty=next((r[0] for r in state.visible_hotbar if r[1]=='empty' and r[0] in bound(state)),None)
-        if existing is None and (not full(state) or empty is None) and name not in FROST_REQUIRED_LEVELS:
+        if existing is None and (not full(state) or empty is None) and name not in ESSENTIAL_REQUIRED_LEVELS:
             continue
         driver.chat('/wbtability '+name)
         observed=fresh(state,lambda s:s.actionbar_page==1 and (
@@ -109,10 +111,12 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
         probe=state.spellbook_probe
         if not probe or probe.name!=name:
             diagnostic=state.spellbook_diagnostic
-            if (name in FROST_REQUIRED_LEVELS and state.player.level>=FROST_REQUIRED_LEVELS[name]
+            if (name in ESSENTIAL_REQUIRED_LEVELS and state.player.level>=ESSENTIAL_REQUIRED_LEVELS[name]
                     and diagnostic and diagnostic.name==name and diagnostic.status=='NO_MATCH'):
-                driver.missing_frost_spells.add(name)
-                log(f'Frost readiness: {name} missing from learned spellbook; trainer needed')
+                driver.missing_essential_spells.add(name)
+                if name in FROST_REQUIRED_LEVELS:
+                    driver.missing_frost_spells.add(name)
+                log(f'Combat readiness: {name} missing from learned spellbook; trainer needed')
             elif name in ('Polymorph','Frostbolt','Frost Nova'):
                 log(f'Hotbar: {name} not confirmed learned: {diagnostic}')
             continue
