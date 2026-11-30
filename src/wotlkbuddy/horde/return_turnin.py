@@ -269,7 +269,7 @@ def return_and_turnin(
         return moving
     if hypot(world.x-destination.x, world.y-destination.y) > 3.0 or abs(world.z-destination.z)>5:
         path = nav.find_path(world.map_id, world.position, destination)
-        if elevator_source(path,world.position,destination,world.map_id):
+        if elevator_source(path,world.position,destination,world.map_id,log=log):
             return elevator_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
                 capture=capture,driver=driver,nav=nav,world=world,world_position=world_position,
                 player=player,destination=destination,path=path,start_time=start_time,
