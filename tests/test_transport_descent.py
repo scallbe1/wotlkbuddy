@@ -106,3 +106,74 @@ def test_reported_fall_is_not_a_lower_landing():
     assert ride.descent_step(state, sample, 'deck', observed, 8., FORWARD,
                              lambda *_a, **_k: None) == (
         None, 'collision_route_unexpected_position')
+
+
+def lower(y, x=1596.15):
+    return pos(x, y, -41.424, 4.774545)
+
+
+def lower_deck(x, y=0.):
+    return pos(x, y, -.464, .06)
+
+
+def test_lower_gate_and_mirrored_steering():
+    state = ride.Descent(source_floor='lower')
+    assert state.source_key(lower(310.546, 1595.650), 0., None) == FORWARD
+    assert state.source_key(lower(304.09, 1595.0), .1, FORWARD) == LEFT
+    assert state.source_key(lower(304.09, 1597.0), .2, FORWARD) == RIGHT
+    for now in (.3, .4, .5, .6, .7):
+        assert state.source_key(lower(304.09), now, FORWARD) == FORWARD
+    assert state.phase_at is None
+    assert state.source_key(lower(303.89), .75, FORWARD) == FORWARD
+    assert .7 <= state.phase_at <= .75
+    assert state.source_key(lower(299.766), 1.2, FORWARD) == FORWARD
+    assert state.deck_key(lower_deck(-7.6, 0.), 2., FORWARD) == (FORWARD, None)
+    assert state.deck_key(lower_deck(-2., 1.), 2.5, FORWARD) == (RIGHT, None)
+    assert state.deck_key(lower_deck(-2., -1.), 2.5, FORWARD) == (LEFT, None)
+    assert state.deck_key(lower_deck(1.5), 3., FORWARD) == (ride.BACK, None)
+    assert state.deck_key(lower_deck(.1), 4., ride.BACK) == (None, None)
+
+
+def test_lower_open_on_arrival_retreats_without_guessing_phase():
+    state = ride.Descent(source_floor='lower')
+    assert state.source_key(lower(303.7), 1., FORWARD) == ride.BACK
+    assert state.source_key(lower(305.), 1.2, ride.BACK) == ride.BACK
+    assert state.source_key(lower(306.1), 1.4, ride.BACK) == FORWARD
+    assert state.phase_at is None
+
+
+def test_ascent_boards_centers_waits_and_exits_without_camera(monkeypatch):
+    samples = iter([
+        (0., lower(310.55)), (.1, lower(308.5)),
+        (.2, lower(304.09)), (.35, lower(304.09)),
+        (.50, lower(304.09)), (.65, lower(304.09)),
+        (.70, lower(303.89)), (1.2, lower(299.766)),
+        (1.4, lower_deck(-7.61)), (2., lower_deck(-3.76)),
+        (2.6, lower_deck(.1)), (4., lower_deck(.1)),
+        (9., lower_deck(.1)), (10.325, lower_deck(.1)),
+        (11., lower_deck(4.5)), (11.6, pos(1596.15, 284., 55.24, 4.774545)),
+        (12., pos(1596.15, 280.7, 55.24, 4.774545)),
+    ])
+    clock, keys, events = [0.], [], []
+
+    def read():
+        clock[0], sample = next(samples)
+        return sample
+
+    monkeypatch.setattr(ride, 'time', SimpleNamespace(
+        monotonic=lambda: clock[0], sleep=lambda dt: None))
+    keyboard = SimpleNamespace(
+        emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+        key_down=lambda k: keys.append((clock[0], 'down', k)),
+        key_up=lambda k: keys.append((clock[0], 'up', k)))
+    ride.traverse_descent(keyboard=keyboard, read_position=read,
+                          grab=lambda: (None, None, None, None), guard=lambda *_: None,
+                          owner='test', emit=lambda event, **_: events.append(event),
+                          seconds=60, source_floor='lower')
+    assert 'lower_door_release' in events
+    assert 'boarded_transport' in events
+    assert 'deck_centered' in events
+    assert 'exit_window_ready' in events
+    assert events[-1] == 'exited_upper'
+    assert keys == [(.1, 'down', FORWARD), (2.6, 'up', FORWARD),
+                    (10.325, 'down', FORWARD), (12., 'up', FORWARD)]

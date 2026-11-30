@@ -196,41 +196,29 @@ def test_other_vertical_edges_in_discarded_route_do_not_hide_known_shaft():
     assert elevator_source([upper,lower,upper],upper,upper,0) is None
 
 
-def test_staged_upper_ride_uses_centered_descent_without_camera_phase(monkeypatch):
+@pytest.mark.parametrize('floor', ['upper', 'lower'])
+def test_staged_ride_uses_same_coordinate_controller_without_camera(monkeypatch, floor):
     from wotlkbuddy.horde.transport_visit import _run_staged_ride
     from wotlkbuddy.live import transport_board, transport_descent
 
     def forbidden(*args, **kwargs):
-        raise AssertionError('Upper quest travel must not depend on camera phase lock')
+        raise AssertionError('Quest travel must not depend on camera phase lock')
 
     calls = []
     monkeypatch.setattr(transport_board, '_descending_ride', forbidden)
+    monkeypatch.setattr(transport_board, '_recovering_ride', forbidden)
     monkeypatch.setattr(transport_descent, 'traverse_descent', lambda **kw: calls.append(kw))
-    point, facing = APPROACHES['upper']
+    point, facing = APPROACHES[floor]
     start = world(point, facing)
-    args = SimpleNamespace(floor='upper', seconds=90, enable_input=True)
-    read_position = lambda: start
+    args = SimpleNamespace(floor=floor, seconds=90, enable_input=True)
     _run_staged_ride(args=args, keyboard=None, pid=77, start=start, owner='test',
                      grab=forbidden, guard=forbidden, emit=forbidden,
-                     read_position=read_position)
+                     read_position=lambda: start)
     assert len(calls) == 1
     assert calls[0]['seconds'] == 90
     assert calls[0]['read_position']() is start
     assert calls[0]['owner'] == 'test'
-
-
-def test_staged_lower_ride_preserves_existing_recovery(monkeypatch):
-    from wotlkbuddy.horde.transport_visit import _run_staged_ride
-    from wotlkbuddy.live import transport_board, transport_collision
-
-    calls = []
-    monkeypatch.setattr(transport_board, '_recovering_ride', lambda *args: calls.append(args))
-    point, facing = APPROACHES['lower']
-    start = world(point, facing)
-    args = SimpleNamespace(floor='lower', seconds=90, enable_input=True)
-    _run_staged_ride(args=args, keyboard=None, pid=77, start=start, owner='test',
-                     grab=None, guard=None, emit=None, read_position=lambda: start)
-    assert calls == [(args, None, 77, start, 'test', None, None, None)]
+    assert calls[0]['source_floor'] == floor
 
 
 def test_lower_staging_accepts_coarse_pose_for_recovery_controller():
