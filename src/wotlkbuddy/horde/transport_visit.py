@@ -18,7 +18,7 @@ def _safe_staging(pos, floor):
 
 
 def staging_pulse(pos, floor):
-    """Coarse lower handoff; the existing recovery controller aligns precisely."""
+    """Align on stationary ground; the ride controller maintains the centreline."""
     if not _safe_staging(pos, floor):
         raise LiveControlError('Outside elevator staging area')
     point, facing = APPROACHES[floor]
@@ -60,14 +60,11 @@ def _stage(*, floor, keyboard, read_position, grab, guard, owner, deadline, log)
 
 
 def _run_staged_ride(*, args, keyboard, pid, start, owner, grab, guard, emit, read_position):
-    """Use the centered, collision-synchronized descent for upper travel."""
-    if args.floor == 'upper':
-        from wotlkbuddy.live.transport_descent import traverse_descent
-        traverse_descent(keyboard=keyboard, read_position=read_position, grab=grab,
-                         guard=guard, owner=owner, emit=emit, seconds=args.seconds)
-        return
-    from wotlkbuddy.live.transport_board import _recovering_ride
-    _recovering_ride(args, keyboard, pid, start, owner, grab, guard, emit)
+    """Both floors use the same collision-synchronized controller."""
+    from wotlkbuddy.live.transport_descent import traverse_descent
+    traverse_descent(keyboard=keyboard, read_position=read_position, grab=grab,
+                     guard=guard, owner=owner, emit=emit, seconds=args.seconds,
+                     source_floor=args.floor)
 
 
 def ride_elevator(*, floor, keyboard, pid, owner, seconds, log):
@@ -97,9 +94,9 @@ def ride_elevator(*, floor, keyboard, pid, owner, seconds, log):
         terminal[:] = [event]
 
     with mss.mss() as screen, ProcessMemory(pid, writable=False) as memory:
-        # The live-tested camera signatures use physical monitor 1.
+        # Capture addon telemetry for identity, combat and health guards only.
         if len(screen.monitors) < 2:
-            raise LiveControlError('Calibrated elevator monitor unavailable')
+            raise LiveControlError('Elevator telemetry monitor unavailable')
         region = screen.monitors[1]
         def grab():
             before = time.monotonic()
