@@ -104,11 +104,72 @@ _FIRST_AID_RECIPE_NAMES = frozenset((
     'linen bandage', 'heavy linen bandage', 'wool bandage',
     'heavy wool bandage', 'silk bandage', 'heavy silk bandage',
     'mageweave bandage', 'heavy mageweave bandage', 'runecloth bandage',
-    'heavy runecloth bandage', 'anti-venom',
+    'heavy runecloth bandage', 'netherweave bandage', 'heavy netherweave bandage',
+    'frostweave bandage', 'heavy frostweave bandage', 'anti-venom',
 ))
 
 
 _FIRST_AID_CRAFT_SPELLS = ('Heavy Linen Bandage', 'Linen Bandage')
+
+CLOTH_IDS = (2589, 2592, 4306, 4338, 14047, 21877, 33470)
+BANDAGE_IDS = (1251, 2581, 3530, 3531, 6450, 6451, 8544, 8545,
+               14529, 14530, 21990, 21991, 34721, 34722)
+FABRICS = ('Linen', 'Wool', 'Silk', 'Mageweave', 'Runecloth', 'Netherweave', 'Frostweave')
+BANDAGE_RESERVE = 20
+
+
+def bandage_recipe(rank):
+    return ('Heavy ' if rank % 2 == 0 else '') + FABRICS[(rank-1)//2] + ' Bandage'
+
+
+def first_aid_sale_allowed(item, supply):
+    """None for unrelated items, otherwise a conservative whole-stack decision."""
+    if item.item_id not in CLOTH_IDS and item.item_id not in BANDAGE_IDS:
+        return None
+    rank = getattr(supply, 'bandage_rank', -1)
+    totals = getattr(supply, 'bandage_totals', ())
+    if not 1 <= rank <= len(BANDAGE_IDS) or len(totals) != len(BANDAGE_IDS):
+        return False
+    if item.item_id in CLOTH_IDS:
+        return CLOTH_IDS.index(item.item_id) < (rank-1)//2
+    index = BANDAGE_IDS.index(item.item_id)
+    if index >= rank:
+        return False  # Never discard better bandages found as loot.
+    if index == rank-1:
+        return totals[index]-item.quantity >= BANDAGE_RESERVE
+    return totals[rank-1] >= BANDAGE_RESERVE
+
+
+def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
+    """Craft current fabric only; verify consumption AND resulting bandage count."""
+    for _ in range(max_casts):
+        supply = state.mage_supplies
+        rank = getattr(supply, 'bandage_rank', -1)
+        if (not 1 <= rank <= len(BANDAGE_IDS) or len(supply.cloth_totals) != 7
+                or len(supply.bandage_totals) != 14
+                or getattr(state, 'truncated', False)
+                or getattr(state.player, 'dead', False) or state.player.in_combat):
+            break
+        tier = (rank-1)//2
+        before = supply.cloth_totals[tier]
+        stock = supply.bandage_totals[rank-1]
+        cost = 2 if rank % 2 == 0 else 1
+        if before < cost or (state.resources.free_bag_slots < 1 and stock % 20 == 0):
+            break
+        # Once capped, don't waste fabric making surplus that cannot raise skill.
+        if supply.first_aid_cap and supply.first_aid_skill >= supply.first_aid_cap and stock >= 20:
+            break
+        driver.chat(f'/cast "{bandage_recipe(rank)}"')
+        state = fresh(state, 4.0)
+        after = state.mage_supplies
+        if (after is None or len(after.cloth_totals) != 7 or len(after.bandage_totals) != 14
+                or after.cloth_totals[tier] > before-cost or after.bandage_totals[rank-1] <= stock):
+            log(f'First Aid: {bandage_recipe(rank)} not verified; deferring further crafting')
+            break
+        log(f'First Aid: {bandage_recipe(rank)} stock {stock}->{after.bandage_totals[rank-1]}; '
+            f'skill {after.first_aid_skill}/{after.first_aid_cap}')
+    return state
+
 
 
 def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
@@ -124,6 +185,8 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
     still be unlearned.
     """
     supply = state.mage_supplies
+    if getattr(supply, 'bandage_rank', -1) > 0:
+        return craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
     if supply is None or supply.cloth_count <= 0:
         return state
     log(f'First aid: converting {supply.cloth_count} linen cloth into bandages')
