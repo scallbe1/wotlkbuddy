@@ -79,3 +79,16 @@ def test_legacy_search_stops_on_repeated_target():
     args = context(fresh=Mock(return_value=wrong))
     assert acquire_hunt_target(snapshot(), **args) is wrong
     assert args['driver'].chat.call_count == 2
+
+
+def test_live_target_selection_prefers_isolated_over_near_pack():
+    def mob(guid,x,entry=123):
+        return NS(guid=guid,entry=entry,position=Vec3(x,0,0),health=80,faction=14)
+    rows=[mob('near',15),mob('escort',17,456),mob('isolated',30+10)]
+    awareness=NS(read=Mock(return_value=rows),
+                 acquire=Mock(return_value=snapshot('isolated')))
+    driver=NS(awareness=awareness,chat=Mock())
+    args=context(driver=driver)
+    result=acquire_hunt_target(snapshot(),**args)
+    assert result.player.target_guid=='isolated'
+    awareness.acquire.assert_called_once_with(__import__('unittest.mock',fromlist=['ANY']).ANY,'isolated',123)
