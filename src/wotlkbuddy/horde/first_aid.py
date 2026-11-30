@@ -59,6 +59,7 @@ class FirstAidMemory:
     # within FIRST_AID_RECHECK_LEVELS levels; further levels re-verify,
     # because new skill ranks arrive with skill gained by crafting.
     level: int = 0
+    skill: int = 0
 
 
 def memory_path(guid, name, root=None):
@@ -75,7 +76,8 @@ def load_memory(guid, name, root=None):
             return None
         return FirstAidMemory(bool(raw['goal']['known']),
                               float(raw['goal']['last_visit']),
-                              int(raw['goal'].get('level', 0)))
+                              int(raw['goal'].get('level', 0)),
+                              int(raw['goal'].get('skill', 0)))
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -142,12 +144,14 @@ def first_aid_sale_allowed(item, supply):
 
 def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
     """Craft current fabric only; verify consumption AND resulting bandage count."""
+    guid = getattr(state.player, 'guid', None)
     for _ in range(max_casts):
         supply = state.mage_supplies
         rank = getattr(supply, 'bandage_rank', -1)
         if (not 1 <= rank <= len(BANDAGE_IDS) or len(supply.cloth_totals) != 7
                 or len(supply.bandage_totals) != 14
                 or getattr(state, 'truncated', False)
+                or getattr(state.player, 'guid', None) != guid
                 or getattr(state.player, 'dead', False) or state.player.in_combat
                 or getattr(state, 'merchant_open', False) or getattr(state, 'trainer_open', False)
                 or getattr(state, 'loot_open', False)
@@ -250,7 +254,7 @@ def craft_at_safe_stop(state, *, capture, driver, log):
         sleep(delay)
         current = capture()
         if not safe(current):
-            return current
+            raise LiveControlError('First Aid interrupted by character, focus or UI state')
         if current.sequence == previous.sequence:
             raise LiveControlError('First Aid telemetry did not refresh')
         return current
@@ -314,12 +318,14 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
             return
         guid, name = state.player.guid, state.player.name
         level = state.player.level
+        skill = getattr(getattr(state, 'mage_supplies', None), 'first_aid_skill', 0)
         memory = load_memory(guid, name, memory_root)
         if memory is not None:
             # An audit stands until the character has gained real levels:
             # new bandage ranks arrive with skill, which tracks play time.
             if (memory.known and
-                    level - memory.level < FIRST_AID_RECHECK_LEVELS):
+                    level - memory.level < FIRST_AID_RECHECK_LEVELS and
+                    (not skill or skill-memory.skill < 10)):
                 return
             if clock() - memory.last_visit < FIRST_AID_RETRY_SECONDS:
                 return
@@ -365,7 +371,7 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
         # current skill. At level 5+ an unlearned character is ALWAYS
         # offered Apprentice First Aid, so a silent frame means the skill
         # is held; either way the audit stands until FIRST_AID_RECHECK_LEVELS.
-        save_memory(guid, name, FirstAidMemory(True, clock(), level),
+        save_memory(guid, name, FirstAidMemory(True, clock(), level, skill),
                     memory_root)
         if skill:
             log('First Aid skill purchased; linen bandage crafting policy active')
