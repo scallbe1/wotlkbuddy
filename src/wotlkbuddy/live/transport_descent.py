@@ -1,22 +1,21 @@
-"""Collision-synchronized descent: board, center, ride, then time the exit.
+"""Bidirectional collision-synchronized elevator travel: board, center, ride, exit.
 
 The player position becomes platform-relative on attachment. It cannot tell
-us platform elevation. Use a measured upper-door release as a provisional
+us platform elevation. Use a measured source-door release as a provisional
 DBC phase reference; never infer arrival from a local Z or boarding alone.
 """
 from dataclasses import dataclass
 import time
 
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.live.transport_animation import PhaseEstimate, nominal_open_window
+from wotlkbuddy.live.transport_animation import OPEN_WINDOWS, PhaseEstimate, nominal_open_window
 from wotlkbuddy.live.transport_collision import (
     FORWARD, LEFT, RIGHT, next_key, route_region,
 )
 
 BACK = 0x1F
-UPPER_OPEN_PHASE = 10500
-DOOR_STOP_Y = 281.25
-PROBE_RESET_Y = 279.5
+GATES = {'upper': (280.5, 281.25, 279.5),
+         'lower': (-304.6, -303.85, -306.0)}
 
 
 @dataclass
@@ -30,6 +29,20 @@ class Descent:
     riding: bool = False
     exiting: bool = False
     exit_until: float = 0.
+    source_floor: str = 'upper'
+
+    @property
+    def destination(self):
+        return 'lower' if self.source_floor == 'upper' else 'upper'
+
+    def progress(self, pos):
+        return pos.y if self.source_floor == 'upper' else -pos.y
+
+    def steer_world(self, pos, held):
+        offset = pos.x-1596.15
+        if abs(offset) > (.25 if held in (LEFT, RIGHT) else .50):
+            return RIGHT if (offset < 0) == (self.source_floor == 'upper') else LEFT
+        return FORWARD
 
     def clear_probe(self):
         self.quiet_since = None
@@ -39,11 +52,13 @@ class Descent:
         if held != FORWARD or abs(pos.x-1596.15) > .5:
             self.clear_probe()
             return
+        progress = self.progress(pos)
+        lo, hi, _ = GATES[self.source_floor]
         if self.quiet_since is None:
-            if 280.5 <= pos.y <= DOOR_STOP_Y:
-                self.quiet_since, self.quiet_y, self.quiet_at = now, pos.y, now
+            if lo <= progress <= hi:
+                self.quiet_since, self.quiet_y, self.quiet_at = now, progress, now
             return
-        delta = pos.y-self.quiet_y
+        delta = progress-self.quiet_y
         gap = now-self.quiet_at
         if abs(delta) <= .04:
             self.quiet_at = now
@@ -58,19 +73,20 @@ class Descent:
             self.clear_probe()
 
     def source_key(self, pos, now, held):
-        correction = next_key(pos, 'upper', correcting=held in (LEFT, RIGHT),
-                              source_floor='upper')
+        correction = self.steer_world(pos, held)
+        _, gate, reset = GATES[self.source_floor]
+        progress = self.progress(pos)
         if correction != FORWARD:
             self.clear_probe()
             return correction
         if self.retreating:
             self.clear_probe()
-            if pos.y > PROBE_RESET_Y:
+            if progress > reset:
                 return BACK
             self.retreating = False
         if self.phase_at is None:
             self.observe_gate(pos, now, held)
-            if self.phase_at is None and pos.y > DOOR_STOP_Y:
+            if self.phase_at is None and progress > gate:
                 # Door was already open; back off on the stationary approach
                 # and acquire a real closed-to-open collision transition.
                 self.retreating = True
@@ -82,7 +98,7 @@ class Descent:
         if self.phase_at is None or now < self.phase_at:
             return None
         age_ms = (now-self.phase_at)*1000
-        return PhaseEstimate(UPPER_OPEN_PHASE+age_ms,
+        return PhaseEstimate(OPEN_WINDOWS[self.source_floor][0]+age_ms,
                              self.uncertainty_ms+age_ms*.01)
 
     def deck_key(self, pos, now, held):
@@ -91,19 +107,23 @@ class Descent:
             if now >= self.exit_until:
                 return None, 'exit_window_expired'
             return next_key(pos, 'deck', correcting=held in (LEFT, RIGHT),
-                            source_floor='upper'), None
+                            source_floor=self.source_floor), None
         if abs(pos.y) > (.25 if held in (LEFT, RIGHT) else .5):
-            return (RIGHT if pos.y < 0 else LEFT), None
-        if pos.x > .65:
+            right = (pos.y < 0) == (self.source_floor == 'upper')
+            return (RIGHT if right else LEFT), None
+        ahead = -pos.x if self.source_floor == 'upper' else pos.x
+        if ahead < -.65:
             return FORWARD, None
-        if pos.x < -.65:
+        if ahead > .65:
             return BACK, None
         self.riding = True
         phase = self.phase(now)
         if phase is None:
             return None, 'ride_phase_unavailable'
-        crossing = (11.5+pos.x)/7+.65
-        if nominal_open_window('lower', phase, crossing_ms=crossing*1000,
+        # Upper exit is shorter and has a narrower stationary window.
+        slack = .65 if self.destination == 'lower' else .25
+        crossing = (11.5-ahead)/7+slack
+        if nominal_open_window(self.destination, phase, crossing_ms=crossing*1000,
                                margin_ms=350):
             self.exiting = True
             self.exit_until = now+crossing
@@ -122,25 +142,25 @@ def change_key(keyboard, held, key):
 
 def descent_step(state, pos, region, observed, now, held, emit):
     """One guarded movement decision; never walk off an unsynchronized deck."""
-    allowed = {'upper': ('upper', 'deck'), 'deck': ('deck', 'lower'),
-               'lower': ('lower',)}
-    if observed not in allowed[region] or (observed == 'lower' and not state.exiting):
+    source, dest = state.source_floor, state.destination
+    allowed = {source: (source, 'deck'), 'deck': ('deck', dest), dest: (dest,)}
+    if observed not in allowed[region] or (observed == dest and not state.exiting):
         return None, 'collision_route_unexpected_position'
     if observed != region:
-        emit('boarded_transport' if observed == 'deck' else 'reached_lower',
+        emit('boarded_transport' if observed == 'deck' else f'reached_{dest}',
              **pos.to_dict())
-    if observed == 'upper':
+    if observed == source:
         previous = state.phase_at
         key = state.source_key(pos, now, held)
         if previous is None and state.phase_at is not None:
-            emit('upper_door_release', uncertainty_ms=state.uncertainty_ms,
+            emit(f'{source}_door_release', uncertainty_ms=state.uncertainty_ms,
                  **pos.to_dict())
         return key, None
-    if observed == 'lower':
-        if pos.y >= 305:
-            return None, 'exited_lower'
-        return next_key(pos, 'lower', correcting=held in (LEFT, RIGHT),
-                        source_floor='upper'), None
+    if observed == dest:
+        clear = pos.y >= 305 if dest == 'lower' else pos.y <= 280.8
+        if clear:
+            return None, f'exited_{dest}'
+        return state.steer_world(pos, held), None
     was_riding = state.riding
     key, event = state.deck_key(pos, now, held)
     if state.riding and not was_riding:
@@ -151,15 +171,16 @@ def descent_step(state, pos, region, observed, now, held, emit):
     return key, event
 
 
-def traverse_descent(*, keyboard, read_position, grab, guard, owner, emit, seconds):
-    """Bounded upper-to-lower trip using the existing read-only guards."""
+def traverse_descent(*, keyboard, read_position, grab, guard, owner, emit, seconds,
+                     source_floor='upper'):
+    """Shared bidirectional trip using the existing read-only guards."""
     deadline = time.monotonic()+seconds
     pos = read_position()
-    region = route_region(pos, 'upper')
-    if region != 'upper':
+    region = route_region(pos, source_floor)
+    if region != source_floor:
         emit('collision_route_start_invalid', **pos.to_dict())
         return
-    state, held = Descent(), None
+    state, held = Descent(source_floor=source_floor), None
     last_check = last_report = float('-inf')
     emit('collision_traversal_started', **pos.to_dict())
     try:
