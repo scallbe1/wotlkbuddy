@@ -10,8 +10,8 @@ from wotlkbuddy.horde.dialog_cleanup import dismiss_quest_dialog
 
 
 def trainer_purchase_priority(service):
-    priority={'Frostbolt':0,'Frost Nova':1,'Polymorph':2}
-    return priority.get(service.name,3),service.cost,service.index
+    priority={'Frostbolt':0,'Frost Nova':1,'Polymorph':2,'Fire Blast':3}
+    return priority.get(service.name,4),service.cost,service.index
 
 
 def trainer_scan_complete(state):
