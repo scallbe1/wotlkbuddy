@@ -228,7 +228,7 @@ def test_friendly_undercity_and_horde_generic_do_not_block_trainer_route():
     assert result == state[0] and not commands
 
 
-@pytest.mark.parametrize('faction', [71, 83, 714])
+@pytest.mark.parametrize('faction', [71, 83, 714, 1215])
 @pytest.mark.parametrize('race, expected', [('Scourge', True), ('Human', False), ('', False)])
 def test_trainer_route_faction_hints_require_horde_identity(faction, race, expected):
     from wotlkbuddy.live.world_position import passive_creature
@@ -236,7 +236,7 @@ def test_trainer_route_faction_hints_require_horde_identity(faction, race, expec
     assert passive_creature(mob, race_token=race) is expected
 
 
-@pytest.mark.parametrize('faction', [71, 83, 714])
+@pytest.mark.parametrize('faction', [71, 83, 714, 1215])
 def test_live_hostile_reaction_overrides_trainer_route_faction_hint(faction):
     row = NearbyCreature(G1, ENTRY, Vec3(12, 0, 0), 137, faction)
     state, commands, awareness, where, _ = setup((row,))
@@ -298,3 +298,17 @@ def test_neutral_predator_live_hostility_still_overrides_template():
     _,enemies,unknown=awareness.survey(state[0],where)
     assert [e.guid for e in enemies]==[row.guid] and not unknown
     assert not commands
+
+
+def test_frostwolf_emissaries_do_not_block_horde_delivery():
+    rows = (NearbyCreature('0xF130003B02054620', 15106, Vec3(10.6, 0, 0), 100, 1215, 55),
+            NearbyCreature('0xF130003B0205461A', 15106, Vec3(10.9, 0, 0), 100, 1215, 55))
+    state, commands, awareness, where, driver = setup(rows)
+    driver.awareness = awareness
+    _, enemies, unknown = awareness.survey(state[0], where)
+    assert enemies == unknown == ()
+    result = scan_and_clear_hostiles(
+        initial=state[0], player_position=where, path_ahead=(Vec3(25, 0, 0),),
+        capture=lambda: state[0], driver=driver, target_position=lambda s: Vec3(0, 0, 0),
+        sleep=lambda _: None, detection_yards=35, corridor_yards=18)
+    assert result == state[0] and not commands
