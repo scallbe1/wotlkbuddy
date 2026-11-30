@@ -274,3 +274,24 @@ def test_opening_pursuit_does_not_target_on_every_distant_replan(monkeypatch):
         driver=driver,sleep=lambda _:None,now=lambda:0,log=lambda _:None,walk=chase,open_window=True)
     assert result.dialog.kind=='gossip'
     assert calls==['walk']*4+['target','interact']
+
+
+def test_motion_leads_same_guid_with_bounded_projection():
+    from wotlkbuddy.horde.npc_patrol import PatrolMotion
+    motion=PatrolMotion()
+    origin=Vec3(0,0,0)
+    assert motion.destination(NS(guid='one',position=Vec3(10,0,0)),origin,1)==Vec3(10,0,0)
+    assert motion.destination(NS(guid='one',position=Vec3(12,0,0)),origin,2)==Vec3(16,0,0)
+    assert motion.destination(NS(guid='two',position=Vec3(14,0,0)),origin,3)==Vec3(14,0,0)
+    assert motion.destination(NS(guid='two',position=Vec3(16,0,0)),origin,20)==Vec3(16,0,0)
+    assert motion.destination(NS(guid='two',position=Vec3(60,0,0)),origin,21)==Vec3(60,0,0)
+
+
+def test_open_patrol_chase_requires_close_interaction_margin():
+    from wotlkbuddy.horde.npc_patrol import patrol_intercept_required
+    start=Vec3(0,0,0)
+    goal=Vec3(10,0,0)
+    where=NS(position=Vec3(7.6,0,0))
+    assert not patrol_intercept_required(NS(position=goal),where,goal,start,'chase_open')
+    where=NS(position=Vec3(8,0,0))
+    assert patrol_intercept_required(NS(position=goal),where,goal,start,'chase_open')
