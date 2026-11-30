@@ -190,8 +190,12 @@ def run_route(services, *, distance_status, destination_status, on_threat,
                f'({waypoint.x:.2f},{waypoint.y:.2f},{waypoint.z:.2f}) toward goal '
                f'({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}); '
                f'{state.world.position.distance_to(destination):.1f}y away')
+        from wotlkbuddy.navigation.realm_terrain import terrain_caution
+        exposed = not ghost_only and terrain_caution(state.world,waypoint)
+        if exposed:
+            notify('Realm terrain: exposed steep slope or nearby drop; using short measured steps')
         if ((ghost_only or passive_route_scan) and continuous_forward and fast_observe is not None
-                and services.ghost_route_burst is not None):
+                and services.ghost_route_burst is not None and not exposed):
             before=state.world
             burst=services.ghost_route_burst(index)
             if burst is not None:
@@ -233,7 +237,7 @@ def run_route(services, *, distance_status, destination_status, on_threat,
             state, waypoint, index=index, waypoint_count=len(state.waypoints)-1,
             arrival_yards=leg_arrival, guard=guard, turn_rate=turn_rate,
             right_sign=right_sign, pulse=pulse, sample=sample, checked=checked,
-            cautious=state.cautious or leg_arrival<arrival_yards, on_threat=on_threat,
+            cautious=state.cautious or exposed or leg_arrival<arrival_yards, on_threat=on_threat,
             continuous_forward=continuous_forward, ghost_only=ghost_only,
             fast_observe=fast_observe, smooth_forward=smooth_forward,
             recover_collision=recover_collision, replan_path=replan_path,
