@@ -158,8 +158,19 @@ def metadata_for(db):
     if not isinstance(path,(str,Path)):
         return {}
     base=Path(path)
+    xml=base.with_name('QuestCatalog.realm.xml')
+    if xml.is_file():
+        from wotlkbuddy.horde.realm_quest_catalog import load_realm_catalog
+        return load_realm_catalog(xml)
     for name in ('QuestMetadata.local.tsv','QuestMetadata.tsv'):
         candidate=base.with_name(name)
         if candidate.is_file():
             return load_metadata(candidate)
     return load_metadata(Path(__file__).with_name('QuestMetadata.upstream.tsv'))
+
+
+def catalog_giver_matches(metadata,step):
+    """For a realm XML, the giver must exist in the authoritative relation index."""
+    match=getattr(metadata,'giver_matches',None)
+    kind='gameobject' if getattr(step,'giver_type','npc')=='object' else 'creature'
+    return not callable(match) or match(step.quest_id,kind,step.entry)
