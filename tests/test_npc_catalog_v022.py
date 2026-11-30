@@ -194,3 +194,20 @@ class SourceDrivenNpcTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+
+def test_native_level_three_quest_givers_are_not_hidden_by_advisory_order(tmp_path):
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.horde.profile import native_profiles_root
+
+    profile=load_horde_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
+    steps=[s for s in profile.steps if s.kind=='pickup' and s.quest_id in (6395,380,3902)]
+    db=Db({s.entry:(s.world_position,) for s in steps})
+    db.path=tmp_path/'CreatureSpawns.db'
+    state=NS(player=NS(level=3),resources=NS(race_token='Scourge',class_token='MAGE'),
+             quests=(QuestRecord(376,2,False,'The Damned'),
+                     QuestRecord(3901,3,False,'Rattling the Rattlecages')),
+             quest_completions=((363,True),(364,True),(3098,True)))
+    found=nearby_profile_quest_givers(profile=profile,telemetry=state,spawns=db,
+                                    origin=steps[0].world_position,map_id=0)
+    assert {x.entry for x in found} >= {1661,1570,1740}
