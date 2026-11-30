@@ -8,7 +8,7 @@ from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.horde.combat import creature_entry_from_guid
-from wotlkbuddy.live.world_position import passive_creature, observed_race_token, HOSTILE_PLAYER_FACTIONS
+from wotlkbuddy.live.world_position import passive_creature, observed_race_token, creature_relation
 
 
 class ObjectAwareness:
@@ -157,7 +157,8 @@ class ObjectAwareness:
                 template=hint(mob)
                 if template is not None:
                     enemy=template[1]
-                elif mob.faction in HOSTILE_PLAYER_FACTIONS and mob.health is not None and mob.health>0:
+                elif (creature_relation(mob, race_token=race_token) == 'hostile'
+                      and mob.health is not None and mob.health>0):
                     # Live descriptor faction gives a planning hint without
                     # targeting. Do not cast until Lua confirms exact hostility.
                     enemy=Enemy(mob.guid,mob.entry,self.names.get(mob.entry,''),
