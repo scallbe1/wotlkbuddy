@@ -79,3 +79,31 @@ def test_active_journal_does_not_trigger_remote_opportunistic_pickup(monkeypatch
     assert result=={}
     assert discovery.call_args.kwargs['radius']==160
     assert plan.call_args.args[0]==()
+
+
+def test_active_predecessor_is_a_temporary_discovery_hint():
+    from wotlkbuddy.horde.quest_metadata import QuestMetadata, active_predecessor_pending
+    rule = QuestMetadata(3902, 2, 3, 0, 690, 0, 376, 0, 2)
+    assert active_predecessor_pending(rule, {376}, set())
+    assert not active_predecessor_pending(rule, set(), {376})
+    assert not active_predecessor_pending(rule, set(), set())
+
+
+def test_empty_offer_shared_cooldown_between_objective_and_offer_phases(monkeypatch):
+    state=NS(player=NS(guid='p',level=3), quests=[], truncated=False)
+    where=NS(position=Vec3(0,0,0),map_id=0)
+    giver=NS(name='Saltain',entry=1740,distance=10,position=Vec3(10,0,0),source='profile')
+    monkeypatch.setattr(local_offers,'nearby_profile_quest_givers',lambda **kw:[giver])
+    monkeypatch.setattr(local_offers,'profile_object_givers',lambda **kw:[])
+    visit=Mock(return_value=None)
+    monkeypatch.setattr(local_offers,'visit_npc',visit)
+    monkeypatch.setattr(local_offers,'accept_npc_offers',lambda **kw:())
+    from wotlkbuddy.horde import missed_quests
+    monkeypatch.setattr(missed_quests,'recovery_offers',lambda *a,**kw:())
+    monkeypatch.setattr(local_offers,'plan_recovery_offer',lambda *a,**kw:None)
+    memory={}
+    args=dict(profile=None,location=lambda:(state,where),cap=lambda:state,driver=NS(),
+              nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),log=Mock(),now=lambda:100.)
+    assert local_offers.collect_profile_offers(**args,memory=memory)=={'Saltain':()}
+    assert local_offers.collect_profile_offers(**args,recovery_memory=memory)=={}
+    visit.assert_called_once()

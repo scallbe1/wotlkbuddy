@@ -172,10 +172,10 @@ def accept_npc_offers(
                 if state.dialog is not None and state.dialog.kind != 'none':
                     break
             if state.dialog is None or state.dialog.kind == 'none':
-                if (accepted or allowed_quest_ids is not None) and state.dialog is not None and state.dialog.kind=='none':
+                if (accepted or allowed_quest_ids is not None or profile is not None) and state.dialog is not None and state.dialog.kind=='none':
                     # Fresh telemetry and exact NPC identity were verified by
                     # fresh(). A silent NPC after success is not a failed pickup.
-                    log(f'{npc_name}: no further dialogue after {len(accepted)} confirmed pickup(s); continuing')
+                    log(f'{npc_name}: no verifiable offer after {len(accepted)} confirmed pickup(s); deferring')
                     break
                 raise LiveControlError(
                     f'{npc_name}: interaction opened no verifiable quest dialogue')
