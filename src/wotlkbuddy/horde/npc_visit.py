@@ -133,9 +133,13 @@ def _wait_for_patrol_route(*, driver, nav, map_id, dest, rejected, guard_retry,
     return raw
 
 
-def plan_npc_detour(driver,nav,map_id,measured,dest,hazards,rejected,guard,log):
+def plan_npc_detour(driver,nav,map_id,measured,dest,hazards,rejected,guard,log,walk=None,supervise=None):
     if getattr(driver,'vendor_trip_active',False) is True:
-        from wotlkbuddy.horde.vendor_egress import reverse_ingress_path
+        from wotlkbuddy.horde.vendor_egress import reverse_ingress_path,walk_local_escape
+        if walk is not None and supervise is not None:
+            raw=walk_local_escape(driver,nav,measured,dest,hazards,guard,walk,supervise,log)
+            if raw:
+                return raw
         terrain=getattr(driver,'hunt_terrain',None)
         raw=reverse_ingress_path(nav,measured,dest,getattr(terrain,'anchors',[]),hazards,guard)
         if raw:
@@ -374,7 +378,7 @@ def visit_npc(
                     if not hazards:
                         raise EncounterRouteUnavailable(f'NPC visit to {npc_name}: blocking encounter has no verified positions')
                     try:
-                        raw=plan_npc_detour(driver,nav,world.map_id,measured,dest,hazards,rejected,guard_retry,log)
+                        raw=plan_npc_detour(driver,nav,world.map_id,measured,dest,hazards,rejected,guard_retry,log,walk=walk,supervise=supervise)
                         supervise()
                         if raw is None:
                             raw=_wait_for_patrol_route(
