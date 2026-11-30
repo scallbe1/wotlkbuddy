@@ -455,6 +455,7 @@ def free_bag_space(*,driver,**kwargs):
         raise BagSpaceBlocked('Vendor trip already active; refusing nested travel')
     driver.vendor_trip_active=True
     driver.vendor_hearth_attempted=False
+    driver.vendor_escape_origins=[]
     try:
         return _free_bag_space(driver=driver,**kwargs)
     finally:
