@@ -137,6 +137,7 @@ def loot_after_fight(s, *, driver, fresh, clear_remaining_aggro, loot,
     if callable(drain):
         driver.remember_defeated(s)
         s=drain(s)
+        s=fresh(s)  # use the hunt's capture view, not the global journal
     # Loot selected verified add first, while it is still targetable,
     # then try the original objective corpse and other observed dead GUIDs.
     pending = getattr(driver, 'defeated_corpses', None)
