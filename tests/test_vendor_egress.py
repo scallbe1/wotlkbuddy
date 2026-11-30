@@ -62,3 +62,35 @@ def test_verified_reverse_approach_can_leave_field_around_pack():
         dest,[(0,prior)],[Vec3(30,0,0)],lambda:None)
     assert path and prior in path
     assert path[0]==origin and path[-1]==dest
+
+
+def test_short_local_exit_prefers_right_after_backing_up():
+    origin=Vec3(0,0,30)
+    where=NS(map_id=0,position=origin,facing_rad=0.)
+    nav=NS(nearest_point=lambda m,p:p,segment_clear=lambda m,a,b:True)
+    path=vendor_egress.local_escape_path(nav,where,[Vec3(25,0,30)],lambda:None)
+    assert path is not None
+    assert path[1].x==pytest.approx(-3)
+    assert path[2].y==pytest.approx(-6)
+
+
+def test_short_local_exit_checks_other_side_when_right_blocked():
+    where=NS(map_id=0,position=Vec3(0,0,30),facing_rad=0.)
+    nav=NS(nearest_point=lambda m,p:p,segment_clear=lambda m,a,b:b.y>=-0.01)
+    path=vendor_egress.local_escape_path(nav,where,[Vec3(25,0,30)],lambda:None)
+    assert path is not None and path[2].y==pytest.approx(6)
+
+
+def test_local_exit_moves_before_replanning_long_route():
+    where=NS(map_id=0,position=Vec3(0,0,30),facing_rad=0.)
+    dest=Vec3(70,0,30)
+    driver=NS(vendor_escape_origins=[])
+    arrived=NS(map_id=0,position=Vec3(-3,-6,30))
+    nav=NS(nearest_point=lambda m,p:p,segment_clear=lambda m,a,b:True,
+           find_path=Mock(return_value=[arrived.position,dest]))
+    walk=Mock(return_value=NS(stopped_reason='complete'))
+    path=vendor_egress.walk_local_escape(driver,nav,where,dest,[Vec3(25,0,30)],
+        lambda:None,walk,lambda:(None,arrived),Mock())
+    assert path[0]==arrived.position and path[-1]==dest
+    assert len(walk.call_args.args[0])==3
+    nav.find_path.assert_called_once_with(0,arrived.position,dest)
