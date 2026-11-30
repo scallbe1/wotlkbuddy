@@ -76,7 +76,7 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
         delta = _angle(desired - state.world.facing_rad)
         before = state.world
         if abs(delta) > 0.24:
-            duration = min(0.22, max(0.06, abs(delta) / turn_rate * 0.75))
+            duration = min(1.2, max(0.06, abs(delta) / turn_rate * 0.95))
             key = 'turn-right' if delta * right_sign > 0 else 'turn-left'
             pulse(key, duration)
             state.turns += 1
