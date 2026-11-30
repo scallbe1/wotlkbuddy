@@ -277,3 +277,58 @@ def test_continuous_first_aid_defers_remote_trainer(monkeypatch, tmp_path):
     assert report['first_aid_deferred']['distance_yards'] == 1000
     assert 'deferred until nearby quest travel reaches town' in logs[-1]
     assert first_aid.load_memory('GUID-1', 'Aarr', tmp_path) is None
+
+
+def _tier_supply(rank, cloth=0, stock=0, skill=25, cap=75):
+    fabrics = [0]*7
+    counts = [0]*14
+    fabrics[(rank-1)//2] = cloth
+    counts[rank-1] = stock
+    return NS(bandage_rank=rank, cloth_totals=tuple(fabrics),
+              bandage_totals=tuple(counts), first_aid_skill=skill, first_aid_cap=cap)
+
+
+def test_first_aid_reserve_and_fabric_transition():
+    def sale(item, qty, rank, stock):
+        return first_aid.first_aid_sale_allowed(
+            NS(item_id=item, quantity=qty), _tier_supply(rank, stock=stock))
+    assert not sale(2589, 20, 1, 40)
+    assert not sale(2589, 20, 2, 40)
+    assert sale(2589, 20, 3, 0)
+    assert not sale(2592, 20, 3, 40)
+    assert not sale(4306, 20, 3, 40)
+    assert not sale(3530, 20, 3, 39)
+    assert sale(3530, 20, 3, 40)
+    assert not sale(1251, 20, 3, 19)
+    assert sale(1251, 20, 3, 20)
+    assert not sale(3531, 20, 3, 20)
+    assert first_aid.first_aid_sale_allowed(NS(item_id=2589,quantity=20), None) is False
+    assert first_aid.first_aid_sale_allowed(NS(item_id=777,quantity=1), None) is None
+
+
+def test_known_recipe_crafting_verifies_both_inventory_deltas():
+    def state(cloth, stock, skill):
+        return NS(player=NS(guid='test', dead=False, in_combat=False),
+                  mage_supplies=_tier_supply(4, cloth, stock, skill, 150),
+                  resources=NS(free_bag_slots=4))
+    driver = Driver()
+    driver.wow_is_foreground = lambda: True
+    driver.emergency_stop_requested = lambda: False
+    states = iter([state(2, 21, 82), state(0, 22, 83)])
+    final = first_aid.craft_all_cloth(state(4, 20, 81), driver=driver,
+        fresh=lambda *_: next(states), log=lambda _: None)
+    assert driver.chat_log == ['/cast "Heavy Wool Bandage"']*2
+    assert final.mage_supplies.bandage_totals[3] == 22
+
+
+def test_extended_first_aid_supplies_row():
+    from wotlkbuddy.live.codec import _parse_mage_supplies
+    row = ['X','1','1', '0','0','-1','0','0','-1','0','0',
+           '-1','0','0','0','0','5','1251','20','23',
+           '1','25','75', '23','0','0','0','0','0','0',
+           '20',*(['0']*13)]
+    parsed = _parse_mage_supplies(row, None)
+    assert parsed.bandage_rank == 1
+    assert parsed.first_aid_skill == 25 and parsed.first_aid_cap == 75
+    assert parsed.cloth_totals[0] == 23
+    assert parsed.bandage_totals[0] == 20
