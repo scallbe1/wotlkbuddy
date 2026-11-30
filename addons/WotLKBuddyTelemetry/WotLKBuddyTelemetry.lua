@@ -1010,8 +1010,8 @@ local function tickData()
         tostring(bandageQty), tostring(clothCount)}, '\t'))
     -- BEGIN HEARTHSTONE TELEMETRY
     -- Bind map and remaining stone cooldown, from the server's own state.
-    -- The stone's bag slot already exists in bag_candidates; the ride is
-    -- verified through position telemetry, never through this row.
+    -- Hearthstone is not an equippable bag; observe its exact slot separately.
+    -- The ride is verified through position telemetry, never through this row.
     local hearthMap,hearthCd,bindName = -1,-1,''
     if GetBindLocation then
         -- WotLK 3.3.5's native hearth API: GetBindLocation() returns the
@@ -1051,8 +1051,20 @@ local function tickData()
             hearthCd=0
         end
     end
+    local stoneBag,stoneSlot = -1,0
+    if GetContainerItemLink then
+        for bag=0,4 do
+            for slot=1,(GetContainerNumSlots(bag) or 0) do
+                local link=GetContainerItemLink(bag,slot)
+                if link and tonumber(string.match(link,'item:(%d+)'))==6948 then
+                    local _,_,locked=GetContainerItemInfo(bag,slot)
+                    if not locked then stoneBag,stoneSlot=bag,slot end
+                end
+            end
+        end
+    end
     appendLine(table.concat({'HS', tostring(hearthMap),
-        tostring(hearthCd), safe(bindName, 64)}, '\t'))
+        tostring(hearthCd), safe(bindName, 64),stoneBag,stoneSlot}, '\t'))
     -- END HEARTHSTONE TELEMETRY
     -- Fast, observable Fireball input. Never guess an action-bar slot:
     -- export a digit key ONLY when its bound button actually holds the
