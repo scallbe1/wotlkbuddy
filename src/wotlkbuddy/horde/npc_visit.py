@@ -188,6 +188,7 @@ def walk_npc_path(path,budget,*,travel,sample,driver,nav,map_id,log,npc_id,patro
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
         on_threat=patrol_scan if patrol_watch else scan,
         waypoint_spacing=18.,continuous_forward=True,
+        arrival_yards=1.0 if patrol_watch=='chase_open' else 1.8,
         fast_observe=getattr(driver,'fast_travel_observe',None),threat_check_yards=3. if patrol_watch in ('chase','chase_open') else 6.,
         passive_route_scan=not (patrol_leg or patrol_watch))
 
@@ -483,7 +484,7 @@ def target_npc(npc_name, npc_id, owner, capture, driver, sleep, now, log):
     driver.chat('/targetexact ' + npc_name)
     deadline = now() + 7
     while now() < deadline:
-        sleep(.5)
+        sleep(.15)
         s = capture()
         if (s.truncated or s.player.guid != owner or s.player.dead or
                 s.player.in_combat or driver.emergency_stop_requested() or
