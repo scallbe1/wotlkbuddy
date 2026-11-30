@@ -121,7 +121,14 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     from wotlkbuddy.horde.threat_scan import scan_and_clear_hostiles, scan_with_tactical_status
     from wotlkbuddy.horde.encounter import survey_pull
     from wotlkbuddy.live.world_position import fast_travel_observation
-    driver.fast_travel_observe=lambda state,radius: fast_travel_observation(state,pid=pid,radius=radius)
+    def remember_travel(state,radius):
+        where,hazard=fast_travel_observation(state,pid=pid,radius=radius)
+        terrain=getattr(driver,'hunt_terrain',None)
+        if (terrain is not None and not hazard and not state.player.in_combat
+                and not state.player.dead and where.player_guid.lower()==state.player.guid.lower()):
+            terrain.remember(where)
+        return where,hazard
+    driver.fast_travel_observe=remember_travel
     driver.assess_pull = lambda snapshot, entries=(): survey_pull(
         initial=snapshot,capture=cap,driver=driver,
         player_position=lambda s: verified_live_position(s,pid=pid)[1],
