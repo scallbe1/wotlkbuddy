@@ -10,6 +10,23 @@ from wotlkbuddy.horde.missed_quests import offer_retry_due, CATCHUP_RADIUS
 from wotlkbuddy.horde.quest_travel import DISCOVERY_RADIUS, plan_recovery_offer, visit_remote_quest_giver
 
 
+def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log):
+    """One shared acceptance path; only object-specific failures are deferred."""
+    is_object=getattr(giver,'role','quest')=='object'
+    detail=getattr(visited,'dialog',None)
+    try:
+        return accept_npc_offers(npc_name=giver.name,npc_id=giver.entry,
+            capture=cap,driver=driver,max_quests=min(4,slots),profile=profile,log=log,
+            accept_existing_detail=bool(detail and detail.kind=='detail'),
+            **({'object_giver':True} if is_object else
+               {'allowed_quest_ids':recovery.quest_ids} if recovery else {}))
+    except LiveControlError as exc:
+        if not is_object:
+            raise
+        log(f'{giver.name}: object giver stopped: {exc}; deferring')
+        return ()
+
+
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                            hud, set_native_status, log, memory=None, now=monotonic,
                            recovery_memory=None):
@@ -102,23 +119,8 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         else:
             slots=max(0,23-len(cap().quests)) if local else 4
             if slots:
-                if getattr(giver,'role','quest')=='object':
-                    # Object givers cannot be GUID-verified the way creatures
-                    # are; a stopped acceptance defers the object, not the run.
-                    try:
-                        accepted[giver.name]=accept_npc_offers(
-                            npc_name=giver.name,npc_id=giver.entry,
-                            capture=cap,driver=driver,max_quests=min(4,slots),
-                            profile=profile,log=log,object_giver=True,
-                            accept_existing_detail=bool(visited and getattr(visited,'dialog',None) and visited.dialog.kind=='detail'))
-                    except LiveControlError as exc:
-                        log(f'{giver.name}: object giver stopped: {exc}; deferring')
-                        accepted[giver.name]=()
-                else:
-                    accepted[giver.name]=accept_npc_offers(npc_name=giver.name,npc_id=giver.entry,
-                        capture=cap,driver=driver,max_quests=min(4,slots),profile=profile,log=log,
-                        accept_existing_detail=bool(visited and getattr(visited,'dialog',None) and visited.dialog.kind=='detail'),
-                        **({'allowed_quest_ids':recovery.quest_ids} if recovery else {}))
+                accepted[giver.name]=accept_giver(giver,visited,profile=profile,
+                    cap=cap,driver=driver,slots=slots,recovery=recovery,log=log)
         if memo is not None:
             key=(before.player.guid,before.player.level,giver.entry)
             memo[key]=now()
