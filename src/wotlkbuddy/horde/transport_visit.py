@@ -125,7 +125,7 @@ def ride_elevator(*, floor, keyboard, pid, owner, seconds, log):
 
 def walk_with_elevator(route, *, sample, walk, nav, destination, map_id,
                        keyboard, pid, owner, remaining, log, ride=ride_elevator,
-                       now=time.monotonic):
+                       now=time.monotonic, long_delivery=False):
     """Walk to the landing, ride, then freshly plan to the original NPC."""
     if not transport_edges(route):
         return walk(route, remaining)
@@ -158,6 +158,32 @@ def walk_with_elevator(route, *, sample, walk, nav, destination, map_id,
         raise LiveControlError('NPC travel time exhausted after elevator')
     if arrived.position.distance_to(destination) <= 1.8:
         return SimpleNamespace(stopped_reason='complete')
-    continuation = validate_nav_path(nav.find_path(map_id, arrived.position, destination),
-                                     arrived.position, destination, max_step=18.)
-    return walk(continuation, deadline-now())
+    from wotlkbuddy.horde.return_turnin import delivery_legs, fresh_delivery_route
+
+    if not long_delivery:
+        continuation = validate_nav_path(nav.find_path(map_id, arrived.position, destination),
+                                         arrived.position, destination, max_step=18.)
+        return walk(continuation, deadline-now())
+    continuation = fresh_delivery_route(nav, map_id, arrived.position, destination)
+    legs = delivery_legs(continuation)
+    length = sum(a.distance_to(b) for a,b in zip(continuation, continuation[1:]))
+    log(f'Post-elevator delivery: {length:.1f}y over {len(legs)} travel segment(s)')
+    for index, leg in enumerate(legs):
+        remaining = deadline-now()
+        if remaining < 15:
+            return SimpleNamespace(stopped_reason='NPC travel time exhausted after elevator')
+        if index:
+            state, measured = sample()
+            if (state.truncated or state.player.guid != owner or state.player.dead
+                    or state.player.in_combat or measured.map_id != map_id):
+                raise LiveControlError('Unsafe player state before post-elevator delivery segment')
+            offset = measured.position.distance_to(leg[0])
+            if offset > 7:
+                return SimpleNamespace(stopped_reason='Post-elevator segment endpoint not confirmed')
+            if offset > 3:
+                leg = validate_nav_path(nav.find_path(map_id, measured.position, leg[-1]),
+                                        measured.position, leg[-1], max_step=18.)
+        result = walk(leg, min(600, deadline-now()))
+        if result.stopped_reason != 'complete':
+            return result
+    return result
