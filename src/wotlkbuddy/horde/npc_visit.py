@@ -188,7 +188,8 @@ def walk_npc_path(path,budget,*,travel,sample,driver,nav,map_id,log,npc_id,patro
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
         on_threat=patrol_scan if patrol_watch else scan,
         waypoint_spacing=18.,continuous_forward=True,
-        fast_observe=getattr(driver,'fast_travel_observe',None),threat_check_yards=3. if patrol_watch in ('chase','chase_open') else 6.)
+        fast_observe=getattr(driver,'fast_travel_observe',None),threat_check_yards=3. if patrol_watch in ('chase','chase_open') else 6.,
+        passive_route_scan=not (patrol_leg or patrol_watch))
 
 
 def run_npc_leg(driver,npc_name,execute_visit,*,patrol_leg):
