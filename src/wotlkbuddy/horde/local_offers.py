@@ -32,9 +32,11 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         elif local and not any(g.entry==giver.entry for g in near_objects):
             log(f'Object quest giver {giver.name}: on visit cooldown; retrying later')
     if local:
-        # Avoid a vendor/quest ping-pong loop; retry after a cooldown or level gain.
         givers=sorted(givers,key=lambda g:g.distance)
-        givers=[g for g in givers if offer_retry_due(memory,state.player,g.entry,now())]
+    memo=memory if local else recovery_memory
+    if memo is not None:
+        givers=[g for g in givers if offer_retry_due(memo,state.player,g.entry,now())]
+        near_objects=[g for g in near_objects if offer_retry_due(memo,state.player,g.entry,now())]
     recovery=None
     from wotlkbuddy.horde.missed_quests import recovery_offers
     if local and not givers and not near_objects:
@@ -113,14 +115,12 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                         capture=cap,driver=driver,max_quests=min(4,slots),profile=profile,log=log,
                         accept_existing_detail=bool(visited and getattr(visited,'dialog',None) and visited.dialog.kind=='detail'),
                         **({'allowed_quest_ids':recovery.quest_ids} if recovery else {}))
-        if local:
+        if memo is not None:
             key=(before.player.guid,before.player.level,giver.entry)
-            memory[key]=now()
+            memo[key]=now()
             if giver.name in accepted and not accepted[giver.name]:
-                memory[('no_offer',*key)]=now()
+                memo[('no_offer',*key)]=now()
                 log(f'{giver.name}: no matching quest accepted; deferring this NPC for 30 minutes or until level changes')
-        elif recovery and recovery_memory is not None:
-            recovery_memory[(before.player.guid,before.player.level,giver.entry)]=now()
     return accepted
 
 def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
@@ -131,7 +131,7 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
     if not local and args.only in ('all','quests') and db is not None:
         # Persistent per-process memory so continuous runs can walk to
         # distant unaccepted givers (catch-up) without retry ping-pong.
-        recovery_memory=getattr(args,'_recovery_offer_memory',None)
+        recovery_memory=memory if memory is not None else getattr(args,'_recovery_offer_memory',None)
         if recovery_memory is None:
             recovery_memory=args._recovery_offer_memory={}
     if args.only not in ('all','quests') and not (local and memory is not None):
