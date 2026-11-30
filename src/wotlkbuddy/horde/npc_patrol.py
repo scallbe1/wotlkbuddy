@@ -59,7 +59,32 @@ class PatrolTravelTimeout(LiveControlError):
 
 SIGHTING_REASON = 'Verified patrol NPC sighting; stop and reacquire'
 CHASE_LIMIT = 48
-INTERACTION_YARDS = 2.5
+INTERACTION_YARDS = 2.2
+
+
+class PatrolMotion:
+    """Short-lived, exact-GUID motion estimates; never extrapolate stale data."""
+    def __init__(self):
+        self.previous=None
+
+    def destination(self,mob,origin,stamp):
+        point=mob.position
+        prior=self.previous
+        self.previous=(mob.guid,point,stamp)
+        if prior is None or prior[0]!=mob.guid:
+            return point
+        dt=stamp-prior[2]
+        if not .15<=dt<=5:
+            return point
+        dx,dy,dz=point.x-prior[1].x,point.y-prior[1].y,point.z-prior[1].z
+        moved=prior[1].distance_to(point)
+        if moved<.15 or moved/dt>8 or abs(dz)>1.5:
+            return point
+        # Lead by travel time, capped below the stale-destination trigger.
+        # Existing navmesh routing and live reacquisition still validate it.
+        horizon=min(2.,max(.4,origin.distance_to(point)/6.))
+        factor=min(horizon/dt,4./moved)
+        return Vec3(point.x+dx*factor,point.y+dy*factor,point.z+dz*factor)
 
 
 def npc_window_open(state):
@@ -156,6 +181,7 @@ def visit_patrolling_npc(*, points, npc_name, npc_id, pid, owner, map_id,
     chase_walk = walk_chase or walk
     log(f'{npc_name}: searching server patrol ({len(points)} waypoints); separate approach and sweep budgets')
     chase_attempts = 0
+    motion=PatrolMotion()
     checked = 0
     index=0
     interruptions=0
@@ -167,9 +193,10 @@ def visit_patrolling_npc(*, points, npc_name, npc_id, pid, owner, map_id,
             if mob is None or chase_attempts >= CHASE_LIMIT:
                 break
             chase_attempts += 1
+            goal=motion.destination(mob,where.position,now())
             if open_window and mob.position.distance_to(where.position)>6.0:
                 try:
-                    walk_patrol_leg(mob.position,walk=chase_walk,observe=observe,deadline=deadline,
+                    walk_patrol_leg(goal,walk=chase_walk,observe=observe,deadline=deadline,
                                     now=now,log=log,npc_name=npc_name)
                 except PatrolSighting:
                     continue
@@ -195,9 +222,10 @@ def visit_patrolling_npc(*, points, npc_name, npc_id, pid, owner, map_id,
                 if opened is not None:
                     return opened
                 continue
+            goal=motion.destination(current,where.position,now()) if current.position!=mob.position else goal
             log(f'{npc_name}: tracking live target {current.position.distance_to(where.position):.1f}y away')
             try:
-                walk_patrol_leg(current.position,walk=chase_walk,observe=observe,deadline=deadline,
+                walk_patrol_leg(goal,walk=chase_walk,observe=observe,deadline=deadline,
                                 now=now,log=log,npc_name=npc_name)
             except PatrolSighting:
                 continue  # Replan against fresh position, including after combat.
