@@ -12,6 +12,7 @@ from time import monotonic, sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.live.codec import ClientTelemetry
+from wotlkbuddy.live.capture import TransientFrameUnavailable
 from wotlkbuddy.live.control import LiveControlError
 
 HEARTH_ITEM_ID = 6948
@@ -19,7 +20,7 @@ INN_OPTION_KINDS = frozenset({'inn', 'innkeeper'})
 INN_OPTION_TEXT = 'Make this inn your home.'
 RIDE_MIN_DISTANCE = 300.0     # 300 yd is ~50 s on foot vs ~15 s cast-and-land
 RIDE_LANDING_RADIUS = 300.0   # measured distance to the town service that counts
-RIDE_TIMEOUT_SECONDS = 25.0   # 10 s cast plus travel and telemetry margin
+RIDE_TIMEOUT_SECONDS = 30.0   # upper limit, not a fixed post-cast wait
 BIND_TIMEOUT_SECONDS = 8.0
 BIND_CONFIRM_TIMEOUT_SECONDS = 4.0
 # 3.3.5 innkeepers confirm the bind in a second gossip step: "Would you
@@ -147,14 +148,26 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
         f'{walking:.0f}y would otherwise be walked')
     driver.chat(f'/use {bag} {slot}')
     state = first
+    pending_frame_error = None
     deadline = now() + RIDE_TIMEOUT_SECONDS
     while now() < deadline:
-        sleep(1.0)
-        state = capture()
+        sleep(.25)
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise LiveControlError('Escape or focus loss during Hearthstone loading')
+        try:
+            state = capture()
+        except TransientFrameUnavailable as exc:
+            if pending_frame_error is None:
+                log('Hearthstone: waiting for loading screen to clear; no movement input')
+            pending_frame_error = exc
+            continue
+        pending_frame_error = None
         guard(state)
         if state.sequence == first.sequence:
             continue
-        _actual, landed = world_position(state)
+        actual, landed = world_position(state)
+        if actual != _actual:
+            raise LiveControlError('WoW process changed during Hearthstone travel')
         remaining = landed.position.distance_to(dest)
         if state.player.in_combat:
             raise LiveControlError('Combat interrupted Hearthstone travel')
@@ -163,6 +176,8 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
             memory['last_ride'] = now()
             log(f'Hearthstone arrival verified: {remaining:.0f}y from service')
             return state
+    if pending_frame_error is not None:
+        raise LiveControlError('Hearthstone loading timeout: no verified live telemetry; refusing movement') from pending_frame_error
     # Either the stone never fired or it landed at another inn on this map.
     # Forget the bind point until a bind is observed again; walking resumes.
     memory.pop('bind_entry', None)
