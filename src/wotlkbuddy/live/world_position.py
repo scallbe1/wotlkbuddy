@@ -247,7 +247,9 @@ PASSIVE_CRITTERS = frozenset({4075, 32820})  # Rat, Wild Turkey
 # Standard 3.3.5a FactionTemplate: 68/71 Undercity, 83/714 Horde Generic.
 # These have Horde friendly mask and no Horde hostile mask.
 # Never classify this as globally passive or authorize attacks from a hint.
-HORDE_FRIENDLY_TEMPLATES = frozenset({68, 71, 83, 714})
+# Frostwolf Clan 1215: faction group 4, friend mask 4, enemy mask 2
+# (AzerothCore FactionTemplate reference; observed on realm entry 15106).
+HORDE_FRIENDLY_TEMPLATES = frozenset({68, 71, 83, 714, 1215})
 HORDE_RACE_TOKENS = frozenset({'orc', 'scourge', 'undead', 'tauren', 'troll', 'bloodelf'})
 
 
