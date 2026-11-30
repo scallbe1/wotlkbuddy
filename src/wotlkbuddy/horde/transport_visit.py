@@ -56,16 +56,28 @@ def _stage(*, floor, keyboard, read_position, grab, guard, owner, deadline, log)
     raise LiveControlError('Elevator approach alignment did not converge')
 
 
+def _run_staged_ride(*, args, keyboard, pid, start, owner, grab, guard, emit, read_position):
+    """Use the coordinate-guarded upper crossing without camera phase lock."""
+    if args.floor == 'upper':
+        from wotlkbuddy.live.transport_collision import traverse
+        traverse(keyboard=keyboard, read_position=read_position, grab=grab,
+                 guard=guard, owner=owner, emit=emit, seconds=args.seconds,
+                 source_floor='upper')
+        return
+    from wotlkbuddy.live.transport_board import _recovering_ride
+    _recovering_ride(args, keyboard, pid, start, owner, grab, guard, emit)
+
+
 def ride_elevator(*, floor, keyboard, pid, owner, seconds, log):
     """Reuse proven boarding and exit routines in the existing quest process."""
     import mss
     from wotlkbuddy.game.win32 import ProcessMemory
     from wotlkbuddy.live.capture import decode_bgra_frame
-    from wotlkbuddy.live.transport_board import _recovering_ride, _descending_ride
     from wotlkbuddy.live.world_position import observe_world_position
 
     deadline = time.monotonic()+seconds
     terminal = []
+    last_wait_log = float('-inf')
     def guard(snap, expected):
         if (keyboard.emergency_stop_requested() or not keyboard.wow_is_foreground()
                 or snap.truncated or snap.player.guid != expected
@@ -73,9 +85,14 @@ def ride_elevator(*, floor, keyboard, pid, owner, seconds, log):
             raise LiveControlError('Unsafe character state during elevator traversal')
 
     def emit(event, **values):
-        if event != 'wait' and event != 'ride_wait':
-            log(f'Elevator: {event}')
-        terminal.append(event)
+        nonlocal last_wait_log
+        now = time.monotonic()
+        if event not in ('wait', 'ride_wait') or now-last_wait_log >= 2:
+            details = ' '.join(f'{key}={value}' for key, value in values.items())
+            log(f'Elevator: {event} {details}'.rstrip())
+            if event in ('wait', 'ride_wait'):
+                last_wait_log = now
+        terminal[:] = [event]
 
     with mss.mss() as screen, ProcessMemory(pid, writable=False) as memory:
         # The live-tested camera signatures use physical monitor 1.
@@ -98,8 +115,9 @@ def ride_elevator(*, floor, keyboard, pid, owner, seconds, log):
                                seconds=min(120, max(0, deadline-time.monotonic())))
         if args.seconds < 20:
             raise LiveControlError('Elevator travel time budget exhausted')
-        ride = _recovering_ride if floor == 'lower' else _descending_ride
-        ride(args, keyboard, pid, start, owner, grab, guard, emit)
+        _run_staged_ride(args=args, keyboard=keyboard, pid=pid, start=start,
+                         owner=owner, grab=grab, guard=guard, emit=emit,
+                         read_position=read_position)
         destination = 'upper' if floor == 'lower' else 'lower'
         if not terminal or terminal[-1] != f'exited_{destination}':
             reason = terminal[-1] if terminal else 'no result'
