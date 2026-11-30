@@ -166,7 +166,7 @@ def profile_object_givers(*, profile, telemetry: ClientTelemetry,
     """
     if profile is None:
         return ()
-    from wotlkbuddy.horde.quest_metadata import character_tokens, metadata_for, quest_eligible, catalog_giver_matches, nearby_offer_eligible
+    from wotlkbuddy.horde.quest_metadata import character_tokens, metadata_for, quest_eligible, catalog_giver_matches
     race, cls = character_tokens(telemetry)
     metadata = metadata_for(spawns)
     in_journal = {q.quest_id for q in telemetry.quests}
@@ -185,7 +185,7 @@ def profile_object_givers(*, profile, telemetry: ClientTelemetry,
                for prior in profile.steps[:index]):
             continue
         rule = metadata.get(step.quest_id)
-        if not catalog_giver_matches(metadata,step) or not nearby_offer_eligible(rule,telemetry,metadata=metadata,active=in_journal,done=completed):
+        if not catalog_giver_matches(metadata,step) or (rule is not None and not quest_eligible(metadata,rule,telemetry,in_journal,completed)):
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,
