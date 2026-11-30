@@ -108,3 +108,14 @@ def eligible_giver_ids(profile,state,db,giver,map_id):
         and all(condition_value(expr,level=state.player.level,race=race,class_name=cls,
                   map_id=map_id,active_quests=active,completed_quests=done) is True
                 for expr in step.conditions))
+
+
+def prepare_realm_profile(profile,state,current,db,driver,log):
+    profile=augment_profile(profile,state,current,db,log)
+    driver.awareness.names.update({src.entry:src.name
+        for quest in profile.quests for objective in quest.objectives
+        for src in objective.sources if src.kind=='mob' and src.name})
+    driver.awareness.names.update({step.entry:step.npc_name
+        for step in profile.steps if step.entry and step.npc_name})
+    log(f'NPC services and quest profile: {profile.name}; source: {profile.source_path}')
+    return profile
