@@ -21,12 +21,14 @@ def search_spawn_candidates(*, spawns, world, spec, allowed_sources, expected,
                             refresh_rounds, unhittable_positions, failed_navigation,
                             reference_search_points, collect_items, nearest_objective_spawns,
                             distant_objective_spawns, log) -> SpawnSearch:
-    """Search local DB, distant hotspots and explicit references in policy order."""
+    """Search exact local source IDs first, then distant profile/reference camps."""
     nearby = []
+    # Exact authorized source IDs, on the current map, are enough for a
+    # bounded local search. XML hotspots are fallback destinations, not gates.
     for source_entry in allowed_sources:
         nearby.extend(nearest_objective_spawns(
             spawns, entry=source_entry, map_id=world.map_id,
-            origin=world.position, hotspots=spec.hotspots,
+            origin=world.position, hotspots=(),
             radius=360 if refresh_rounds==0 else 600,limit=40))
     nearby=[
         spawn for spawn in nearby
