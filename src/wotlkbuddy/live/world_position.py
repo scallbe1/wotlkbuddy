@@ -236,7 +236,11 @@ class NearbyCreature:
 # 7/15 Creature, 31 Prey, 35 Friendly have no player-hostile mask.
 # Confirmed harmless critter entries cover unavailable descriptor faction.
 # Do not override a conflicting known live faction on a customized server.
-PASSIVE_FACTIONS = frozenset({7, 15, 31, 35})
+# Deployed FactionTemplate.dbc row 32: faction 29, flags 16, group/friend/
+# enemy masks zero, explicit enemy faction 28 (not a player race faction).
+# Neutral predators are not proactive route hazards; live hostile reaction
+# and reactive combat still take precedence, and quest targeting is separate.
+PASSIVE_FACTIONS = frozenset({7, 15, 31, 32, 35})
 PASSIVE_CRITTERS = frozenset({4075, 32820})  # Rat, Wild Turkey
 
 
