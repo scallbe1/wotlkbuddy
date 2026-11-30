@@ -61,8 +61,9 @@ class QuestMetadata:
 
 class QuestCatalog(dict):
     """Index reverse NextQuestID links and exclusive groups once per snapshot."""
-    def __init__(self,rows):
+    def __init__(self,rows,*,authoritative=False):
         super().__init__(rows)
+        self.authoritative=authoritative
         self.previous_links={}
         self.groups={}
         for qid,rule in self.items():
@@ -72,21 +73,22 @@ class QuestCatalog(dict):
                 self.groups.setdefault(rule.exclusive_group,set()).add(qid)
 
     def eligible(self,rule,state,active,done):
-        """Realm-enforced gates only: level and race.
+        """Remote discovery retains its recommended-level preference."""
+        return self.discovery_eligible(rule,state,active,done,recommended_level=True)
 
-        Static upstream chain/class/exclusive-group facts are NOT enforced at
-        runtime because this realm has no chain tables and no class/group
-        columns to match them — the static file can only starve quests that
-        the live NPC offers right now.  A stale example: 'A Rogue's Deal' is
-        quest 590 here, but the upstream chain marks it after legacy quest 8,
-        which this realm treats as an independent duplicate.  Enforcing that
-        link left Calvin Montague un-offerable forever even while he stood in
-        Brill with the quest available.  Quest ORDER remains enforced where it
-        is real: the profile's earlier-same-giver rule (pending turn-ins and
-        profile step order) still gates successors, and every offer is
-        finally validated against live gossip before acceptance.
-        """
-        return rule is not None and rule.character_eligible(state)
+    def discovery_eligible(self,rule,state,active,done,*,recommended_level=False):
+        if rule is None:
+            return True
+        if not rule.character_eligible(state,recommended_level=recommended_level):
+            return False
+        if not self.authoritative:
+            return True
+        # Only local realm exports authorize additional discovery filters.
+        # Missing completion history is unknown, not a permanent blacklist.
+        _,cls=character_tokens(state)
+        if rule.classes and cls in CLASSES and not rule.classes & (1<<(CLASSES[cls]-1)):
+            return False
+        return not active_predecessor_pending(rule,active,done)
 
     def predecessor_ready(self,p,active,done):
         if p<0:
@@ -101,9 +103,11 @@ class QuestCatalog(dict):
         return True
 
 
-def nearby_offer_eligible(rule, state):
-    """Local discovery uses minimum level; the live NPC decides availability."""
-    return rule is None or rule.character_eligible(state, recommended_level=False)
+def nearby_offer_eligible(rule, state, *, metadata=None, active=(), done=()):
+    """Defer confirmed active prerequisites only for authoritative local data."""
+    if isinstance(metadata,QuestCatalog):
+        return metadata.discovery_eligible(rule,state,active,done)
+    return rule is None or rule.character_eligible(state,recommended_level=False)
 
 
 def active_predecessor_pending(rule, active, done):
@@ -136,7 +140,7 @@ def read_quest_metadata(path):
             rows[data.quest_id]=data
     if not rows:
         raise ValueError('Quest metadata export is empty')
-    return QuestCatalog(rows)
+    return QuestCatalog(rows,authoritative=Path(path).name=='QuestMetadata.local.tsv')
 
 
 @lru_cache(maxsize=4)
