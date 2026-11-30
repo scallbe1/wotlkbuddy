@@ -61,3 +61,24 @@ def test_missing_vendor_item_still_rejected():
     q=replace(q,objectives=(*q.objectives,QuestObjective(4,False,'item','Coarse Thread: 0/1')))
     with pytest.raises(LiveControlError,match='objective count mismatch'):
         next_collect_objective(profile,replace(state,quests=(q,)),358)
+
+
+def test_collection_before_object_stage_and_handoff():
+    from wotlkbuddy.horde.gameobject_quests import next_active_gameobject_quest
+    from wotlkbuddy.game.types import Vec3
+    profile,state=graverobbers()
+    item=profile.quests[0].objectives[-1]
+    obj=ObjectiveSpec('UseObject',178090,1,(),(Vec3(10,0,0),))
+    definition=replace(profile.quests[0],objectives=(item,obj))
+    profile=replace(profile,quests=(definition,),steps=tuple(
+        OrderStep('objective',quest_id=358,entry=o.entry,objective_type=o.kind,count=o.count)
+        for o in (item,obj)))
+    q=replace(state.quests[0],objectives=(QuestObjective(1,False,'item','Embalming Ichor: 4/8'),
+                                        QuestObjective(2,False,'object','Buried: 0/1')))
+    state=replace(state,quests=(q,))
+    assert next_collect_objective(profile,state,358)[0]==item
+    assert next_active_gameobject_quest(profile,state,map_id=0) is None
+    q=replace(q,objectives=(QuestObjective(1,True,'item','Embalming Ichor: 8/8'),q.objectives[1]))
+    state=replace(state,quests=(q,),tracked_item_count=8)
+    assert next_collect_objective(profile,state,358) is None
+    assert next_active_gameobject_quest(profile,state,map_id=0).objective_index==2

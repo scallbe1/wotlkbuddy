@@ -220,6 +220,10 @@ class QuestSession:
             if report.get('levels_gained_this_run', 0) and level != self.train_level:
                 self.train(cycle, level)
             return False
+        if report.get('objective_stage_complete'):
+            self.steps.append({'cycle':cycle,'action':'objective_stage_complete',
+                               **report['objective_stage_complete']})
+            return False
         if report.get('deferred_turnin'):
             self.steps.append({'cycle':cycle,'action':'deferred_turnin',
                                **report['deferred_turnin']})

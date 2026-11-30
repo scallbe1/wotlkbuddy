@@ -52,9 +52,11 @@ def collect_samuel_remains(
     quest=next((q for q in original.quests if q.quest_id==MARLA_QUEST_ID),None)
     matching=next((q for q in profile.quests if q.quest_id==MARLA_QUEST_ID),None)
     if (quest is None or quest.complete or matching is None or
-            len(matching.objectives)!=1 or
-            matching.objectives[0].kind!='UseObject' or
-            matching.objectives[0].entry!=MARLA_GRAVE_ENTRY):
+            not any(o.kind=='UseObject' and o.entry==MARLA_GRAVE_ENTRY
+                    for o in matching.objectives) or
+            any(not (o.kind=='UseObject' and o.entry==MARLA_GRAVE_ENTRY or
+                     o.kind=='CollectItem' and o.entry==REMAINS_ITEM_ID and o.count==1)
+                for o in matching.objectives)):
         raise LiveControlError('Marla prerequisite not confirmed by active XML/journal')
     driver.chat(f'/wbttrack {REMAINS_ITEM_ID}')
     latest=capture()

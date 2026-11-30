@@ -119,6 +119,9 @@ def next_active_gameobject_quest(
             if (spec.kind!=step.objective_type or spec.entry!=step.entry or
                     spec.count!=step.count or observed.done):
                 continue
+            if spec.kind=='UseObject' and any(not earlier.done for earlier in
+                    quest.objectives[:definition.objectives.index(spec)]):
+                continue
             progress=objective_progress(observed.description)
             if progress is not None and progress[1]!=spec.count:
                 continue
