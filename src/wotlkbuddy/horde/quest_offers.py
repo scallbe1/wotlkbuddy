@@ -240,7 +240,10 @@ def accept_npc_offers(
             log(f'Accepted {observed_title!r} (quest {step.quest_id}) — '
                 'journal confirmed from direct NPC detail')
             state = dismiss()
-            continue
+            # A direct detail is a single observed offer, not evidence of
+            # another available quest. Rediscover later using a fresh journal.
+            log(f'{npc_name}: direct offer handled; resuming quest progression')
+            break
         if state.dialog.kind not in ('gossip', 'greeting'):
             if state.dialog.kind in ('progress', 'reward', 'detail'):
                 # An active quest's objective/turn-in panel has no *available*
@@ -356,6 +359,11 @@ def accept_npc_offers(
         # next offer. Otherwise Interact can open an active quest progress panel
         # and leave that panel over a *different* NPC's gossip window.
         state = dismiss()
+        if profile is not None and len(visible)==1:
+            # Do not open a speculative progress window simply because a
+            # future profile pickup has not yet been completed.
+            log(f'{npc_name}: final observed eligible menu offer handled; resuming quest progression')
+            break
     # Whether we accepted zero or four quests, finish with no quest UI open.
     if state.dialog is not None and state.dialog.kind != 'none':
         dismiss()
