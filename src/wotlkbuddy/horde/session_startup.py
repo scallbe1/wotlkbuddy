@@ -121,7 +121,8 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     from wotlkbuddy.horde.threat_scan import scan_and_clear_hostiles, scan_with_tactical_status
     from wotlkbuddy.horde.encounter import survey_pull
     from wotlkbuddy.live.world_position import fast_travel_observation
-    driver.fast_travel_observe=lambda state,radius: fast_travel_observation(state,pid=pid,radius=radius)
+    from wotlkbuddy.horde.vendor_egress import remember_travel_observer
+    driver.fast_travel_observe=remember_travel_observer(driver,lambda state,radius:fast_travel_observation(state,pid=pid,radius=radius))
     driver.assess_pull = lambda snapshot, entries=(): survey_pull(
         initial=snapshot,capture=cap,driver=driver,
         player_position=lambda s: verified_live_position(s,pid=pid)[1],

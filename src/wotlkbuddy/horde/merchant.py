@@ -449,7 +449,19 @@ def sell_at_verified_merchant(
             driver.chat('/click MerchantFrameCloseButton')
 
 
-def free_bag_space(
+def free_bag_space(*,driver,**kwargs):
+    """Own one vendor trip, including its defensive combat callbacks."""
+    if getattr(driver,'vendor_trip_active',False) is True:
+        raise BagSpaceBlocked('Vendor trip already active; refusing nested travel')
+    driver.vendor_trip_active=True
+    driver.vendor_hearth_attempted=False
+    try:
+        return _free_bag_space(driver=driver,**kwargs)
+    finally:
+        driver.vendor_trip_active=False
+
+
+def _free_bag_space(
     *, profile: HordeProfile, profiles_root: str, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav, spawns,
     min_free_slots: int = 3,
@@ -468,10 +480,20 @@ def free_bag_space(
     real_pid, world = verified_live_position(initial, pid=pid)
     if real_pid != pid:
         raise LiveControlError('WoW process changed during vendor routing')
-    options = nearby_service_npcs(
-        profile=profile, spawns=spawns, origin=world.position,
-        map_id=world.map_id, role='merchant',
-        profiles_root=profiles_root, radius=600)
+    def catalog(origin,map_id):
+        return nearby_service_npcs(profile=profile,spawns=spawns,origin=origin,
+            map_id=map_id,role='merchant',profiles_root=profiles_root,radius=600)
+    from wotlkbuddy.horde.vendor_egress import vendor_hearth
+    def position(state):
+        return verified_live_position(state,pid=pid)
+    options=catalog(world.position,world.map_id)
+    if vendor_hearth(state=initial,where=world,options=options,catalog=catalog,
+            spawns=spawns,driver=driver,capture=capture,world_position=position,log=log):
+        initial=capture()
+        real_pid,world=position(initial)
+        if real_pid!=pid or initial.player.dead or initial.player.in_combat:
+            raise LiveControlError('Unsafe player state after vendor Hearthstone')
+        options=catalog(world.position,world.map_id)
     if not options:
         raise EncounterRouteUnavailable(
             'Full bags: no merchant named by Horde XML and verified in '
@@ -497,6 +519,17 @@ def free_bag_space(
                     driver.emergency_stop_requested() or not driver.wow_is_foreground()):
                 raise LiveControlError('Unsafe state after merchant interaction failure') from exc
             log(str(exc))
+            actual,here=position(s)
+            if actual!=pid:
+                raise LiveControlError('WoW PID changed during vendor recovery')
+            if vendor_hearth(state=s,where=here,options=options,catalog=catalog,
+                    spawns=spawns,driver=driver,capture=capture,world_position=position,
+                    log=log,blocked=True):
+                # Restart selection at the real landing position, not the
+                # stale list of merchants near the original field.
+                return _free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
+                    capture=capture,driver=driver,nav=nav,spawns=spawns,
+                    min_free_slots=min_free_slots,raise_cash=raise_cash,force_sale=force_sale,log=log)
             if raise_cash and s.resources.free_bag_slots>=3:
                 log('Optional cash sale deferred; continuing with existing funds')
                 return None

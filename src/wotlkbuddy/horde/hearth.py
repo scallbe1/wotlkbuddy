@@ -115,7 +115,7 @@ def _ready(state: ClientTelemetry, memory: dict, map_id: int) -> bool:
 def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetry],
                      driver, world_position, log: Callable[[str], None],
                      sleep: Callable[[float], None] = real_sleep,
-                     now=monotonic) -> ClientTelemetry:
+                     now=monotonic, blocked_route=False) -> ClientTelemetry:
     """Stone to the bound town, then verify arrival near the service point."""
     first = capture()
     guid = first.player.guid
@@ -132,7 +132,7 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
     if where.map_id != memory.get('bind_map'):
         raise HearthRideUnavailable('Stone is not bound to this map')
     walking = where.position.distance_to(dest)
-    if walking <= RIDE_MIN_DISTANCE:
+    if walking <= RIDE_MIN_DISTANCE and not blocked_route:
         raise HearthRideUnavailable(f'Only {walking:.0f}y to walk; stone skipped')
     slot_info = stone_slot(first)
     if slot_info is None or not _ready(first, memory, where.map_id):
@@ -151,7 +151,10 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
             continue
         _actual, landed = world_position(state)
         remaining = landed.position.distance_to(dest)
-        if landed.map_id == where.map_id and remaining <= RIDE_LANDING_RADIUS:
+        if state.player.in_combat:
+            raise LiveControlError('Combat interrupted Hearthstone travel')
+        if (landed.map_id == where.map_id and remaining <= RIDE_LANDING_RADIUS
+                and landed.position.distance_to(where.position)>50 and remaining<walking-25):
             memory['last_ride'] = now()
             log(f'Hearthstone arrival verified: {remaining:.0f}y from service')
             return state
