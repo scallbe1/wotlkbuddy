@@ -59,7 +59,8 @@ class PatrolTravelTimeout(LiveControlError):
 
 SIGHTING_REASON = 'Verified patrol NPC sighting; stop and reacquire'
 CHASE_LIMIT = 48
-INTERACTION_YARDS = 2.2
+INTERACTION_YARDS = 3.5
+PRESELECT_YARDS = 18.0
 
 
 class PatrolMotion:
@@ -98,8 +99,8 @@ def open_patrol_window(state, *, observe, driver, npc_name, target_guid, sleep, 
         raise LiveControlError('Unexpected pre-existing NPC window during patrol acquisition')
     driver.interact()
     deadline=now()+2.5
-    for _ in range(12):
-        sleep(.2)
+    for _ in range(24):
+        sleep(.1)
         latest,_=observe()
         if latest.player.target_guid.lower()!=target_guid.lower():
             if npc_window_open(latest):
@@ -194,7 +195,7 @@ def visit_patrolling_npc(*, points, npc_name, npc_id, pid, owner, map_id,
                 break
             chase_attempts += 1
             goal=motion.destination(mob,where.position,now())
-            if open_window and mob.position.distance_to(where.position)>6.0:
+            if open_window and mob.position.distance_to(where.position)>PRESELECT_YARDS:
                 try:
                     walk_patrol_leg(goal,walk=chase_walk,observe=observe,deadline=deadline,
                                     now=now,log=log,npc_name=npc_name)
@@ -203,13 +204,19 @@ def visit_patrolling_npc(*, points, npc_name, npc_id, pid, owner, map_id,
                 except EncounterRouteUnavailable:
                     break
                 continue
+            already_selected=state.player.target_guid.lower()==mob.guid.lower()
             try:
-                selected = state if state.player.target_guid.lower() == mob.guid.lower() else target_npc(
+                selected = state if already_selected else target_npc(
                     npc_name,npc_id,owner,capture,driver,sleep,now,log)
             except NpcTargetUnavailable:
                 break
-            state, where = observe()
-            current = nearby_npc(state,where,driver,npc_id)
+            # Already selected: use the just-measured range immediately.
+            # Targeting itself can take a second, so refresh only if it changed.
+            if not already_selected:
+                state, where = observe()
+                current = nearby_npc(state,where,driver,npc_id)
+            else:
+                current = mob
             if (current is None or current.guid.lower()!=selected.player.target_guid.lower()
                     or state.player.target_guid.lower()!=current.guid.lower()):
                 break
