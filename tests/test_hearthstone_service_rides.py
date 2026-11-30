@@ -598,3 +598,65 @@ def test_actual_hearthstone_slot_is_independent_of_equippable_bags():
 def test_invalid_hearthstone_slot_rejected():
     with unittest.TestCase().assertRaises(TelemetryError):
         parse_payload(_BASE + b'HS\t0\t0\tBrill\t5\t37\n', 2)
+
+
+def test_hearth_loading_frames_then_immediate_arrival():
+    from wotlkbuddy.live.capture import TransientFrameUnavailable
+    from unittest.mock import Mock
+    driver=FakeDriver()
+    clock=FakeClock(step=.5)
+    cap=Mock(side_effect=[state(1),TransientFrameUnavailable('loading'),
+                          TransientFrameUnavailable('loading'),state(2)])
+    positions=iter([location(-5,-942),location(2270,290)])
+    pauses=[]
+    result=ride_hearthstone(dest=Ride.dest,memory={'bind_entry':5688,'bind_map':0},
+        capture=cap,driver=driver,world_position=lambda s:(1,next(positions)),
+        log=lambda s:None,sleep=pauses.append,now=clock)
+    assert result.sequence==2
+    assert cap.call_count==4
+    assert pauses==[.25,.25,.25]
+    assert driver.sent==['/use 0 5']
+    assert clock.value<5
+
+
+def test_hearth_loading_timeout_cannot_resume_walking():
+    from wotlkbuddy.live.capture import TransientFrameUnavailable
+    from wotlkbuddy.live.control import LiveControlError
+    from unittest.mock import Mock
+    driver=FakeDriver()
+    cap=Mock(side_effect=[state(1)]+[TransientFrameUnavailable('loading')]*40)
+    with unittest.TestCase().assertRaisesRegex(LiveControlError,'loading timeout'):
+        ride_hearthstone(dest=Ride.dest,memory={'bind_entry':5688,'bind_map':0},
+            capture=cap,driver=driver,world_position=lambda s:(1,location(-5,-942)),
+            log=lambda s:None,sleep=lambda s:None,now=FakeClock(step=5))
+    assert driver.sent==['/use 0 5']
+
+
+def test_hearth_loading_does_not_mask_malformed_payload():
+    from unittest.mock import Mock
+    cap=Mock(side_effect=[state(1),TelemetryError('valid checksum but invalid record')])
+    with unittest.TestCase().assertRaisesRegex(TelemetryError,'invalid record'):
+        ride_hearthstone(dest=Ride.dest,memory={'bind_entry':5688,'bind_map':0},
+            capture=cap,driver=FakeDriver(),world_position=lambda s:(1,location(-5,-942)),
+            log=lambda s:None,sleep=lambda s:None,now=FakeClock())
+    assert cap.call_count==2
+
+
+def test_hearth_loading_keeps_escape_and_focus_guards():
+    from wotlkbuddy.live.capture import TransientFrameUnavailable
+    from wotlkbuddy.live.control import LiveControlError
+    from unittest.mock import Mock
+    driver=FakeDriver()
+    def missing():
+        driver._foreground=False
+        raise TransientFrameUnavailable('loading')
+    cap=Mock(side_effect=[state(1),TransientFrameUnavailable('loading')])
+    def capture():
+        if cap.call_count==1:
+            cap()
+        return missing() if cap.call_count>=2 else cap()
+    with unittest.TestCase().assertRaisesRegex(LiveControlError,'focus loss'):
+        ride_hearthstone(dest=Ride.dest,memory={'bind_entry':5688,'bind_map':0},
+            capture=capture,driver=driver,world_position=lambda s:(1,location(-5,-942)),
+            log=lambda s:None,sleep=lambda s:None,now=FakeClock())
+    assert driver.sent==['/use 0 5']
