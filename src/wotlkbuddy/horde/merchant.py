@@ -518,6 +518,17 @@ def _free_bag_space(
                     driver.emergency_stop_requested() or not driver.wow_is_foreground()):
                 raise LiveControlError('Unsafe state after merchant interaction failure') from exc
             log(str(exc))
+            actual,here=position(s)
+            if actual!=pid:
+                raise LiveControlError('WoW PID changed during vendor recovery')
+            if vendor_hearth(state=s,where=here,options=options,catalog=catalog,
+                    spawns=spawns,driver=driver,capture=capture,world_position=position,
+                    log=log,blocked=True):
+                # Restart selection at the real landing position, not the
+                # stale list of merchants near the original field.
+                return _free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
+                    capture=capture,driver=driver,nav=nav,spawns=spawns,
+                    min_free_slots=min_free_slots,raise_cash=raise_cash,force_sale=force_sale,log=log)
             if raise_cash and s.resources.free_bag_slots>=3:
                 log('Optional cash sale deferred; continuing with existing funds')
                 return None
