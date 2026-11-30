@@ -243,3 +243,45 @@ def test_upper_staging_keeps_existing_precision():
     assert staging_pulse(world(Vec3(point.x + .42, point.y, point.z), facing),
                          'upper') is not None
     assert staging_pulse(world(point, facing + .08), 'upper') is not None
+
+
+def test_long_delivery_continues_in_bounded_segments_after_ascent():
+    from wotlkbuddy.horde.return_turnin import DELIVERY_LEG_YARDS
+
+    start, _ = APPROACHES['lower']
+    exit_point = Vec3(1596.305, 280.635, 55.242)
+    destination = Vec3(2305.91, 265.16, 38.75)
+    # A plausible Detour detour longer than the old 800-yard limit.
+    raw = [exit_point, Vec3(1600, 80, 55.242),
+           Vec3(2305, 80, 38.75), destination]
+    route = [start, DOWN, MID, UP, destination]
+    snap = SimpleNamespace(truncated=False, player=SimpleNamespace(
+        guid='test', dead=False, in_combat=False))
+    current = [start]
+    walks, rides = [], []
+
+    def ride(**kw):
+        rides.append(kw['floor'])
+        current[0] = exit_point
+
+    def walk(path, budget):
+        assert path[0].distance_to(current[0]) <= 3
+        length = sum(a.distance_to(b) for a,b in zip(path,path[1:]))
+        assert length <= DELIVERY_LEG_YARDS + .01
+        assert 0 < budget <= 600
+        walks.append(path[-1])
+        current[0] = path[-1]
+        return SimpleNamespace(stopped_reason='complete')
+
+    def plan(map_id, a, b):
+        assert (map_id, a, b) == (0, exit_point, destination)
+        return raw
+
+    result = walk_with_elevator(route, sample=lambda: (snap, world(current[0])),
+        walk=walk, nav=SimpleNamespace(find_path=plan), destination=destination,
+        map_id=0, keyboard=None, pid=1, owner='test', remaining=600,
+        log=lambda _: None, ride=ride, now=lambda: 0, long_delivery=True)
+    assert rides == ['lower']
+    assert len(walks) >= 3
+    assert walks[-1] == destination
+    assert result.stopped_reason == 'complete'
