@@ -111,6 +111,8 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
         log(f'Detour approaching target location via {len(legs)-1} longer legs'
             + (f' (height replan {height_replans}; progress-based)' if camp_transit and height_replans
                else f' (height replan {height_replans}/{height_limit})' if height_replans else ''))
+        # A long prevalidated escape corridor is transit, not a final precision approach.
+        smooth_corridor = not precise or (len(legs) >= 4 and remaining_xy >= 15)
         kb = getattr(driver, 'keyboard', driver)
         def sample():
             snap = capture()
@@ -129,7 +131,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
                 distance_status=getattr(driver,'set_navigation_distance',None),
                         progress=log, on_aggro=getattr(driver, 'on_aggro', None),
                         on_threat=getattr(driver, 'scan_hostiles', None),
-                        waypoint_spacing=5.0 if precise else 18.0, continuous_forward=not precise,
+                        waypoint_spacing=5.0 if precise else 18.0, continuous_forward=smooth_corridor,
                         arrival_yards=1.0 if precise else 1.8,
                         fast_observe=getattr(driver,'fast_travel_observe',None),
                         # Open-road legs scan passively while walking (the
@@ -137,7 +139,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
                         # scans every leg cost ~1s per 15y). Precise camp
                         # approaches keep the full stop-and-scan behaviour.
                         threat_check_yards=14.0 if not precise else 6.0,
-                        passive_route_scan=not precise))
+                        passive_route_scan=smooth_corridor))
         out = fresh(s)
         if report.stopped_reason == 'complete':
             return out

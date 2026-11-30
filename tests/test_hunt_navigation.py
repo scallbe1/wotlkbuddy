@@ -104,3 +104,15 @@ def test_precise_camp_approach_keeps_stopping_threat_scans():
     assert kwargs['passive_route_scan'] is False
     assert kwargs['threat_check_yards'] == 6.0
     assert kwargs['continuous_forward'] is False
+
+
+def test_long_prevalidated_corridor_uses_continuous_motion_with_precise_arrival():
+    state,args=context(Vec3(0,0,0))
+    path=[Vec3(x,0,0) for x in range(0,41,5)]
+    args['travel'].return_value=NS(stopped_reason='complete')
+    navigate_hunt(state,path[-1],approach_path=path,**args)
+    kwargs=args['travel'].call_args.kwargs
+    assert kwargs['continuous_forward'] is True
+    assert kwargs['passive_route_scan'] is True
+    assert kwargs['arrival_yards']==1.0
+    assert kwargs['waypoint_spacing']==5.0

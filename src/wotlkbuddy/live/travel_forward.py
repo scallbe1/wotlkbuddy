@@ -5,6 +5,7 @@ from math import atan2, hypot, pi
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
+from wotlkbuddy.live.travel_lookahead import corner_aim
 
 
 def _distance_xy(a: Vec3, b: Vec3) -> float:
@@ -198,16 +199,17 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
                     reason='ghost movement diverged from waypoint'
                     break
                 last_distance=distance
-                error=_angle(atan2(target.y-pos.y,target.x-pos.x)-pos.facing_rad)
+                aim=corner_aim(waypoints,index,pos.position,tolerance) if living else target
+                error=_angle(atan2(aim.y-pos.y,aim.x-pos.x)-pos.facing_rad)
                 if abs(error)>.40:
                     break
                 if turn_key is None and abs(error)>.075:
                     turn_key=_MOVEMENT_SCANCODES['turn-right' if error*right_sign>0 else 'turn-left']
                     travel_input.key_down(turn_key)
-                    turn_end=now()+min(.09,max(.035,abs(error)/turn_rate*.70))
+                    turn_end=now()+min(.14 if living else .09,max(.035,abs(error)/turn_rate*(.90 if living else .70)))
                     steering+=1
                 last=pos
-                next_read=now()+(.12 if living else .06)
+                next_read=now()+(.09 if living else .06)
             sleep(.03)
     except (OSError,ValueError,RuntimeError) as exc:
         if isinstance(exc,LiveControlError):
