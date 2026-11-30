@@ -196,16 +196,16 @@ def test_other_vertical_edges_in_discarded_route_do_not_hide_known_shaft():
     assert elevator_source([upper,lower,upper],upper,upper,0) is None
 
 
-def test_staged_upper_ride_uses_coordinate_traversal_without_camera_phase(monkeypatch):
+def test_staged_upper_ride_uses_centered_descent_without_camera_phase(monkeypatch):
     from wotlkbuddy.horde.transport_visit import _run_staged_ride
-    from wotlkbuddy.live import transport_board, transport_collision
+    from wotlkbuddy.live import transport_board, transport_descent
 
     def forbidden(*args, **kwargs):
         raise AssertionError('Upper quest travel must not depend on camera phase lock')
 
     calls = []
     monkeypatch.setattr(transport_board, '_descending_ride', forbidden)
-    monkeypatch.setattr(transport_collision, 'traverse', lambda **kw: calls.append(kw))
+    monkeypatch.setattr(transport_descent, 'traverse_descent', lambda **kw: calls.append(kw))
     point, facing = APPROACHES['upper']
     start = world(point, facing)
     args = SimpleNamespace(floor='upper', seconds=90, enable_input=True)
@@ -214,11 +214,9 @@ def test_staged_upper_ride_uses_coordinate_traversal_without_camera_phase(monkey
                      grab=forbidden, guard=forbidden, emit=forbidden,
                      read_position=read_position)
     assert len(calls) == 1
-    assert calls[0]['source_floor'] == 'upper'
     assert calls[0]['seconds'] == 90
     assert calls[0]['read_position']() is start
     assert calls[0]['owner'] == 'test'
-    assert not calls[0].get('resume_attached', False)
 
 
 def test_staged_lower_ride_preserves_existing_recovery(monkeypatch):
