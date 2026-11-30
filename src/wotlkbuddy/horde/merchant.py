@@ -100,12 +100,17 @@ def safe_sale_candidates(
                 retain.add(a.item_id)
     from wotlkbuddy.combat.consumables import HEALING_POTIONS
     essentials={6948,2455,3385,3827,6149,13443,13444,22832,33448,
-                2589,1251}  # 2589 linen cloth, 1251 linen bandage: the
-    # first aid pipeline consumes these; a vendor sale would undo that work.
+                }
+    from wotlkbuddy.horde.first_aid import first_aid_sale_allowed
     for item in state.merchant_items:
         if item.vendor_price<=0 or item.item_id in HEALING_POTIONS or item.item_id in essentials:
             continue
         if item.item_id in protected_item_ids or item.item_id in retain or item.quest_flag != 0 or item.locked:
+            continue
+        aid_sale = first_aid_sale_allowed(item, getattr(state, 'mage_supplies', None))
+        if aid_sale is not None:
+            if aid_sale:
+                allowed.append(item)
             continue
         if protect_upgrades and item.equip_loc.startswith('INVTYPE_') and not state.gear_scan_complete:
             continue
