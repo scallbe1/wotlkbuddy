@@ -310,6 +310,13 @@ class QuestSession:
                 offers = self.guarded_phase('quests', cycle)
                 if offers is not None:
                     self.handle_offers(offers, cycle)
+                # An interrupted objective phase never proved the journal
+                # exhausted. An empty catch-up sweep is not a terminal result.
+                if self.reason == 'no_supported_objectives_or_reachable_quest_offers':
+                    log_console('No new quest offers after interrupted objective; refreshing active journal next cycle')
+                    self.reason = 'cycle_limit'
+                if self.reason != 'cycle_limit':
+                    break
                 continue
             if self.handle_objectives(report, cycle):
                 offers = self.guarded_phase('quests', cycle)
