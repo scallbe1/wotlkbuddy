@@ -175,3 +175,50 @@ def test_reverse_attached_exit_clears_lower_door(monkeypatch):
     assert events[-1] == 'exited_lower'
     assert keys == [('down', route.LEFT), ('up', route.LEFT),
                     ('down', route.FORWARD), ('up', route.FORWARD)]
+
+
+def test_upper_world_doorway_corrects_reported_drift_with_hysteresis():
+    heading = 1.5984014
+    for x in (1595.5697, 1595.0961, 1594.585, 1594.383):
+        observed = pos(x, 281.05, 55.2408, heading)
+        assert route.route_region(observed, 'upper') == 'upper'
+        assert route.next_key(observed, 'upper', source_floor='upper') == route.RIGHT
+    assert route.next_key(pos(1596.55, 281, 55.24, heading), 'upper',
+                          source_floor='upper') == route.FORWARD
+    assert route.next_key(pos(1596.55, 281, 55.24, heading), 'upper',
+                          correcting=True, source_floor='upper') == route.LEFT
+    assert route.next_key(pos(1596.30, 281, 55.24, heading), 'upper',
+                          correcting=True, source_floor='upper') == route.FORWARD
+    assert route.next_key(pos(1597.0, 303, -41.42, heading), 'lower',
+                          source_floor='upper') == route.LEFT
+    # Do not treat the unexpected low local Z in the failed live run as a deck.
+    assert route.route_region(pos(1.6696, -1.6425, -1.68345, 3.1779), 'upper') == 'unknown'
+
+
+def test_upper_crossing_releases_forward_and_recenters_before_boarding(monkeypatch):
+    start = pos(1596.15, 277, 55.24, 1.5984)
+    drift = pos(1594.383, 281.0828, 55.2408, 1.5984)
+    correcting = pos(1595.8, 281.08, 55.24, 1.5984)
+    centered = pos(1596.1, 281.08, 55.24, 1.5984)
+    deck = pos(1.5, 0.1, -.464, 3.1779)
+    lip = pos(1596.15, 303, -41.42, 1.5984)
+    clear = pos(1596.15, 305.2, -41.42, 1.5984)
+    samples = iter([start, start, drift, correcting, centered, deck, lip, clear])
+    events, keys = [], []
+    clock = [0.]
+    monkeypatch.setattr(route, 'time', SimpleNamespace(
+        monotonic=lambda: clock[0],
+        sleep=lambda dt: clock.__setitem__(0, clock[0]+dt)))
+    keyboard = SimpleNamespace(
+        emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+        key_down=lambda k: keys.append(('down', k)),
+        key_up=lambda k: keys.append(('up', k)))
+    route.traverse(keyboard=keyboard, read_position=lambda: next(samples),
+                   grab=lambda: (None, None, None, None), guard=lambda *_: None,
+                   owner='test', emit=lambda event, **_: events.append(event),
+                   seconds=60, source_floor='upper')
+    assert 'boarded_transport' in events
+    assert events[-1] == 'exited_lower'
+    assert keys == [('down', route.FORWARD), ('up', route.FORWARD),
+                    ('down', route.RIGHT), ('up', route.RIGHT),
+                    ('down', route.FORWARD), ('up', route.FORWARD)]

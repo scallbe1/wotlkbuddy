@@ -41,7 +41,14 @@ def route_region(pos, source_floor='lower'):
 
 
 def next_key(pos, region, correcting=False, source_floor='lower'):
-    """Use a lateral correction rather than abandon a viable deck crossing."""
+    """Recenter on the world-space doorway as well as the transport deck."""
+    if region in ('upper', 'lower') and source_floor == 'upper':
+        # Facing +Y: strafe right increases world X. Release forward while
+        # correcting so door collision cannot keep pushing us sideways.
+        # Hysteresis avoids switching keys for small telemetry variations.
+        offset = pos.x - 1596.15
+        if abs(offset) > (.25 if correcting else .50):
+            return RIGHT if offset < 0 else LEFT
     if region == 'deck' and abs(pos.y) > (.65 if correcting else 1.25):
         return RIGHT if (pos.y > 0) == (source_floor == 'lower') else LEFT
     return FORWARD
