@@ -1,4 +1,9 @@
 """Conservative stage ordering for mixed profile objectives."""
+from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+
+
+class UnsupportedMixedObjective(EncounterRouteUnavailable):
+    """Defer the affected quest instead of terminating continuous progression."""
 
 
 def collection_stage_allowed(definition,journal,other_specs,other_rows):
