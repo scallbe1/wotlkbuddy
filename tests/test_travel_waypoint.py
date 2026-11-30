@@ -82,3 +82,16 @@ def test_calibrated_quarter_turn_uses_one_hold_then_forward():
     assert [c.args[0] for c in commands] == ['turn-left', 'forward']
     assert .48 < commands[0].args[1] < .52
     assert state.turns == 1
+
+
+def test_living_ledge_drop_requires_fresh_route_not_blind_backtrack():
+    from wotlkbuddy.horde.hunt_routes import encounter_displaced_route, recoverable_hunt_failure
+    state = WaypointState(object(), position(z=104, facing=1), 0, 0)
+    landed = (object(), position(x=2.5, z=99, facing=.15))
+    args = context(sample=Mock(return_value=landed), checked=Mock(return_value=landed))
+    with pytest.raises(LiveControlError, match='Terrain drop during turn') as error:
+        execute_waypoint(state, Vec3(10, 0, 104), **args)
+    assert state.world is landed[1]
+    assert encounter_displaced_route(error.value) and recoverable_hunt_failure(error.value)
+    args['recover_collision'].assert_not_called()
+    assert args['pulse'].call_count == 1
