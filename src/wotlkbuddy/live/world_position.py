@@ -9,7 +9,7 @@ HD/custom executables may have moved data. Fail closed on mismatched GUIDs.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from math import dist, isfinite
 from time import sleep as real_sleep
 from typing import Callable, Protocol
@@ -229,6 +229,7 @@ class NearbyCreature:
     health: int | None
     faction: int | None
     level: int | None = None
+    player_faction: int | None = None
 
 
 # Standard 3.3.5a FactionTemplate records:
@@ -253,11 +254,26 @@ HORDE_FRIENDLY_TEMPLATES = frozenset({68, 71, 83, 714, 1215})
 HORDE_RACE_TOKENS = frozenset({'orc', 'scourge', 'undead', 'tauren', 'troll', 'bloodelf'})
 
 
+def creature_relation(mob: NearbyCreature, *, race_token: str = '') -> str:
+    """Shared route hint; an installed realm catalog supersedes legacy sets."""
+    from wotlkbuddy.live.faction_catalog import realm_factions
+    if mob.entry in PASSIVE_CRITTERS and mob.faction in (None, 0):
+        return 'neutral'
+    catalog = realm_factions()
+    if catalog is not None:
+        return catalog.route_relation(mob.faction, mob.player_faction, race_token)
+    if mob.faction in PASSIVE_FACTIONS:
+        return 'neutral'
+    if (mob.faction in HORDE_FRIENDLY_TEMPLATES
+            and race_token.lower() in HORDE_RACE_TOKENS):
+        return 'friendly'
+    if mob.faction in HOSTILE_PLAYER_FACTIONS:
+        return 'hostile'
+    return 'unknown'
+
+
 def passive_creature(mob: NearbyCreature, *, race_token: str = '') -> bool:
-    return (mob.faction in PASSIVE_FACTIONS or
-            (mob.faction in HORDE_FRIENDLY_TEMPLATES and
-             race_token.lower() in HORDE_RACE_TOKENS) or
-            (mob.entry in PASSIVE_CRITTERS and mob.faction in (None, 0)))
+    return creature_relation(mob, race_token=race_token) in ('neutral', 'friendly')
 
 
 def observed_race_token(snapshot: ClientTelemetry) -> str:
@@ -329,7 +345,7 @@ def observe_nearby_creature_details(memory: MemoryReader, *, expected_guid: str,
     if (_u64(memory, manager + LOCAL_GUID_OFFSET) != own or
             memory.read_u32(WORLD_MAP_ID_ADDRESS) != origin.map_id):
         raise WorldPositionError('Character or map changed during creature scan')
-    return tuple(mob for mob in creatures
+    return tuple(replace(mob, player_faction=own_faction) for mob in creatures
                  if mob.health != 0 and not (own_faction and mob.faction==own_faction))
 
 
