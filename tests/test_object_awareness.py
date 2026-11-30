@@ -274,3 +274,27 @@ def test_patrol_wait_keeps_unknown_and_exact_hostile_hazards():
                               reaction=2,attackable=True,dead=False))
     assert patrol_hazard_positions(awareness,state[0],where) == [m.position for m in rows]
     assert not commands
+
+
+def test_realm_neutral_predator_does_not_force_route_detours():
+    # Actual realm creature_template entry 1508 uses FactionTemplate 32.
+    row=NearbyCreature('0xF1300005E4083D10',1508,Vec3(23,0,0),55,32,1)
+    state,commands,awareness,where,driver=setup((row,))
+    driver.awareness=awareness
+    result=scan_and_clear_hostiles(initial=state[0],player_position=where,
+        path_ahead=(Vec3(30,0,0),),capture=lambda:state[0],driver=driver,
+        target_position=lambda s:row.position,sleep=lambda _:None,
+        detection_yards=35,corridor_yards=18)
+    assert result==state[0] and not commands
+
+
+def test_neutral_predator_live_hostility_still_overrides_template():
+    row=NearbyCreature('0xF1300005E4083D10',1508,Vec3(23,0,0),55,32,1)
+    state,commands,awareness,where,_=setup((row,))
+    s=state[0]
+    state[0]=replace(s,player=replace(s.player,target_guid=row.guid,target_name='Young Scavenger'),
+        combat_target=replace(s.combat_target,entry_id=row.entry,health=55,
+                              reaction=2,attackable=True,dead=False))
+    _,enemies,unknown=awareness.survey(state[0],where)
+    assert [e.guid for e in enemies]==[row.guid] and not unknown
+    assert not commands
