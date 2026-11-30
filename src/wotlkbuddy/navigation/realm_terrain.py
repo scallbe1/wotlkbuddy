@@ -148,4 +148,7 @@ def exposed_slope(atlas, map_id, start, end):
 
 
 def terrain_caution(world, waypoint):
-    return exposed_slope(default_atlas(),world.map_id,world.position,waypoint)
+    map_id=getattr(world,'map_id',None)
+    if type(map_id) is not int or map_id<0:
+        return False  # Never guess the map when terrain identity is unavailable.
+    return exposed_slope(default_atlas(),map_id,world.position,waypoint)
