@@ -87,7 +87,7 @@ def nearby_profile_quest_givers(
     """
     if not 30 <= radius <= 600:
         raise ValueError('Quest-giver discovery radius out of bounds')
-    from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,quest_eligible
+    from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,quest_eligible,active_predecessor_pending
     race,cls=character_tokens(telemetry)
     metadata=metadata_for(spawns)
     in_journal = {q.quest_id for q in telemetry.quests}
@@ -129,6 +129,9 @@ def nearby_profile_quest_givers(
         rule=metadata.get(step.quest_id)
         if rule is not None and not quest_eligible(metadata,rule,telemetry,in_journal,completed):
             _skip(step, 'realm level/race rules say not eligible now')
+            continue
+        if active_predecessor_pending(rule, in_journal, completed):
+            _skip(step, f'known predecessor {rule.previous} still active; finish it first')
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,
