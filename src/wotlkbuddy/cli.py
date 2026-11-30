@@ -308,14 +308,10 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         chosen = choose_quest_profile(profiles_root, level=first.player.level,
             race='Undead', journal_quest_ids=tuple(q.quest_id for q in first.quests), log=log)
         quest_profile = load_horde_profile(chosen)
-        driver.awareness.names.update({src.entry:src.name
-            for quest in quest_profile.quests for objective in quest.objectives
-            for src in objective.sources if src.kind=='mob' and src.name})
-        driver.awareness.names.update({step.entry:step.npc_name
-            for step in quest_profile.steps if step.entry and step.npc_name})
-        log(f'NPC services and quest profile: {quest_profile.name}; source: {chosen}')
+        from wotlkbuddy.horde.realm_profile import prepare_realm_profile
         with CreatureSpawnDatabase(resolve_creature_spawns(args.spawns_db)) as db, \
                 NavigationProxy(py32, dll) as nav:
+            quest_profile=prepare_realm_profile(quest_profile,cap(),world,db,driver,log)
             # Detour's *walking* segment clearance is a negative cave-wall
             # signal, not proof of spell line-of-sight. Do not preemptively
             # pull enemies through non-traversable rock.
