@@ -129,7 +129,7 @@ def alternate_wall_route(start,destination,*,replan_path,blocked_edges,
     heading=blocked_edges[-1][1] if blocked_edges else atan2(destination.y-start.y,destination.x-start.x)
     # Different approaches around a door jamb/fence: lateral first, then
     # diagonally back, then wider approaches. No guessed keyboard travel.
-    for radius in (5.,9.,14.):
+    for radius in (5.,9.,14.,24.,36.):
         candidates=[]
         for offset in (pi/2,-pi/2,3*pi/4,-3*pi/4,pi,pi/4,-pi/4):
             angle=heading+offset
