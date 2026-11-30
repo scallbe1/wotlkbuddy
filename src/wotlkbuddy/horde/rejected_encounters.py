@@ -51,3 +51,17 @@ def rejected_route_hazards(driver,map_id,*,now=monotonic):
     stamp=now()
     return tuple(pos for (mid,_),(pos,expires) in memo.items()
                  if mid==map_id and stamp<expires)
+
+
+def refresh_encounter_capabilities(driver,state):
+    """Discard stale rejection estimates on level or verified ability changes."""
+    from wotlkbuddy.horde.encounter_readiness import capability_signature
+    memo=getattr(driver,'encounter_capabilities',None)
+    if not isinstance(memo,dict):
+        return
+    current=(state.player.level,capability_signature(state))
+    if memo.get('signature')!=current:
+        if 'signature' in memo:
+            getattr(driver,'rejected_encounters',{}).clear()
+            getattr(driver,'dangerous_hunt_positions',[]).clear()
+        memo['signature']=current
