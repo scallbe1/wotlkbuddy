@@ -19,6 +19,10 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     if local and len(state.quests)>=23:
         log('Local quest sweep: reserving journal space')
         return {}
+    from wotlkbuddy.horde.offer_memory import offer_context,restore_offer_checks,save_offer_check
+    memo=memory if local else recovery_memory
+    context=offer_context(profile,state,db,current.map_id) if memo is not None else None
+    restore_offer_checks(memo,context,state.player,now())
     givers=nearby_profile_quest_givers(profile=profile,telemetry=state,
         spawns=db,origin=current.position,map_id=current.map_id,note=log)
     objects=list(profile_object_givers(profile=profile,telemetry=state,
@@ -33,7 +37,6 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
             log(f'Object quest giver {giver.name}: on visit cooldown; retrying later')
     if local:
         givers=sorted(givers,key=lambda g:g.distance)
-    memo=memory if local else recovery_memory
     if memo is not None:
         givers=[g for g in givers if offer_retry_due(memo,state.player,g.entry,now())]
         near_objects=[g for g in near_objects if offer_retry_due(memo,state.player,g.entry,now())]
@@ -75,6 +78,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         hud.set(goal=f'Accept quests from {giver.name}',action='Navigating to quest giver')
         show_activity_priority(driver, 'pickup', where.position.distance_to(giver.position))
         log(f'Profile quest giver: {giver.name} ({giver.entry}) from {giver.source}')
+        driver.last_offer_panel_checked=False
         try:
             if recovery:
                 visited=visit_remote_quest_giver(giver,location=location,driver=driver,nav=nav,
@@ -119,8 +123,13 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
             key=(before.player.guid,before.player.level,giver.entry)
             memo[key]=now()
             if giver.name in accepted and not accepted[giver.name]:
-                memo[('no_offer',*key)]=now()
-                log(f'{giver.name}: no matching quest accepted; deferring this NPC for 30 minutes or until level changes')
+                if getattr(driver,'last_offer_panel_checked',False) is True:
+                    memo[('no_offer',*key)]=now()
+                    save_offer_check(offer_context(profile,before,db,where.map_id),giver.entry)
+                    log(f'{giver.name}: verified no matching offer; remembered for 30 minutes across restarts or until quest state changes')
+                else:
+                    # No dialogue is not evidence that the NPC has no offers.
+                    log(f'{giver.name}: no acceptance confirmed; short visit cooldown only')
     return accepted
 
 def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
