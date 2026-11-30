@@ -295,3 +295,39 @@ def test_repeated_quest_title_resolves_by_confirmed_chain_progress():
     ambiguous=replace(profile,steps=(profile.steps[0],profile.steps[2]))
     state=replace(state,quest_completions=())
     assert matching_direct_offer(ambiguous,state,1518,game.npc) is None
+
+
+def test_direct_offer_does_not_reopen_for_unobserved_future_pickup():
+    game=Sim()
+    game.npc='Novice Elreth'
+    game.direct_npcs.add(game.npc)
+    game.dialog='none'
+    calls=[]
+    original=game.interact
+    def interact():
+        calls.append(True)
+        original()
+    game.driver.on_interact=interact
+    profile=HordeProfile('Generic','test.xml',(),(),(
+        OrderStep('pickup',quest_id=376,name='The Damned',entry=1661,npc_name=game.npc),
+        OrderStep('pickup',quest_id=9999,name='Future offer',entry=1661,npc_name=game.npc),
+    ),.2,2,())
+    assert game.collect(profile=profile)==(376,)
+    assert len(calls)==1
+    assert game.dialog=='none'
+
+
+def test_final_visible_profile_menu_offer_does_not_reopen_progress():
+    game=Sim()
+    calls=[]
+    original=game.interact
+    def interact():
+        calls.append(True)
+        original()
+    game.driver.on_interact=interact
+    profile=HordeProfile('Generic','test.xml',(),(),tuple(
+        OrderStep('pickup',quest_id=q,name=t,entry=game.ids[game.npc],npc_name=game.npc)
+        for q,t in (*game.offers[game.npc],(9999,'Future offer'))),.2,2,())
+    assert game.collect(profile=profile)==(3098,3901)
+    assert len(calls)==1
+    assert game.dialog=='none'

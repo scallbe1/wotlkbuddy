@@ -100,6 +100,23 @@ def _offer_identity_confirmed(s: ClientTelemetry, *, npc_name: str,
             creature_entry_from_guid(s.player.target_guid) == npc_id)
 
 
+def offer_selection_command(option,source):
+    if option.ui_button is not None:
+        prefix = 'GossipTitleButton' if source == 'gossip' else 'QuestTitleButton'
+        return f'/click {prefix}{option.ui_button}'
+    api = 'SelectGossipAvailableQuest' if source == 'gossip' else 'SelectAvailableQuest'
+    return f'/run {api}({option.index})'
+
+
+def verify_menu_selection(verified,option,source):
+    same = (verified.dialog and verified.dialog.kind == source and
+            len([o for o in verified.available_quest_menu
+                 if o.title == option.title and o.source == source]) == 1 and
+            option in verified.available_quest_menu)
+    if not same:
+        raise LiveControlError('Available quest list changed before selection')
+
+
 def accept_npc_offers(
     *, npc_name: str, npc_id: int, capture: Callable[[], ClientTelemetry],
     driver, max_quests: int = 4, profile: HordeProfile | None = None,
@@ -240,7 +257,10 @@ def accept_npc_offers(
             log(f'Accepted {observed_title!r} (quest {step.quest_id}) — '
                 'journal confirmed from direct NPC detail')
             state = dismiss()
-            continue
+            # A direct detail is a single observed offer, not evidence of
+            # another available quest. Rediscover later using a fresh journal.
+            log(f'{npc_name}: direct offer handled; resuming quest progression')
+            break
         if state.dialog.kind not in ('gossip', 'greeting'):
             if state.dialog.kind in ('progress', 'reward', 'detail'):
                 # An active quest's objective/turn-in panel has no *available*
@@ -266,19 +286,9 @@ def accept_npc_offers(
         if len([o for o in visible if o.title == option.title]) != 1:
             raise LiveControlError('Ambiguous duplicate available quest title')
         verified = fresh(state)
-        same = (verified.dialog and verified.dialog.kind == source and
-                len([o for o in verified.available_quest_menu
-                     if o.title == option.title and o.source == source]) == 1 and
-                option in verified.available_quest_menu)
-        if not same:
-            raise LiveControlError('Available quest list changed before selection')
+        verify_menu_selection(verified,option,source)
         previous_quests = {q.quest_id: q.title for q in verified.quests}
-        if option.ui_button is not None:
-            prefix = 'GossipTitleButton' if source == 'gossip' else 'QuestTitleButton'
-            command = f'/click {prefix}{option.ui_button}'
-        else:
-            api = 'SelectGossipAvailableQuest' if source == 'gossip' else 'SelectAvailableQuest'
-            command = f'/run {api}({option.index})'
+        command = offer_selection_command(option,source)
         log(f'{npc_name}: selecting observed quest {option.title!r}: {command}')
         driver.chat(command)
         # The 3.3.5 UI and our read-only addon update asynchronously. The
@@ -356,6 +366,11 @@ def accept_npc_offers(
         # next offer. Otherwise Interact can open an active quest progress panel
         # and leave that panel over a *different* NPC's gossip window.
         state = dismiss()
+        if profile is not None and len(visible)==1:
+            # Do not open a speculative progress window simply because a
+            # future profile pickup has not yet been completed.
+            log(f'{npc_name}: final observed eligible menu offer handled; resuming quest progression')
+            break
     # Whether we accepted zero or four quests, finish with no quest UI open.
     if state.dialog is not None and state.dialog.kind != 'none':
         dismiss()
