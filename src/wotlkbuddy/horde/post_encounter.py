@@ -43,7 +43,8 @@ def finish_encounter(state, *, recover, defend, driver, log):
             state = defend(state)
         state = recover(state)
     service = getattr(driver, 'service_bag_pressure', None)
-    if (callable(service) and getattr(driver, 'loot_no_space', 0) > 0
+    if (callable(service) and getattr(driver,'vendor_trip_active',False) is not True
+            and getattr(driver, 'loot_no_space', 0) > 0
             and not getattr(driver, 'looting_encounter', False)
             and not state.player.dead and not state.player.in_combat):
         state = service(state)
