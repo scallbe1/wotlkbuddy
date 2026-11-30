@@ -95,3 +95,78 @@ def test_ordinary_route_does_not_invoke_transport_or_extra_sampling():
         nav=None, destination=route[-1], map_id=0, keyboard=None, pid=1,
         owner='test', remaining=450, log=forbidden, ride=forbidden)
     assert result == route
+
+
+@pytest.mark.parametrize('reverse',[False,True])
+def test_observed_alternate_shaft_redirects_to_verified_elevator(reverse):
+    upper=Vec3(1555.60,240.71,55.36)
+    lower=Vec3(1532.10,240.73,-41.24)
+    start,end=(lower,upper) if reverse else (upper,lower)
+    floor='lower' if reverse else 'upper'
+    route=[start,end]
+    assert elevator_source(route,start,end,0)==floor
+    assert verified_npc_route(route,start,end,map_id=0)==tuple(route)
+    assert elevator_source(route,start,end,1) is None
+    unknown=Vec3(end.x+20,end.y,end.z)
+    assert elevator_source([start,unknown],start,unknown,0) is None
+
+
+def test_alternate_shaft_is_not_walked_and_quest_delivery_resumes(monkeypatch):
+    from wotlkbuddy.horde import transport_visit
+    from wotlkbuddy.horde.return_turnin import return_and_turnin
+    from test_horde_return_turnin_v020 import profile,snapshot,FakeDriver,FakeDb
+
+    start=Vec3(1555.60,240.71,55.36)
+    lower=Vec3(1532.10,240.73,-41.24)
+    destination=Vec3(1766.27,66.63,-46.24)
+    target,_=APPROACHES['upper']
+    landing=Vec3(1596.15,305.2,-41.424)
+    current=[start]
+    actions=[]
+
+    class Nav:
+        def ping(self):
+            return True
+        def find_path(self,map_id,a,b):
+            assert map_id==0
+            if a==start and b==destination:
+                return [start,lower,destination]
+            if a==start and b==target:
+                return [a,b]
+            if a==landing and b==destination:
+                return [a,b]
+            raise AssertionError(f'unexpected path {a} -> {b}')
+        def segment_clear(self,map_id,a,b):
+            return True
+
+    def position(s):
+        return 77,world(current[0])
+
+    def travel(points,**kwargs):
+        assert lower not in points
+        assert points[0]==current[0]
+        current[0]=points[-1]
+        actions.append(('walk',points[-1]))
+        return SimpleNamespace(stopped_reason='complete')
+
+    def ride(**kwargs):
+        assert current[0]==target
+        assert kwargs['floor']=='upper'
+        actions.append(('ride','upper'))
+        current[0]=landing
+
+    original=transport_visit.walk_with_elevator
+    monkeypatch.setattr(transport_visit,'walk_with_elevator',
+        lambda *args,**kwargs:original(*args,**kwargs,ride=ride))
+
+    def handin(*args,**kwargs):
+        assert current[0]==destination
+        assert kwargs['quest_id']==364
+        actions.append(('turnin',364))
+        return SimpleNamespace(status='turned_in')
+
+    result=return_and_turnin(profile=profile(turnin_xyz=destination),quest_id=364,pid=77,
+        capture=snapshot,driver=FakeDriver(),nav=Nav(),spawns=FakeDb((destination,)),
+        world_position=position,travel=travel,turnin=handin)
+    assert result.status=='turned_in'
+    assert actions==[('walk',target),('ride','upper'),('walk',destination),('turnin',364)]
