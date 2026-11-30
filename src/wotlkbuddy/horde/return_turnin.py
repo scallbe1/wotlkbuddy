@@ -422,7 +422,8 @@ def elevator_delivery(*,profile,step,quest_id,pid,capture,driver,nav,world,
     def execute():
         result=walk_with_elevator(path,sample=sample,walk=walk,nav=nav,
             destination=destination,map_id=world.map_id,keyboard=getattr(driver,'keyboard',driver),
-            pid=pid,owner=player.guid,remaining=max_seconds-(monotonic()-start_time),log=log)
+            pid=pid,owner=player.guid,remaining=max_seconds-(monotonic()-start_time),log=log,
+            long_delivery=True)
         if result.stopped_reason!='complete':
             raise EncounterRouteUnavailable('Elevator delivery walk interrupted: '+result.stopped_reason)
         return result
