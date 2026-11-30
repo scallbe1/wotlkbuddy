@@ -975,8 +975,27 @@ local function tickData()
     end
     -- First aid supplies: known bandage items (observe the best stack) and
     -- total linen cloth held. Crafting and use decisions live in Python.
-    local bandageRanks = {[1251]=1,[2581]=2}
-    local clothIds = {[2589]=1}
+    local bandageRanks = {[1251]=1,[2581]=2,[3530]=3,[3531]=4,[6450]=5,[6451]=6,
+        [8544]=7,[8545]=8,[14529]=9,[14530]=10,[21990]=11,[21991]=12,[34721]=13,[34722]=14}
+    local clothIds = {[2589]=1,[2592]=2,[4306]=3,[4338]=4,[14047]=5,[21877]=6,[33470]=7}
+    local clothTotals,bandageTotals = {0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0,0,0,0,0,0,0}
+    local recipes = {3275,3276,3277,3278,7928,7929,10840,10841,18629,18630,27032,27033,45545,45546}
+    local learned = 0
+    for rank,spell in ipairs(recipes) do
+        local value = known(spell)
+        if value == 1 then learned = rank end
+        if value == -1 then learned = -1; break end
+    end
+    local skill,skillCap = 0,0
+    if GetNumSkillLines and GetSkillLineInfo then
+        for i=1,GetNumSkillLines() do
+            local name,header,_,value,_,_,cap = GetSkillLineInfo(i)
+            if not header and name=='First Aid' then
+                skill,skillCap=tonumber(value) or 0,tonumber(cap) or 0
+                break
+            end
+        end
+    end
     local bandageBag,bandageSlot,bandageID,bandageQty,bandageRank = -1,0,0,0,0
     local clothCount = 0
     for bag=0,4 do
@@ -986,15 +1005,19 @@ local function tickData()
             if id and clothIds[id] then
                 local _,qty,locked=GetContainerItemInfo(bag,slot)
                 if type(qty)=='number' and qty>0 and not locked then
-                    clothCount=clothCount+qty
+                    clothTotals[clothIds[id]]=clothTotals[clothIds[id]]+qty
+                    if id==2589 then clothCount=clothCount+qty end
                 end
             end
             local rank=id and bandageRanks[id]
-            if rank and rank>bandageRank then
+            if rank then
                 local _,qty,locked=GetContainerItemInfo(bag,slot)
                 if type(qty)=='number' and qty>0 and not locked then
-                    bandageBag,bandageSlot,bandageID,bandageQty,bandageRank =
-                        bag,slot,id,qty,rank
+                    bandageTotals[rank]=bandageTotals[rank]+qty
+                    if rank>bandageRank or (rank==bandageRank and qty>bandageQty) then
+                        bandageBag,bandageSlot,bandageID,bandageQty,bandageRank =
+                            bag,slot,id,qty,rank
+                    end
                 end
             end
         end
@@ -1007,7 +1030,9 @@ local function tickData()
         tostring(waterBag), tostring(waterSlot), tostring(waterItem),
         tostring(potionBag), tostring(potionSlot), tostring(potionID), tostring(potionQty),
         tostring(bandageBag), tostring(bandageSlot), tostring(bandageID),
-        tostring(bandageQty), tostring(clothCount)}, '\t'))
+        tostring(bandageQty), tostring(clothCount), tostring(learned),
+        tostring(skill), tostring(skillCap), table.concat(clothTotals,'\t'),
+        table.concat(bandageTotals,'\t')}, '\t'))
     -- BEGIN HEARTHSTONE TELEMETRY
     do
     -- Bind map and remaining stone cooldown, from the server's own state.
@@ -1606,7 +1631,7 @@ local function tickData()
                                 and itemType~='Container' and itemType~='Key' and id~=6948
                                 -- Ordinary white food/drink may be sold too.
                                 -- Python independently protects healing/mana potions.
-                                and (itemType~='Consumable' or id==3434 or
+                                and (itemType~='Consumable' or bandageRanks[id] or id==3434 or
                                      (quality==1 and subtype and subtype~='Bandage'))
                                 and not locked and price > 0 and
                                 -- Preserve Mage-compatible equipment we do not score yet.

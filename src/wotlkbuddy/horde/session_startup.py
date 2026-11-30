@@ -41,7 +41,8 @@ def prepare_travel_resources(*,cap,driver,log):
             break
         if attempt==0:
             log('Rechecking deferred learned buffs after mana recovery')
-    return state
+    from wotlkbuddy.horde.first_aid import craft_at_safe_stop
+    return craft_at_safe_stop(state, capture=cap, driver=driver, log=log)
 
 
 def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[str], None]) -> PhaseStartup:

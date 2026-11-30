@@ -212,7 +212,7 @@ class KeyboardQuestInput:
         # First Aid crafting quotes the recipe name; the spell name itself is
         # fixed here so a new bandage tier needs an explicit whitelist entry.
         allowed_bandage = re.fullmatch(
-            r'/cast "(?:Heavy )?(?:Linen|Wool|Silk|Mageweave|Runecloth) Bandage"',
+            r'/cast "(?:Heavy )?(?:Linen|Wool|Silk|Mageweave|Runecloth|Netherweave|Frostweave) Bandage"',
             command) is not None
         allowed_item_track = re.fullmatch(
             r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None

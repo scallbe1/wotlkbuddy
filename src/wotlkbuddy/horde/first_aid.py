@@ -10,7 +10,7 @@ from pathlib import Path
 import json
 import os
 import re
-from time import time
+from time import time, sleep
 from typing import Callable, NamedTuple
 
 from wotlkbuddy.horde.npc_visit import visit_npc
@@ -59,6 +59,7 @@ class FirstAidMemory:
     # within FIRST_AID_RECHECK_LEVELS levels; further levels re-verify,
     # because new skill ranks arrive with skill gained by crafting.
     level: int = 0
+    skill: int = 0
 
 
 def memory_path(guid, name, root=None):
@@ -75,7 +76,8 @@ def load_memory(guid, name, root=None):
             return None
         return FirstAidMemory(bool(raw['goal']['known']),
                               float(raw['goal']['last_visit']),
-                              int(raw['goal'].get('level', 0)))
+                              int(raw['goal'].get('level', 0)),
+                              int(raw['goal'].get('skill', 0)))
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -104,11 +106,77 @@ _FIRST_AID_RECIPE_NAMES = frozenset((
     'linen bandage', 'heavy linen bandage', 'wool bandage',
     'heavy wool bandage', 'silk bandage', 'heavy silk bandage',
     'mageweave bandage', 'heavy mageweave bandage', 'runecloth bandage',
-    'heavy runecloth bandage', 'anti-venom',
+    'heavy runecloth bandage', 'netherweave bandage', 'heavy netherweave bandage',
+    'frostweave bandage', 'heavy frostweave bandage', 'anti-venom',
 ))
 
 
 _FIRST_AID_CRAFT_SPELLS = ('Heavy Linen Bandage', 'Linen Bandage')
+
+CLOTH_IDS = (2589, 2592, 4306, 4338, 14047, 21877, 33470)
+BANDAGE_IDS = (1251, 2581, 3530, 3531, 6450, 6451, 8544, 8545,
+               14529, 14530, 21990, 21991, 34721, 34722)
+FABRICS = ('Linen', 'Wool', 'Silk', 'Mageweave', 'Runecloth', 'Netherweave', 'Frostweave')
+BANDAGE_RESERVE = 20
+
+
+def bandage_recipe(rank):
+    return ('Heavy ' if rank % 2 == 0 else '') + FABRICS[(rank-1)//2] + ' Bandage'
+
+
+def first_aid_sale_allowed(item, supply):
+    """None for unrelated items, otherwise a conservative whole-stack decision."""
+    if item.item_id not in CLOTH_IDS and item.item_id not in BANDAGE_IDS:
+        return None
+    rank = getattr(supply, 'bandage_rank', -1)
+    totals = getattr(supply, 'bandage_totals', ())
+    if not 1 <= rank <= len(BANDAGE_IDS) or len(totals) != len(BANDAGE_IDS):
+        return False
+    if item.item_id in CLOTH_IDS:
+        return CLOTH_IDS.index(item.item_id) < (rank-1)//2
+    index = BANDAGE_IDS.index(item.item_id)
+    if index >= rank:
+        return False  # Never discard better bandages found as loot.
+    if index == rank-1:
+        return totals[index]-item.quantity >= BANDAGE_RESERVE
+    return totals[rank-1] >= BANDAGE_RESERVE
+
+
+def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
+    """Craft current fabric only; verify consumption AND resulting bandage count."""
+    guid = getattr(state.player, 'guid', None)
+    for _ in range(max_casts):
+        supply = state.mage_supplies
+        rank = getattr(supply, 'bandage_rank', -1)
+        if (not 1 <= rank <= len(BANDAGE_IDS) or len(supply.cloth_totals) != 7
+                or len(supply.bandage_totals) != 14
+                or getattr(state, 'truncated', False)
+                or getattr(state.player, 'guid', None) != guid
+                or getattr(state.player, 'dead', False) or state.player.in_combat
+                or getattr(state, 'merchant_open', False) or getattr(state, 'trainer_open', False)
+                or getattr(state, 'loot_open', False)
+                or not driver.wow_is_foreground() or driver.emergency_stop_requested()):
+            break
+        tier = (rank-1)//2
+        before = supply.cloth_totals[tier]
+        stock = supply.bandage_totals[rank-1]
+        cost = 2 if rank % 2 == 0 else 1
+        if before < cost or (state.resources.free_bag_slots < 1 and stock % BANDAGE_RESERVE == 0):
+            break
+        # Once capped, don't waste fabric making surplus that cannot raise skill.
+        if supply.first_aid_cap and supply.first_aid_skill >= supply.first_aid_cap and stock >= BANDAGE_RESERVE:
+            break
+        driver.chat(f'/cast "{bandage_recipe(rank)}"')
+        state = fresh(state, 4.0)
+        after = state.mage_supplies
+        if (after is None or len(after.cloth_totals) != 7 or len(after.bandage_totals) != 14
+                or after.cloth_totals[tier] > before-cost or after.bandage_totals[rank-1] <= stock):
+            log(f'First Aid: {bandage_recipe(rank)} not verified; deferring further crafting')
+            break
+        log(f'First Aid: {bandage_recipe(rank)} stock {stock}->{after.bandage_totals[rank-1]}; '
+            f'skill {after.first_aid_skill}/{after.first_aid_cap}')
+    return state
+
 
 
 def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
@@ -124,6 +192,8 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
     still be unlearned.
     """
     supply = state.mage_supplies
+    if getattr(supply, 'bandage_rank', -1) > 0:
+        return craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
     if supply is None or supply.cloth_count <= 0:
         return state
     log(f'First aid: converting {supply.cloth_count} linen cloth into bandages')
@@ -165,6 +235,40 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
             'First Aid may still be unlearned; not repeating this rest')
         break
     return state
+
+
+def craft_at_safe_stop(state, *, capture, driver, log):
+    """Use a normal stationary quest-cycle window, with fresh identity checks."""
+    supply = getattr(state, 'mage_supplies', None)
+    if (getattr(supply, 'bandage_rank', -1) <= 0 and
+            not (getattr(supply, 'first_aid_skill', 0) > 0
+                 and getattr(supply, 'cloth_count', 0) > 0)):
+        return state
+    guid = state.player.guid
+
+    def safe(s):
+        return (not s.truncated and s.player.guid == guid and not s.player.dead
+                and not s.player.in_combat and s.resources is not None
+                and not s.merchant_open and not s.trainer_open and not s.loot_open
+                and (not s.dialog or s.dialog.kind == 'none')
+                and driver.wow_is_foreground() and not driver.emergency_stop_requested())
+
+    def fresh(previous, delay):
+        sleep(delay)
+        current = capture()
+        if not safe(current):
+            raise LiveControlError('First Aid interrupted by character, focus or UI state')
+        if current.sequence == previous.sequence:
+            raise LiveControlError('First Aid telemetry did not refresh')
+        return current
+
+    if not safe(state):
+        return state
+    try:
+        return craft_all_cloth(state, driver=driver, log=log, fresh=fresh, max_casts=12)
+    except (ValueError, LiveControlError) as exc:
+        log(f'First Aid: deferred at safe stop: {exc}')
+        return capture()
 
 
 def bandage_if_hurt(state, *, driver, log, fresh, threshold=0.30):
@@ -217,12 +321,14 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
             return
         guid, name = state.player.guid, state.player.name
         level = state.player.level
+        skill = getattr(getattr(state, 'mage_supplies', None), 'first_aid_skill', 0)
         memory = load_memory(guid, name, memory_root)
         if memory is not None:
             # An audit stands until the character has gained real levels:
             # new bandage ranks arrive with skill, which tracks play time.
             if (memory.known and
-                    level - memory.level < FIRST_AID_RECHECK_LEVELS):
+                    level - memory.level < FIRST_AID_RECHECK_LEVELS and
+                    (not skill or skill-memory.skill < 10)):
                 return
             if clock() - memory.last_visit < FIRST_AID_RETRY_SECONDS:
                 return
@@ -268,7 +374,7 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
         # current skill. At level 5+ an unlearned character is ALWAYS
         # offered Apprentice First Aid, so a silent frame means the skill
         # is held; either way the audit stands until FIRST_AID_RECHECK_LEVELS.
-        save_memory(guid, name, FirstAidMemory(True, clock(), level),
+        save_memory(guid, name, FirstAidMemory(True, clock(), level, skill),
                     memory_root)
         if skill:
             log('First Aid skill purchased; linen bandage crafting policy active')
