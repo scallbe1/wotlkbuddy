@@ -101,6 +101,12 @@ class QuestCatalog(dict):
         return True
 
 
+def active_predecessor_pending(rule, active, done):
+    """An upstream chain hint may defer work, never permanently blacklist it."""
+    return bool(rule and rule.previous > 0 and rule.previous in active
+                and rule.previous not in done)
+
+
 def quest_eligible(metadata,rule,state,active,done):
     catalog=metadata if isinstance(metadata,QuestCatalog) else QuestCatalog(metadata)
     return catalog.eligible(rule,state,active,done)
