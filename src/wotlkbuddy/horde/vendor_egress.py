@@ -27,7 +27,8 @@ def home_inn(state,where,spawns,driver):
 
 
 def vendor_hearth(*,state,where,options,catalog,spawns,driver,capture,world_position,log,blocked=False):
-    if state.player.in_combat or state.player.dead:
+    if (getattr(driver,'vendor_hearth_attempted',False) is True or
+            state.player.in_combat or state.player.dead):
         return False
     inn=home_inn(state,where,spawns,driver)
     if inn is None:
@@ -45,6 +46,7 @@ def vendor_hearth(*,state,where,options,catalog,spawns,driver,capture,world_posi
     if driver.emergency_stop_requested() or not driver.wow_is_foreground():
         raise LiveControlError('Escape pressed or WoW lost focus before vendor Hearthstone')
     memory={'bind_entry':entry,'bind_map':where.map_id}
+    driver.vendor_hearth_attempted=True
     log(f'Inventory priority: considering Hearthstone to verified home inn {entry}')
     try:
         ride_hearthstone(dest=point,memory=memory,capture=capture,driver=driver,
