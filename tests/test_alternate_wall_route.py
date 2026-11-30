@@ -29,3 +29,18 @@ def test_alternate_routes_reject_partial_and_wrong_floor():
     for fn in (lambda a,b:[a,a],lambda a,b:[Vec3(a.x,a.y,a.z+8),b]):
         assert alternate_wall_route(start,goal,replan_path=fn,
             blocked_edges=[(Vec3(10,0,0),0)]) is None
+
+
+def test_wider_escape_route_when_all_nearby_staging_points_are_blocked():
+    start=Vec3(0,0,0)
+    goal=Vec3(60,0,0)
+    blocked=[(Vec3(3,0,0),0)]
+    def route(a,b):
+        if a==start and b==goal:
+            return [a,b]
+        if a==start and abs(b.y)<20:
+            return []
+        return [a,b]
+    path=alternate_wall_route(start,goal,replan_path=route,blocked_edges=blocked)
+    assert path and any(abs(p.y)>=20 for p in path)
+    assert not route_reuses_collision(path,blocked)
