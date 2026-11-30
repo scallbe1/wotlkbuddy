@@ -18,24 +18,25 @@ def _safe_staging(pos, floor):
 
 
 def staging_pulse(pos, floor):
-    """Position on stationary ground, then face the calibrated door."""
+    """Coarse lower handoff; the existing recovery controller aligns precisely."""
     if not _safe_staging(pos, floor):
         raise LiveControlError('Outside elevator staging area')
     point, facing = APPROACHES[floor]
     dx, dy = point.x-pos.x, point.y-pos.y
-    if hypot(dx, dy) > (.045 if floor == 'lower' else .10):
+    if hypot(dx, dy) > (.75 if floor == 'lower' else .10):
         forward = dx*cos(pos.facing_rad)+dy*sin(pos.facing_rad)
         left = -dx*sin(pos.facing_rad)+dy*cos(pos.facing_rad)
         if abs(forward) >= abs(left):
             return (0x11 if forward > 0 else 0x1F, min(.20, max(.008, abs(forward)/7)))
         return (0x10 if left > 0 else 0x12, min(.20, max(.008, abs(left)/7)))
     error = atan2(sin(facing-pos.facing_rad), cos(facing-pos.facing_rad))
-    if abs(error) > (.014 if floor == 'lower' else .035):
+    if abs(error) > (.12 if floor == 'lower' else .035):
         return (0x1E if error > 0 else 0x20, min(.20, max(.004, abs(error)/4.15)))
     return None
 
 
 def _stage(*, floor, keyboard, read_position, grab, guard, owner, deadline, log):
+    pos = None
     for _ in range(40):
         if time.monotonic() >= deadline:
             break
@@ -53,7 +54,9 @@ def _stage(*, floor, keyboard, read_position, grab, guard, owner, deadline, log)
         finally:
             keyboard.key_up(key)
         time.sleep(.10)
-    raise LiveControlError('Elevator approach alignment did not converge')
+    detail = (f' XYZ ({pos.x:.3f},{pos.y:.3f},{pos.z:.3f}) facing={pos.facing_rad:.3f}'
+              if pos is not None else ' no position sample')
+    raise LiveControlError(f'Elevator {floor} approach alignment did not converge;{detail}')
 
 
 def _run_staged_ride(*, args, keyboard, pid, start, owner, grab, guard, emit, read_position):
