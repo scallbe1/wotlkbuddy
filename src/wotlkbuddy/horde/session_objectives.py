@@ -59,7 +59,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     target_mode, target_quest, kill, collection = (local_batch_plan(args,quest_profile,state,current)
         or select_objective(args, quest_profile, state, current))
     collecting = target_mode == 'collect'
-    report_active_journal(quest_profile,state,target_quest,report,log)
+    report_active_journal(quest_profile,state,target_quest,report,log,db=db,current=current)
     if target_quest is not None:
         from wotlkbuddy.horde.quest_priority import describe_priority
         log(describe_priority(quest_profile,state,current,target_quest))
