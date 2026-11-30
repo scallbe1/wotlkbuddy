@@ -1,0 +1,1 @@
+ghcr.io/estebanmorenoit/ac-wotlk-worldserver-playerbots:master sha256:618658f4ed62cb6518217ad0c9d02eee90b4cc58836b406a6b44b1e3c53d7018

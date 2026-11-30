@@ -1,0 +1,10 @@
+{
+  "source": "acore_world.sql.gz",
+  "sha256": "cc1c78bc816e0dd2b0a98b65f87ed685f3427b5b967265981fe71369d1e1ee99",
+  "counts": {
+    "quests": 9505,
+    "relations": 16803,
+    "addon_rows": 9505
+  },
+  "scope": "Static world data; no account or character data. Runtime override files only; no generated XML or navigation engine."
+}
