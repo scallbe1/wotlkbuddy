@@ -70,3 +70,13 @@ def test_surface_hint_requires_agreement_and_complete_coverage():
     assert not exposed_slope(flat,0,Vec3(0,0,10),Vec3(4,0,10))
     assert not exposed_slope(partial,0,Vec3(0,0,10),Vec3(4,0,10))
     assert not exposed_slope(None,0,Vec3(0,0,10),Vec3(4,0,6))
+
+
+@pytest.mark.parametrize('identity', [{}, {'map_id':None}, {'map_id':-1}, {'map_id':'0'}])
+def test_missing_or_invalid_map_identity_never_guesses_terrain(identity, monkeypatch):
+    from wotlkbuddy.navigation import realm_terrain
+    def unexpected_atlas():
+        pytest.fail('Terrain must not be queried without a valid map ID')
+    monkeypatch.setattr(realm_terrain,'default_atlas',unexpected_atlas)
+    world=SimpleNamespace(position=Vec3(2034.43,1800.33,111.07),**identity)
+    assert not realm_terrain.terrain_caution(world,Vec3(2037.04,1796.15,106.83))
