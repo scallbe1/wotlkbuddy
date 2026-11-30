@@ -13,8 +13,8 @@ import struct
 LOG = logging.getLogger(__name__)
 RACE_FACTIONS = {
     'human': 1, 'orc': 2, 'dwarf': 3, 'nightelf': 4, 'scourge': 5,
-    'undead': 5, 'tauren': 6, 'gnome': 115, 'troll': 116,
-    'bloodelf': 1610, 'draenei': 1629,
+    'undead': 5, 'tauren': 6, 'gnome': 8, 'troll': 9,
+    'bloodelf': 914, 'draenei': 927,
 }
 HORDE = frozenset({'orc', 'scourge', 'undead', 'tauren', 'troll', 'bloodelf'})
 PLAYER, ALLIANCE, HORDE_MASK = 1, 2, 4
