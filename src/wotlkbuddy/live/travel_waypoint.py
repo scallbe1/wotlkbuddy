@@ -82,6 +82,13 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
             state.turns += 1
             released = sample()
             state.current, state.world = checked(observation=released)
+            # A living player can slide off a ledge even with W released.
+            # Do not backtrack blindly across the elevation change. Hand the
+            # caller the measured landing position and require a fresh route.
+            if not ghost_only and before.z-released[1].z>1.5:
+                raise LiveControlError(
+                    f'Terrain drop during turn ({before.z:.2f} -> {released[1].z:.2f}); '
+                    'fresh Detour replan required')
             delta_actual = _angle(released[1].facing_rad - before.facing_rad)
             if abs(delta_actual) < 0.035 or delta_actual * delta < -0.025:
                 raise LiveControlError('Turn key did not rotate toward waypoint')
