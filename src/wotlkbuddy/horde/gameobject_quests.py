@@ -662,7 +662,9 @@ def execute_gameobject_quest(
             'rechecking tooltip and quest credit')
         return current,True
 
+    from wotlkbuddy.horde.bag_pressure import require_activity_space
     guard(first)
+    require_activity_space(first, 'ground-object work')
     log(f'Quest {goal.quest_id} [{"GATHER" if goal.objective_type=="CollectItem" else "INTERACT"}]: '
         f'{goal.title} — {goal.object_name} (GO {goal.object_id}), '
         f'{count(first)}/{goal.required_count}')
@@ -710,6 +712,7 @@ def execute_gameobject_quest(
                 interacted,True,
                 state.tracked_item_count if goal.item_id else None,
                 'objectives_complete')
+        require_activity_space(state, 'ground-object work')
         if interacted>=max_interactions:
             raise LiveControlError('GameObject interaction limit reached')
         opid,world=world_position(state)
@@ -748,6 +751,7 @@ def execute_gameobject_quest(
                 visited_guids.add(obj.guid)
                 preferred_guid=None
                 continue
+        require_activity_space(state, 'ground-object work')
         # Refresh exact coordinates after movement or defensive combat.
         # Memory candidate must STILL be present/near before probing mouse.
         loaded=observe_objects(state,goal.object_id)
@@ -795,6 +799,7 @@ def execute_gameobject_quest(
                 o.guid==obj.guid and o.position.distance_to(where.position)<=5
                 for o in confirmed)):
             raise LiveControlError('GameObject moved/disappeared before click')
+        require_activity_space(state, 'ground-object work')
         before_count=count(state)
         before_item=(state.tracked_item_count if goal.item_id else None)
         if goal.quest_id==6395 and goal.object_id==178090:
@@ -825,6 +830,10 @@ def execute_gameobject_quest(
                 if (state.loot_open is True and
                         state.loot_count is not None and
                         state.loot_count>=prior):
+                    if state.resources.free_bag_slots<2:
+                        driver.chat('/run CloseLoot()')
+                        state=fresh(state)
+                        require_activity_space(state, 'ground-object loot')
                     raise LiveControlError(
                         'GameObject loot slot not cleared; bags may be full')
         for _ in range(5):
@@ -843,6 +852,7 @@ def execute_gameobject_quest(
                 break
             state=fresh(state,.65)
         else:
+            require_activity_space(state, 'ground-object work')
             no_progress+=1
             log(f'Interaction with GO {goal.object_id} GUID '
                 f'0x{obj.guid:016X} yielded no verified quest credit; '
