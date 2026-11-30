@@ -449,7 +449,18 @@ def sell_at_verified_merchant(
             driver.chat('/click MerchantFrameCloseButton')
 
 
-def free_bag_space(
+def free_bag_space(*,driver,**kwargs):
+    """Own one vendor trip, including its defensive combat callbacks."""
+    if getattr(driver,'vendor_trip_active',False) is True:
+        raise BagSpaceBlocked('Vendor trip already active; refusing nested travel')
+    driver.vendor_trip_active=True
+    try:
+        return _free_bag_space(driver=driver,**kwargs)
+    finally:
+        driver.vendor_trip_active=False
+
+
+def _free_bag_space(
     *, profile: HordeProfile, profiles_root: str, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav, spawns,
     min_free_slots: int = 3,
@@ -468,10 +479,20 @@ def free_bag_space(
     real_pid, world = verified_live_position(initial, pid=pid)
     if real_pid != pid:
         raise LiveControlError('WoW process changed during vendor routing')
-    options = nearby_service_npcs(
-        profile=profile, spawns=spawns, origin=world.position,
-        map_id=world.map_id, role='merchant',
-        profiles_root=profiles_root, radius=600)
+    def catalog(origin,map_id):
+        return nearby_service_npcs(profile=profile,spawns=spawns,origin=origin,
+            map_id=map_id,role='merchant',profiles_root=profiles_root,radius=600)
+    from wotlkbuddy.horde.vendor_egress import vendor_hearth
+    def position(state):
+        return verified_live_position(state,pid=pid)
+    options=catalog(world.position,world.map_id)
+    if vendor_hearth(state=initial,where=world,options=options,catalog=catalog,
+            spawns=spawns,driver=driver,capture=capture,world_position=position,log=log):
+        initial=capture()
+        real_pid,world=position(initial)
+        if real_pid!=pid or initial.player.dead or initial.player.in_combat:
+            raise LiveControlError('Unsafe player state after vendor Hearthstone')
+        options=catalog(world.position,world.map_id)
     if not options:
         raise EncounterRouteUnavailable(
             'Full bags: no merchant named by Horde XML and verified in '
