@@ -111,6 +111,8 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     first = cap()
     from wotlkbuddy.horde.knowledge_audit import startup_audit
     startup_audit(first, log=log)
+    from wotlkbuddy.horde.rejected_encounters import refresh_encounter_capabilities
+    refresh_encounter_capabilities(driver,first)
     if args.only in ('all', 'objectives', 'collect', 'continuous'):
         from wotlkbuddy.combat.runtime import require_verified_combat_key
         require_verified_combat_key(first)

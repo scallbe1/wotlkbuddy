@@ -74,3 +74,18 @@ def test_deferral_is_cleared_by_progress_and_does_not_mask_telemetry_failure():
         with defer_blocked_quest(state,3901,memory,now=lambda:100.):
             raise LiveControlError('focus lost')
     assert not memory
+
+
+def test_capability_deferral_lasts_longer_and_reopens_after_new_verified_spell():
+    import pytest
+    from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter
+    from wotlkbuddy.horde.quest_priority import active_deferrals,defer_blocked_quest
+    q=NS(quest_id=77,complete=False,objectives=())
+    state=NS(player=NS(guid='p',level=5),quests=(q,),action_spells=())
+    memory={}
+    with pytest.raises(CapabilityBlockedEncounter):
+        with defer_blocked_quest(state,77,memory,now=lambda:100.):
+            raise CapabilityBlockedEncounter('rejected encounter')
+    assert active_deferrals(state,memory,now=lambda:300.)=={77:700.}
+    state.action_spells=(NS(name='New ability',spell_id=42,key='3'),)
+    assert active_deferrals(state,memory,now=lambda:301.)=={}

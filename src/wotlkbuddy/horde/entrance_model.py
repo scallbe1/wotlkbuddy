@@ -7,6 +7,7 @@ from wotlkbuddy.horde.hunt_routes import (
     EncounterRouteUnavailable, recoverable_hunt_failure, unsafe_route_encounter, encounter_displaced_route,
     path_avoids_pack)
 from wotlkbuddy.horde.rejected_encounters import recent_rejection, rejected_route_hazards
+from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter
 from wotlkbuddy.horde.ranged_pull import ranged_approach_clear
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path, route_reuses_collision
@@ -157,7 +158,7 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
         safe=[m for m in targets if not recent_rejection(driver,where,m)]
         if not safe:
             terrain.entrance=None
-            raise EncounterRouteUnavailable(
+            raise CapabilityBlockedEncounter(
                 'Entrance model: required target still in rejected encounter memory; deferring until fresh reassessment')
         targets=safe
     memory=terrain.entrance
