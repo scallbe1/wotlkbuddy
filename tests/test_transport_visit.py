@@ -170,3 +170,27 @@ def test_alternate_shaft_is_not_walked_and_quest_delivery_resumes(monkeypatch):
         world_position=position,travel=travel,turnin=handin)
     assert result.status=='turned_in'
     assert actions==[('walk',target),('ride','upper'),('walk',destination),('turnin',364)]
+
+
+@pytest.mark.parametrize('reverse',[False,True])
+def test_long_raw_route_does_not_prevent_elevator_handoff(reverse):
+    upper=Vec3(1555.60,240.71,55.36)
+    lower=Vec3(1532.10,240.73,-41.24)
+    origin=Vec3(upper.x+30,upper.y,upper.z)
+    detour=Vec3(upper.x+450,upper.y,upper.z)
+    dest=Vec3(lower.x+20,lower.y,lower.z)
+    route=[origin,detour,upper,lower,dest]
+    if reverse:
+        route.reverse()
+    assert sum(a.distance_to(b) for a,b in zip(route,route[1:]))>800
+    assert elevator_source(route,route[0],route[-1],0)==('lower' if reverse else 'upper')
+
+
+def test_other_vertical_edges_in_discarded_route_do_not_hide_known_shaft():
+    upper=Vec3(1555.60,240.71,55.36)
+    lower=Vec3(1532.10,240.73,-41.24)
+    other=Vec3(upper.x,upper.y,upper.z+25)
+    route=[other,upper,lower]
+    assert elevator_source(route,other,lower,0)=='upper'
+    assert elevator_source([other,upper],other,upper,0) is None
+    assert elevator_source([upper,lower,upper],upper,upper,0) is None
