@@ -79,3 +79,12 @@ def test_density_prefers_isolated_site_over_closest_pack_on_any_map():
                   nearest_objective_spawns=Mock(return_value=[a,b]))
     assert result.candidates==[b,a]
     assert all(call.args[0]==7 for call in lookup.call_args_list)
+
+
+def test_local_search_does_not_require_mandatory_xml_camp():
+    nearest=Mock(return_value=[Spawn(123,0,250,0,0)])
+    result=search(nearest_objective_spawns=nearest,
+                  spec=NS(entry=123,hotspots=(Vec3(-100,0,0),)))
+    assert nearest.call_args.kwargs['hotspots']==()
+    assert result.candidates==[Spawn(123,0,250,0,0)]
+    assert not result.remote_camp
