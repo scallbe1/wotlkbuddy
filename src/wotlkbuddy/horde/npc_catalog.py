@@ -106,7 +106,7 @@ def nearby_profile_quest_givers(
             note(f'Quest sweep: {step.npc_name} quest {step.quest_id} '
                  f'({step.name}) skipped: {reason}')
 
-    for step in profile.steps:
+    for index, step in enumerate(profile.steps):
         if (step.kind != 'pickup' or not step.supported or step.entry <= 0
                 or step.quest_id in in_journal or step.quest_id in completed
                 or step.entry in seen
@@ -119,6 +119,13 @@ def nearby_profile_quest_givers(
         # Profile order and upstream predecessor links are route hints, not
         # proof of live availability. Let the nearby NPC decide.
         rule=metadata.get(step.quest_id)
+        # Without independent quest metadata retain the cautious fallback
+        # for missing history; known world-data candidates can be probed.
+        if rule is None and any(prior.kind == 'turnin' and prior.entry == step.entry
+                and (prior.quest_id not in completed or prior.quest_id in in_journal)
+                for prior in profile.steps[:index]):
+            _skip(step, 'earlier quest from this giver not turned in yet (no quest metadata)')
+            continue
         if not nearby_offer_eligible(rule, telemetry):
             _skip(step, 'minimum level/race rules say not eligible now')
             continue
