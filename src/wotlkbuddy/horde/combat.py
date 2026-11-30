@@ -105,15 +105,14 @@ def next_collect_objective(
     if (not quest_spec.objectives or
             len(quest_spec.objectives) != len(journal.objectives)):
         raise LiveControlError('CollectItem XML/journal objective count mismatch')
+    from wotlkbuddy.horde.mixed_objectives import collection_stage_allowed
     item_specs = tuple(obj for obj in quest_spec.objectives if obj.kind == 'CollectItem')
     item_rows = tuple(obj for obj in journal.objectives if obj.kind.lower() == 'item')
     other_specs = tuple(obj for obj in quest_spec.objectives if obj.kind != 'CollectItem')
     other_rows = tuple(obj for obj in journal.objectives if obj.kind.lower() != 'item')
     if (not item_specs or len(item_specs) != len(item_rows)
             or len(other_specs) != len(other_rows)
-            or any(obj.kind != 'KillMob' for obj in other_specs)
-            or any(not row.done or row.kind.lower() not in ('monster','killmob','kill','')
-                   for row in other_rows)):
+            or not collection_stage_allowed(quest_spec, journal, other_specs, other_rows)):
         raise LiveControlError(
             'Mixed non-collection quest objectives require a separate executor')
     counts = {obj.count for obj in item_specs}
@@ -164,6 +163,8 @@ def next_collect_objective(
                          None)
         if candidate is not None:
             return spec, candidate
+    if item_rows and all(row.done for row in item_rows) and any(not row.done for row in other_rows):
+        return None  # verified collection stage complete; hand off to next executor
     raise LiveControlError(
         'No pending CollectItem stage can be verified against live journal')
 
