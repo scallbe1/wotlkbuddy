@@ -73,3 +73,22 @@ def test_custom_export_takes_precedence_and_legacy_format_still_works(tmp_path):
     catalog=metadata_for(db)
     assert len(catalog)==1
     assert catalog[590].level==9 and catalog[590].next_quest==0
+
+
+def test_local_realm_catalog_defers_active_predecessor_and_wrong_class(tmp_path):
+    from wotlkbuddy.horde.quest_metadata import nearby_offer_eligible
+    db=NS(path=tmp_path/'CreatureSpawns.db')
+    (tmp_path/'QuestMetadata.local.tsv').write_text(
+        '101\t1\t5\t0\t0\t0\t100\t0\t2\t0\n'
+        '102\t1\t5\t0\t0\t1\t0\t0\t2\t0\n')
+    catalog=metadata_for(db)
+    def eligible(qid,active=(),done=(),cls='MAGE'):
+        return nearby_offer_eligible(catalog[qid],state(cls=cls),metadata=catalog,
+                                     active=active,done=done)
+    assert catalog.authoritative
+    assert not eligible(101,{100})
+    assert eligible(101,done={100})
+    assert eligible(101)  # Missing history is not proof of a prerequisite failure.
+    assert not eligible(102)
+    assert eligible(102,cls='WARRIOR')
+    assert eligible(102,cls='')  # Unknown class is not a verified mismatch.
