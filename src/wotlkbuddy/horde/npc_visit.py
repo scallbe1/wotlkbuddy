@@ -148,12 +148,21 @@ def visit_known_patrol(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
             driver=driver,nav=nav,spawns=spawns,sleep=sleep,now=now,
             world_position=world_position,travel=travel,log=log,
             _waypoint=point,_travel_budget=budget,_patrol_watch=watch)
+    def route_length(start,end):
+        if start.distance_to(end)<=1.8:
+            return start.distance_to(end)
+        try:
+            path=verified_npc_route(nav.find_path(world.map_id,start,end),start,end,map_id=world.map_id)
+        except EncounterRouteUnavailable:
+            return None
+        return sum(a.distance_to(b) for a,b in zip(path,path[1:]))
     return run_patrol_with_status(driver,npc_name,lambda:visit_patrolling_npc(points=points,npc_name=npc_name,npc_id=npc_id,
         pid=pid,owner=owner,map_id=world.map_id,capture=capture,
         world_position=world_position,driver=driver,sleep=sleep,now=now,log=log,
         walk=walk,walk_search=lambda point,budget:walk(point,budget,True),
         walk_chase=lambda point,budget:walk(point,budget,'chase_open' if open_window else 'chase'),
-        open_window=open_window))
+        open_window=open_window,walk_intercept=lambda point,budget:walk(point,budget,'intercept'),
+        route_length=route_length))
 
 
 def run_patrol_with_status(driver,npc_name,acquire):
@@ -172,7 +181,7 @@ def walk_npc_path(path,budget,*,travel,sample,driver,nav,map_id,log,npc_id,patro
         result=scan(state,where,legs) if callable(scan) else state
         # Combat, loot and drinking can consume enough time for the NPC to
         # leave the old destination. Read again before allowing further W.
-        if patrol_watch in ('chase','chase_open'):
+        if patrol_watch in ('chase','chase_open','intercept'):
             current,position=sample()
             if not current.player.in_combat and patrol_intercept_required(
                     nearby_npc(current,position,driver,npc_id),position,path[-1],path[0],patrol_watch):
@@ -188,8 +197,8 @@ def walk_npc_path(path,budget,*,travel,sample,driver,nav,map_id,log,npc_id,patro
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
         on_threat=patrol_scan if patrol_watch else scan,
         waypoint_spacing=18.,continuous_forward=True,
-        arrival_yards=1.0 if patrol_watch=='chase_open' else 1.8,
-        fast_observe=getattr(driver,'fast_travel_observe',None),threat_check_yards=3. if patrol_watch in ('chase','chase_open') else 6.,
+        arrival_yards=1.0 if patrol_watch in ('chase_open','intercept') else 1.8,
+        fast_observe=getattr(driver,'fast_travel_observe',None),threat_check_yards=3. if patrol_watch in ('chase','chase_open','intercept') else 6.,
         passive_route_scan=not (patrol_leg or patrol_watch))
 
 
@@ -244,7 +253,7 @@ def visit_npc(
             return found
     if not nav.ping():
         raise LiveControlError('Navmesh helper not responding')
-    if hypot(world.x-dest.x, world.y-dest.y) > (1.0 if _patrol_watch=='chase_open' else 3) or abs(world.z-dest.z) > 5:
+    if hypot(world.x-dest.x, world.y-dest.y) > (1.0 if _patrol_watch in ('chase_open','intercept') else 3) or abs(world.z-dest.z) > 5:
         path = verified_npc_route(
             nav.find_path(world.map_id, world.position, dest),
             world.position, dest, map_id=world.map_id)
@@ -479,12 +488,12 @@ def _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver,
     return target_npc(npc_name, npc_id, player.guid, capture, driver, sleep, now, log)
 
 
-def target_npc(npc_name, npc_id, owner, capture, driver, sleep, now, log):
+def target_npc(npc_name, npc_id, owner, capture, driver, sleep, now, log, *, timeout=7.):
     log(f'Targeting {npc_name} (entry {npc_id})')
     driver.chat('/targetexact ' + npc_name)
-    deadline = now() + 7
+    deadline = now() + timeout
     while now() < deadline:
-        sleep(.15)
+        sleep(.05)
         s = capture()
         if (s.truncated or s.player.guid != owner or s.player.dead or
                 s.player.in_combat or driver.emergency_stop_requested() or
