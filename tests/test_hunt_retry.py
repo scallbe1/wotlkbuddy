@@ -176,3 +176,16 @@ def test_aggro_interrupts_alternate_search_before_movement(monkeypatch):
     assert result==(None,True)
     defend.assert_called_once_with(fighting)
     navigate.assert_not_called()
+
+
+def test_exhausted_wall_recovery_retries_another_spawn_then_defers():
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    args=failure_context()
+    error=LiveControlError('Navigation stopped: Backtracked but fresh Detour route unavailable: Fresh route returns to blocked corridor or snaps away from actual position')
+    handle_spawn_failure(error,**args)
+    assert args['routes'].force_spawn_search
+    assert args['routes'].failed_navigation[args['key']] is error
+    assert args['routes'].recently_visited[args['key']]==2
+    with pytest.raises(EncounterRouteUnavailable,match='Repeated blocked hunting corridors'):
+        handle_spawn_failure(error,**dict(args,key=(4,5,6)))
+    assert args['routes'].navigation_mismatches==2

@@ -58,6 +58,8 @@ def select_spawn_goal(s, *, routes, nearby, spec, allowed_sources, expected,
         if routes.failed_navigation:
             from wotlkbuddy.horde.hunt_height_staging import is_height_failure
             error=list(routes.failed_navigation.values())[-1]
+            if all('backtracked but fresh detour route unavailable:' in str(e).lower() for e in routes.failed_navigation.values()):
+                raise EncounterRouteUnavailable('Verified hunting corridors exhausted; refresh terrain next cycle') from error
             if all(is_height_failure(e) for e in routes.failed_navigation.values()):
                 raise EncounterRouteUnavailable('Quest hunt height/floor approaches exhausted; refresh live terrain and patrols next cycle: '+str(error)) from error
             raise error
@@ -144,6 +146,13 @@ def handle_spawn_failure(exc, *, routes, key, allowed_sources, capture,
         log(f'Unsafe pack near spawn {key}; planning another quest route from live position')
         return
     routes.failed_navigation[key] = exc
+    if 'backtracked but fresh detour route unavailable:' in str(exc).lower():
+        routes.force_spawn_search=True
+        routes.navigation_mismatches+=1
+        log(f'Blocked corridor near {key}; excluding failed approach and reassessing from measured position')
+        if routes.navigation_mismatches>=2:
+            raise EncounterRouteUnavailable('Repeated blocked hunting corridors; defer objective and refresh safe routes') from exc
+        return
     if incomplete_route:
         log(f'Incomplete Detour route to spawn {key}; selecting another verified quest location')
         return
