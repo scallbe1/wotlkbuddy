@@ -251,7 +251,7 @@ def test_opening_pursuit_does_not_target_on_every_distant_replan(monkeypatch):
     mob=NS(entry=42,guid='mobile',health=10,position=Vec3(40,0,0))
     calls=[]
     def select(*args):
-        assert pos[0].distance_to(mob.position)<=6
+        assert pos[0].distance_to(mob.position)<=18
         calls.append('target')
         player.target_guid='mobile'
         return state
@@ -273,7 +273,7 @@ def test_opening_pursuit_does_not_target_on_every_distant_replan(monkeypatch):
         pid=1,owner='owner',map_id=0,capture=capture,world_position=lambda s:(1,NS(position=pos[0],map_id=0)),
         driver=driver,sleep=lambda _:None,now=lambda:0,log=lambda _:None,walk=chase,open_window=True)
     assert result.dialog.kind=='gossip'
-    assert calls==['walk']*4+['target','interact']
+    assert calls==['walk']*3+['target','walk','interact']
 
 
 def test_motion_leads_same_guid_with_bounded_projection():
@@ -291,7 +291,31 @@ def test_open_patrol_chase_requires_close_interaction_margin():
     from wotlkbuddy.horde.npc_patrol import patrol_intercept_required
     start=Vec3(0,0,0)
     goal=Vec3(10,0,0)
-    where=NS(position=Vec3(7.6,0,0))
+    where=NS(position=Vec3(6.4,0,0))
     assert not patrol_intercept_required(NS(position=goal),where,goal,start,'chase_open')
-    where=NS(position=Vec3(8,0,0))
+    where=NS(position=Vec3(6.5,0,0))
     assert patrol_intercept_required(NS(position=goal),where,goal,start,'chase_open')
+
+
+def test_already_selected_patrol_at_three_yards_interacts_without_extra_chase(monkeypatch):
+    import wotlkbuddy.horde.npc_patrol as patrol
+    player=NS(guid='owner',dead=False,in_combat=False,target_guid='mobile')
+    state=NS(player=player,truncated=False,sequence=1,dialog=NS(kind='none'))
+    pos=Vec3(0,0,0)
+    mob=NS(entry=42,guid='mobile',health=10,position=Vec3(3.1,0,0))
+    calls=[]
+    def interact():
+        calls.append('interact')
+        state.sequence+=1
+        state.dialog=NS(kind='gossip')
+        mob.position=Vec3(8,0,0)
+    driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True,
+              awareness=NS(read=lambda *a:[mob]),interact=interact)
+    monkeypatch.setattr(patrol,'creature_entry_from_guid',lambda _:42)
+    result=visit_patrolling_npc(points=(pos,Vec3(50,0,0)),npc_name='Moving NPC',
+        npc_id=42,pid=1,owner='owner',map_id=0,capture=lambda:NS(**vars(state)),
+        world_position=lambda s:(1,NS(position=pos,map_id=0)),driver=driver,
+        sleep=lambda _:None,now=lambda:0,log=lambda _:None,
+        walk=lambda *a:pytest.fail('must interact, not start another leg'),open_window=True)
+    assert result.dialog.kind=='gossip'
+    assert calls==['interact']
