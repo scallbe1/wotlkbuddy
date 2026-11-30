@@ -87,7 +87,7 @@ def nearby_profile_quest_givers(
     """
     if not 30 <= radius <= 600:
         raise ValueError('Quest-giver discovery radius out of bounds')
-    from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,quest_eligible,active_predecessor_pending
+    from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,nearby_offer_eligible
     race,cls=character_tokens(telemetry)
     metadata=metadata_for(spawns)
     in_journal = {q.quest_id for q in telemetry.quests}
@@ -116,22 +116,18 @@ def nearby_profile_quest_givers(
                 # missing spawns.
                 or getattr(step, 'giver_type', 'npc') == 'object'):
             continue
-        # QuestOrder follow-up pickup requires confirmed completion of
-        # every earlier turn-in from this same NPC. Mere absence from the
-        # live journal is NOT completion (telemetry can omit an active quest).
-        # Executor Arren: 380 must be server-completed before pickup 381.
-        if any(prior.kind == 'turnin' and prior.entry == step.entry
-               and (prior.quest_id not in completed
-                    or prior.quest_id in in_journal)
-               for prior in profile.steps[:index]):
-            _skip(step, 'earlier quest from this giver not turned in yet')
-            continue
+        # Profile order and upstream predecessor links are route hints, not
+        # proof of live availability. Let the nearby NPC decide.
         rule=metadata.get(step.quest_id)
-        if rule is not None and not quest_eligible(metadata,rule,telemetry,in_journal,completed):
-            _skip(step, 'realm level/race rules say not eligible now')
+        # Without independent quest metadata retain the cautious fallback
+        # for missing history; known world-data candidates can be probed.
+        if rule is None and any(prior.kind == 'turnin' and prior.entry == step.entry
+                and (prior.quest_id not in completed or prior.quest_id in in_journal)
+                for prior in profile.steps[:index]):
+            _skip(step, 'earlier quest from this giver not turned in yet (no quest metadata)')
             continue
-        if active_predecessor_pending(rule, in_journal, completed):
-            _skip(step, f'known predecessor {rule.previous} still active; finish it first')
+        if not nearby_offer_eligible(rule, telemetry):
+            _skip(step, 'minimum level/race rules say not eligible now')
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,

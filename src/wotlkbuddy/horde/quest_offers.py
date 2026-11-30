@@ -66,14 +66,10 @@ def remaining_profile_pickups(profile, snapshot, npc_id, npc_name, confirmed_com
     active={q.quest_id for q in snapshot.quests}
     done={qid for qid,complete in snapshot.quest_completions if complete} | set(confirmed_completed)
     result=[]
-    for index,step in enumerate(profile.steps):
+    for step in profile.steps:
         if (step.kind!='pickup' or not step.supported or step.entry!=npc_id or
                 step.npc_name not in ('',npc_name) or step.quest_id<=0 or
                 step.quest_id in active or step.quest_id in done):
-            continue
-        if any(prior.kind=='turnin' and prior.entry==npc_id and
-               (prior.quest_id not in done or prior.quest_id in active)
-               for prior in profile.steps[:index]):
             continue
         result.append(step.quest_id)
     return result

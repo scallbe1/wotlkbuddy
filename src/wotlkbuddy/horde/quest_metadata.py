@@ -38,7 +38,7 @@ class QuestMetadata:
     def permits(self,state,active,done):
         return self.character_eligible(state) and self.previous_ready(active,done)
 
-    def character_eligible(self,state):
+    def character_eligible(self,state,*,recommended_level=True):
         level=state.player.level
         race,_cls=character_tokens(state)
         def mask_allows(mask,token,ids):
@@ -50,7 +50,7 @@ class QuestMetadata:
         # negatives against this realm, so it is deliberately not applied.
         return (self.quest_type!=1 and level>=self.minimum
                 and (not self.maximum or level<=self.maximum)
-                and (self.level<=0 or self.level<=level)
+                and (not recommended_level or self.level<=0 or self.level<=level)
                 and mask_allows(self.races,race,RACES))
 
     def previous_ready(self,active,done):
@@ -99,6 +99,11 @@ class QuestCatalog(dict):
         if prior and prior.exclusive_group<0:
             return self.groups.get(prior.exclusive_group,set()) <= done
         return True
+
+
+def nearby_offer_eligible(rule, state):
+    """Local discovery uses minimum level; the live NPC decides availability."""
+    return rule is None or rule.character_eligible(state, recommended_level=False)
 
 
 def active_predecessor_pending(rule, active, done):
