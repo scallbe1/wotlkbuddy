@@ -361,8 +361,19 @@ def visit_npc(
                     if not hazards:
                         raise EncounterRouteUnavailable(f'NPC visit to {npc_name}: blocking encounter has no verified positions')
                     try:
-                        raw=detour_around_encounters(nav,world.map_id,measured.position,dest,hazards,
-                                                    rejected=rejected,guard=guard_retry,log=log)
+                        raw=None
+                        if getattr(driver,'vendor_trip_active',False) is True:
+                            from wotlkbuddy.horde.vendor_egress import reverse_ingress_path
+                            terrain=getattr(driver,'hunt_terrain',None)
+                            raw=reverse_ingress_path(nav,measured,dest,
+                                getattr(terrain,'anchors',[]),hazards,guard_retry)
+                            if raw:
+                                log('Vendor egress: using measured ingress terrain before continuing to merchant')
+                            else:
+                                raise EncounterRouteUnavailable('Vendor exit blocked; try home or another merchant')
+                        if raw is None:
+                            raw=detour_around_encounters(nav,world.map_id,measured.position,dest,hazards,
+                                                        rejected=rejected,guard=guard_retry,log=log)
                         supervise()
                         if raw is None:
                             raw=_wait_for_patrol_route(
