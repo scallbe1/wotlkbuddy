@@ -161,10 +161,10 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
         before = supply.cloth_totals[tier]
         stock = supply.bandage_totals[rank-1]
         cost = 2 if rank % 2 == 0 else 1
-        if before < cost or (state.resources.free_bag_slots < 1 and stock % 20 == 0):
+        if before < cost or (state.resources.free_bag_slots < 1 and stock % BANDAGE_RESERVE == 0):
             break
         # Once capped, don't waste fabric making surplus that cannot raise skill.
-        if supply.first_aid_cap and supply.first_aid_skill >= supply.first_aid_cap and stock >= 20:
+        if supply.first_aid_cap and supply.first_aid_skill >= supply.first_aid_cap and stock >= BANDAGE_RESERVE:
             break
         driver.chat(f'/cast "{bandage_recipe(rank)}"')
         state = fresh(state, 4.0)
@@ -239,7 +239,10 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
 
 def craft_at_safe_stop(state, *, capture, driver, log):
     """Use a normal stationary quest-cycle window, with fresh identity checks."""
-    if getattr(getattr(state, 'mage_supplies', None), 'bandage_rank', -1) <= 0:
+    supply = getattr(state, 'mage_supplies', None)
+    if (getattr(supply, 'bandage_rank', -1) <= 0 and
+            not (getattr(supply, 'first_aid_skill', 0) > 0
+                 and getattr(supply, 'cloth_count', 0) > 0)):
         return state
     guid = state.player.guid
 
