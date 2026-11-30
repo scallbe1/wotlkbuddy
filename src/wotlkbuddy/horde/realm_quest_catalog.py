@@ -11,8 +11,17 @@ class RealmQuestCatalog(QuestCatalog):
         self.records=records
         self.source=str(source)
         self.givers={}
+        self.reward_previous={}
+        self.breadcrumbs={}
         super().__init__({qid:metadata(node) for qid,node in records.items()},authoritative=True)
         for qid,node in records.items():
+            req=node.find('Requirements').attrib
+            reward_next=int(req.get('RewardNextQuest',0))
+            breadcrumb=int(req.get('BreadcrumbForQuestId',0))
+            if reward_next:
+                self.reward_previous.setdefault(reward_next,set()).add(qid)
+            if breadcrumb:
+                self.breadcrumbs.setdefault(breadcrumb,set()).add(qid)
             for giver in node.findall('Giver'):
                 key=(giver.attrib['kind'],int(giver.attrib['entry']))
                 self.givers.setdefault(key,set()).add(qid)
@@ -29,42 +38,28 @@ class RealmQuestCatalog(QuestCatalog):
             return False
         # Positive prereqs require rewarded history, never just an active quest.
         # Unknown history is deferred, not treated as completed.
-        if rule.previous and not self.predecessor_ready(rule.previous,active,done):
+        if not self.chain_ready(rule,active,done,state):
             return False
         if rule.exclusive_group>0 and (self.groups[rule.exclusive_group]-{rule.quest_id}) & (active|done):
             return False
         return other_requirements_ready(node,state,active,done)
+
+    def chain_ready(self,rule,active,done,state):
+        from wotlkbuddy.horde.realm_eligibility import chain_ready
+        return chain_ready(self,rule,active,done,state)
 
     def giver_matches(self,quest_id,kind,entry):
         return quest_id in self.givers.get((kind,entry),())
 
 
 def other_requirements_ready(node,state,active,done):
+    from wotlkbuddy.horde.realm_eligibility import conditions_ready
     req=node.find('Requirements').attrib
-    # Do not make a speculative trip for constraints we cannot yet evaluate.
-    # Complex scripted conditions, skill/reputation, and breadcrumb mechanics
-    # need explicit telemetry or an evaluator before they authorize discovery.
     if any(int(req.get(field,0)) for field in (
             'RequiredSkillID','RequiredSkillPoints','RequiredMinRepFaction',
-            'RequiredMaxRepFaction','RequiredFactionId1','RequiredFactionId2',
-            'BreadcrumbForQuestId')):
+            'RequiredMaxRepFaction','RequiredFactionId1','RequiredFactionId2')):
         return False
-    groups={}
-    history=dict(getattr(state,'quest_completions',()))
-    for cond in node.findall('.//Condition'):
-        a=cond.attrib
-        result=None
-        if (a.get('SourceTypeOrReferenceId')=='19' and a.get('ConditionTarget')=='0'
-                and not a.get('ScriptName')):
-            qid=int(a['ConditionValue1'])
-            if a.get('ConditionTypeOrReference')=='8':
-                result=True if qid in done else False if qid in active else history.get(qid)
-            elif a.get('ConditionTypeOrReference')=='9':
-                result=qid in active
-            if result is not None and a.get('NegativeCondition')=='1':
-                result=not result
-        groups.setdefault(a.get('ElseGroup','0'),[]).append(result)
-    return not groups or any(all(value is True for value in group) for group in groups.values())
+    return conditions_ready(node,state,active,done)
 
 
 def metadata(node):
