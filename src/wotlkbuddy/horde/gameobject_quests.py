@@ -461,6 +461,27 @@ def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture
     return state,False
 
 
+def collect_object_loot(state,*,driver,fresh):
+    from wotlkbuddy.horde.bag_pressure import require_activity_space, MIN_PULL_FREE_SLOTS
+    if state.loot_open is True and (state.loot_count or 0)>0:
+        for slot in range(min(16,state.loot_count),0,-1):
+            if state.loot_open is not True or not state.loot_count:
+                break
+            prior=state.loot_count
+            driver.chat(f'/run LootSlot({slot})')
+            state=fresh(state)
+            if (state.loot_open is True and
+                    state.loot_count is not None and
+                    state.loot_count>=prior):
+                if state.resources.free_bag_slots<MIN_PULL_FREE_SLOTS:
+                    driver.chat('/run CloseLoot()')
+                    state=fresh(state)
+                    require_activity_space(state, 'ground-object loot')
+                raise LiveControlError(
+                    'GameObject loot slot not cleared; bags may be full')
+    return state
+
+
 def execute_gameobject_quest(
     *, goal: ActiveGameObjectQuest, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav,
@@ -820,22 +841,7 @@ def execute_gameobject_quest(
         # exhausting its bounded local recovery. An attempted click can
         # silently fail because the object is visible but out of range.
         state=fresh(state,.9)
-        if state.loot_open is True and (state.loot_count or 0)>0:
-            for slot in range(min(16,state.loot_count),0,-1):
-                if state.loot_open is not True or not state.loot_count:
-                    break
-                prior=state.loot_count
-                driver.chat(f'/run LootSlot({slot})')
-                state=fresh(state)
-                if (state.loot_open is True and
-                        state.loot_count is not None and
-                        state.loot_count>=prior):
-                    if state.resources.free_bag_slots<2:
-                        driver.chat('/run CloseLoot()')
-                        state=fresh(state)
-                        require_activity_space(state, 'ground-object loot')
-                    raise LiveControlError(
-                        'GameObject loot slot not cleared; bags may be full')
+        state=collect_object_loot(state,driver=driver,fresh=fresh)
         for _ in range(5):
             if count(state)>before_count or journal(state)[0].complete:
                 if goal.item_id and (
