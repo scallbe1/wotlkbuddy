@@ -55,6 +55,12 @@ class RealmQuestCatalog(QuestCatalog):
 def other_requirements_ready(node,state,active,done):
     from wotlkbuddy.horde.realm_eligibility import conditions_ready
     req=node.find('Requirements').attrib
+    # AzerothCore QuestSort enum: seasonal, Darkmoon, war effort, Lunar,
+    # invasion, Midsummer, Brewfest, Noblegarden, Pilgrim, Love is in the Air.
+    # Static spawns include inactive event NPCs. Without verified event
+    # state, do not send the leveling planner to holiday quests.
+    if int(req.get('QuestSortID',0)) in (-22,-364,-365,-366,-368,-369,-370,-374,-375,-376):
+        return False
     if any(int(req.get(field,0)) for field in (
             'RequiredSkillID','RequiredSkillPoints','RequiredMinRepFaction',
             'RequiredMaxRepFaction','RequiredFactionId1','RequiredFactionId2')):
