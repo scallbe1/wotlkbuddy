@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from wotlkbuddy.horde.combat import next_kill_objective
 from wotlkbuddy.horde.profile import HordeProfile, condition_value
+from wotlkbuddy.horde.quest_metadata import character_tokens
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 
@@ -15,6 +16,7 @@ def unresolved_profile_objectives(
     profile: HordeProfile, telemetry: ClientTelemetry, *, map_id: int,
 ) -> tuple[dict, ...]:
     """Return unresolved active XML objectives with actual journal evidence."""
+    race,cls=character_tokens(telemetry)
     journal = {q.quest_id: q for q in telemetry.quests}
     completed = {qid for qid, done in telemetry.quest_completions if done}
     issues = []
@@ -31,7 +33,7 @@ def unresolved_profile_objectives(
                  if x.kind == 'objective' and x.quest_id == step.quest_id]
         checks = [(condition, condition_value(
             condition, level=telemetry.player.level,
-            race='Undead', class_name='Mage', map_id=map_id,
+            race=race, class_name=cls, map_id=map_id,
             active_quests=set(journal), completed_quests=completed))
             for x in steps for condition in x.conditions]
         reason = 'Objective is active but not selectable'
@@ -86,3 +88,56 @@ def unresolved_profile_objectives(
             ]
         })
     return tuple(issues)
+
+
+def active_journal_coverage(profile,state,selected=None):
+    """Account for every active journal quest without inventing executable work."""
+    definitions={q.quest_id:q for q in getattr(profile,'quests',())}
+    steps={}
+    for step in getattr(profile,'steps',()):
+        steps.setdefault(step.quest_id,[]).append(step)
+    selected_id=getattr(selected,'quest_id',None)
+    rows=[]
+    for q in state.quests:
+        actions=steps.get(q.quest_id,[])
+        objective_steps=[s for s in actions if s.kind=='objective']
+        turnins=[s for s in actions if s.kind=='turnin' and s.supported]
+        if q.complete:
+            status='ready_to_turn_in' if turnins else 'missing_turnin'
+        elif q.quest_id==selected_id:
+            status='selected'
+        elif not actions and q.quest_id not in definitions:
+            status='outside_profile'
+        elif not objective_steps:
+            status='missing_objective_steps'
+        elif not any(s.supported for s in objective_steps):
+            status='unsupported_objective'
+        elif q.quest_id not in definitions:
+            status='missing_definition'
+        else:
+            status='pending'
+        rows.append({'quest_id':q.quest_id,'title':q.title,'status':status,
+                     'complete':q.complete,
+                     'objectives':[o.description for o in getattr(q,'objectives',())]})
+    return rows
+
+
+def report_active_journal(profile,state,selected,report,log):
+    rows=active_journal_coverage(profile,state,selected)
+    report['active_journal_coverage']=rows
+    if not rows:
+        return
+    from wotlkbuddy.horde.quest_priority import quest_hotspots,zone_flag
+    cross_zone=selected is not None and zone_flag(profile,quest_hotspots(profile,selected.quest_id))
+    log('Active journal audit: '+'; '.join(
+        f"{r['quest_id']} {r['title']} [{r['status']}]" for r in rows))
+    if cross_zone:
+        pending=[r for r in rows if not r['complete'] and r['status']!='selected'
+                 and zone_flag(profile,quest_hotspots(profile,r['quest_id']))==0]
+        if pending:
+            log('Cross-zone objective selected with unfinished or unmapped journal quests: '
+                + ', '.join(f"{r['quest_id']} {r['title']} ({r['status']})" for r in pending))
+    for row in rows:
+        if row['status'] not in ('selected','pending','ready_to_turn_in'):
+            log(f"Journal coverage gap: {row['quest_id']} {row['title']}: {row['status']}; "
+                'quest retained, no unverified action attempted')
