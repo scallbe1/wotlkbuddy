@@ -30,12 +30,16 @@ def vendor_hearth(*,state,where,options,catalog,spawns,driver,capture,world_posi
     if (getattr(driver,'vendor_hearth_attempted',False) is True or
             state.player.in_combat or state.player.dead):
         return False
+    hearth=getattr(state,'hearth',None)
     inn=home_inn(state,where,spawns,driver)
     if inn is None:
+        log('Vendor Hearthstone skipped: '+('no hearth telemetry' if hearth is None else
+            f'bind={hearth.bind_name!r}, cooldown={hearth.cooldown_remaining}, slot={stone_slot(state)}; ready verified home required'))
         return False
     entry,point=inn
     home_options=catalog(point,where.map_id)
     if not home_options or home_options[0].distance>140:
+        log('Vendor Hearthstone skipped: no verified merchant within 140y of home')
         return False
     # Prefer nearby ordinary vendors; choose home for a long or failed
     # walking trip, independently of whether its original vendor is near home.
