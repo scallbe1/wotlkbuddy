@@ -98,9 +98,9 @@ def open_patrol_window(state, *, observe, driver, npc_name, target_guid, sleep, 
     if npc_window_open(state):
         raise LiveControlError('Unexpected pre-existing NPC window during patrol acquisition')
     driver.interact()
-    deadline=now()+2.5
-    for _ in range(24):
-        sleep(.1)
+    deadline=now()+1.0
+    for _ in range(10):
+        sleep(.05)
         latest,_=observe()
         if latest.player.target_guid.lower()!=target_guid.lower():
             if npc_window_open(latest):
@@ -118,6 +118,8 @@ def open_patrol_window(state, *, observe, driver, npc_name, target_guid, sleep, 
 
 def patrol_intercept_required(mob, where, destination, start, mode):
     """During a chase, stop in range or when a moving destination goes stale."""
+    if mode=='intercept':
+        return mob is not None and mob.position.distance_to(where.position)<=INTERACTION_YARDS
     if mode not in ('chase','chase_open'):
         return mob is not None
     if mob is None:
@@ -158,7 +160,7 @@ def walk_patrol_leg(point, *, walk, observe, deadline, now, log, npc_name):
 
 def visit_patrolling_npc(*, points, npc_name, npc_id, pid, owner, map_id,
                          capture, world_position, driver, sleep, now, log, walk,
-                         walk_search=None, walk_chase=None, open_window=False):
+                         walk_search=None, walk_chase=None, open_window=False, walk_intercept=None, route_length=None):
     """Separate initial approach from a full, distance-budgeted patrol sweep."""
     from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable, target_npc
     from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
@@ -173,6 +175,11 @@ def visit_patrolling_npc(*, points, npc_name, npc_id, pid, owner, map_id,
             raise LiveControlError('PID or map changed during NPC patrol search')
         return s, pos
 
+    if walk_intercept is not None:
+        from wotlkbuddy.horde.patrol_interception import intercept_patrol
+        return intercept_patrol(points=points,npc_name=npc_name,npc_id=npc_id,owner=owner,
+            observe=observe,capture=capture,driver=driver,sleep=sleep,now=now,log=log,
+            walk=walk_intercept,route_length=route_length,open_window=open_window)
     _, origin = observe()
     ordered = patrol_order(points, origin.position)
     approach_deadline = now() + min(900., max(450., 120.+origin.position.distance_to(ordered[0])/1.0))
