@@ -8,7 +8,7 @@ from math import inf
 from wotlkbuddy.horde.npc_catalog import NpcDestination, quest_giver_position
 from wotlkbuddy.horde.profile import condition_value
 from wotlkbuddy.horde.quest_priority import quest_hotspots, zone_flag
-from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,quest_eligible
+from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,quest_eligible,active_predecessor_pending
 from wotlkbuddy.horde.worlddata import distance_world
 
 CATCHUP_RADIUS=600
@@ -36,7 +36,7 @@ def earlier_same_giver_ready(profile,index,step,active,done):
 def candidate_rank(step,index,metadata,state,active,done,cutoff):
     rule=metadata.get(step.quest_id)
     if rule is not None:
-        if not quest_eligible(metadata,rule,state,active,done):
+        if active_predecessor_pending(rule,active,done) or not quest_eligible(metadata,rule,state,active,done):
             return None
         return (rule.level if rule.level>0 else state.player.level,index)
     # Without a world export, earlier profile order is a route hint only.
