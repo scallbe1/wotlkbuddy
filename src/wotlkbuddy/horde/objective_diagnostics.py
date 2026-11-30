@@ -122,9 +122,21 @@ def active_journal_coverage(profile,state,selected=None):
     return rows
 
 
-def report_active_journal(profile,state,selected,report,log):
+def report_active_journal(profile,state,selected,report,log,*,db=None,current=None):
     rows=active_journal_coverage(profile,state,selected)
     report['active_journal_coverage']=rows
+    if db is not None and current is not None:
+        from wotlkbuddy.horde.realm_objectives import realm_objective_candidates
+        candidates=realm_objective_candidates(db,state,current.map_id,current.position)
+        if candidates:
+            report['realm_objective_candidates']=candidates
+            gaps={r['quest_id'] for r in rows if r['status'] not in
+                  ('selected','pending','ready_to_turn_in')}
+            for candidate in candidates:
+                if candidate['quest_id'] in gaps:
+                    log(f"Realm objective evidence for quest {candidate['quest_id']}: "
+                        + ', '.join(f"{o['kind']} {o['entry']} x{o['count']}" for o in candidate['objectives'])
+                        + '; execution not yet verified')
     if not rows:
         return
     from wotlkbuddy.horde.quest_priority import quest_hotspots,zone_flag
