@@ -16,7 +16,7 @@ def recoverable_hunt_failure(reason):
         'combat or death present; navigation is not a combat routine',
         'unsafe encounter:', 'possible pack', 'height/floor',
         'different heights/floors', 'no forward progress',
-        'movement diverged from waypoint',
+        'movement diverged from waypoint', 'backtracked but fresh detour route unavailable:',
         'measured movement disagrees with client facing',
         'fresh detour replan', 'fresh detour route required',
         'navmesh route does not reach the quest destination (partial path)',
