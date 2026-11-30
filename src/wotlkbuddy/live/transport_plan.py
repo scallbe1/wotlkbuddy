@@ -40,9 +40,11 @@ def elevator_source(raw, start, destination, map_id):
     if sum(a.distance_to(b) for a, b in zip(raw, raw[1:])) > 800:
         return None
     edges = transport_edges(raw)
-    if not edges or any(not _shaft(p) or not -46 <= p.z <= 60
-                        for e in edges for p in (e.approach, e.destination)):
+    if not edges:
         return None
+    if any(not _shaft(p) or not -46 <= p.z <= 60
+           for e in edges for p in (e.approach, e.destination)):
+        return alternate_undercity_source(raw,edges)
     first, last = edges[0].index-1, edges[-1].index
     if any(not _shaft(p) or not -46 <= p.z <= 60 for p in raw[first:last+1]):
         return None
@@ -58,3 +60,29 @@ def elevator_source(raw, start, destination, map_id):
            and not (_shaft(a) and _shaft(b)) for a,b in zip(raw,raw[1:])):
         return None
     return before
+
+
+def alternate_undercity_source(raw,edges):
+    """Recognize the observed alternate shaft, but never board it.
+
+    The 20261130-204935 delivery route crossed from (1555.60,240.71,55.36)
+    to (1532.10,240.73,-41.24). Redirect to APPROACHES instead; the
+    stationary approaches and post-ride exit still need verification.
+    """
+    if len(edges)!=1:
+        return None
+    edge=edges[0]
+    upper=Vec3(1555.60,240.71,55.36)
+    lower=Vec3(1532.10,240.73,-41.24)
+    a,b=edge.approach,edge.destination
+    if a.distance_to(upper)<=6 and b.distance_to(lower)<=6:
+        floor='upper'
+    elif a.distance_to(lower)<=6 and b.distance_to(upper)<=6:
+        floor='lower'
+    else:
+        return None
+    from math import hypot
+    if any(i!=edge.index and abs(x.z-y.z)>8 and hypot(x.x-y.x,x.y-y.y)<4
+           for i,(x,y) in enumerate(zip(raw,raw[1:]),1)):
+        return None
+    return floor

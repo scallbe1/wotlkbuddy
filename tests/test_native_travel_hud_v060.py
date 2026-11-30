@@ -105,7 +105,7 @@ def test_controller_uses_real_destination_status_only_during_detour():
     combat=code('src/wotlkbuddy/horde/combat.py')
     npc=code('src/wotlkbuddy/horde/npc_visit.py')
     turn=code('src/wotlkbuddy/horde/return_turnin.py')
-    def assert_navigation_wrapper(source, kind, target=None):
+    def assert_navigation_wrapper(source, kind, target=None, callback_name=None):
         tree = ast.parse(source)
         for call in ast.walk(tree):
             if not (isinstance(call, ast.Call)
@@ -120,6 +120,8 @@ def test_controller_uses_real_destination_status_only_during_detour():
                 assert any(kw.arg == 'target' and ast.unparse(kw.value) == target
                            for kw in call.keywords)
             callback = call.args[2]
+            if callback_name is not None and not (isinstance(callback, ast.Name) and callback.id == callback_name):
+                continue
             if isinstance(callback, ast.Name):
                 bodies = [node for node in ast.walk(tree)
                           if isinstance(node, ast.FunctionDef)
@@ -153,7 +155,27 @@ def test_controller_uses_real_destination_status_only_during_detour():
                           if isinstance(node, ast.FunctionDef)
                           and node.name == 'walk_npc_path']
                 assert len(bodies) == 1
-            if kind == 'npc' and target == 'step.npc_name':
+            if kind == 'npc' and target == 'step.npc_name' and callback_name == 'execute':
+                # Elevator delivery delegates to the shared transport controller.
+                # Follow its injected walk callback to the actual NPC follower.
+                rides = calls_named(bodies, 'walk_with_elevator')
+                assert len(rides) == 1
+                assert any(kw.arg == 'walk' and ast.unparse(kw.value) == 'walk'
+                           for kw in rides[0].keywords)
+                delivery = [node for node in tree.body
+                            if isinstance(node, ast.FunctionDef) and node.name == 'elevator_delivery']
+                assert len(delivery) == 1
+                walks = [node for node in delivery[0].body
+                         if isinstance(node, ast.FunctionDef) and node.name == 'walk']
+                assert len(walks) == 1
+                delegated = calls_named(walks, 'walk_npc_path')
+                assert len(delegated) == 1
+                assert any(kw.arg == 'travel' and ast.unparse(kw.value) == 'travel'
+                           for kw in delegated[0].keywords)
+                bodies = [node for node in ast.parse(npc).body
+                          if isinstance(node, ast.FunctionDef) and node.name == 'walk_npc_path']
+                assert len(bodies) == 1
+            elif kind == 'npc' and target == 'step.npc_name':
                 # Delivery now delegates through a timeout-aware travel
                 # adapter. Verify the HUD-wrapped callback passes the injected
                 # travel function, and follow that adapter to the actual call.
@@ -179,7 +201,8 @@ def test_controller_uses_real_destination_status_only_during_detour():
     assert_calls(combat, 'wire_hunt_services')
     assert_calls(hunt_session, 'navigate_hunt')
     assert_navigation_wrapper(npc, 'npc', 'npc_name')
-    assert_navigation_wrapper(turn, 'npc', 'step.npc_name')
+    assert_navigation_wrapper(turn, 'npc', 'step.npc_name', 'execute_delivery')
+    assert_navigation_wrapper(turn, 'npc', 'step.npc_name', 'execute')
     addon=code('addons/WotLKBuddyTelemetry/WotLKBuddyTelemetry.lua')
     assert addon.index("elseif travelActionLabel(hudTravelKind") < addon.index(
         "elseif GetUnitSpeed and")

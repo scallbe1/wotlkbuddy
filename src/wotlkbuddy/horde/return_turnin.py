@@ -23,6 +23,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import verified_live_position
 from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
+from wotlkbuddy.live.transport_plan import elevator_source
 
 
 MAX_DELIVERY_RADIUS = 4000
@@ -252,8 +253,6 @@ def return_and_turnin(
     if direct_distance>MAX_DELIVERY_RADIUS:
         raise LiveControlError(f'Turn-in destination exceeds bounded {MAX_DELIVERY_RADIUS}y travel radius')
     if direct_distance>700:
-        # A long-distance profile destination must also be corroborated on
-        # the current map; never guess a cross-map or portal transition.
         anchors=spawns.find(step.entry,world.map_id,limit=100)
         if not any(distance_world(a.position,destination)<=40 for a in anchors):
             raise LiveControlError('Remote turn-in destination not corroborated by same-map creature spawn')
@@ -268,8 +267,13 @@ def return_and_turnin(
         start_time=start_time,max_seconds=max_seconds,travel=travel,turnin=turnin,log=log)
     if moving is not None:
         return moving
-    if hypot(world.x-destination.x, world.y-destination.y) > 3.0:
+    if hypot(world.x-destination.x, world.y-destination.y) > 3.0 or abs(world.z-destination.z)>5:
         path = nav.find_path(world.map_id, world.position, destination)
+        if elevator_source(path,world.position,destination,world.map_id):
+            return elevator_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
+                capture=capture,driver=driver,nav=nav,world=world,world_position=world_position,
+                player=player,destination=destination,path=path,start_time=start_time,
+                max_seconds=max_seconds,travel=travel,turnin=turnin,log=log)
         waypoints = validate_nav_path(
             path, world.position, destination, max_step=18.0,
             max_distance=MAX_DELIVERY_PATH)
@@ -307,8 +311,6 @@ def return_and_turnin(
                 remaining=max_seconds-(monotonic()-start_time)
                 if remaining<15:
                     delivery_timeout(sample,driver,world.position,destination,'Return-to-NPC time budget exhausted between segments',log)
-                # A prior segment may end slightly off its intended waypoint.
-                # Revalidate against the real position before the next leg.
                 segment=leg
                 if measured.position.distance_to(leg[0])>3:
                     segment=validate_nav_path(nav.find_path(world.map_id,measured.position,leg[-1]),
@@ -353,9 +355,6 @@ def return_and_turnin(
                     log(f'{label}: '
                         f'replanning from actual XYZ ({measured.x:.2f},{measured.y:.2f},{measured.z:.2f}) '
                         f'to original NPC {step.npc_name}; {reason}')
-                    # Never steer toward the old failed waypoint or just
-                    # increase the acceptable height difference. Replace
-                    # every untravelled segment using fresh floor geometry.
                     if max_seconds-(monotonic()-start_time)<15:
                         delivery_timeout(sample,driver,world.position,destination,'Return-to-NPC time budget exhausted during height recovery',log)
                     try:
@@ -397,3 +396,39 @@ def return_and_turnin(
         map_id=world.map_id,destination=destination,start_time=start_time,
         max_seconds=max_seconds,turnin=turnin,log=log)
 
+
+
+def elevator_delivery(*,profile,step,quest_id,pid,capture,driver,nav,world,
+                      world_position,player,destination,path,start_time,max_seconds,travel,turnin,log):
+    """Deliver via the same tested elevator handoff as merchant/trainer visits."""
+    from wotlkbuddy.horde.transport_visit import walk_with_elevator
+    from wotlkbuddy.horde.npc_visit import walk_npc_path
+
+    def sample():
+        state=capture()
+        if (state.truncated or state.player.guid!=player.guid or state.player.dead
+                or not active_receiver_candidate(profile,state,quest_id)
+                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            raise LiveControlError('Unsafe character or quest state during elevator delivery')
+        actual,position=world_position(state)
+        if actual!=pid or position.map_id!=world.map_id:
+            raise LiveControlError('WoW PID or map changed during elevator delivery')
+        return state,position
+
+    def walk(route,budget):
+        return walk_npc_path(route,budget,travel=travel,sample=sample,driver=driver,
+            nav=nav,map_id=world.map_id,log=log,npc_id=step.entry,patrol_watch=False)
+
+    def execute():
+        result=walk_with_elevator(path,sample=sample,walk=walk,nav=nav,
+            destination=destination,map_id=world.map_id,keyboard=getattr(driver,'keyboard',driver),
+            pid=pid,owner=player.guid,remaining=max_seconds-(monotonic()-start_time),log=log)
+        if result.stopped_reason!='complete':
+            raise EncounterRouteUnavailable('Elevator delivery walk interrupted: '+result.stopped_reason)
+        return result
+
+    navigate_with_status(driver,'npc',execute,target=step.npc_name)
+    return finish_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
+        capture=capture,driver=driver,world_position=world_position,player=player,
+        map_id=world.map_id,destination=destination,start_time=start_time,
+        max_seconds=max_seconds,turnin=turnin,log=log)
