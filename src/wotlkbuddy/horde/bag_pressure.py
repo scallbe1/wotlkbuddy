@@ -13,16 +13,20 @@ class BagSpaceBlocked(LiveControlError):
 
 class BagSpaceRequired(LiveControlError):
     """Yield the current objective before initiating another pull."""
-    def __init__(self, state):
+    def __init__(self, state, activity='quest hunting'):
         self.guid = state.player.guid
         self.free_slots = state.resources.free_bag_slots
-        super().__init__(f'Inventory priority: {self.free_slots} free slots; suspend quest hunting')
+        super().__init__(f'Inventory priority: {self.free_slots} free slots; suspend {activity}')
+
+
+def require_activity_space(state, activity):
+    """Yield optional work at a safe boundary; never interrupt active combat."""
+    if not state.player.in_combat and state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
+        raise BagSpaceRequired(state, activity)
 
 
 def require_pull_space(state):
-    """Never interrupt an active fight; gate only optional new combat."""
-    if not state.player.in_combat and state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
-        raise BagSpaceRequired(state)
+    require_activity_space(state, 'quest hunting')
 
 
 @contextmanager

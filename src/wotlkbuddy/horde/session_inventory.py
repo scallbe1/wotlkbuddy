@@ -103,8 +103,7 @@ class SessionInventory:
     def prepare_services(self, args, *, quest_profile, profiles_root, pid, cap,
                          driver, nav, db, location, hud, set_native_status, log):
         """Handle bag pressure and repairs before quest or trainer travel."""
-        self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
-        if args.only in ('all', 'vendor', 'objectives', 'collect', 'objects', 'turnin'):
+        if args.only in ('all', 'vendor', 'objectives', 'collect', 'objects', 'turnin', 'quests', 'train'):
             self.ensure_reward_space(
                 quest_profile=quest_profile, profiles_root=profiles_root,
                 pid=pid, cap=cap, driver=driver, nav=nav, db=db,
@@ -113,6 +112,7 @@ class SessionInventory:
             if args.only=='vendor':
                 self.report['vendor']={'status':'bag space verified',
                                        'free_slots':cap().resources.free_bag_slots}
+        self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
         from wotlkbuddy.horde.repair import maintain_equipment
         result=maintain_equipment(
             profile=quest_profile, profiles_root=profiles_root, location=location,
