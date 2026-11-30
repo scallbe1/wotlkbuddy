@@ -138,3 +138,33 @@ def default_mesh_atlas():
         if archives:
             return MeshAtlas(archives)
     return None
+
+
+def surface_supported(atlas,map_id,point,*,tolerance=1.75):
+    """True/False on covered tiles; None where coverage is absent."""
+    if atlas is None or type(map_id) is not int:
+        return None
+    heights=atlas.heights(map_id,point.x,point.y)
+    return None if heights is None else any(abs(z-point.z)<=tolerance for z in heights)
+
+
+def narrow_firing_perch(atlas,map_id,point):
+    """Flag a verified ground point with insufficient nearby same-floor mesh.
+
+    This is advisory edge clearance, not collision or spell LOS evidence.
+    Unknown coverage, including a missing adjacent tile, never implies danger.
+    """
+    if surface_supported(atlas,map_id,point) is not True:
+        return False
+    offsets=((1.25,0),(-1.25,0),(0,1.25),(0,-1.25))
+    return any(surface_supported(atlas,map_id,Vec3(point.x+dx,point.y+dy,point.z))
+               is False for dx,dy in offsets)
+
+
+def firing_perch_risky(map_id,point):
+    return narrow_firing_perch(default_mesh_atlas(),map_id,point)
+
+
+def target_surface_penalty(map_id,point):
+    """Prefer matched surfaces without excluding flying or scripted targets."""
+    return surface_supported(default_mesh_atlas(),map_id,point) is False
