@@ -87,7 +87,7 @@ def nearby_profile_quest_givers(
     """
     if not 30 <= radius <= 600:
         raise ValueError('Quest-giver discovery radius out of bounds')
-    from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,nearby_offer_eligible
+    from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,nearby_offer_eligible,catalog_giver_matches
     race,cls=character_tokens(telemetry)
     metadata=metadata_for(spawns)
     in_journal = {q.quest_id for q in telemetry.quests}
@@ -126,7 +126,7 @@ def nearby_profile_quest_givers(
                 for prior in profile.steps[:index]):
             _skip(step, 'earlier quest from this giver not turned in yet (no quest metadata)')
             continue
-        if not nearby_offer_eligible(rule, telemetry, metadata=metadata, active=in_journal, done=completed):
+        if not catalog_giver_matches(metadata,step) or not nearby_offer_eligible(rule, telemetry, metadata=metadata, active=in_journal, done=completed):
             _skip(step, 'realm level/race/class or active prerequisite says not eligible now')
             continue
         checks = [condition_value(
@@ -166,7 +166,7 @@ def profile_object_givers(*, profile, telemetry: ClientTelemetry,
     """
     if profile is None:
         return ()
-    from wotlkbuddy.horde.quest_metadata import character_tokens, metadata_for, quest_eligible
+    from wotlkbuddy.horde.quest_metadata import character_tokens, metadata_for, quest_eligible, catalog_giver_matches
     race, cls = character_tokens(telemetry)
     metadata = metadata_for(spawns)
     in_journal = {q.quest_id for q in telemetry.quests}
@@ -185,7 +185,7 @@ def profile_object_givers(*, profile, telemetry: ClientTelemetry,
                for prior in profile.steps[:index]):
             continue
         rule = metadata.get(step.quest_id)
-        if rule is not None and not quest_eligible(metadata, rule, telemetry, in_journal, completed):
+        if not catalog_giver_matches(metadata,step) or (rule is not None and not quest_eligible(metadata,rule,telemetry,in_journal,completed)):
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,
