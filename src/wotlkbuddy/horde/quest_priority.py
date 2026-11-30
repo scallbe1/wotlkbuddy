@@ -150,10 +150,12 @@ def active_deferrals(state,memory,*,now=monotonic):
         if key[0]!=owner:
             continue
         qid=key[1]
-        expires,old_level,progress=record
+        expires,old_level,progress=record[:3]
+        from wotlkbuddy.horde.encounter_readiness import capability_signature
+        improved=len(record)>3 and capability_signature(state)!=record[3]
         quest=journal.get(qid)
         if (quest is None or quest.complete or stamp>=expires
-                or level!=old_level or quest_progress(quest)>progress):
+                or level!=old_level or quest_progress(quest)>progress or improved):
             memory.pop(key,None)
         else:
             active[qid]=expires
@@ -197,6 +199,12 @@ def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic)
         if isinstance(memory,dict):
             quest=next((q for q in state.quests if q.quest_id==quest_id and not q.complete),None)
             if quest is not None:
-                memory[(state.player.guid,quest_id)]=(now()+120.,state.player.level,quest_progress(quest))
-                log(f'Quest {quest_id}: temporary hunt obstruction; deprioritized for 120s while other objectives are available')
+                from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter,capability_signature
+                duration=600. if isinstance(exc,CapabilityBlockedEncounter) else 120.
+                record=(now()+duration,state.player.level,quest_progress(quest))
+                if isinstance(exc,CapabilityBlockedEncounter):
+                    record+= (capability_signature(state),)
+                memory[(state.player.guid,quest_id)]=record
+                log(f'Quest {quest_id}: temporary hunt obstruction; deprioritized for {duration:.0f}s while other objectives are available'
+                    + ('; retry sooner on level or verified combat ability change' if len(record)>3 else ''))
         raise
