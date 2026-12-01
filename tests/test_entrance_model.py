@@ -123,6 +123,20 @@ def test_stationary_threat_veto_does_not_retry_identical_entrance_forever():
     assert move_entrance(terrain,memory,state,where,routes=NS(force_spawn_search=True),
         world_position=lambda s:(1,where),navigate=navigate,nav=RampMesh(),
         driver=NS(),awareness=awareness,log=lambda _:None)
-    assert memory.blocked_edges and not memory.pending_path
-    assert not memory.reached
+    assert memory.threat_edges and not memory.pending_path
+    assert not memory.blocked_edges and not memory.reached
     assert terrain.entrance is memory
+
+
+def test_tactical_veto_expires_without_poisoning_physical_memory(monkeypatch):
+    from wotlkbuddy.horde import entrance_model
+    clock=[100.]
+    monkeypatch.setattr(entrance_model,'monotonic',lambda:clock[0])
+    start=Vec3(0,0,0)
+    memory=EntranceMemory(0,1662,'required',Vec3(12,0,6))
+    memory.defer_threat_edge(start,Vec3(5,0,0))
+    assert memory.avoidance_edges()==[(start,0.)]
+    assert not memory.blocked_edges
+    clock[0]=131.
+    assert not memory.avoidance_edges()
+    assert not memory.threat_edges
