@@ -236,6 +236,20 @@ def verified_ranged_target(target,entry):
                 and target.fireball_in_range is True)
 
 
+def verify_turned_target(state,guid,entry):
+    """Distinguish GUID loss from a live target losing range or eligibility."""
+    target=state.combat_target
+    if state.player.target_guid!=guid or not verified_ranged_target(target,entry):
+        raise LiveControlError(
+            'Unsafe encounter: target changed while turning for ranged pull; '
+            f'expected GUID={guid}, selected={state.player.target_guid}, '
+            f'entry={getattr(target,"entry_id",None)}, '
+            f'fireball_in_range={getattr(target,"fireball_in_range",None)}, '
+            f'dead={getattr(target,"dead",None)}, '
+            f'attackable={getattr(target,"attackable",None)}, '
+            f'reaction={getattr(target,"reaction",None)}')
+
+
 def weaker_corridor(state,enemies,unknown,pack_positions):
     """Use live levels and HP rather than geometry alone to assess a small pack."""
     from wotlkbuddy.horde.encounter import manageable_corridor_budget
@@ -612,12 +626,8 @@ def scan_and_clear_hostiles(
         guard(state)
         if state.player.in_combat:
             return defend(state)
-        target = state.combat_target
-        if (state.player.target_guid != chosen_guid or not target or target.dead or
-                target.entry_id != chosen_entry or not target.attackable or
-                target.reaction is None or not 1 <= target.reaction <= 3 or
-                target.fireball_in_range is not True):
-            raise LiveControlError('Unsafe encounter: target changed while turning for ranged pull')
+        verify_turned_target(state,chosen_guid,chosen_entry)
+        target=state.combat_target
     assess=getattr(driver,'assess_pull',None)
     if callable(assess):
         state,plan=assess_corridor_pull(driver,assess,state)

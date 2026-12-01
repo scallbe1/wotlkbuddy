@@ -8,7 +8,8 @@ from wotlkbuddy.horde.route_diagnostics import DetourDiagnostics, planning_statu
 
 def encounter_displaced_route(reason):
     message=str(reason).lower()
-    return ('fresh detour replan' in message or 'fresh detour route required' in message)
+    return ('fresh detour replan' in message or 'fresh detour route required' in message
+            or 'target changed while turning for ranged pull' in message)
 
 
 def recoverable_hunt_failure(reason):
@@ -19,6 +20,7 @@ def recoverable_hunt_failure(reason):
         'movement diverged from waypoint', 'backtracked but fresh detour route unavailable:',
         'measured movement disagrees with client facing',
         'fresh detour replan', 'fresh detour route required',
+        'target changed while turning for ranged pull',
         'navmesh route does not reach the quest destination (partial path)',
         'navmesh returned no usable bounded waypoint path',
         'no complete verified route to distant quest camp',
