@@ -156,12 +156,12 @@ local function firstAidRecipes()
 end
 SLASH_WOTLKBUDDYCRAFT1 = '/wbtcraft'
 SlashCmdList['WOTLKBUDDYCRAFT'] = function(message)
-    if UnitAffectingCombat('player') or UnitIsDeadOrGhost('player') or
-            (InCombatLockdown and InCombatLockdown()) then return end
     if message == 'close' then
-        if firstAidVisible() then CloseTradeSkill() end
+        if firstAidVisible() and CloseTradeSkill then CloseTradeSkill() end
         return
     end
+    if UnitAffectingCombat('player') or UnitIsDeadOrGhost('player') or
+            (InCombatLockdown and InCombatLockdown()) then return end
     if message == 'open' then
         if TradeSkillFrame and TradeSkillFrame:IsShown() and not firstAidVisible() then return end
         if not firstAidVisible() then CastSpellByName('First Aid') end
@@ -1030,7 +1030,7 @@ local function tickData()
     local aidOpen = firstAidVisible() and 1 or 0
     if aidOpen==1 then
         local observed = firstAidRecipes()
-        if observed>0 then firstAidRank=observed end
+        firstAidRank=observed
     end
     local learned = firstAidRank
     local skill,skillCap = 0,0
