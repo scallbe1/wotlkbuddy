@@ -7,27 +7,23 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.interaction import navigate_with_status
 from wotlkbuddy.horde.height_recovery import HeightRecovery
 from wotlkbuddy.live.codec import ClientTelemetry
-from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.live.world_travel import validate_nav_path
+from wotlkbuddy.live.control import LiveControlError, TurnInterrupted
+from wotlkbuddy.live.world_travel import validate_nav_path, report_needs_replan, interruption_kind, invalidate_turn_cache
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, encounter_displaced_route, turn_feedback_failed
 
 
 def travel_with_turn_recovery(travel,legs,*,keyboard,**kwargs):
     """Invalidate stale steering calibration before the next measured route."""
     from types import SimpleNamespace
-    from wotlkbuddy.live.world_travel import _TURN_CALIBRATIONS
     try:
         report=travel(legs,keyboard=keyboard,**kwargs)
     except LiveControlError as exc:
         # Initial calibration runs before world_travel's report handler.
-        if not turn_feedback_failed(exc):
+        if not isinstance(exc,TurnInterrupted) and not turn_feedback_failed(exc):
             raise
-        report=SimpleNamespace(stopped_reason=str(exc))
-    if turn_feedback_failed(report.stopped_reason):
-        try:
-            _TURN_CALIBRATIONS.pop(keyboard,None)
-        except TypeError:
-            pass  # Non-cacheable keyboard drivers already calibrate each time.
+        report=SimpleNamespace(stopped_reason=str(exc),interruption=interruption_kind(exc))
+    if getattr(report,'interruption',None)=='turn' or turn_feedback_failed(report.stopped_reason):
+        invalidate_turn_cache(keyboard)
     return report
 
 
@@ -163,7 +159,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
         out = fresh(s)
         if report.stopped_reason == 'complete':
             return out
-        if encounter_displaced_route(report.stopped_reason):
+        if report_needs_replan(report) or encounter_displaced_route(report.stopped_reason):
             if out.player.in_combat:
                 return out
             verify_replan_position(out,world_position,pid,guid,world.map_id)
