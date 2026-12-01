@@ -300,13 +300,15 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
                         'Two Fireballs did not damage an actively '
                         'attacking mob; movement during combat unsafe')
                 continue
-            if approach_attempts<2:
+            while approach_attempts<2:
                 s, moved = approach_unhittable_target(
                     s,target_guid,expected,approach_attempts)
                 approach_attempts+=1
                 if moved:
                     unchanged=0
-                    continue
+                    break
+            if unchanged==0:
+                continue
             raise UnhittableMobError(
                 target_guid,
                 'Spell did not change target HP; bounded Detour LOS '
