@@ -17,3 +17,38 @@ def bind_combat_awareness(driver, *, pid, cap, log):
     learned=getattr(driver,'learned_control',None)
     if isinstance(learned,dict) and type(learned.get('Polymorph')) is int:
         driver.verified_polymorph_id=learned['Polymorph']
+
+
+def validate_linked_memory(driver,state,map_id):
+    """Keep only same-map active encounters; death ends all control claims."""
+    memory=getattr(driver,'linked_combat_memory',None)
+    if not isinstance(memory,dict):
+        return
+    if memory.get('map_id')!=map_id or state.player.dead or not state.player.in_combat:
+        memory.clear()
+    memory['map_id']=map_id
+
+
+def bind_combat_clearance(driver,nav,map_id):
+    """Shared mesh clearance for combat backsteps, including recovery."""
+    from wotlkbuddy.horde.ranged_pull import ranged_approach_clear
+    driver.direct_path_clear=lambda start,end:ranged_approach_clear(nav,map_id,start,end)
+
+
+def settle_with_clearance(args,driver,map_id,settle,state):
+    """Recover the existing encounter using the same short-step mesh checks.
+
+    Missing navigation must never suppress stationary defensive combat.
+    """
+    from pathlib import Path
+    from wotlkbuddy.navigation.proxy import NavigationProxy
+    dll=getattr(args,'nav_dll',None)
+    python=getattr(args,'python32',None)
+    if not dll or not python or not Path(dll).is_file() or not Path(python).is_file():
+        return settle(state)
+    with NavigationProxy(python,dll) as nav:
+        bind_combat_clearance(driver,nav,map_id)
+        try:
+            return settle(state)
+        finally:
+            driver.direct_path_clear=None
