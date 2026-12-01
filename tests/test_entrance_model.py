@@ -197,3 +197,28 @@ def test_entrance_archive_expires_and_rejects_moved_spawn(monkeypatch):
     terrain.suspend_entrance()
     clock[0]=401.
     assert terrain.resume_entrance(7,42,'required',target,origin) is None
+
+
+def test_withdrawal_prefers_previous_approach_ground():
+    from wotlkbuddy.horde.entrance_model import withdrawal_route
+    origin=Vec3(20,0,0)
+    outer=Vec3(0,0,0)
+    inner=Vec3(12,0,0)
+    target=Vec3(30,0,0)
+    memory=EntranceMemory(7,42,'required',target,reached=[outer,inner,origin])
+    where=NS(map_id=7,position=origin)
+    nav=NS(find_path=lambda map_id,start,end:(start,end))
+    path=withdrawal_route(nav,where,memory,[target])
+    assert path[0]==origin and path[-1]==inner
+    assert not withdrawal_route(nav,where,memory,[Vec3(15,0,0)])
+    memory.withdrawals=2
+    assert not withdrawal_route(nav,where,memory,[target])
+
+
+def test_withdrawal_requires_complete_mesh_route_and_same_map():
+    from wotlkbuddy.horde.entrance_model import withdrawal_route
+    origin=Vec3(20,0,0)
+    memory=EntranceMemory(7,42,'required',Vec3(30,0,0),reached=[Vec3(0,0,0)])
+    nav=NS(find_path=lambda map_id,start,end:(start,Vec3(16,0,0)))
+    assert not withdrawal_route(nav,NS(map_id=7,position=origin),memory,[])
+    assert not withdrawal_route(nav,NS(map_id=8,position=origin),memory,[])
