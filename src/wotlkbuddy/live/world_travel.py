@@ -155,8 +155,10 @@ def alternate_wall_route(start,destination,*,replan_path,blocked_edges,
     return None
 
 
-def interruption_kind(exc):
+def interruption_kind(exc, keyboard=None):
     if isinstance(exc, TurnInterrupted):
+        if keyboard is not None:
+            invalidate_turn_cache(keyboard)
         return 'turn'
     if isinstance(exc, MovementInterrupted):
         return 'movement'
@@ -286,15 +288,13 @@ def follow_world_path(
     except LiveControlError as exc:
         # Nothing is retried automatically. Caller may use the reported live
         # position to regenerate a new mesh path on the next invocation.
-        if isinstance(exc, TurnInterrupted):
-            invalidate_turn_cache(keyboard)
         notify(f'World navigation stopped: {exc}')
         return WorldTravelReport(player.name, state.world.map_id, len(state.waypoints)-1,
                                  state.reached, state.moves, state.turns,
                                  (world0.x,world0.y,world0.z),
                                  (state.world.x,state.world.y,state.world.z),
                                  str(exc), _distance_xy(state.world.position, state.waypoints[-1]),
-                                 state.recoveries, state.strafes, interruption_kind(exc))
+                                 state.recoveries, state.strafes, interruption_kind(exc,keyboard))
     return WorldTravelReport(player.name, state.world.map_id, len(state.waypoints)-1,
                              state.reached, state.moves, state.turns,
                              (world0.x,world0.y,world0.z),
