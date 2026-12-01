@@ -403,9 +403,9 @@ class KeyboardQuestInput:
 
     def cast_frost_nova(self, snapshot: ClientTelemetry, spell_id: int) -> None:
         """Self-centered instant AoE; geometry is verified by the kite planner."""
-        from wotlkbuddy.combat.frost_kite import nova_ready, retreat_geometry
+        from wotlkbuddy.combat.frost_kite import nova_ready, nova_geometry
         action=nova_ready(snapshot,self)
-        if action is None or action.spell_id!=spell_id or not retreat_geometry(snapshot,self,initial=True):
+        if action is None or action.spell_id!=spell_id or not nova_geometry(snapshot,self):
             raise LiveControlError('Frost Nova readiness or retreat geometry not verified')
         self._tap(_DIGITS[action.key])
 

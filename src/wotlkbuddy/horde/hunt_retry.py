@@ -270,13 +270,7 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
                     world_position=world_position,clear_remaining_aggro=clear_remaining_aggro,
                     log=log,spawn_key=spawn_key)
         else:
-            log('Local staging point too close or already tried; searching a different firing position')
-            try:
-                return search_remote_hunt_alternative(routes=routes,world=world,nearby=nearby,
-                    hazards=hazards,nav=nav,supervise=supervise,capture=capture,guard=guard,
-                    clear_remaining_aggro=clear_remaining_aggro,driver=driver,log=log)
-            except EncounterRouteUnavailable:
-                pass
+            log('Local staging point too close or already tried; checking retreat before remote search')
     except RouteCombatInterrupted:
         current=capture()
         guard(current)
@@ -318,7 +312,7 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
             break
         try:
             supervise()
-            if map_id!=where.map_id or not 18<=where.position.distance_to(point)<=65:
+            if map_id!=where.map_id or not 8<=where.position.distance_to(point)<=65:
                 continue
             path=validate_nav_path(nav.find_path(map_id,where.position,point),
                 where.position,point,max_distance=90,max_step=9)
