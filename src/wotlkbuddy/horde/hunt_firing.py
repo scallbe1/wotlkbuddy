@@ -52,6 +52,11 @@ def plan_firing_route(*, nav, player_pos, mob_pos, dx, dy, old_distance, attempt
                 LiveControlError) as exc:
             log(f'No safe short approach: {exc}; '
                 'checking an around-corner navmesh route')
+    if not legs and prefer_close:
+        legs = diagonal_firing_step(nav, player_pos, mob_pos, dx, dy, old_distance)
+        if legs:
+            return legs, True, player_pos.position.distance_to(legs[-1])
+        return None, False, 0.
     if not legs:
         legs = detour_firing_approach(
             nav, map_id=player_pos.map_id, player=player_pos.position,
@@ -139,7 +144,9 @@ def recover_firing_position(
         return s, False
     route_length = sum(a.distance_to(b)
                        for a,b in zip(legs, legs[1:]))
-    if short_route:
+    if prefer_close:
+        log(f'Local firing approach {attempt+1}/2: {route_length:.1f}y of verified mesh; retaining GUID {target_guid}')
+    elif short_route:
         log(f'Fireball range reports valid but no damage: moving '
             f'{short_step:.1f}y toward same GUID {target_guid} '
             f'({attempt+1}/2) with verified short Detour')
@@ -183,13 +190,16 @@ def recover_firing_position(
     if after_pid != pid or where.map_id != player_pos.map_id:
         raise LiveControlError('WoW map/PID changed after LOS recovery')
     displacement = hypot(where.x-player_pos.x, where.y-player_pos.y)
-    if displacement > 46.0 or abs(where.z-legs[-1].z) > 2.5:
+    if displacement > 46.0:
         raise LiveControlError('LOS recovery exceeded verified movement bounds')
     if result.stopped_reason != 'complete':
         log('Detour LOS recovery stopped: '+result.stopped_reason)
         if after.player.in_combat:
             raise LiveControlError(
                 'Combat began during LOS recovery; unsafe to abandon the attacker')
+        return after, False
+    if abs(where.z-legs[-1].z) > 2.5:
+        log('LOS recovery did not reach the verified firing floor')
         return after, False
     if displacement < 0.5:
         log('Detour LOS recovery did not move the player')
@@ -202,6 +212,6 @@ def recover_firing_position(
         return after, False
     log(f'Fireball firing position improved: '
         f'{old_distance:.1f} -> {new_distance:.1f}y via '
-        + ('short forward Detour' if short_route else 'cave corner Detour')
+        + ('short local Detour' if short_route else 'cave corner Detour')
         + '; retrying cast and verifying target HP/quest credit')
     return after, True
