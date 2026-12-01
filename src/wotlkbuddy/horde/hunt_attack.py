@@ -4,7 +4,7 @@ from __future__ import annotations
 from functools import partial
 
 from wotlkbuddy.live.codec import ClientTelemetry
-from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
+from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetInterrupted
 
 
 def quest_credit_advanced(snapshot: ClientTelemetry, *, previous_credit, objective_index, qlog) -> bool:
@@ -149,7 +149,7 @@ def confirm_lost_target(s, *, collect_items, target_guid, expected, driver,
             return s
         if attempt < 4:
             s = fresh(s, 0.8)
-    raise LiveControlError(
+    raise TargetInterrupted(
         f'Target changed while casting ({target_guid} -> '
         f'{s.player.target_guid or "<none>"}) without confirmed '
         'quest kill credit; no further spells sent')
@@ -217,9 +217,9 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
         raise CombatInterrupted('Fireball is not confirmed learned; Mage spell driver cannot fire')
     t = s.combat_target
     if not t or t.entry_id != expected or not t.attackable or t.dead or t.health == 0:
-        raise LiveControlError('Target entry/hostility mismatch; refusing to attack')
+        raise TargetInterrupted('Target entry/hostility mismatch; refusing to attack')
     if t.fireball_in_range is not True:
-        raise LiveControlError('Fireball range not confirmed; move closer before attacking')
+        raise TargetInterrupted('Fireball range not confirmed; move closer before attacking')
     target_guid = s.player.target_guid
     log(f'Engaging verified creature entry {expected}, GUID {target_guid}')
     credit_advanced = partial(quest_credit_advanced, previous_credit=previous_credit,
