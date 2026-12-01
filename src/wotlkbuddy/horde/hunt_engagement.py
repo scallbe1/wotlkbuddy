@@ -14,11 +14,29 @@ class BlockedEngagements:
     count: int = 0
 
 
+def control_approach_budget(s, plan, driver):
+    """A failed selection is not proof that a bounded healer pack is unbeatable."""
+    p,r=s.player,s.resources
+    if (plan.reason!='healer pack requires verified control' or len(plan.enemies) not in (2,3)
+            or p.dead or r is None or p.health<.95*p.max_health or r.mana<.90*r.max_mana):
+        return False
+    from wotlkbuddy.combat.crowd_control import is_healer
+    from wotlkbuddy.combat.tactics import control_rules
+    healers=[m for m in plan.enemies if is_healer(m)]
+    return bool(healers and control_rules(s,driver)
+        and any(a.name=='Polymorph' and a.usable and a.cooldown_ms==0
+                for a in getattr(s,'action_spells',()))
+        and all(m.classification in ('normal','unknown') and m.level is not None
+                and 0<m.level<=p.level+1 and m.health>0 for m in plan.enemies)
+        and sum(m.health for m in plan.enemies)-max(m.health for m in healers)<=2.5*p.max_health)
+
+
 def retry_local_pair(s, plan, selected_guid, expected, *, routes, driver, guard,
                      reposition, world_position, clear_remaining_aggro, capture, log):
     """Spend two local firing-position attempts on a required, manageable pair."""
-    if (not callable(reposition) or plan is None or len(plan.enemies)!=2
-            or plan.reason!='prefer isolated enemy; nearby linked group'):
+    if (not callable(reposition) or plan is None or len(plan.enemies) not in (2,3)
+            or plan.reason not in ('prefer isolated enemy; nearby linked group',
+                                   'healer pack requires verified control')):
         return s,False
     attempt=routes.local_pull_attempts.get(selected_guid,0)
     if attempt>=2 or s.player.in_combat or getattr(s,'resources',None) is None:
@@ -31,12 +49,13 @@ def retry_local_pair(s, plan, selected_guid, expected, *, routes, driver, guard,
     guard(s)
     _,where=world_position(s)
     budget=assess_encounter(s.player,s.resources,where.position,chosen,plan.enemies,(expected,))
-    if not budget.allowed:
+    if not (budget.allowed or control_approach_budget(s,plan,driver)):
         return s,False
     routes.local_pull_attempts[selected_guid]=attempt+1
     awareness=getattr(driver,'awareness',None)
     if not exact_hostile(s,chosen) and awareness is not None:
-        s=awareness.acquire(s,selected_guid,expected)
+        from wotlkbuddy.combat.crowd_control import select_exact
+        s=select_exact(s,chosen,driver=driver,fresh=awareness._fresh,max_tabs=3)
         guard(s)
     if s.player.in_combat:
         return clear_remaining_aggro(s),True
