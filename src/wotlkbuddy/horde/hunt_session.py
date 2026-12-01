@@ -94,13 +94,14 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
     from wotlkbuddy.horde.hunt_firing import recover_firing_position
 
     def approach_unhittable_target(
-        s: ClientTelemetry, target_guid: str, entry: int, attempt: int,
+        s: ClientTelemetry, target_guid: str, entry: int, attempt: int, *, prefer_close=False,
     ) -> tuple[ClientTelemetry, bool]:
         return recover_firing_position(
             s, target_guid, entry, attempt, nav=nav, driver=driver, capture=capture,
             world_position=world_position, target_xyz=target_xyz, pid=pid,
             quest_id=quest_id, travel=travel, guard=guard, fresh=fresh,
-            max_seconds=max_seconds, started=started, now=now, sleep=sleep, log=log)
+            max_seconds=max_seconds, started=started, now=now, sleep=sleep, log=log,
+            prefer_close=prefer_close)
 
     def clear_remaining_aggro(s: ClientTelemetry) -> ClientTelemetry:
         if not s.player.in_combat:
