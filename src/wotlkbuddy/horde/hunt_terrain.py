@@ -93,17 +93,17 @@ def retreat_candidates(anchors,state,where,driver,nav,log):
     threats=[m.position for m in rows if not passive_creature(m,race_token=race)
              and abs(m.position.z-origin.z)<=8]
     ranked=[]
-    for radius in (26.,38.):
+    for radius in (26.,38.,12.):
         for i in range(8):
             if driver.emergency_stop_requested() or not driver.wow_is_foreground():
                 raise LiveControlError('Terrain retreat interrupted by Escape or focus loss')
             desired=Vec3(origin.x+radius*cos(i*pi/4),origin.y+radius*sin(i*pi/4),origin.z)
             try:
                 point=nav.nearest_point(where.map_id,desired)
-                if point is None or point.distance_to(desired)>5 or abs(point.z-origin.z)>4:
+                if point is None or point.distance_to(desired)>5:
                     continue
                 clearance=min((point.distance_to(h) for h in threats),default=50.)
-                if clearance<24:
+                if clearance<24 or (radius<18 and clearance<min((origin.distance_to(h) for h in threats),default=0.)+5):
                     continue
                 path=validate_nav_path(nav.find_path(where.map_id,origin,point),origin,point,
                                        max_distance=65,max_step=9)
