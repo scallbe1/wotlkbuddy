@@ -2070,6 +2070,143 @@ SlashCmdList['WOTLKBUDDYPHASE'] = function(message)
     end
 end
 
+SLASH_WOTLKBUDDYSTATUS1 = '/wbtstatus'
+SlashCmdList['WOTLKBUDDYSTATUS'] = function(message)
+    local phase,id=string.match(message or '', '^(%a+) (%d+)
+-- These are presentation-only strings. They never influence targeting,
+-- movement, quest telemetry, combat, or spell casts.
+local function travelActionLabel(kind, target, questName)
+    if kind == 'enemies' then
+        return 'Navigating to ' ..
+            ((questName and questName ~= '' and questName) or 'quest') .. ' enemies'
+    elseif kind == 'npc' and target and target ~= '' then
+        return 'Navigating to ' .. target
+    elseif kind == 'deathrun' then
+        return 'Navigating to own corpse'
+    elseif kind == 'corpse' then
+        return 'Navigating to quest corpse'
+    elseif kind == 'firing' then
+        return 'Navigating to firing position'
+    elseif kind == 'planning' then
+        return 'Planning a route around nearby enemies'
+    elseif kind == 'retreat' then
+        return 'Retreating to change approach'
+    elseif kind == 'detour' then
+        return 'Moving around enemy group'
+    end
+    return nil
+end
+
+SLASH_WOTLKBUDDYTRAVEL1 = '/wbttravel'
+SlashCmdList['WOTLKBUDDYTRAVEL'] = function(message)
+    if message == 'activityclear' then
+        hudActivity = ''
+    elseif message == 'assess' or message == 'range' then
+        hudActivity = message
+    elseif message == 'clear' then
+        hudTravelKind, hudTravelName = '', ''
+        hudActivity = ''
+        destinationText:SetText('')
+    elseif message == 'enemies' or message == 'corpse' or
+            message == 'firing' or message == 'deathrun' or
+            message == 'planning' or message == 'retreat' or message == 'detour' then
+        hudTravelKind, hudTravelName = message, ''
+    else
+        -- Accept only a bounded NPC name, not an arbitrary Lua expression
+        -- or command string. Names originate in validated quest profiles.
+        local npc = string.match(message or '', "^npc ([A-Za-z][A-Za-z '%-]*)$")
+        if not npc or string.len(npc) > 64 then return end
+        hudTravelKind, hudTravelName = 'npc', npc
+    end
+    statusFrame:Show()
+end
+local tacticalLabels = {
+    assess='Assessing nearby enemies and linked pull',
+    range='Target out of range; adjusting approach'
+}
+SLASH_WOTLKBUDDYACTIVITY1 = '/wbtaction'
+SlashCmdList['WOTLKBUDDYACTIVITY'] = function(message)
+    if message == 'clear' then
+        hudActivity = ''
+    elseif tacticalLabels[message] then
+        hudActivity = message
+    else
+        return
+    end
+    statusFrame:Show()
+end
+-- END HUD NAVIGATION CONTEXT
+
+local statusElapsed = 0
+statusFrame:SetScript('OnUpdate', function(_, elapsed)
+    statusElapsed = statusElapsed + elapsed
+    if statusElapsed < 0.20 then return end
+    statusElapsed = 0
+    if hudQuestId > 0 and hudQuestName == ('Quest '..hudQuestId) then
+        setQuestGoal(hudQuestId)
+    end
+    local goal = phaseLabels[hudPhase] or phaseLabels.idle
+    if hudQuestId > 0 then
+        goal = goal .. ': ' .. hudQuestName
+    end
+    goalText:SetText('Goal: ' .. string.sub(goal, 1, 65))
+    local action = phaseLabels[hudPhase] or 'Standing by'
+    if UnitIsDeadOrGhost('player') then
+        action = (UnitIsGhost('player') and (workLabels[hudWorkKind] or travelActionLabel(hudTravelKind, hudTravelName, hudQuestName) or 'Ghost: recovering corpse')) or 'Dead: awaiting spirit release'
+    elseif LootFrame and LootFrame:IsShown() then
+        action = 'Looting corpse'
+    elseif ClassTrainerFrame and ClassTrainerFrame:IsShown() then
+        action = 'Training Mage spells'
+    elseif UnitCastingInfo and UnitCastingInfo('player') then
+        local spell = UnitCastingInfo('player')
+        action = 'Casting ' .. tostring(spell)
+    elseif UnitChannelInfo and UnitChannelInfo('player') then
+        local spell = UnitChannelInfo('player')
+        action = 'Channeling ' .. tostring(spell)
+    elseif UnitAffectingCombat('player') then
+        action = 'Combat'
+    elseif hudWorkKind~='' then
+        action=workLabels[hudWorkKind]
+    elseif tacticalLabels[hudActivity] then
+        action = tacticalLabels[hudActivity]
+    elseif travelActionLabel(hudTravelKind, hudTravelName, hudQuestName) then
+        -- Keep the actual destination visible during paused Detour movement,
+        -- steering corrections, and proactive hostile scans. GetUnitSpeed
+        -- drops to zero during those pauses and must not hide the goal.
+        action = travelActionLabel(hudTravelKind, hudTravelName, hudQuestName)
+    elseif GetUnitSpeed and (GetUnitSpeed('player') or 0) > 0.2 then
+        action = travelActionLabel(
+            hudPhase == 'hunt' and 'enemies' or '', '', hudQuestName
+        ) or 'Navigating'
+    elseif hudPhase == 'hunt' then
+        action = 'Searching for quest enemies'
+    elseif hudPhase == 'turnin' then
+        action = 'Interacting with quest giver'
+    end
+    updateWorkText()
+    if action ~= hudLastAction then
+        hudLastAction = action
+        hudLastActive = GetTime()
+        actionText:SetText('Action: ' .. string.sub(action, 1, 67))
+    end
+end)
+statusFrame:Hide()
+SLASH_WOTLKBUDDYHUD1 = '/wbthud'
+SlashCmdList['WOTLKBUDDYHUD'] = function(message)
+    if message == 'show' then statusFrame:Show()
+    elseif message == 'hide' then statusFrame:Hide() end
+end
+
+queryCompletions()
+publish()
+)
+    id=tonumber(id)
+    if not phaseLabels[phase or ''] or not id or id>999999 then return end
+    -- Same goal and phase handlers, one presentation-only input.
+    SlashCmdList['WOTLKBUDDYGOAL'](tostring(id))
+    SlashCmdList['WOTLKBUDDYPHASE'](phase)
+end
+
 -- BEGIN HUD NAVIGATION CONTEXT
 -- These are presentation-only strings. They never influence targeting,
 -- movement, quest telemetry, combat, or spell casts.
