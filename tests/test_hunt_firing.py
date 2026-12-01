@@ -45,7 +45,7 @@ def test_changed_pid_prevents_reposition():
     args['travel'].assert_not_called()
 
 
-@pytest.mark.parametrize('target', [Vec3(3, 0, 0), Vec3(50, 0, 0), Vec3(20, 0, 7)])
+@pytest.mark.parametrize('target', [Vec3(3, 0, 0), Vec3(50, 0, 0)])
 def test_out_of_bounds_target_prevents_reposition(target):
     state, args = context()
     args['target_xyz'].return_value = target
@@ -81,3 +81,36 @@ def test_short_firing_position_rejects_known_mesh_edge(monkeypatch):
     legs,short,_=plan_firing_route(nav=nav,player_pos=player,mob_pos=Vec3(20,0,0),
         dx=20,dy=0,old_distance=20,attempt=0,log=Mock())
     assert legs==alternative and not short
+
+
+def test_elevated_target_requires_connected_mesh_before_repositioning():
+    s,args=context()
+    args['target_xyz'].return_value=Vec3(20,0,7)
+    args['nav'].find_path.return_value=(Vec3(0,0,0),Vec3(8,0,0))
+    assert recover_firing_position(s,'mob',123,0,**args)==(s,False)
+    args['travel'].assert_not_called()
+
+
+def test_second_firing_attempt_uses_diagonal_step():
+    start=Vec3(0,0,0)
+    player=NS(x=0,y=0,z=0,position=start,map_id=7)
+    nav=Mock()
+    nav.nearest_point.side_effect=lambda _,point:point
+    nav.segment_clear.return_value=True
+    nav.find_path.side_effect=lambda _,a,b:(a,b)
+    path,short,_=plan_firing_route(nav=nav,player_pos=player,mob_pos=Vec3(20,0,0),
+        dx=20,dy=0,old_distance=20,attempt=1,log=Mock(),prefer_close=True)
+    assert short and path[-1].x>0 and abs(path[-1].y)>2
+    assert path[-1].distance_to(Vec3(20,0,0))<19
+
+
+def test_required_pair_first_approach_closes_more_than_tiny_step():
+    start=Vec3(0,0,0)
+    player=NS(x=0,y=0,z=0,position=start,map_id=7)
+    nav=Mock()
+    nav.segment_clear.return_value=True
+    nav.find_path.side_effect=lambda _,a,b:(a,b)
+    path,short,_=plan_firing_route(nav=nav,player_pos=player,mob_pos=Vec3(27.5,0,0),
+        dx=27.5,dy=0,old_distance=27.5,attempt=0,log=Mock(),prefer_close=True)
+    assert not short and 6<=path[-1].distance_to(Vec3(27.5,0,0))<=18
+    assert path[-1].distance_to(start)<=20
