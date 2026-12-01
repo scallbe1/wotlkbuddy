@@ -19,3 +19,8 @@ def apply_tactics(state,*,reactive=False,**kwargs):
     if tactics is None:
         return state
     return (tactics.reactive_control_and_kite if reactive else tactics.frost_kite)(state,**kwargs)
+
+
+def finish_exchange(state,**kwargs):
+    runtime=live_class_runtime(getattr(getattr(state,'resources',None),'class_token',None))
+    return runtime.finish_exchange(state,**kwargs) if runtime is not None else state
