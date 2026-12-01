@@ -1565,12 +1565,27 @@ local function tickData()
     end
     local mainGear = mainLink and armorInfo(mainLink) or nil
     local weaponSafe = not offLink and (not mainLink or (mainGear and mainGear.inv==16))
-    local bytes = 12
+    -- Report only an unambiguous enabled equipment-binding confirmation.
+    -- -1 means a visible dialog that cannot be safely attributed to equip.
+    local bindPopup = 0
+    for i = 1, (STATICPOPUP_NUMDIALOGS or 4) do
+        local popup = _G['StaticPopup' .. i]
+        local button = _G['StaticPopup' .. i .. 'Button1']
+        if popup and popup:IsShown() then
+            if bindPopup == 0 and i <= 4 and button and button:IsEnabled() and
+                    (popup.which == 'EQUIP_BIND' or popup.which == 'AUTOEQUIP_BIND') then
+                bindPopup = i
+            else
+                bindPopup = -1
+            end
+        end
+    end
+    local bytes = 16
     for _, row in ipairs(rows) do bytes = bytes + string.len(row) + 1 end
     if gearComplete == 1 and payloadBytes + bytes <= CAPACITY - 20 then
         for _, row in ipairs(rows) do appendLine(row) end
         appendLine('Z\t1')
-        appendLine('WG\t' .. (weaponSafe and '1' or '0'))
+        appendLine('WG\t' .. (weaponSafe and '1' or '0') .. '\t' .. tostring(bindPopup))
     elseif payloadBytes + 4 <= CAPACITY - 20 then
         appendLine('Z\t0')
     end
