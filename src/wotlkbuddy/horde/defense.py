@@ -13,7 +13,7 @@ from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
 from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
-from wotlkbuddy.combat.frost_kite import reactive_control_and_kite
+from wotlkbuddy.combat.class_runtime import apply_tactics
 
 
 def verified_attacker(snapshot):
@@ -74,8 +74,8 @@ def defend_against_aggro(
     from functools import partial
     fresh=partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver)
 
-    from wotlkbuddy.combat.control_rest import finish_defensive_exchange
-    finish=partial(finish_defensive_exchange,driver=driver,fresh=fresh,log=log,
+    from wotlkbuddy.combat.class_runtime import finish_exchange
+    finish=partial(finish_exchange,driver=driver,fresh=fresh,log=log,
                    resume=lambda s:defend_against_aggro(initial=s,capture=capture,driver=driver,log=log,
                        sleep=sleep,max_casts=max_casts,max_acquire=max_acquire))
     state=initial
@@ -111,7 +111,7 @@ def defend_against_aggro(
             target_entry = state.combat_target.entry_id
             no_damage = 0
             log(f'Defending against verified attacker {target_entry}, GUID {target_guid}')
-        state=reactive_control_and_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
+        state=apply_tactics(state,reactive=True,driver=driver,fresh=fresh,log=log,sleep=sleep)
         if state.player.target_guid!=target_guid or not state.player.in_combat:
             continue
         face = getattr(driver, 'face_combat_target', None)

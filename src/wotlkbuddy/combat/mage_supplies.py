@@ -1,0 +1,289 @@
+"""Verified Mage food/water upkeep for attended Horde quest progression.
+
+Only casts learned Conjure Food/Water spells. Uses exactly observed conjured
+bag IDs/slots via secure /use commands; never a Lua item-use script. All
+restoration is checked against fresh game telemetry, never a guessed item.
+"""
+from __future__ import annotations
+
+from time import sleep as real_sleep
+from typing import Callable
+
+from wotlkbuddy.horde.first_aid import bandage_if_hurt, craft_all_cloth
+
+from wotlkbuddy.live.codec import ClientTelemetry
+from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
+
+
+class SupplyCombatInterrupted(LiveControlError):
+    """Fresh same-character telemetry confirms combat during supply upkeep."""
+
+
+# Post-combat water rule: drink only under 60% mana. A quick kill with no
+# hostile left in range recovers mana in transit, so it never sits to drink.
+MANA_AFTER_COMBAT_FLOOR = .60
+
+
+def _no_hostile_threat(state: ClientTelemetry) -> bool:
+    t = state.combat_target
+    return (not state.player.in_combat and
+            (t is None or t.dead or not t.attackable or
+             not (1 <= (t.reaction or 0) <= 3)))
+
+
+def _post_recovery_satisfied(state: ClientTelemetry) -> bool:
+    return (state.resources is not None and
+            state.player.health / max(1, state.player.max_health) >= .70 and
+            state.resources.mana / max(1, state.resources.max_mana)
+            >= MANA_AFTER_COMBAT_FLOOR)
+
+
+class SupplySession:
+    """One verified character's bounded resource observations and actions."""
+    def __init__(self,*,capture,driver,guid,sleep,log):
+        self.capture=capture
+        self.driver=driver
+        self.guid=guid
+        self.sleep=sleep
+        self.log=log
+
+    def guard(self, state: ClientTelemetry) -> None:
+        if (state.truncated or state.player.guid != self.guid or
+                state.player.dead or
+                state.resources is None or state.mage_supplies is None or
+                self.driver.emergency_stop_requested() or
+                not self.driver.wow_is_foreground()):
+            raise LiveControlError('Player identity, life state, focus or supply telemetry changed')
+        if state.player.in_combat:
+            raise SupplyCombatInterrupted('Supplies interrupted by verified combat')
+
+    def fresh(self, previous: ClientTelemetry, delay: float = .6) -> ClientTelemetry:
+        self.guard(previous)
+        # Observe combat during long conjure/drink waits, not only at their end.
+        remaining=delay
+        while remaining>.5:
+            self.sleep(.5)
+            self.guard(self.capture())
+            remaining-=.5
+        self.sleep(remaining)
+        for _ in range(6):
+            state = self.capture()
+            self.guard(state)
+            if state.sequence != previous.sequence:
+                return state
+            self.sleep(.2)
+        raise SupplyInterrupted('Mage supply telemetry did not advance')
+
+    def restore_naturally(self, state: ClientTelemetry, *, threshold: float) -> ClientTelemetry:
+        # Regeneration can be sufficient at very low levels even without water.
+        for _ in range(16):
+            if state.resources.mana >= threshold * max(1, state.resources.max_mana):
+                return state
+            state = self.fresh(state, 1.5)
+        return state
+
+    def consume(self,state,kind,low_mark):
+        state = self.capture()
+        self.guard(state)
+        ratio = ((state.resources.mana/max(1,state.resources.max_mana))
+                 if kind == 'water' else
+                 state.player.health/max(1,state.player.max_health))
+        if ratio >= low_mark:
+            return state
+        supply = state.mage_supplies
+        count = supply.water_count if kind == 'water' else supply.food_count
+        bag, slot, item = ((supply.water_bag,supply.water_slot,supply.water_item_id)
+                           if kind == 'water' else
+                           (supply.food_bag,supply.food_slot,supply.food_item_id))
+        if count == 0:
+            self.log(f'No verified conjured {kind} for low resources; '
+                'natural regeneration remains available')
+            return state
+        if not (0 <= bag <= 4 and 1 <= slot <= 36 and item > 0):
+            raise LiveControlError('Invalid exact conjured item bag identity')
+        self.log(f'Using verified conjured {kind} item {item} from bag {bag} slot {slot}; '
+            f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}')
+        self.driver.chat(f'/use {bag} {slot}')
+        after = self.fresh(state, 1.0)
+        after_supply = after.mage_supplies
+        after_count = (after_supply.water_count if kind == 'water'
+                       else after_supply.food_count)
+        if after_count >= count:
+            raise SupplyInterrupted('Conjured consumable did not leave verified bag; '
+                                   'refusing additional /use commands')
+        previous = ratio
+        for _ in range(16):
+            now_ratio = ((after.resources.mana/max(1,after.resources.max_mana))
+                         if kind == 'water' else
+                         after.player.health/max(1,after.player.max_health))
+            if now_ratio >= max(.85,low_mark) or (low_mark<=.70 and now_ratio >= previous + .20):
+                break
+            after = self.fresh(after, 1.6)
+        self.log(f'Finished {kind} regeneration observation: HP {after.player.health}/{after.player.max_health}, '
+            f'mana {after.resources.mana}/{after.resources.max_mana}')
+        return after
+
+
+
+def maintain_mage_supplies(
+    *, capture: Callable[[], ClientTelemetry], driver,
+    log: Callable[[str], None] = lambda _: None,
+    sleep: Callable[[float], None] = real_sleep,
+    reserve: int = 4, max_conjures: int = 2,
+    health_goal: float = .70, mana_goal: float = .45,
+    restock: bool = True,
+) -> ClientTelemetry:
+    """Restock and drink/eat with bounded input, after live identity checks.
+
+    Missing new-addon supply telemetry never authorizes speculative item use.
+    Conjuration may be unavailable to an untrained level-4 Mage; food starts
+    at level 6. Falling back to natural regeneration remains safe.
+    """
+    if not 1 <= reserve <= 20 or not 0 <= max_conjures <= 5:
+        raise ValueError('Invalid Mage supply budgets')
+    first = capture()
+    guid = first.player.guid
+    if (first.truncated or not guid or first.resources is None or
+            first.resources.class_token.upper() != 'MAGE' or
+            first.player.dead or driver.emergency_stop_requested() or
+            not driver.wow_is_foreground()):
+        raise LiveControlError('Living out-of-combat Mage required for supplies')
+    if first.player.in_combat:
+        raise SupplyCombatInterrupted('Supplies interrupted by verified combat')
+    if first.mage_supplies is None:
+        log('Mage supplies telemetry unavailable; updated addon is required '
+            'for verified conjuring and eating/drinking')
+        return first
+
+    session=SupplySession(capture=capture,driver=driver,guid=guid,sleep=sleep,log=log)
+    state=first
+    session.guard(state)
+
+    for kind, goal in (('water', mana_goal), ('food', health_goal)):
+        # Consume existing supplies first, then replenish only if necessary.
+        state=session.consume(state,kind,goal)
+        casts = 0
+        while casts < max_conjures:
+            supply = state.mage_supplies
+            count = supply.water_count if kind == 'water' else supply.food_count
+            learned = (supply.knows_conjure_water if kind == 'water'
+                       else supply.knows_conjure_food)
+            ratio=(state.resources.mana/max(1,state.resources.max_mana) if kind=='water'
+                   else state.player.health/max(1,state.player.max_health))
+            goal=mana_goal if kind=='water' else health_goal
+            if not restock and (count>0 or ratio>=goal):
+                break  # Drink/eat existing supplies before making more in exposed terrain.
+            if count >= reserve or learned is not True:
+                # Untrained spells are expected at low levels; avoid repeating
+                # this non-action every time a spawn is checked.
+                break
+            if state.resources.free_bag_slots < 1:
+                log('No free bag slots for conjured supplies; not casting')
+                break
+            if state.resources.mana < .45 * max(1, state.resources.max_mana):
+                if kind=='food' and state.mage_supplies.water_count>0:
+                    state=session.consume(state,'water',.85)
+                if state.resources.mana < .45 * max(1, state.resources.max_mana):
+                    log(f'Waiting for natural mana regeneration: {state.resources.mana}/{state.resources.max_mana}')
+                    state = session.restore_naturally(state, threshold=.55)
+            if state.resources.mana < .45 * max(1, state.resources.max_mana):
+                log('Mana too low to safely attempt conjuration')
+                break
+            previous = count
+            log(f'Conjuring {kind} (verified reserve {count}/{reserve})')
+            driver.chat(f'/cast Conjure {kind.title()}')
+            state = session.fresh(state, 4.0)
+            newer = (state.mage_supplies.water_count if kind == 'water'
+                     else state.mage_supplies.food_count)
+            if newer <= previous:
+                raise SupplyInterrupted(
+                    f'Conjure {kind.title()} cast produced no verified item '
+                    'increase; stopping instead of spamming casts')
+            log(f'Conjured {kind}: {previous}->{newer}')
+            casts += 1
+            # Newly created water must be used before considering food.
+            state=session.consume(state,kind,goal)
+
+    # Food conjuration spends mana after the water pass. Recheck the
+    # requested mana goal using existing verified water, without restocking
+    # again or exceeding the bounded consume observation.
+    state = session.consume(state, 'water', mana_goal)
+    return state
+
+
+
+def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:None,
+                            sleep=real_sleep, max_rounds=4, quick_clear=False):
+    """Finish interrupted rests without leaving a verified active encounter.
+
+    Water is for under 60% mana only. quick_clear (fight resolved fast, no
+    hostile left in range) skips water entirely; mana refills in transit.
+    """
+    guid=initial.player.guid
+    def check(s):
+        if (not guid or s.truncated or s.player.guid!=guid or s.player.dead or
+                s.resources is None or s.resources.class_token.upper()!='MAGE' or
+                driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            raise LiveControlError('Character, focus or life state changed during post-combat recovery')
+        return s
+    state=check(initial)
+    for _ in range(max_rounds):
+        state=check(capture())
+        if state.player.in_combat:
+            log('New aggro during resource recovery; defending before resuming rest')
+            state=check(defend(state))
+            continue
+        if quick_clear and _no_hostile_threat(state):
+            if state.player.health/max(1,state.player.max_health)>=.70:
+                log('Quick kill with no hostile in range; mana recovers in transit')
+                return state
+            log('Quick kill with no hostile in range; eating only')
+            try:
+                state=maintain_mage_supplies(capture=capture,driver=driver,log=log,
+                    sleep=sleep,health_goal=.90,mana_goal=0.0,restock=False)
+            except SupplyCombatInterrupted:
+                state=check(capture())
+                if state.player.in_combat:
+                    state=check(defend(state))
+            continue
+        if _post_recovery_satisfied(state):
+            return state
+        state=bandage_if_hurt(state,driver=driver,log=log,
+            fresh=lambda previous,delay=.6:(sleep(delay),check(capture()))[1])
+        log('Combat cleared; restoring health and mana before movement')
+        try:
+            state=maintain_mage_supplies(capture=capture,driver=driver,log=log,
+                sleep=sleep,health_goal=.90,mana_goal=MANA_AFTER_COMBAT_FLOOR,restock=False)
+            # Rest is also the safe window to convert linen cloth into the
+            # bandage stack the low-health policy heals with. A rejected
+            # craft command must never end the rest, let alone the run.
+            try:
+                state=craft_all_cloth(state,driver=driver,log=log,
+                    fresh=lambda previous,delay=.6:(sleep(delay),check(capture()))[1],
+                    guid=guid,name=initial.player.name)
+            except ValueError as craft_error:
+                log(f'First aid: cloth conversion skipped: {craft_error}')
+        except SupplyCombatInterrupted:
+            state=check(capture())
+            if state.player.in_combat:
+                log('Supply upkeep interrupted by verified aggro; defending')
+                state=check(defend(state))
+            continue
+        for _ in range(30):
+            state=check(state)
+            if state.player.in_combat:
+                log('New aggro during regeneration; defending')
+                state=check(defend(state))
+                break
+            if _post_recovery_satisfied(state):
+                return state
+            sleep(2)
+            state=capture()
+    state=check(capture())
+    if state.player.in_combat:
+        raise SupplyCombatInterrupted('Supplies interrupted by verified combat')
+    if _post_recovery_satisfied(state) or (quick_clear and
+            _no_hostile_threat(state) and
+            state.player.health / max(1, state.player.max_health) >= .70):
+        return state
+    raise SupplyInterrupted('Combat survived but health/mana did not recover; holding position')

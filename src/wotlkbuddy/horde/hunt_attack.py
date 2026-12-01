@@ -265,8 +265,8 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
         s=faced
         if s.combat_target.dead:
             continue
-        from wotlkbuddy.combat.frost_kite import frost_kite
-        s=frost_kite(s,driver=driver,fresh=fresh,log=log)
+        from wotlkbuddy.combat.class_runtime import apply_tactics
+        s=apply_tactics(s,driver=driver,fresh=fresh,log=log)
         if s.player.target_guid!=target_guid or not s.combat_target or s.combat_target.dead:
             continue
         previous_health = s.combat_target.health

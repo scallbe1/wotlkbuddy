@@ -39,8 +39,8 @@ def test_deferred_intellect_is_revisited_after_drinking(monkeypatch):
                           knows_frost_armor=True,armor_active=True))
     supplies=Mock(side_effect=[state(233,False),state(412,False),state(420,True)])
     buffs=Mock(side_effect=[state(176,False),state(339,True)])
-    monkeypatch.setattr('wotlkbuddy.horde.sustain.maintain_mage_supplies',supplies)
-    monkeypatch.setattr('wotlkbuddy.horde.recovery_rest.maintain_travel_buffs',buffs)
+    monkeypatch.setattr('wotlkbuddy.combat.mage_supplies.maintain_mage_supplies',supplies)
+    monkeypatch.setattr('wotlkbuddy.combat.mage_buffs.maintain_travel_buffs',buffs)
     result=prepare_travel_resources(cap=Mock(),driver=Mock(),log=Mock())
     assert result.mage_buffs.intellect_active
     assert buffs.call_count==2
