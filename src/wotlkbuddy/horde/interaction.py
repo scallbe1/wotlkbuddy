@@ -206,7 +206,7 @@ class KeyboardQuestInput:
             len(command) <= len('/wbttravel npc ') + 64 and
             _NPC_NAME.fullmatch(command[len('/wbttravel npc '):]) is not None)
         allowed_goal = re.fullmatch(
-            r'/wbtgoal (0|[1-9][0-9]{0,5})', command) is not None
+            r'/(?:wbtgoal|wbtstatus (?:idle|hunt|turnin|quests|train|gear|vendor)) (0|[1-9][0-9]{0,5})', command) is not None
         allowed_consumable = re.fullmatch(
             r'/use [0-4] ([1-9]|[12][0-9]|3[0-6])', command) is not None
         # Explicit native First Aid commands; no arbitrary Lua or spell names.
@@ -262,6 +262,17 @@ class KeyboardQuestInput:
             self._tap(code, shifted=shifted, typing=True)
         self._tap(_ENTER)
 
+    def set_phase_status(self, phase: str, quest_id: int = 0) -> None:
+        if phase not in ('idle','hunt','turnin','quests','train','gear','vendor'):
+            raise ValueError('Invalid native HUD phase')
+        if type(quest_id) is not int or not 0<=quest_id<=999999:
+            raise ValueError('Invalid native HUD quest ID')
+        if not getattr(self,'native_hud_enabled',True):
+            return
+        self.chat(f'/wbtstatus {phase} {quest_id}')
+        self._hud_distance=None
+        self._hud_priority=None
+
     def set_navigation_status(self, kind: str,
                               target: str | None = None) -> None:
         """Update the addon HUD from a sourced travel destination.
@@ -275,6 +286,8 @@ class KeyboardQuestInput:
             if target is not None:
                 raise ValueError('Fixed navigation status takes no target')
             self.chat('/wbttravel ' + kind)
+            if kind=='clear':
+                self._hud_distance=None
         elif kind == 'npc':
             if (not isinstance(target, str) or len(target) > 64
                     or _NPC_NAME.fullmatch(target) is None):
@@ -303,7 +316,10 @@ class KeyboardQuestInput:
         if not getattr(self, 'native_hud_enabled', True):
             return
         if self.wow_is_foreground() and not self.emergency_stop_requested():
-            self.chat(f'/wbtpriority {kind} {yards if yards is not None else "unknown"}')
+            value=(kind,yards)
+            if getattr(self,'_hud_priority',None)!=value:
+                self.chat(f'/wbtpriority {kind} {yards if yards is not None else "unknown"}')
+                self._hud_priority=value
 
     def set_work_status(self, kind: str, done: int = 0, total: int = 0) -> None:
         """Throttled stationary-work update; never send input from a timer thread."""
@@ -325,12 +341,28 @@ class KeyboardQuestInput:
 
     def set_navigation_destination(self, point) -> None:
         if getattr(self,'native_hud_enabled',True):
-            self.chat(f'/wbtcoords {round(point.x)} {round(point.y)} {round(point.z)}')
+            coords=(round(point.x),round(point.y),round(point.z))
+            if getattr(self,'_hud_distance',None) and self._hud_distance[0]==coords:
+                return
+            self.chat(f'/wbtcoords {coords[0]} {coords[1]} {coords[2]}')
+            self._hud_distance=(coords,None,monotonic())
 
     def set_navigation_distance(self, point, position) -> None:
-        if getattr(self,'native_hud_enabled',True):
-            yards=round(point.distance_to(position))
-            self.chat(f'/wbtcoords {round(point.x)} {round(point.y)} {round(point.z)} {yards}')
+        if not getattr(self,'native_hud_enabled',True):
+            return
+        coords=(round(point.x),round(point.y),round(point.z))
+        yards=round(point.distance_to(position))
+        stamp=monotonic()
+        last=getattr(self,'_hud_distance',None)
+        if last and last[0]==coords and last[1] is not None:
+            if last[1]==yards:
+                return
+            # Presentation only: keep destination changes and near arrival
+            # immediate, otherwise coalesce small progress ticks.
+            if yards>2 and (stamp-last[2]<1.5 or abs(last[1]-yards)<5):
+                return
+        self.chat(f'/wbtcoords {coords[0]} {coords[1]} {coords[2]} {yards}')
+        self._hud_distance=(coords,yards,stamp)
 
     def learn_verified_talent(self, tree: int, index: int) -> None:
         """Spend exactly one previously verified class-specific talent point."""

@@ -2081,6 +2081,15 @@ SlashCmdList['WOTLKBUDDYPHASE'] = function(message)
     end
 end
 
+SLASH_WOTLKBUDDYSTATUS1 = '/wbtstatus'
+SlashCmdList['WOTLKBUDDYSTATUS'] = function(message)
+    local phase,id=string.match(message or '', '^(%a+) (%d+)$')
+    id=tonumber(id)
+    if not phaseLabels[phase or ''] or not id or id>999999 then return end
+    SlashCmdList['WOTLKBUDDYGOAL'](tostring(id))
+    SlashCmdList['WOTLKBUDDYPHASE'](phase)
+end
+
 -- BEGIN HUD NAVIGATION CONTEXT
 -- These are presentation-only strings. They never influence targeting,
 -- movement, quest telemetry, combat, or spell casts.

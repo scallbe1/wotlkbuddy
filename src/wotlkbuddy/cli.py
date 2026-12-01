@@ -305,8 +305,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             raise ValueError('Invalid fixed native HUD phase')
         if not 0 <= quest_id <= 999999:
             raise ValueError('Invalid native HUD quest ID')
-        driver.chat(f'/wbtgoal {quest_id}')
-        driver.chat(f'/wbtphase {phase}')
+        driver.set_phase_status(phase, quest_id)
 
     report = {}
     from wotlkbuddy.horde.session_inventory import SessionInventory, bind_encounter_loot
