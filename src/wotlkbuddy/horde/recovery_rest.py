@@ -2,81 +2,12 @@
 from time import sleep as real_sleep
 from wotlkbuddy.horde.resurrection_site import local_reclaim_threats,plan_rest_site
 from wotlkbuddy.horde.defense import defend_against_aggro
-from wotlkbuddy.horde.sustain import maintain_mage_supplies
+from wotlkbuddy.combat.mage_supplies import maintain_mage_supplies
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.world_travel import follow_world_path
 
 
-def restore_self_buff(*,state,capture,driver,name,field,sleep=real_sleep,log=lambda _:None):
-    """Use a fixed self-target cast, then confirm aura on advancing frames."""
-    if (name,field) not in (('Arcane Intellect','intellect_active'),
-                            ('Frost Armor','armor_active')):
-        raise ValueError('Unsupported recovery buff')
-    guid=state.player.guid
-    def check(s):
-        if (s.truncated or s.player.dead or s.player.guid!=guid or
-                s.resources is None or s.mage_buffs is None or
-                driver.emergency_stop_requested() or not driver.wow_is_foreground()):
-            raise LiveControlError('Self-buff verification interrupted')
-        return s
-    # A previous instant spell can still be on the global cooldown.
-    sleep(1.6)
-    state=check(capture())
-    if state.player.in_combat or getattr(state.mage_buffs,field):
-        return state
-    commands=['/cast [target=player] Arcane Intellect','/cast Arcane Intellect'] if name=='Arcane Intellect' else ['/cast Frost Armor']
-    for command in commands:
-        if name=='Arcane Intellect' and state.player.target_guid:
-            driver.chat('/cleartarget')
-            for _ in range(12):
-                sleep(.25)
-                state=check(capture())
-                if state.player.in_combat or getattr(state.mage_buffs,field):
-                    return state
-                if not state.player.target_guid:
-                    break
-            else:
-                log('Cannot verify cleared target before self-buff; deferring')
-                return state
-        previous=state.sequence
-        mana_before=state.resources.mana
-        driver.chat(command)
-        for _ in range(20):
-            sleep(.25)
-            state=check(capture())
-            if state.player.in_combat:
-                return state
-            if state.sequence!=previous and getattr(state.mage_buffs,field):
-                log(f'Confirmed {name} on player; mana {mana_before}->{state.resources.mana}')
-                return state
-        log(f'{name} not confirmed after {command}; mana {mana_before}->{state.resources.mana}, '
-            f'target={state.player.target_guid or "none"}')
-    return state
-
-def maintain_travel_buffs(*,state,capture,driver,log=lambda _:None,sleep=real_sleep):
-    """One bounded self-buff pass; intellect failure is not fatal to travel."""
-    if state.player.in_combat or state.mage_buffs is None:
-        return state
-    for name,known,field in (('Frost Armor','knows_frost_armor','armor_active'),
-                             ('Arcane Intellect','knows_intellect','intellect_active')):
-        if state.player.in_combat or state.mage_buffs is None:
-            break
-        if not getattr(state.mage_buffs,known) or getattr(state.mage_buffs,field):
-            continue
-        if state.resources.mana/max(1,state.resources.max_mana)<.45:
-            log(f'Deferring {name}: insufficient mana reserve')
-            break
-        log(f'Maintaining Mage buff: {name}')
-        state=restore_self_buff(state=state,capture=capture,driver=driver,
-                                name=name,field=field,sleep=sleep,log=log)
-        if state.player.in_combat:
-            break
-        if not getattr(state.mage_buffs,field):
-            if field=='armor_active':
-                raise SupplyInterrupted('Cannot confirm Frost Armor buff; stop before pulling')
-            log('Arcane Intellect not verified after both cast methods; continue with verified resources, retry next phase')
-    return state
-
+from wotlkbuddy.combat.mage_buffs import restore_self_buff, maintain_travel_buffs
 
 def take_prepared_reclaim_exit(state,where,*,driver,nav,hazards,sample,defend,log):
     """Use the prevalidated escape immediately, before resting or buffing."""

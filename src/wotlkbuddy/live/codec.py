@@ -493,6 +493,7 @@ class ClientTelemetry:
     equipped_armor: tuple[EquippedArmor, ...] = ()
     gear_scan_complete: bool = False
     weapon_swap_safe: bool | None = None
+    equip_bind_popup: int | None = None
     inventory_sale_scan: bool = False
     trainer_open: bool = False
     trainer_frame_kind: int = 0
@@ -724,7 +725,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     merchant_seen = False
     merchant_ui_open = False
     inventory_sale_scan = False
-    weapon_swap_safe = None
+    weapon_swap_safe, equip_bind_popup = None, None
     merchant_scan_complete = False
     merchant_count = 0
     merchant_items: dict[tuple[int, int], MerchantItem] = {}
@@ -1081,9 +1082,9 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                 tree,index,rank,maximum,
                 None if parts[5] == '-1' else parts[5] == '1',parts[6])
         elif parts[0] == 'WG':
-            if len(parts)!=2 or parts[1] not in ('0','1') or weapon_swap_safe is not None:
+            if len(parts) not in (2,3) or parts[1] not in ('0','1') or weapon_swap_safe is not None or (len(parts)==3 and parts[2] not in ('-1','0','1','2','3','4')):
                 raise TelemetryError('Invalid or repeated weapon scan flag')
-            weapon_swap_safe=parts[1]=='1'
+            weapon_swap_safe,equip_bind_popup=parts[1]=='1',int(parts[2]) if len(parts)==3 else None
         elif parts[0] == 'M':
             if (len(parts) not in (3,4) or merchant_seen or
                     parts[1] not in ('0', '1') or (len(parts)==4 and parts[3] not in ('0','1'))):
@@ -1410,7 +1411,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            bag_armor=tuple(bag_armor.values()),
                            equipped_armor=tuple(worn_armor.values()),
                            gear_scan_complete=gear_scan_complete,
-                           weapon_swap_safe=weapon_swap_safe,
+                           weapon_swap_safe=weapon_swap_safe,equip_bind_popup=equip_bind_popup,
                            inventory_sale_scan=inventory_sale_scan,
                            trainer_open=trainer_seen, trainer_frame_kind=trainer_frame_kind,
                            trainer_services=tuple(trainer_services.values()), trainer_audit=trainer_audit,

@@ -97,3 +97,47 @@ def test_equip_log_narrates_worn_then_found_then_verdict():
     assert 'Found cloth Flax Gloves (item level 5; +12 Intellect, ' \
         '+6 Stamina; mage score 50): better than worn (mage score 20), equipping' in text
     assert 'Equipment confirmed' in text
+
+
+def test_bind_dialog_accepted_once_and_equipment_verified():
+    from wotlkbuddy.live.codec import BagArmor
+    clock,driver=Clock(),Driver()
+    item=BagArmor(0,1,3275,10,5,1,50,True,'Flax Gloves','INT12')
+    sequence=[0]
+    popup=[0]
+    worn=[False]
+    def capture():
+        sequence[0]+=1
+        return snap(sequence=sequence[0],gear_scan_complete=True,equip_bind_popup=popup[0],
+            bag_armor=() if worn[0] else (item,),
+            equipped_armor=(EquippedArmor(10,3275,5,50,'Flax Gloves','INT12'),) if worn[0] else ())
+    def command(value):
+        if value.startswith('/wbtequip '):
+            popup[0]=2
+        elif value.startswith('/wbtequipconfirm '):
+            popup[0]=0
+            worn[0]=True
+    driver.on_chat=command
+    assert equip_mage_upgrades(capture=capture,driver=driver,now=clock.now,sleep=clock.sleep)==(3275,)
+    assert driver.commands==['/wbtequip 0 1 3275 10','/wbtequipconfirm 2 3275 10']
+
+
+@pytest.mark.parametrize('popup',[0,2,-1])
+def test_unconfirmed_or_preexisting_dialog_does_not_loop(popup):
+    from wotlkbuddy.live.codec import BagArmor
+    clock,driver=Clock(),Driver()
+    seq=[0]
+    def capture():
+        seq[0]+=1
+        return snap(sequence=seq[0],gear_scan_complete=True,equip_bind_popup=popup,
+            bag_armor=(BagArmor(0,1,3275,10,5,1,50,True,'Flax Gloves','INT12'),))
+    for _ in range(2):
+        assert not equip_mage_upgrades(capture=capture,driver=driver,now=clock.now,sleep=clock.sleep)
+    assert driver.commands==(['/wbtequip 0 1 3275 10'] if popup==0 else [])
+
+
+def test_binding_popup_status_optional_and_bounded():
+    assert parse_payload(BASE+b'Z\t1\nWG\t1\n',3).equip_bind_popup is None
+    assert parse_payload(BASE+b'Z\t1\nWG\t1\t2\n',3).equip_bind_popup==2
+    with pytest.raises(TelemetryError):
+        parse_payload(BASE+b'Z\t1\nWG\t1\t5\n',3)
