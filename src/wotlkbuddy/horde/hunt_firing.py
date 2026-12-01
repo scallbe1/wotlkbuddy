@@ -9,18 +9,22 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.live.world_travel import validate_nav_path
 from wotlkbuddy.navigation.realm_mesh import firing_perch_risky
+from wotlkbuddy.horde.ranged_pull import short_path_clear
 
 
 def plan_firing_route(*, nav, player_pos, mob_pos, dx, dy, old_distance, attempt, log,
                       prefer_close=False):
     """Prefer a short traversable step; otherwise request a bounded corner route."""
     from wotlkbuddy.horde.los_recovery import detour_firing_approach, orbit_firing_position
+    if old_distance < 8:
+        path=diagonal_firing_step(nav,player_pos,mob_pos,dx,dy,old_distance,attempt=attempt)
+        return (path,True,player_pos.position.distance_to(path[-1])) if path else (None,False,0.)
     if prefer_close and attempt == 0:
         path = detour_firing_approach(nav, map_id=player_pos.map_id,
             player=player_pos.position, target=mob_pos, attempt=0, max_route_yards=20.)
         if path:
             return path, False, 0.
-    if attempt == 1:
+    if attempt == 1 and prefer_close:
         path = diagonal_firing_step(nav, player_pos, mob_pos, dx, dy, old_distance)
         if path:
             return path, True, player_pos.position.distance_to(path[-1])
@@ -34,8 +38,7 @@ def plan_firing_route(*, nav, player_pos, mob_pos, dx, dy, old_distance, attempt
             player_pos.y+dy/old_distance*short_step,
             player_pos.z+(mob_pos.z-player_pos.z)*short_step/old_distance)
         try:
-            if nav.segment_clear(player_pos.map_id,player_pos.position,
-                                 destination):
+            if short_path_clear(nav,player_pos.map_id,(player_pos.position,destination)):
                 straight = nav.find_path(
                     player_pos.map_id,player_pos.position,destination)
                 candidate = validate_nav_path(
@@ -72,27 +75,29 @@ def plan_firing_route(*, nav, player_pos, mob_pos, dx, dy, old_distance, attempt
     return legs, short_route, short_step
 
 
-def diagonal_firing_step(nav, where, target, dx, dy, distance):
+def diagonal_firing_step(nav, where, target, dx, dy, distance, *, attempt=0):
     """Try a small left/right approach instead of repeating a blocked angle."""
-    forward = min(2.8, distance-6.)
-    if forward < 1.5:
+    close=distance<8.
+    forward=max(0.,min(2.8,distance-(4.5 if close else 6.)))
+    if not close and forward<1.5:
         return None
-    for side in (1., -1.):
-        lateral = 2.5*side
+    for side in ((-1.,1.) if attempt else (1.,-1.)):
+        lateral=(2. if close else 2.5)*side
         point = Vec3(where.x+(dx*forward-dy*lateral)/distance,
                      where.y+(dy*forward+dx*lateral)/distance,
                      where.z+(target.z-where.z)*forward/distance)
         try:
             projected = nav.nearest_point(where.map_id,point)
-            if (projected is None or projected.distance_to(point)>1.5
-                    or hypot(projected.x-target.x,projected.y-target.y)>distance-1.
-                    or firing_perch_risky(where.map_id,projected)):
+            if projected is None or projected.distance_to(point)>1.5 or firing_perch_risky(where.map_id,projected):
+                continue
+            remaining=hypot(projected.x-target.x,projected.y-target.y)
+            if not (3.5<=remaining<=8.5 if close else remaining<=distance-1.):
                 continue
             raw = nav.find_path(where.map_id,where.position,projected)
             if not raw or raw[0].distance_to(where.position)>1.5 or raw[-1].distance_to(projected)>1.5:
                 continue
             legs = validate_nav_path(raw,where.position,projected,max_distance=8,max_step=5)
-            if all(nav.segment_clear(where.map_id,a,b) for a,b in zip(legs,legs[1:])):
+            if short_path_clear(nav,where.map_id,legs):
                 return legs
         except (OSError,RuntimeError,ValueError,TimeoutError,TypeError,AttributeError):
             continue
@@ -131,7 +136,7 @@ def recover_firing_position(
     dx, dy = mob_pos.x-player_pos.x, mob_pos.y-player_pos.y
     old_distance = hypot(dx,dy)
     from wotlkbuddy.horde.hunt_height_staging import target_height_reachable
-    if (not 5.5 <= old_distance <= 42 or
+    if (not 3.5 <= old_distance <= 42 or
             (abs(mob_pos.z-player_pos.z)>6 and not target_height_reachable(nav,player_pos,mob_pos))):
         log('No safe LOS reposition: target distance/height outside bounds')
         return s, False
@@ -206,7 +211,7 @@ def recover_firing_position(
         return after, False
     new_mob = target_xyz(after)
     new_distance = hypot(new_mob.x-where.x, new_mob.y-where.y)
-    if old_distance-new_distance < 1.0:
+    if old_distance-new_distance < 1.0 and not (old_distance<8 and 3.5<=new_distance<=8.5 and displacement>=1.):
         log(f'Detour moved but target distance did not improve sufficiently '
             f'({old_distance:.1f} -> {new_distance:.1f}y)')
         return after, False
