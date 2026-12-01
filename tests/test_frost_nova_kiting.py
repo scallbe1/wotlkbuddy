@@ -79,3 +79,36 @@ def test_polymorphed_linked_fight_prevents_nova():
     a.driver.linked_fight=LinkedFight(None,None,CONTROL_RULES['MAGE'][0],200)
     a.run()
     assert not a.commands
+
+
+def test_linked_nova_keeps_distant_sheep_out_of_aoe_and_retreats():
+    a=Arena()
+    primary=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
+    secondary=NS(guid='sheep',entry=1506,position=Vec3(16,0,0))
+    extra=NS(guid='add',entry=1505,position=Vec3(5,1,0))
+    a.driver.linked_fight=LinkedFight(primary,secondary,CONTROL_RULES['MAGE'][0],200,
+                                       remaining=(extra,))
+    a.driver.awareness.survey=lambda state,where,probe=False:(state,(primary,secondary,extra),())
+    a.run()
+    assert a.commands==['nova','down','up','down','up','down','up']
+    assert a.x==-6
+
+
+def test_linked_nova_refuses_to_break_nearby_sheep():
+    a=Arena()
+    primary=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
+    secondary=NS(guid='sheep',entry=1506,position=Vec3(8,0,0))
+    a.driver.linked_fight=LinkedFight(primary,secondary,CONTROL_RULES['MAGE'][0],200)
+    a.driver.awareness.survey=lambda state,where,probe=False:(state,(primary,secondary),())
+    a.run()
+    assert not a.commands
+
+
+def test_retreat_requires_increasing_separation_from_nearby_hostiles():
+    from wotlkbuddy.horde.threat_scan import safe_departure
+    driver=NS(hunt_travel_kind='retreat')
+    origin=Vec3(0,0,0)
+    enemies=(NS(position=Vec3(4,0,0)),NS(position=Vec3(5,1,0)))
+    assert safe_departure(driver,origin,(Vec3(-2,0,0),Vec3(-8,0,0)),enemies,())
+    assert not safe_departure(driver,origin,(Vec3(3,0,0),Vec3(-8,0,0)),enemies,())
+    assert not safe_departure(driver,origin,(Vec3(-8,0,0),),enemies,(NS(),))
