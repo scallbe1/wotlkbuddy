@@ -6,7 +6,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 
 def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                         unhittable_guids, force_spawn_search, world_position,
-                        fresh, log, creature_entry_from_guid, terrain=None) -> ClientTelemetry:
+                        fresh, log, creature_entry_from_guid, terrain=None, nav=None) -> ClientTelemetry:
     """Preserve the object-awareness and bounded legacy targeting policies."""
     # Find a live target already on screen first. If none can be selected,
     # navigate near a verified nearby spawn constrained to profile hotspots.
@@ -19,11 +19,8 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             rows=awareness.read(s,where.position)
             possible=[m for m in rows if m.entry in allowed_sources and
                       m.guid not in unhittable_guids and
-                      (getattr(m, 'health', None) is None or m.health > 0) and
-                      abs(m.position.z-where.z)<=4]
-            for mob in rows:
-                if mob.entry in allowed_sources and abs(mob.position.z-where.z)>4:
-                    log(f'Target skipped: {mob.entry} {mob.guid}; height difference {mob.position.z-where.z:+.1f}y exceeds 4y')
+                      (getattr(m, 'health', None) is None or m.health > 0)]
+            from wotlkbuddy.horde.hunt_height_staging import target_height_reachable
             from wotlkbuddy.horde.rejected_encounters import recent_rejection
             from wotlkbuddy.navigation.realm_mesh import target_surface_penalty
             from wotlkbuddy.horde.live_hunt_density import nearby_threat_count
@@ -35,7 +32,15 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                         nearby_threat_count(m,rows,s), distance > 35,
                         target_surface_penalty(getattr(where,'map_id',None),m.position), distance)
             selected=False
-            for mob in sorted(possible,key=rank)[:3]:
+            attempts=0
+            for mob in sorted(possible,key=rank)[:6]:
+                if not target_height_reachable(nav,where,mob.position):
+                    log(f'Target approach blocked: {mob.entry} {mob.guid}; '
+                        f'height {mob.position.z-where.z:+.1f}y, no verified connected route')
+                    continue
+                if attempts>=3:
+                    break
+                attempts+=1
                 s=awareness.acquire(s,mob.guid,mob.entry)
                 if s.player.in_combat:
                     break

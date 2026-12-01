@@ -304,7 +304,7 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
             s, driver=driver, spec=spec, allowed_sources=allowed_sources,
             unhittable_guids=unhittable_guids, force_spawn_search=routes.force_spawn_search,
             world_position=world_position, fresh=fresh, log=log,
-            creature_entry_from_guid=creature_entry_from_guid, terrain=routes.terrain)
+            creature_entry_from_guid=creature_entry_from_guid, terrain=routes.terrain, nav=nav)
         if routes.terrain.retreat(s,routes=routes,world_position=world_position,
                 navigate=navigate,nav=nav,driver=driver,now=now,log=log):
             continue
@@ -317,7 +317,8 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
             unhittable_guids=unhittable_guids, unhittable_positions=unhittable_positions,
             target_xyz=target_xyz, world_position=world_position, driver=driver,
             navigate=navigate, capture=capture, guard=guard,
-            clear_remaining_aggro=clear_remaining_aggro, fresh=fresh, now=now, log=log)
+            clear_remaining_aggro=clear_remaining_aggro, fresh=fresh, now=now, log=log,
+            nav=nav, reposition=services.approach_unhittable_target)
         if decision == 'retry':
             continue
         if decision == 'attack':

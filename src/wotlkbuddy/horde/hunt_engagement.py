@@ -14,10 +14,53 @@ class BlockedEngagements:
     count: int = 0
 
 
+def retry_local_pair(s, plan, selected_guid, expected, *, routes, driver, guard,
+                     reposition, world_position, clear_remaining_aggro, capture, log):
+    """Spend two local firing-position attempts on a required, manageable pair."""
+    if (not callable(reposition) or plan is None or len(plan.enemies)!=2
+            or plan.reason!='prefer isolated enemy; nearby linked group'):
+        return s,False
+    attempt=routes.local_pull_attempts.get(selected_guid,0)
+    if attempt>=2 or s.player.in_combat or getattr(s,'resources',None) is None:
+        return s,False
+    from wotlkbuddy.horde.encounter import assess_encounter
+    from wotlkbuddy.combat.crowd_control import exact_hostile
+    chosen=next((m for m in plan.enemies if m.guid==selected_guid and m.entry==expected),None)
+    if chosen is None:
+        return s,False
+    guard(s)
+    _,where=world_position(s)
+    budget=assess_encounter(s.player,s.resources,where.position,chosen,plan.enemies,(expected,))
+    if not budget.allowed:
+        return s,False
+    routes.local_pull_attempts[selected_guid]=attempt+1
+    awareness=getattr(driver,'awareness',None)
+    if not exact_hostile(s,chosen) and awareness is not None:
+        s=awareness.acquire(s,selected_guid,expected)
+        guard(s)
+    if s.player.in_combat:
+        return clear_remaining_aggro(s),True
+    if not exact_hostile(s,chosen):
+        return s,True
+    log(f'Required target {selected_guid}: retaining objective; local firing approach {attempt+1}/2')
+    try:
+        s,_=reposition(s,selected_guid,expected,attempt,prefer_close=True)
+    except LiveControlError as exc:
+        if str(exc) not in ('Target changed during LOS recovery','Target lost during Detour LOS recovery'):
+            raise
+        s=capture()
+        guard(s)
+    if s.player.in_combat:
+        s=clear_remaining_aggro(s)
+    return s,True
+
+
 def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids,
                        unhittable_positions, target_xyz, world_position, driver,
-                       navigate, capture, guard, clear_remaining_aggro, fresh, now, log):
+                       navigate, capture, guard, clear_remaining_aggro, fresh, now, log,
+                       nav=None, reposition=None):
     """Return attack, retry, or search, preserving the original target and route policy."""
+    from wotlkbuddy.horde.hunt_height_staging import target_height_reachable
     t = s.combat_target
     if (not routes.force_spawn_search and t and t.entry_id in allowed_sources and t.attackable
             and not t.dead and
@@ -31,9 +74,8 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
         if getattr(driver,'awareness',None) is not None and corpse_xyz is not None:
             _,where=world_position(s)
             dz=corpse_xyz.z-where.z
-            if abs(dz)>4 and not s.player.in_combat:
-                log(f'Target skipped: {s.player.target_guid}; height difference {dz:+.1f}y exceeds 4y')
-                unhittable_guids.add(s.player.target_guid)
+            if not s.player.in_combat and not target_height_reachable(nav,where,corpse_xyz):
+                log(f'Target approach blocked: {s.player.target_guid}; height {dz:+.1f}y, no connected route')
                 driver.chat('/cleartarget')
                 return fresh(s), expected, corpse_xyz, 'search'
         if t.fireball_in_range is not True:
@@ -85,6 +127,12 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     s=clear_remaining_aggro(s)
                     return s, expected, corpse_xyz, 'retry'
                 if plan is None or not plan.allowed:
+                    if len(allowed_sources)==1:
+                        s,retry=retry_local_pair(s,plan,selected_guid,expected,routes=routes,
+                            driver=driver,guard=guard,reposition=reposition,world_position=world_position,
+                            clear_remaining_aggro=clear_remaining_aggro,capture=capture,log=log)
+                        if retry:
+                            return s, expected, corpse_xyz, 'retry'
                     # A unique quest mob is not interchangeable with its escorts.
                     # Preserve its spawn for a different firing position.
                     if len(allowed_sources)>1:
@@ -117,9 +165,8 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     log(f'Target skipped: cannot verify final firing position: {exc}')
                     driver.chat('/cleartarget')
                     return fresh(s), expected, corpse_xyz, 'search'
-                if abs(latest.z-where.z)>4:
-                    log(f'Target skipped before cast: height difference {latest.z-where.z:+.1f}y exceeds 4y')
-                    unhittable_guids.add(s.player.target_guid)
+                if not target_height_reachable(nav,where,latest):
+                    log(f'Target approach blocked before cast: height {latest.z-where.z:+.1f}y, no connected route')
                     driver.chat('/cleartarget')
                     return fresh(s), expected, corpse_xyz, 'search'
             return s, expected, corpse_xyz, 'attack'

@@ -28,6 +28,7 @@ class HuntRouteState:
     terrain: HuntTerrain = field(default_factory=HuntTerrain)
     height_attempts: dict = field(default_factory=dict)
     resource_gate_waits: dict = field(default_factory=dict)
+    local_pull_attempts: dict[str, int] = field(default_factory=dict)
 
 
 def wait_for_patrol_refresh(driver,sleep):
