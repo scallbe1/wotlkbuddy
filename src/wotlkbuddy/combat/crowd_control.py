@@ -298,14 +298,37 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
     return state,None if state.player.in_combat else denied
 
 
+def refresh_expired_control(state,fight,*,driver,fresh,log):
+    """Re-sheep a verified attacking healer after expiration, then restore focus."""
+    driver.linked_fight=None
+    if (fight.primary_dead or fight.primary is None or fight.secondary is None
+            or not state.player.in_combat or state.player.dead
+            or not is_healer(fight.secondary)):
+        return state
+    state=select_exact(state,fight.secondary,driver=driver,fresh=fresh,max_tabs=3)
+    if not state.player.in_combat or state.player.dead:
+        return state
+    if exact_hostile(state,fight.secondary) and fight.rule.aura in state.target_auras:
+        fight.expires=monotonic()+2.
+        driver.linked_fight=fight
+        return select_exact(state,fight.primary,driver=driver,fresh=fresh,max_tabs=3)
+    if (exact_hostile(state,fight.secondary)
+            and state.combat_target.attacks_player is True
+            and control_action(state,fight.secondary,fight.rule,driver) is not None):
+        log('Healer control expired; attempting verified re-sheep before resuming damage')
+        return reactive_cast(state,fight.primary,fight.secondary,fight.rule,
+            driver=driver,fresh=fresh,log=log,remaining=fight.remaining)
+    return select_exact(state,fight.primary,driver=driver,fresh=fresh,max_tabs=3)
+
+
 def linked_focus(state, *, driver, fresh, log):
     """Preserve the controlled GUID until the priority enemy is killed."""
     fight=getattr(driver,'linked_fight',None)
     if not isinstance(fight,LinkedFight):
         return state,False
     if monotonic()>=fight.expires:
-        driver.linked_fight=None
-        return state,False
+        state=refresh_expired_control(state,fight,driver=driver,fresh=fresh,log=log)
+        return state,linked_target_authorized(state,driver)
     if (state.player.target_guid==fight.primary.guid and state.combat_target
             and (state.combat_target.dead or state.combat_target.health==0)) or any(
                 g==fight.primary.guid and (serial,g,name) not in fight.prior_kills
