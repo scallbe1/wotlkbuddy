@@ -162,3 +162,38 @@ def test_entrance_guard_clearance_prefers_outer_guard_over_boss():
     rows=[(14,'boss',1),(11,'inner',2),(5,'outer',3)]
     assert [row[1] for row in entrance_guard_order(NS(entrance_approach_guid='boss'),
         rows,enemies,origin,path)]==['outer','inner','boss']
+
+
+def test_suspend_resume_entrance_retains_measured_history_not_stale_route(monkeypatch):
+    from wotlkbuddy.horde import hunt_terrain
+    clock=[100.]
+    monkeypatch.setattr(hunt_terrain,'monotonic',lambda:clock[0])
+    origin=Vec3(0,0,0)
+    reached=Vec3(8,0,0)
+    target=Vec3(30,0,4)
+    memory=EntranceMemory(7,42,'required',target,reached=[reached],
+        offered=[reached],steps=3,pending_path=(reached,target))
+    terrain=HuntTerrain(entrance=memory)
+    terrain.suspend_entrance()
+    assert terrain.entrance is None
+    assert terrain.resume_entrance(8,42,'required',target,origin) is None
+    clock[0]=180.
+    restored=terrain.resume_entrance(7,42,'required',target,origin)
+    assert restored is memory and restored.reached==[reached]
+    assert restored.steps==3
+    assert not restored.pending_path and not restored.offered
+
+
+def test_entrance_archive_expires_and_rejects_moved_spawn(monkeypatch):
+    from wotlkbuddy.horde import hunt_terrain
+    clock=[100.]
+    monkeypatch.setattr(hunt_terrain,'monotonic',lambda:clock[0])
+    origin=Vec3(0,0,0)
+    target=Vec3(30,0,4)
+    terrain=HuntTerrain(entrance=EntranceMemory(7,42,'required',target))
+    terrain.suspend_entrance()
+    assert terrain.resume_entrance(7,42,'required',Vec3(40,0,4),origin) is None
+    terrain.entrance=EntranceMemory(7,42,'required',target)
+    terrain.suspend_entrance()
+    clock[0]=401.
+    assert terrain.resume_entrance(7,42,'required',target,origin) is None
