@@ -45,6 +45,10 @@ class MovementInterrupted(TaskInterrupted):
     """A movement attempt failed without authorizing an unsafe movement."""
 
 
+class TurnInterrupted(MovementInterrupted):
+    """Verified steering feedback failed; invalidate calibration."""
+
+
 class TargetInterrupted(TaskInterrupted):
     """The expected target or its eligibility could not be retained."""
 
