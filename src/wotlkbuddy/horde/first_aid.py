@@ -150,6 +150,8 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
                 or len(supply.bandage_totals) != 14
                 or supply.first_aid_open is not True or state.truncated
                 or state.player.guid != guid or state.player.dead or state.player.in_combat
+                or getattr(state, 'merchant_open', False) or getattr(state, 'trainer_open', False)
+                or getattr(state, 'loot_open', False)
                 or not driver.wow_is_foreground() or driver.emergency_stop_requested()):
             break
         tier = (rank-1)//2
@@ -187,7 +189,9 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
         return (not s.truncated and s.player.guid == owner and not s.player.dead
                 and not s.player.in_combat and driver.wow_is_foreground()
                 and not driver.emergency_stop_requested())
-    if not safe(state):
+    if (not safe(state) or getattr(state, 'merchant_open', False)
+            or getattr(state, 'trainer_open', False) or getattr(state, 'loot_open', False)
+            or (getattr(state, 'dialog', None) and state.dialog.kind != 'none')):
         return state
     try:
         driver.chat('/wbtcraft open')
@@ -202,10 +206,11 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
             log('First Aid: profession window or recipe list not verified; no crafting attempted')
             return state
         log(f'First Aid: verified profession recipe {bandage_recipe(state.mage_supplies.bandage_rank)}')
-        return craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
+        state = craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
     finally:
-        if safe(state):
+        if driver.wow_is_foreground() and not driver.emergency_stop_requested() and state.player.guid == owner:
             driver.chat('/wbtcraft close')
+    return fresh(state, .3) if safe(state) else state
 
 
 def craft_at_safe_stop(state, *, capture, driver, log):
