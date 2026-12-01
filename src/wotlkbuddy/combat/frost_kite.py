@@ -1,8 +1,7 @@
 """Bounded Frost Nova and backpedal using measured geometry and actual root.
 
-This is not a general-purpose escape or crowd-control routine. Only a single
-verified melee aggressor is eligible; linked fights and ambiguous surroundings
-keep their existing combat policy.
+Single-attacker kiting and bounded linked-fight roots share the same verified
+ability and geometry checks. Never root a nearby sheep or unplanned pack.
 """
 from math import cos, sin, hypot, isfinite
 from time import monotonic, sleep as real_sleep
@@ -20,10 +19,13 @@ def nova_ready(state, driver):
             or not t or t.dead or not t.attackable or t.attacks_player is not True
             or t.max_health<=0 or p.max_health<=0
             or t.reaction not in (1,2,3) or t.health<=.25*t.max_health
-            or p.health>.85*p.max_health or 'Frost Nova' in state.target_auras
+            or (p.health>.85*p.max_health and not isinstance(getattr(driver,'linked_fight',None),LinkedFight)) or 'Frost Nova' in state.target_auras
             or 'Polymorph' in state.target_auras
-            or state.current_cast_remaining_ms or state.fireball_cast_remaining_ms
-            or isinstance(getattr(driver,'linked_fight',None),LinkedFight)):
+            or state.current_cast_remaining_ms or state.fireball_cast_remaining_ms):
+        return None
+    fight=getattr(driver,'linked_fight',None)
+    if isinstance(fight,LinkedFight) and (fight.primary_dead or fight.primary is None
+            or fight.secondary is None or p.target_guid!=fight.primary.guid):
         return None
     matches=[a for a in state.action_spells if a.name=='Frost Nova' and a.usable
              and a.cooldown_ms==0 and a.in_range is not False and a.key in '1234567890']
@@ -66,13 +68,45 @@ def retreat_geometry(state,driver,*,initial=False):
         return None
 
 
+def nova_geometry(state,driver):
+    """For a linked fight, protect the healer and confirm the active group."""
+    fight=getattr(driver,'linked_fight',None)
+    if not isinstance(fight,LinkedFight):
+        return retreat_geometry(state,driver,initial=True)
+    if fight.primary is None or fight.secondary is None or fight.primary_dead:
+        return None
+    locate=getattr(driver,'combat_position',None)
+    awareness=getattr(driver,'awareness',None)
+    if not callable(locate) or awareness is None:
+        return None
+    try:
+        where=locate(state)
+        _,enemies,unknown=awareness.survey(state,where,probe=False)
+        origin=where.position
+        if any(m.position.distance_to(origin)<=12 for m in unknown):
+            return None
+        by_guid={m.guid:m for m in enemies}
+        sheep=by_guid.get(fight.secondary.guid)
+        primary=by_guid.get(fight.primary.guid)
+        if (sheep is None or primary is None or sheep.position.distance_to(origin)<=12
+                or abs(primary.position.z-origin.z)>2
+                or not .5<=primary.position.distance_to(origin)<=7):
+            return None
+        allowed={fight.primary.guid,*(m.guid for m in fight.remaining)}
+        if any(m.guid not in allowed and m.position.distance_to(origin)<=12 for m in enemies):
+            return None
+        return where,primary.position
+    except (OSError,ValueError,RuntimeError,TimeoutError):
+        return None
+
+
 def same_rooted_target(state,owner,target_guid,entry,driver):
     t=state.combat_target
     return (not state.truncated and not state.player.dead and state.player.in_combat
             and state.player.guid==owner and state.player.target_guid==target_guid
             and t is not None and t.entry_id==entry and not t.dead and t.attackable
             and t.health>0 and 'Frost Nova' in state.target_auras
-            and not isinstance(getattr(driver,'linked_fight',None),LinkedFight))
+)
 
 
 def backward_pulse(driver,sleep):
@@ -98,17 +132,18 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     previous=getattr(driver,'last_frost_kite',None)
     if isinstance(previous,(int,float)) and stamp-previous<15:
         return state
-    if not retreat_geometry(state,driver,initial=True):
+    if not nova_geometry(state,driver):
         return state
     owner,target_guid=state.player.guid,state.player.target_guid
     entry=state.combat_target.entry_id
     state=fresh(state)
     if (state.player.guid!=owner or state.player.target_guid!=target_guid
-            or nova_ready(state,driver)!=action or not retreat_geometry(state,driver,initial=True)):
+            or nova_ready(state,driver)!=action or not nova_geometry(state,driver)):
         return state
     driver.last_frost_kite=stamp
     cast(state,action.spell_id)
     log('Frost Nova: verified close attacker; waiting for root aura')
+    linked=isinstance(getattr(driver,'linked_fight',None),LinkedFight)
     for _ in range(5):
         state=fresh(state,.15)
         if (state.player.guid!=owner or state.player.target_guid!=target_guid
@@ -119,6 +154,9 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     else:
         log('Frost Nova root not confirmed; no retreat input')
         return state
+    if linked:
+        # Only the selected root is confirmed. Do not assume all adds rooted.
+        log('Linked fight: Frost Nova confirmed; preserving sheep and checking retreat geometry')
     for _ in range(3):
         if not same_rooted_target(state,owner,target_guid,entry,driver):
             break
