@@ -206,6 +206,18 @@ def _horde_mage_plan(args: argparse.Namespace) -> None:
           file=sys.stderr)
 
 
+def _native_phase_status(args, driver, phase: str, quest_id: int = 0) -> None:
+    if args.no_hud:
+        return
+    if phase not in ('idle','hunt','turnin','quests','train','gear','vendor'):
+        raise ValueError('Invalid fixed native HUD phase')
+    if not 0 <= quest_id <= 999999:
+        raise ValueError('Invalid native HUD quest ID')
+    driver.chat(f'/wbtgoal {quest_id}')
+    driver.chat(f'/wbtphase {phase}')
+
+
+
 def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     _emit_report: bool = True) -> dict:
     """Attended profile-driven quest pickup, Mage training and vendor routing.
@@ -275,15 +287,8 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     first, driver, pid, world = startup.first, startup.driver, startup.pid, startup.world
     needs_recovery = startup.needs_recovery
 
-    def set_native_status(phase: str, quest_id: int = 0) -> None:
-        if args.no_hud:
-            return
-        if phase not in ('idle','hunt','turnin','quests','train','gear','vendor'):
-            raise ValueError('Invalid fixed native HUD phase')
-        if not 0 <= quest_id <= 999999:
-            raise ValueError('Invalid native HUD quest ID')
-        driver.chat(f'/wbtgoal {quest_id}')
-        driver.chat(f'/wbtphase {phase}')
+    from functools import partial
+    set_native_status = partial(_native_phase_status, args, driver)
 
     report = {}
     from wotlkbuddy.horde.session_inventory import SessionInventory, bind_encounter_loot
