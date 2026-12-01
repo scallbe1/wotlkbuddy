@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from math import hypot, pi
 
-from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
+from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES, MovementInterrupted
 
 
 def _angle(value):
@@ -75,9 +75,9 @@ def calibrate_turn(*, cache, keyboard, guid, current, world, turns,
         current, world = checked()
         calibration = _angle(world.facing_rad - before.facing_rad)
         if not 0.09 <= abs(calibration) <= 1.3:
-            raise LiveControlError('Turn key did not produce a plausible facing change')
+            raise MovementInterrupted('Turn key did not produce a plausible facing change')
         if _distance_xy(before.position, world.position) > 1.2:
-            raise LiveControlError('Player translated unexpectedly while calibrating turn')
+            raise MovementInterrupted('Player translated unexpectedly while calibrating turn')
         right_sign = 1 if calibration > 0 else -1
         turn_rate = min(6.0, max(1.2, abs(calibration) / 0.12))
         turns += 1
