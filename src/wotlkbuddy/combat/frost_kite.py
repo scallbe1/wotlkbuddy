@@ -57,15 +57,31 @@ def retreat_geometry(state,driver,*,initial=False):
         if dx*fx+dy*fy<.80*hypot(dx,dy):
             return None
         dest=Vec3(origin.x-2.4*fx,origin.y-2.4*fy,origin.z)
-        if any(m.guid!=selected[0].guid and
-               min(m.position.distance_to(origin),m.position.distance_to(dest))<=16
-               for m in (*enemies,*unknown)):
+        if not retreat_separates_group(state,driver,origin,dest,enemies,unknown):
             return None
         if not clear(origin,dest):
             return None
         return where,target
     except (OSError,ValueError,RuntimeError,TimeoutError):
         return None
+
+
+def retreat_separates_group(state,driver,origin,dest,enemies,unknown):
+    """Allow planned adds only if each short step increases separation."""
+    fight=getattr(driver,'linked_fight',None)
+    allowed={state.player.target_guid}
+    if isinstance(fight,LinkedFight) and fight.primary is not None and fight.secondary is not None:
+        allowed.update(m.guid for m in fight.remaining)
+        allowed.add(fight.secondary.guid)
+    for mob in (*enemies,*unknown):
+        if mob.guid==state.player.target_guid:
+            continue
+        before,after=mob.position.distance_to(origin),mob.position.distance_to(dest)
+        if min(before,after)>16:
+            continue
+        if mob.guid not in allowed or after<=before+.25:
+            return False
+    return True
 
 
 def nova_geometry(state,driver):
@@ -105,8 +121,7 @@ def same_rooted_target(state,owner,target_guid,entry,driver):
     return (not state.truncated and not state.player.dead and state.player.in_combat
             and state.player.guid==owner and state.player.target_guid==target_guid
             and t is not None and t.entry_id==entry and not t.dead and t.attackable
-            and t.health>0 and 'Frost Nova' in state.target_auras
-)
+            and t.health>0 and 'Frost Nova' in state.target_auras)
 
 
 def backward_pulse(driver,sleep):
