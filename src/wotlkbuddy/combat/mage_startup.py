@@ -48,3 +48,8 @@ def tactics():
 def supplies():
     from wotlkbuddy.combat import mage_supplies
     return mage_supplies
+
+
+def finish_exchange(state,**kwargs):
+    from wotlkbuddy.combat.mage_control_rest import finish_defensive_exchange
+    return finish_defensive_exchange(state,**kwargs)
