@@ -9,7 +9,26 @@ from wotlkbuddy.horde.height_recovery import HeightRecovery
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, encounter_displaced_route
+from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, encounter_displaced_route, turn_feedback_failed
+
+
+def travel_with_turn_recovery(travel,legs,*,keyboard,**kwargs):
+    """Invalidate stale steering calibration before the next measured route."""
+    from types import SimpleNamespace
+    from wotlkbuddy.live.world_travel import _TURN_CALIBRATIONS
+    try:
+        report=travel(legs,keyboard=keyboard,**kwargs)
+    except LiveControlError as exc:
+        # Initial calibration runs before world_travel's report handler.
+        if not turn_feedback_failed(exc):
+            raise
+        report=SimpleNamespace(stopped_reason=str(exc))
+    if turn_feedback_failed(report.stopped_reason):
+        try:
+            _TURN_CALIBRATIONS.pop(keyboard,None)
+        except TypeError:
+            pass  # Non-cacheable keyboard drivers already calibrate each time.
+    return report
 
 
 def verify_replan_position(state,world_position,pid,guid,map_id):
@@ -121,7 +140,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             _, pos = world_position(snap)
             return snap, pos
         report = navigate_with_status(
-            driver, 'enemies', lambda: travel(legs, sample=sample, keyboard=kb,
+            driver, 'enemies', lambda: travel_with_turn_recovery(travel,legs, sample=sample, keyboard=kb,
                         stop_requested=driver.emergency_stop_requested,
                         expected_quest_id=quest_id,
                         expected_map_id=world.map_id,
@@ -151,7 +170,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             if displacement_replans>=8:
                 raise EncounterRouteUnavailable('Encounter displacement retry budget exhausted; refresh objective next cycle')
             displacement_replans+=1
-            log(f'Encounter displaced player; recalculating same route from measured XYZ ({displacement_replans}/8)')
+            log(f'Route interrupted ({report.stopped_reason}); replanning from measured XYZ ({displacement_replans}/8)')
             s=out
             continue
         if 'Aggro/combat detected' in report.stopped_reason and out.player.in_combat:
