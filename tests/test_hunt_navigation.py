@@ -116,3 +116,53 @@ def test_long_prevalidated_corridor_uses_continuous_motion_with_precise_arrival(
     assert kwargs['passive_route_scan'] is True
     assert kwargs['arrival_yards']==1.0
     assert kwargs['waypoint_spacing']==5.0
+
+
+@pytest.mark.parametrize('reason',[
+    'Target changed while turning for ranged pull',
+    'Unsafe encounter: target changed while turning for ranged pull; fireball_in_range=False',
+])
+def test_target_loss_replans_same_destination_and_scans_again(reason):
+    initial,args=context(Vec3(0,0,0))
+    target=Vec3(40,0,0)
+    args['nav'].find_path.return_value=[Vec3(0,0,0),target]
+    fresh=NS(player=NS(in_combat=False))
+    arrived=NS(player=NS(in_combat=False))
+    args['fresh'].side_effect=[fresh,arrived]
+    args['travel'].side_effect=[NS(stopped_reason=reason),NS(stopped_reason='complete')]
+    assert navigate_hunt(initial,target,**args) is arrived
+    assert args['travel'].call_count==2
+    assert args['nav'].find_path.call_count==2
+
+
+def test_target_loss_during_turn_hands_active_combat_back_to_caller():
+    initial,args=context(Vec3(0,0,0))
+    target=Vec3(40,0,0)
+    args['nav'].find_path.return_value=[Vec3(0,0,0),target]
+    engaged=NS(player=NS(in_combat=True))
+    args['fresh'].return_value=engaged
+    args['travel'].return_value=NS(stopped_reason='Unsafe encounter: target changed while turning for ranged pull')
+    assert navigate_hunt(initial,target,**args) is engaged
+    assert args['travel'].call_count==1
+
+
+def test_repeated_target_loss_yields_objective_not_process_error():
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    initial,args=context(Vec3(0,0,0))
+    target=Vec3(40,0,0)
+    args['nav'].find_path.return_value=[Vec3(0,0,0),target]
+    args['fresh'].return_value=initial
+    args['travel'].return_value=NS(stopped_reason='Target changed while turning for ranged pull')
+    with pytest.raises(EncounterRouteUnavailable,match='retry budget exhausted'):
+        navigate_hunt(initial,target,**args)
+    assert args['travel'].call_count==9
+
+
+def test_turn_verification_reports_range_loss_without_claiming_guid_changed():
+    from wotlkbuddy.horde.threat_scan import verify_turned_target
+    target=NS(entry_id=1538,dead=False,attackable=True,reaction=2,fireball_in_range=False)
+    state=NS(player=NS(target_guid='same-guid'),combat_target=target)
+    with pytest.raises(LiveControlError,match='expected GUID=same-guid, selected=same-guid.*fireball_in_range=False'):
+        verify_turned_target(state,'same-guid',1538)
+    target.fireball_in_range=True
+    verify_turned_target(state,'same-guid',1538)
