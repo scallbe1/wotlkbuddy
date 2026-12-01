@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import atan2, hypot, pi
 
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, MovementInterrupted
 
 
 @dataclass
@@ -66,7 +66,7 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
     while _distance_xy(state.world.position, waypoint) > arrival_yards:
         guard()
         if count >= 70:
-            raise LiveControlError(f'Waypoint {index} stalled (70 pulses)')
+            raise MovementInterrupted(f'Waypoint {index} stalled (70 pulses)')
         # A vertical-only or unreachable waypoint isn't a reason to
         # walk indefinitely; avoid confusing Z with horizontal arrival.
         dxy = _distance_xy(state.world.position, waypoint)
@@ -91,11 +91,11 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
                     'fresh Detour replan required')
             delta_actual = _angle(released[1].facing_rad - before.facing_rad)
             if abs(delta_actual) < 0.035 or delta_actual * delta < -0.025:
-                raise LiveControlError('Turn key did not rotate toward waypoint')
+                raise MovementInterrupted('Turn key did not rotate toward waypoint')
             if _distance_xy(before.position, released[1].position) > 2:
                 if ghost_only and recover_collision('terrain slide during ghost turn'):
                     return True
-                raise LiveControlError('Unexpected player displacement during turn')
+                raise MovementInterrupted('Unexpected player displacement during turn')
         else:
             # Smooth, distance-dependent forward holds reduce the
             # start/stop jitter caused by fixed 0.20 s taps on every
@@ -152,14 +152,14 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
                     prev_distance = _distance_xy(state.world.position, waypoint)
                     count += 1
                     continue
-                raise LiveControlError('No forward progress: local obstacle recovery failed or disabled')
+                raise MovementInterrupted('No forward progress: local obstacle recovery failed or disabled')
             if displacement > 0.2:
                 forward_angle = atan2(moved_to.y-before.y,
                                       moved_to.x-before.x)
                 if abs(_angle(forward_angle - before.facing_rad)) > 0.85:
                     if recover_collision('wall slide: measured movement disagrees with facing'):
                         return True
-                    raise LiveControlError('Measured movement disagrees with client facing')
+                    raise MovementInterrupted('Measured movement disagrees with client facing')
                 if _distance_xy(state.world.position,breadcrumbs[-1])>=.5:
                     breadcrumbs.append(state.world.position)
                     del breadcrumbs[:-24]
@@ -168,6 +168,6 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
         if distance > prev_distance + 1.0:
             if recover_collision(f'movement diverged from waypoint {index}'):
                 return True
-            raise LiveControlError(f'Movement diverged from waypoint {index}')
+            raise MovementInterrupted(f'Movement diverged from waypoint {index}')
         prev_distance = distance
     return False
