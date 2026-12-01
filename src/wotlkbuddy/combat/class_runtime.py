@@ -1,0 +1,21 @@
+"""Live class dispatch, separate from pure policy and shared engine services.
+
+A registered static profile is not proof of implemented live class support.
+"""
+def live_class_runtime(token):
+    if (token or '').upper() == 'MAGE':
+        from wotlkbuddy.combat import mage_startup
+        return mage_startup
+    return None
+
+
+def combat_tactics(state):
+    runtime=live_class_runtime(getattr(getattr(state,'resources',None),'class_token',None))
+    return runtime.tactics() if runtime is not None else None
+
+
+def apply_tactics(state,*,reactive=False,**kwargs):
+    tactics=combat_tactics(state)
+    if tactics is None:
+        return state
+    return (tactics.reactive_control_and_kite if reactive else tactics.frost_kite)(state,**kwargs)
