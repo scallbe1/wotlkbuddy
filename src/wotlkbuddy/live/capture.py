@@ -7,6 +7,8 @@ calibrated from the on-screen marker instead of assumed to equal CELL.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
+from math import ceil, floor
 from time import sleep as real_sleep
 from typing import Callable
 
@@ -23,6 +25,7 @@ class _Layout:
 
 
 _last_layout: _Layout | None = None
+_monitor_layout: tuple[tuple[int, ...], _Layout] | None = None
 
 
 class TransientFrameUnavailable(TelemetryError):
@@ -48,12 +51,18 @@ def _sample(buffer: bytes, width: int, height: int, layout: _Layout,
     return _bgra_pixel(buffer, width, height, x, y)
 
 
+@lru_cache(maxsize=1)
+def _parse_verified(sequence: int, payload: bytes) -> ClientTelemetry:
+    # Exact bytes, not the wrapping 8-bit sequence or 16-bit checksum alone.
+    return parse_payload(payload, sequence)
+
+
 def _decode(buffer: bytes, width: int, height: int, layout: _Layout) -> ClientTelemetry:
     def pixel(col: int, row: int) -> tuple[int, int, int]:
         return _sample(buffer, width, height, layout, col, row)
     sequence, payload = decode_pixels(pixel)
     try:
-        return parse_payload(payload, sequence)
+        return _parse_verified(sequence, payload)
     except TelemetryError as exc:
         # A valid checksum proves the layout decoded; do not misreport malformed
         # addon data as a screen-capture problem.
@@ -182,6 +191,40 @@ def decode_bgra_frame(buffer: bytes, width: int, height: int) -> ClientTelemetry
                          'check for mixed frames, UI effects, or a changed addon')
 
 
+def _monitor_key(index, monitor):
+    fields=('left','top','width','height')
+    if not all(type(monitor.get(k)) is int for k in fields):
+        return None
+    return (index, *(monitor[k] for k in fields))
+
+
+def _grab_verified(screen, monitor, key):
+    """Grab the calibrated RGB grid only, falling back to a full new capture."""
+    global _monitor_layout
+    if key is not None and _monitor_layout is not None and _monitor_layout[0]==key:
+        layout=_monitor_layout[1]
+        left=max(0,floor(layout.x))
+        top=max(0,floor(layout.y))
+        right=min(monitor['width'],ceil(layout.x+COLS*layout.pitch_x))
+        bottom=min(monitor['height'],ceil(layout.y+ROWS*layout.pitch_y))
+        if right>left and bottom>top:
+            region=dict(left=monitor['left']+left,top=monitor['top']+top,
+                        width=right-left,height=bottom-top)
+            relative=_Layout(layout.x-left,layout.y-top,layout.pitch_x,layout.pitch_y)
+            frame=screen.grab(region)
+            try:
+                return _decode(frame.raw,frame.width,frame.height,relative)
+            except _ValidChecksumPayloadError:
+                raise
+            except TelemetryError:
+                # Layout changed or a mixed frame: never return cached telemetry.
+                _monitor_layout=None
+    frame=screen.grab(monitor)
+    result=decode_bgra_frame(frame.raw,frame.width,frame.height)
+    _monitor_layout=(key,_last_layout) if key is not None and _last_layout is not None else None
+    return result
+
+
 def capture_monitor(monitor_index: int = 0, *,
                     sleep: Callable[[float], None] = real_sleep) -> ClientTelemetry:
     """Read a fresh checksum-valid frame, tolerating transient render faults.
@@ -196,10 +239,11 @@ def capture_monitor(monitor_index: int = 0, *,
     with mss.mss() as screen:
         if not 0 <= monitor_index < len(screen.monitors):
             raise ValueError(f'Invalid monitor index {monitor_index}; available 0..{len(screen.monitors) - 1}')
+        monitor=screen.monitors[monitor_index]
+        key=_monitor_key(monitor_index,monitor)
         for attempt in range(3):
-            frame = screen.grab(screen.monitors[monitor_index])
             try:
-                return decode_bgra_frame(frame.raw, frame.width, frame.height)
+                return _grab_verified(screen,monitor,key)
             except TelemetryError as exc:
                 missing=str(exc)=='Telemetry marker not visible; keep WoW unobstructed'
                 mixed=str(exc).startswith('Telemetry marker found but no valid checksum;')

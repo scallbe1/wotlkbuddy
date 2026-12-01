@@ -58,3 +58,57 @@ def test_capture_retries_mixed_frame_but_not_valid_checksum_invalid_payload(monk
     with pytest.raises(TelemetryError,match='bad record'):
         capture.capture_monitor(sleep=lambda _:None)
     assert screen.grab.call_count==1
+
+
+def test_verified_frame_decode_reuse_never_aliases_sequence_collision(monkeypatch):
+    from wotlkbuddy.live import capture
+    from unittest.mock import Mock
+    capture._parse_verified.cache_clear()
+    parse=Mock(wraps=capture.parse_payload)
+    monkeypatch.setattr(capture,'parse_payload',parse)
+    try:
+        a,w,h=_screenshot(PLAYER)
+        b,_,_=_screenshot(PLAYER.replace(b'Aarr',b'Tras'))
+        first=capture.decode_bgra_frame(a,w,h)
+        assert capture.decode_bgra_frame(a,w,h) is first
+        assert parse.call_count==1
+        assert capture.decode_bgra_frame(b,w,h).player.name=='Tras'
+        assert parse.call_count==2
+    finally:
+        capture._parse_verified.cache_clear()
+
+
+def test_capture_crops_calibrated_grid_and_recalibrates_when_moved(monkeypatch):
+    from wotlkbuddy.live import capture
+    from types import SimpleNamespace as NS
+    import sys
+    tile,tw,th=_screenshot(PLAYER)
+    width,height=320,200
+    monitor=dict(left=-320,top=0,width=width,height=height)
+    calls=[]
+    origin=[(8,8)]
+    class Screen:
+        monitors=[monitor]
+        def __enter__(self): return self
+        def __exit__(self,*args): pass
+        def grab(self,region):
+            calls.append(dict(region))
+            x,y=origin[0]
+            full=bytearray(width*height*4)
+            for row in range(th):
+                at=4*((y+row)*width+x)
+                full[at:at+tw*4]=tile[row*tw*4:(row+1)*tw*4]
+            rw,rh=region['width'],region['height']
+            rx,ry=region['left']-monitor['left'],region['top']
+            raw=b''.join(full[4*((ry+i)*width+rx):4*((ry+i)*width+rx+rw)] for i in range(rh))
+            return NS(raw=raw,width=rw,height=rh)
+    monkeypatch.setitem(sys.modules,'mss',NS(mss=Screen))
+    monkeypatch.setattr(capture,'_last_layout',None)
+    monkeypatch.setattr(capture,'_monitor_layout',None)
+    assert capture.capture_monitor().player.name=='Aarr'
+    assert calls[-1]==monitor
+    assert capture.capture_monitor().player.name=='Aarr'
+    assert calls[-1]['width']<width and calls[-1]['height']<height
+    origin[0]=(30,30)
+    assert capture.capture_monitor().player.name=='Aarr'
+    assert calls[-1]==monitor
