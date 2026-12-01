@@ -7,10 +7,12 @@ from wotlkbuddy.horde.structured_approach import mesh_approaches, plan_approach
 class TowerMesh:
     def find_path(self, map_id, start, end):
         # Entrance is on the far side of the tower's south-facing wall.
+        if start.x==50:
+            return (start,end)
         return (start,Vec3(0,35,0),Vec3(50,35,0),end)
 
     def segment_clear(self,map_id,start,end):
-        return start.y>=25
+        return (start.distance_to(end)<=2.6 and start.x==50 and end.x==50)
 
 
 def test_firing_stage_follows_entrance_instead_of_wall():
@@ -36,8 +38,8 @@ def test_linked_objective_prefers_isolated_guard():
     class OpenMesh:
         def find_path(self,map_id,start,end):
             return (start,end)
-        def segment_clear(self,*args):
-            return True
+        def segment_clear(self,map_id,start,end):
+            return start.distance_to(end)<=2.6
     world=NS(map_id=0,position=Vec3(0,0,0))
     boss=NS(entry=1662,guid='boss',position=Vec3(75,0,0))
     escort=NS(entry=1537,guid='escort',position=Vec3(80,0,0))
@@ -58,3 +60,35 @@ def test_blocked_firing_geometry_allows_safe_entrance_prefix():
         visited=[],guard=lambda:None)
     assert route and route.point.y>0
     assert route.point.distance_to(goal.position)>=20
+
+
+def test_geometry_hint_uses_only_short_native_rays():
+    from wotlkbuddy.horde.ranged_pull import firing_geometry_hint
+    calls=[]
+    class NativeContract:
+        def find_path(self,map_id,start,end):
+            return (start,end)
+        def segment_clear(self,map_id,start,end):
+            calls.append((start,end))
+            return start.distance_to(end)<=2.6
+    start,end=Vec3(0,0,0),Vec3(30,0,0)
+    assert firing_geometry_hint(NativeContract(),0,start,end)
+    assert len(calls)==12
+    assert calls[0][0]==start and calls[-1][1]==end
+
+
+def test_geometry_hint_rejects_bend_and_obstructed_segment():
+    from wotlkbuddy.horde.ranged_pull import firing_geometry_hint
+    start,end=Vec3(0,0,0),Vec3(30,0,0)
+    class Bend:
+        def find_path(self,map_id,start,end):
+            return (start,Vec3(15,12,0),end)
+        def segment_clear(self,*args):
+            raise AssertionError('must reject a bent approach before raycasts')
+    class Blocked:
+        def find_path(self,map_id,start,end):
+            return (start,end)
+        def segment_clear(self,map_id,a,b):
+            return not (a.x<15<=b.x)
+    assert not firing_geometry_hint(Bend(),0,start,end)
+    assert not firing_geometry_hint(Blocked(),0,start,end)
