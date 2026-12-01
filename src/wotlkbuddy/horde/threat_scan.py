@@ -21,7 +21,7 @@ from wotlkbuddy.live.world_position import WorldPosition, WorldPositionError
 def entrance_scan_scope(driver, path_ahead, detection_yards, corridor_yards):
     """Clear the immediate walking corridor, not the entire tower from outside."""
     if isinstance(getattr(driver,'entrance_approach_guid',None),str) and path_ahead:
-        return path_ahead, min(detection_yards,30.), min(corridor_yards,8.)
+        return path_ahead[:1], min(detection_yards,15.), min(corridor_yards,8.)
     return path_ahead,detection_yards,corridor_yards
 
 
@@ -534,11 +534,7 @@ def scan_and_clear_hostiles(
     if state.resources.mana < 20:
         # Only require combat mana if there is a detected red mob ahead.
         raise LiveControlError('Mage lacks minimum mana to clear hostile travel path')
-    # Prefer a ranged opening, not the nearest melee-range enemy.
-    if awareness is not None:
-        candidates=entrance_guard_order(driver,candidates,enemies,player_position.position,path_ahead)
-    else:
-        candidates.sort()
+    candidates=entrance_guard_order(driver,candidates,enemies,player_position.position,path_ahead) if awareness is not None else candidates
     state,chosen_guid,chosen_entry=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,
         fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak)
     if chosen_guid is None:
