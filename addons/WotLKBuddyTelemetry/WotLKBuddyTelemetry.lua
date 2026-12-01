@@ -427,7 +427,7 @@ end
 local managedMageSpells = {
     Fireball=true, Frostbolt=true, ['Fire Blast']=true,
     ['Arcane Intellect']=true, ['Frost Armor']=true,
-    ['Conjure Food']=true, ['Conjure Water']=true, Polymorph=true, ['Frost Nova']=true
+    Polymorph=true, ['Frost Nova']=true
 }
 local function visibleBarIdentity(button)
     if not GetActionBarPage or GetActionBarPage() ~= 1 then return nil end
@@ -464,6 +464,12 @@ local function visibleBarIdentity(button)
     if actual~=button then return nil end
     local kind, rawId = GetActionInfo(actual)
     if not kind then return 'empty', 0, '' end
+    if kind == 'item' and type(rawId)=='number' and rawId>0 and GetItemInfo then
+        local name,_,_,_,_,itemType,subtype=GetItemInfo(rawId)
+        if name and itemType=='Consumable' and subtype=='Food & Drink' then
+            return 'fooddrink', rawId, name
+        end
+    end
     if kind ~= 'spell' then return kind, 0, '' end
     if not barTooltip then
         local ok, tip = pcall(CreateFrame,'GameTooltip','WotLKBuddyBarIdentityTooltip',UIParent,'GameTooltipTemplate')
@@ -508,7 +514,10 @@ SlashCmdList['WOTLKBUDDYBAR'] = function(message)
     if not barEditEnabled or not button or button<1 or button>10 or not spellId
             or spellId<1 or not GetCursorInfo or GetCursorInfo() then return end
     local kind, observedId, name = visibleBarIdentity(button)
-    if op == 'clear' and kind == 'spell' and observedId == spellId then
+    if op == 'clear' and kind=='fooddrink' and observedId==spellId and PickupAction and ClearCursor then
+        PickupAction(button)
+        ClearCursor()
+    elseif op == 'clear' and kind == 'spell' and observedId == spellId then
         -- Only remove an unwanted spell or an independently verified duplicate.
         local duplicate = false
         for i=1,10 do
