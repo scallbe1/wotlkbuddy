@@ -13,55 +13,9 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 
 
-# Class-specific leveling builds; each pair is a cumulative target rank.
-# Only the live client can authorize an actual talent purchase.
-DPS_TALENT_ORDERS: dict[str, tuple[tuple[str,int],...]] = {
-    # WotLK 3.3.5a single-target solo build: 10 Arcane / 0 Fire / 61 Frost.
-    # Repeated entries finish a talent later without changing its total rank.
-    # Tier gates and prerequisites are covered by the full-build regression.
-    # Icy Veins 20, Cold Snap 30, Ice Barrier 40, Water Elemental 50,
-    # Deep Freeze 60. Permafrost reduces healing received by chilled targets.
-    # Prefer defensive filler over Winter's Chill (whose apostrophe is not
-    # supported by the current /wbttalent query allowlist).
-    'MAGE': (
-        ('Improved Frostbolt',5),
-        ('Ice Shards',3),
-        ('Precision',2),
-        ('Icy Veins',1),
-        ('Precision',3),
-        ('Frostbite',3),
-        ('Frost Channeling',3),
-        ('Arctic Reach',2),
-        ('Cold Snap',1),
-        ('Shatter',3),
-        ('Permafrost',3),
-        ('Piercing Ice',3),
-        ('Ice Barrier',1),
-        ('Arctic Winds',4),
-        ('Fingers of Frost',2),
-        ('Empowered Frostbolt',2),
-        ('Arctic Winds',5),
-        ('Summon Water Elemental',1),
-        ('Enduring Winter',3),
-        ('Brain Freeze',3),
-        ('Chilled to the Bone',3),
-        ('Deep Freeze',1),
-        ('Chilled to the Bone',5),
-        ('Shattered Barrier',2),
-        ('Cold as Ice',2),
-        ('Ice Floes',3),
-        ('Frost Warding',1),
-        ('Arcane Subtlety',2),
-        ('Arcane Focus',3),
-        ('Arcane Concentration',5),
-    ),
-    'PRIEST': (
-        ('Spirit Tap',5),
-        ('Improved Spirit Tap',2),
-        ('Darkness',5),
-        ('Shadow Focus',3),
-    ),
-}
+from wotlkbuddy.combat.profiles import PROFILES
+
+DPS_TALENT_ORDERS = {token:profile.talents for token,profile in PROFILES.items()}
 
 
 def progress_dps_talents(

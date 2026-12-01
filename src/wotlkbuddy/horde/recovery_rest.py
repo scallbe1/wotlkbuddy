@@ -5,12 +5,13 @@ from wotlkbuddy.horde.defense import defend_against_aggro
 from wotlkbuddy.horde.sustain import maintain_mage_supplies
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.world_travel import follow_world_path
+from wotlkbuddy.combat.mage_profile import MAGE
 
 
 def restore_self_buff(*,state,capture,driver,name,field,sleep=real_sleep,log=lambda _:None):
     """Use a fixed self-target cast, then confirm aura on advancing frames."""
-    if (name,field) not in (('Arcane Intellect','intellect_active'),
-                            ('Frost Armor','armor_active')):
+    rule=next((r for r in MAGE.buffs if (r.name,r.active_field)==(name,field)),None)
+    if rule is None:
         raise ValueError('Unsupported recovery buff')
     guid=state.player.guid
     def check(s):
@@ -24,9 +25,9 @@ def restore_self_buff(*,state,capture,driver,name,field,sleep=real_sleep,log=lam
     state=check(capture())
     if state.player.in_combat or getattr(state.mage_buffs,field):
         return state
-    commands=['/cast [target=player] Arcane Intellect','/cast Arcane Intellect'] if name=='Arcane Intellect' else ['/cast Frost Armor']
+    commands=rule.commands
     for command in commands:
-        if name=='Arcane Intellect' and state.player.target_guid:
+        if rule.clear_target and state.player.target_guid:
             driver.chat('/cleartarget')
             for _ in range(12):
                 sleep(.25)
@@ -57,8 +58,8 @@ def maintain_travel_buffs(*,state,capture,driver,log=lambda _:None,sleep=real_sl
     """One bounded self-buff pass; intellect failure is not fatal to travel."""
     if state.player.in_combat or state.mage_buffs is None:
         return state
-    for name,known,field in (('Frost Armor','knows_frost_armor','armor_active'),
-                             ('Arcane Intellect','knows_intellect','intellect_active')):
+    for rule in MAGE.buffs:
+        name,known,field=rule.name,rule.known_field,rule.active_field
         if state.player.in_combat or state.mage_buffs is None:
             break
         if not getattr(state.mage_buffs,known) or getattr(state.mage_buffs,field):
@@ -72,7 +73,7 @@ def maintain_travel_buffs(*,state,capture,driver,log=lambda _:None,sleep=real_sl
         if state.player.in_combat:
             break
         if not getattr(state.mage_buffs,field):
-            if field=='armor_active':
+            if rule.required:
                 raise SupplyInterrupted('Cannot confirm Frost Armor buff; stop before pulling')
             log('Arcane Intellect not verified after both cast methods; continue with verified resources, retry next phase')
     return state

@@ -2,15 +2,12 @@
 from time import sleep as real_sleep
 from wotlkbuddy.live.control import LiveControlError
 
-MAGE_ACTIONS=('Fireball','Frostbolt','Frost Nova','Polymorph','Fire Blast',
-              'Arcane Intellect','Frost Armor')
-FROST_REQUIRED_LEVELS={'Frostbolt':4,'Frost Nova':10}
-ESSENTIAL_REQUIRED_LEVELS={**FROST_REQUIRED_LEVELS,'Fire Blast':6,'Polymorph':8}
-MAGE_MIN_LEVEL = {
-    'Fireball': 1, 'Frost Armor': 1, 'Frostbolt': 4,
-    'Fire Blast': 6,
-    'Polymorph': 8, 'Arcane Intellect': 8, 'Frost Nova': 10,
-}
+from wotlkbuddy.combat.mage_profile import MAGE
+
+MAGE_ACTIONS = MAGE.managed_actions
+MAGE_MIN_LEVEL = dict(MAGE.minimum_levels)
+ESSENTIAL_REQUIRED_LEVELS = dict(MAGE.essential_levels)
+FROST_REQUIRED_LEVELS = {name:level for name,level in MAGE.essential_levels if name.startswith('Frost')}
 
 
 def eligible_mage_actions(level):
