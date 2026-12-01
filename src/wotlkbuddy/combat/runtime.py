@@ -11,6 +11,7 @@ from typing import Callable
 
 from wotlkbuddy.combat.rotation import (
     Ability, CombatContext, DEFAULT_ROTATIONS, Rotation, RotationRule, choose_ability)
+from wotlkbuddy.combat.profiles import class_profile
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 
@@ -46,10 +47,8 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
                     snapshot.current_cast_remaining_ms > 0),
         buffs=frozenset(snapshot.player_auras),
         target_debuffs=frozenset(snapshot.target_auras))
-    if opening and cls == 'MAGE':
-        rotation=Rotation('MAGE',(RotationRule('Frostbolt', 1),
-                                 RotationRule('Fireball', 2),
-                                 RotationRule('Fire Blast', 3)))
+    if opening:
+        rotation=class_profile(cls).opening
     return choose_ability(rotation,observed,ctx)
 
 
@@ -88,8 +87,7 @@ def provision_rotation_hotbar(
     guid=first.player.guid
     # Provision the basic class attack before higher-priority spells.
     # A character with one remaining free slot must be able to attack.
-    starter = {'MAGE': 'Fireball', 'PRIEST': 'Smite'}.get(
-        first.resources.class_token.upper(), '')
+    starter = class_profile(first.resources.class_token).starter_attack
     rules = sorted(rotation.rules,
                    key=lambda r: (r.spell_name != starter, r.priority))
     for rule in rules:
