@@ -18,23 +18,13 @@ one) without changing the engine: a Priest at level 12 has no crowd
 control at all — its plan is absorb, focus-fire the healer, and heal —
 and it must not inherit mage logic merely because both wear cloth.
 """
-from dataclasses import dataclass
-
-
-@dataclass(frozen=True)
-class ControlRule:
-    spell: str
-    aura: str
-    creature_types: frozenset[str]
-    duration: float
-
-
-POLYMORPH_RULE = ControlRule('Polymorph', 'Polymorph',
-                             frozenset({'Humanoid', 'Beast', 'Critter'}), 20.)
+from wotlkbuddy.combat.profile_types import ControlRule
+from wotlkbuddy.combat.mage_profile import POLYMORPH_RULE
+from wotlkbuddy.combat.profiles import PROFILES
 
 # Ability -> control rule. Selection iterates this map against observed
 # abilities; nothing here is keyed by class name.
-ABILITY_CONTROL_RULES = {'Polymorph': POLYMORPH_RULE}
+ABILITY_CONTROL_RULES = {rule.spell:rule for profile in PROFILES.values() for rule in profile.controls}
 
 # The declared intent behind each ability, stated as the outcome the
 # planner wants, not the button pressed.
@@ -47,7 +37,7 @@ VERIFIED_CAST_ATTRS = {'Polymorph': 'verified_polymorph_id'}
 
 # Compatibility fallback for telemetry with no action bindings and no
 # verified cast: a class whose spell kit always contains the ability.
-CLASS_FALLBACK_RULES = {'MAGE': (POLYMORPH_RULE,)}
+CLASS_FALLBACK_RULES = {token:p.controls for token,p in PROFILES.items() if p.controls}
 
 # Deprecated class-keyed view kept for existing imports.
 CONTROL_RULES = {token: rules for token, rules in CLASS_FALLBACK_RULES.items()}
