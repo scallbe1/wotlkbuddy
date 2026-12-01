@@ -137,7 +137,50 @@ def describe_priority(profile,state,current,selected):
             f'profile step {step}; finish the zone before cross-zone quests, then lower level first')
 
 
-def active_deferrals(state,memory,*,now=monotonic):
+def combat_resources_ready(state):
+    player=state.player
+    resources=getattr(state,'resources',None)
+    return bool(resources is not None and getattr(player,'max_health',0)>0
+                and resources.max_mana>0 and player.health>=.90*player.max_health
+                and resources.mana>=.80*resources.max_mana)
+
+
+def deferral_evidence(state,exc):
+    reason=str(exc).lower()
+    return (any(marker in reason for marker in ('resource-gated','health or mana too low',
+                'mana too low','insufficient mana')) and not combat_resources_ready(state),
+            tuple(getattr(exc,'blockers',())),
+            frozenset(getattr(state,'recent_kills',())))
+
+
+def changed_blockers(state,evidence,driver,where,*,rows=None):
+    if not evidence or not evidence[1]:
+        return False
+    _,blockers,previous_kills=evidence
+    killed={guid for serial,guid,name in getattr(state,'recent_kills',())
+            if (serial,guid,name) not in previous_kills}
+    if any(guid in killed for _,guid,_ in blockers):
+        changed=True
+    elif rows is not None and where is not None:
+        positions={m.guid:m for m in rows}
+        changed=any(mid==where.map_id and guid in positions and
+            (getattr(positions[guid],'health',None)==0 or
+             positions[guid].position.distance_to(pos)>15)
+            for mid,guid,pos in blockers)
+    else:
+        changed=False
+    if changed and driver is not None:
+        memo=getattr(driver,'rejected_encounters',{})
+        for mid,guid,_ in blockers:
+            memo.pop((mid,guid),None)
+        hazards=getattr(driver,'dangerous_hunt_positions',None)
+        if isinstance(hazards,list):
+            hazards[:]=[(p,t) for p,t in hazards
+                        if not any(p.distance_to(pos)<=1 for _,_,pos in blockers)]
+    return changed
+
+
+def active_deferrals(state,memory,*,now=monotonic,driver=None,where=None,rows=None):
     """Only retain cooldowns for this character's unchanged unfinished quests."""
     if not isinstance(memory,dict) or not hasattr(state,'player'):
         return {}
@@ -153,6 +196,9 @@ def active_deferrals(state,memory,*,now=monotonic):
         expires,old_level,progress=record[:3]
         from wotlkbuddy.horde.encounter_readiness import capability_signature
         improved=len(record)>3 and capability_signature(state)!=record[3]
+        evidence=record[4] if len(record)>4 else None
+        improved=improved or bool(evidence and evidence[0] and combat_resources_ready(state))
+        improved=improved or changed_blockers(state,evidence,driver,where,rows=rows)
         quest=journal.get(qid)
         if (quest is None or quest.complete or stamp>=expires
                 or level!=old_level or quest_progress(quest)>progress or improved):
@@ -160,6 +206,23 @@ def active_deferrals(state,memory,*,now=monotonic):
         else:
             active[qid]=expires
     return active
+
+
+def refresh_live_deferrals(state,where,driver,memory,log):
+    if not isinstance(memory,dict) or not memory:
+        return
+    previous={key[1] for key in memory if key[0]==state.player.guid}
+    rows=None
+    awareness=getattr(driver,'awareness',None)
+    near=any(len(record)>4 and any(mid==where.map_id and
+             pos.distance_to(where.position)<=65 for mid,_,pos in record[4][1])
+             for key,record in memory.items() if key[0]==state.player.guid)
+    if near and awareness is not None and not state.player.dead and not state.player.in_combat:
+        rows=awareness.read(state,where.position)
+    active=active_deferrals(state,memory,driver=driver,where=where,rows=rows)
+    reopened=previous-set(active)
+    if reopened:
+        log(f'Quest deferral refreshed: {sorted(reopened)} now eligible for reassessment')
 
 
 def rank_with_deferrals(rank,state,memory,*,now=monotonic):
@@ -178,7 +241,7 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
 
 
 @contextmanager
-def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic):
+def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic,capture=None):
     """Remember only verified temporary hunt failures, not telemetry/focus errors.
 
     Typed route obstructions always defer.  A recoverable hunt failure whose
@@ -197,14 +260,17 @@ def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic)
                 and not recoverable_hunt_failure(exc):
             raise
         if isinstance(memory,dict):
+            if callable(capture):
+                latest=capture()
+                if not latest.truncated and latest.player.guid==state.player.guid:
+                    state=latest
             quest=next((q for q in state.quests if q.quest_id==quest_id and not q.complete),None)
             if quest is not None:
                 from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter,capability_signature
                 duration=600. if isinstance(exc,CapabilityBlockedEncounter) else 120.
-                record=(now()+duration,state.player.level,quest_progress(quest))
-                if isinstance(exc,CapabilityBlockedEncounter):
-                    record+= (capability_signature(state),)
+                record=(now()+duration,state.player.level,quest_progress(quest),
+                        capability_signature(state),deferral_evidence(state,exc))
                 memory[(state.player.guid,quest_id)]=record
                 log(f'Quest {quest_id}: temporary hunt obstruction; deprioritized for {duration:.0f}s while other objectives are available'
-                    + ('; retry sooner on level or verified combat ability change' if len(record)>3 else ''))
+                    + '; retry sooner on verified capability, resource or obstruction change')
         raise
