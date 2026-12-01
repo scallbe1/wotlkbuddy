@@ -48,6 +48,11 @@ def prepare_travel_resources(*,cap,driver,log):
 def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[str], None]) -> PhaseStartup:
     """Initialize the driver and verify readiness, preserving startup order."""
     first = cap()
+    if (not first.truncated and first.resources is not None and
+            first.resources.class_token.upper()=='MAGE' and
+            first.resources.race_token.lower() in ('scourge','undead')):
+        from wotlkbuddy.horde.session_supervisor import bind_session_owner
+        bind_session_owner(getattr(args,'_session_identity',None),first)
     if (first.truncated or first.player.dead or
             first.resources is None or
             first.resources.class_token.upper() != 'MAGE' or

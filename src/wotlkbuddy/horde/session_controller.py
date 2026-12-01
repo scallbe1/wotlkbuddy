@@ -10,7 +10,11 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from wotlkbuddy.live.control import LiveControlError, WindowsKeyboard
-from wotlkbuddy.live.capture import capture_monitor
+from wotlkbuddy.live.capture import capture_monitor, TransientFrameUnavailable
+from wotlkbuddy.live.world_position import WorldPositionError
+from wotlkbuddy.horde.session_supervisor import (
+    SessionIdentityChanged, SupervisedInterruption, observe_owner, recovery_action,
+    RecoveryAction, supervise_interruption, explicit_stop)
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
 from wotlkbuddy.horde.aggro_recovery import NpcInteractionInterrupted
 from wotlkbuddy.horde.session_activity import Activity, ActivityGate
@@ -39,11 +43,13 @@ class QuestSession:
     training_route_memory: dict = field(default_factory=dict)
     repair_route_memory: dict = field(default_factory=dict)
     quest_deferrals: dict = field(default_factory=dict)
+    identity: dict = field(default_factory=dict)
 
     def time_expired(self) -> bool:
         return time.monotonic() - self.start >= self.args.auto_minutes * 60
 
     def phase(self, mode: str) -> dict:
+        self.args._session_identity = self.identity
         self.args._hunt_memory = self.hunt_memory
         self.args._hearth_memory = self.hearth_memory
         # The recovery-offer memo (per-giver walk cooldowns) must survive
@@ -85,12 +91,6 @@ class QuestSession:
         self.steps.append({'cycle': cycle, 'action': 'retry_blocked_route', 'reason': str(exc)})
 
     def recover_phase(self, exc: LiveControlError, cycle: int) -> None:
-        if self.recoveries >= 3:
-            raise exc
-        if self.aggro_recoveries >= 5:
-            from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
-            if recoverable_aggro_error(exc):
-                raise exc
         with self.activity.claim(Activity.RECOVERY):
             recovery = self.recover_with_redeath(exc,cycle)
         if recovery.get('status') == 'ghost_wait':
@@ -106,9 +106,9 @@ class QuestSession:
 
     def recover_with_redeath(self, exc, cycle):
         """A second verified death is a new recovery, not a fatal nested exception."""
-        owner=None
-        while True:
-            if self.time_expired() or self.recoveries>=3:
+        owner=self.identity.get('guid')
+        for _ in range(3):
+            if self.time_expired():
                 raise exc
             before=capture_monitor(self.args.monitor)
             if before.truncated or not before.player.guid or (owner and before.player.guid!=owner):
@@ -140,19 +140,28 @@ class QuestSession:
                 self.steps.append({'cycle':cycle,'action':'redeath','reason':str(error)})
                 log_console('Verified repeat death; restarting corpse recovery with fresh live coordinates')
                 exc=error
+        return {'status':'ghost_wait','character_guid':owner}
 
     def guarded_phase(self, mode: str, cycle: int) -> dict | None:
+        if self.identity:
+            return self.supervised_phase(mode,cycle)
         try:
             return self.phase(mode)
         except BagSpaceBlocked as exc:
             log_console(f'Inventory priority blocked: {exc}; no further questing until bags are cleared')
             return {'bag_space_recovery': {'status': 'blocked', 'reason': str(exc)}}
         except NpcInteractionInterrupted as exc:
+            if self.identity:
+                return self.interrupted(exc,cycle)
             self.steps.append({'cycle':cycle,'action':'interaction_combat_cleared','reason':str(exc)})
         except EncounterRouteUnavailable as exc:
+            if self.identity:
+                return self.interrupted(exc,cycle)
             with self.activity.claim(Activity.ROUTE_WAIT):
                 self.retry_blocked_route(exc, cycle)
         except HuntSliceExpired as exc:
+            if self.identity:
+                return self.interrupted(exc,cycle)
             if mode != 'objectives':
                 raise
             keyboard = WindowsKeyboard()
@@ -165,7 +174,11 @@ class QuestSession:
                 return None
             log_console(f'Quest {exc.quest_id}: hunt time slice ended; refreshing journal and resuming next cycle')
             return {'hunt_slice_yield': {'quest_id': exc.quest_id, 'reason': str(exc)}}
-        except LiveControlError as exc:
+        except (LiveControlError,TransientFrameUnavailable,WorldPositionError) as exc:
+            if isinstance(exc,SessionIdentityChanged):
+                raise
+            if self.identity:
+                return self.interrupted(exc,cycle)
             # A route the navmesh cannot finish is a blocked route, not a
             # death: wait out patrols instead of burning the recovery budget.
             if recoverable_hunt_failure(exc):
@@ -174,16 +187,51 @@ class QuestSession:
                 self.recover_phase(exc, cycle)
         return None
 
+    def interrupted(self,exc,cycle):
+        log_console(f'Session supervising interruption: {exc}')
+        return supervise_interruption(self,exc,cycle,
+            capture=lambda:capture_monitor(self.args.monitor),
+            keyboard=WindowsKeyboard(),sleep=time.sleep)
+
+    def supervised_phase(self,mode,cycle):
+        keyboard=WindowsKeyboard()
+        state=observe_owner(identity=self.identity,capture=lambda:capture_monitor(self.args.monitor),
+                            keyboard=keyboard,expired=self.time_expired,sleep=time.sleep)
+        action=recovery_action(state)
+        if action is not RecoveryAction.RETRY:
+            return self.interrupted(SupervisedInterruption(action.value),cycle)
+        try:
+            return self.phase(mode)
+        except BagSpaceBlocked as exc:
+            self.interrupted(exc,cycle)
+            return {'bag_space_recovery':{'status':'blocked','reason':str(exc)}}
+        except SessionIdentityChanged:
+            raise
+        except (LiveControlError,TransientFrameUnavailable,WorldPositionError) as exc:
+            return self.interrupted(exc,cycle)
+
+    def continue_after_idle(self,cycle):
+        if not self.identity or self.time_expired():
+            return False
+        reason=self.reason
+        self.interrupted(SupervisedInterruption(reason),cycle)
+        self.reason='cycle_limit'
+        return True
+
     def train(self, cycle: int, level: int, *, resumed: bool = False) -> None:
         self.train_level = level
         message = ('checking trainer after resumed follow-up' if resumed
                    else 'checking verified Mage trainer')
         log_console(f'Level {level}: {message}')
         try:
-            training = self.phase('train')
+            training = self.guarded_phase('train',cycle) if self.identity else self.phase('train')
+            if training is None:
+                return
             self.steps.append({'cycle': cycle, 'action': 'train',
                                'trained_spells': training.get('trained_spells', ())})
         except LiveControlError as exc:
+            if self.identity and (explicit_stop(exc) or WindowsKeyboard().emergency_stop_requested()):
+                raise
             log_console(f'Mage training unavailable this cycle: {exc}')
 
     def record_local_offers(self,report,cycle):
@@ -226,8 +274,14 @@ class QuestSession:
         if completion.get('status') in ('turned_in', 'already_turned_in'):
             quest_id = completion.get('quest_id')
             if not isinstance(quest_id, int) or quest_id <= 0:
+                if self.identity:
+                    self.steps.append({'cycle':cycle,'action':'reconcile_turnin','reason':'missing verified quest ID'})
+                    return False
                 raise LiveControlError('Turn-in result missing verified quest ID')
             if quest_id in self.quest_ids:
+                if self.identity:
+                    self.steps.append({'cycle':cycle,'action':'reconcile_turnin','quest_id':quest_id})
+                    return False
                 raise LiveControlError('Continuous loop repeated the same quest turn-in')
             self.quest_ids.append(quest_id)
             self.steps.append({'cycle': cycle, 'action': 'turnin', 'quest_id': quest_id})
@@ -266,8 +320,11 @@ class QuestSession:
                            if status == 'unresolved_active_objectives'
                            else 'unsupported_objective:' + str(status))
             self.steps.append({
-                'cycle': cycle, 'action': 'stop', 'status': status,
+                'cycle': cycle, 'action': 'defer_objective' if self.identity else 'stop', 'status': status,
                 'unresolved_profile_objectives': objective.get('unresolved_profile_objectives', [])})
+            if self.identity:
+                self.reason='cycle_limit'
+                return True
             return False
         if newly_accepted:
             log_console('New quest accepted; refreshing journal before checking further offers')
@@ -304,7 +361,9 @@ class QuestSession:
             self.reason = 'no_supported_objectives_or_reachable_quest_offers'
             return
         if any(qid in self.accepted_ids for qid in newly_accepted):
-            raise LiveControlError('Quest pickup repeated an already accepted quest')
+            if not self.identity:
+                raise LiveControlError('Quest pickup repeated an already accepted quest')
+            newly_accepted=[qid for qid in newly_accepted if qid not in self.accepted_ids]
         self.accepted_ids.extend(newly_accepted)
         self.steps.append({'cycle': cycle, 'action': 'pickup', 'quest_ids': newly_accepted})
 
@@ -337,14 +396,14 @@ class QuestSession:
                 if self.reason == 'no_supported_objectives_or_reachable_quest_offers':
                     log_console('No new quest offers after interrupted objective; refreshing active journal next cycle')
                     self.reason = 'cycle_limit'
-                if self.reason != 'cycle_limit':
+                if self.reason != 'cycle_limit' and not self.continue_after_idle(cycle):
                     break
                 continue
             if self.handle_objectives(report, cycle):
                 offers = self.guarded_phase('quests', cycle)
                 if offers is not None:
                     self.handle_offers(offers, cycle)
-            if self.reason != 'cycle_limit':
+            if self.reason != 'cycle_limit' and not self.continue_after_idle(cycle):
                 break
         return {
             'status': self.reason, 'cycles': len(self.steps),

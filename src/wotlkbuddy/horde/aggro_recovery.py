@@ -33,7 +33,8 @@ def guard_interaction_aggro(state, *, owner, driver, capture, log):
 
 def recoverable_aggro_error(exc):
     from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
-    if isinstance(exc, HuntSliceExpired):
+    from wotlkbuddy.horde.session_supervisor import SupervisedInterruption
+    if isinstance(exc, (HuntSliceExpired,SupervisedInterruption)):
         return True
     text=str(exc)
     return any(marker in text for marker in (
@@ -53,6 +54,12 @@ def recoverable_aggro_error(exc):
         'Aggro/combat detected during encounter detour',
         'Aggro/combat detected during route retry',
         'Defensive fight cast limit reached',
+        'Defensive cast did not complete',
+        'Defensive combat telemetry stalled',
+        'Target changed while casting',
+        'Insufficient mana for another Fireball',
+        'Cast did not complete within bounded observation',
+        'Exceeded bounded Fireball casts on one target',
         'Two Fireballs failed to damage verified attacker',
         'Two Fireballs did not damage an actively attacking mob',
         # A strafing/flying target can beat a stationary turn mid-fight;
