@@ -313,3 +313,39 @@ def test_patrol_replans_do_not_emit_coordinate_chat():
     assert d.calls==[('npc','Holland'),('clear',None)]
     assert len(calls)==3
     assert all(call['on_threat'] is not None for call in calls)
+
+
+def test_phase_and_goal_are_one_bounded_command():
+    d,keys=driver()
+    d.chat('/wbtstatus hunt 427')
+    assert keys
+    for invalid in ('/wbtstatus unknown 427','/wbtstatus hunt 1000000',
+                    '/wbtstatus hunt 427;print(1)'):
+        with pytest.raises(ValueError):
+            d.chat(invalid)
+    sent=[]
+    d.chat=sent.append
+    d.set_phase_status('hunt',427)
+    assert sent==['/wbtstatus hunt 427']
+
+
+def test_navigation_distance_coalesces_unchanged_and_small_updates(monkeypatch):
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde import interaction
+    d,_=driver()
+    d.chat=Mock()
+    clock=[1.]
+    monkeypatch.setattr(interaction,'monotonic',lambda:clock[0])
+    goal=Vec3(100,0,0)
+    d.set_navigation_distance(goal,Vec3(0,0,0))
+    clock[0]=1.2
+    d.set_navigation_distance(goal,Vec3(2,0,0))
+    d.set_navigation_destination(goal)
+    clock[0]=3.
+    d.set_navigation_distance(goal,Vec3(10,0,0))
+    d.set_navigation_distance(goal,Vec3(99,0,0))
+    assert [c.args[0] for c in d.chat.call_args_list]==[
+        '/wbtcoords 100 0 0 100','/wbtcoords 100 0 0 90','/wbtcoords 100 0 0 1']
+    d.set_navigation_status('clear')
+    d.set_navigation_destination(goal)
+    assert d.chat.call_args.args[0]=='/wbtcoords 100 0 0'
