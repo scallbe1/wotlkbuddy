@@ -108,3 +108,17 @@ def test_ramp_target_requires_connected_walkable_route(connected):
     result=acquire_hunt_target(snapshot(),**args)
     assert result.player.target_guid==('ramp' if connected else '')
     assert awareness.acquire.call_count==int(connected)
+
+
+@pytest.mark.parametrize('height',[9.,-9.])
+def test_complete_ramp_route_not_rejected_by_sidestep_raycast_limit(height):
+    from wotlkbuddy.horde.hunt_height_staging import target_height_reachable
+    origin=Vec3(0,0,0)
+    target=Vec3(25,0,height)
+    nav=Mock()
+    nav.find_path.return_value=(origin,target)
+    nav.segment_clear.return_value=False
+    assert target_height_reachable(nav,NS(map_id=0,position=origin),target)
+    nav.segment_clear.assert_not_called()
+    nav.find_path.return_value=(origin,Vec3(20,0,0))
+    assert not target_height_reachable(nav,NS(map_id=0,position=origin),target)
