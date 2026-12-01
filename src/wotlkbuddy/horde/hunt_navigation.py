@@ -76,7 +76,8 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
     precise = approach_path is not None
     while True:
         if now()-started >= max_seconds:
-            raise LiveControlError('Quest travel time budget exhausted during navigation')
+            from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
+            raise HuntSliceExpired(guid, quest_id, 'Quest travel time budget exhausted during navigation')
         _pid, world = world_position(s)
         if _pid != pid:
             raise LiveControlError('Active WoW PID changed')
