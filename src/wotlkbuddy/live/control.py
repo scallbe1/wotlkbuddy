@@ -79,6 +79,8 @@ class _INPUT(ctypes.Structure):
 class WindowsKeyboard:
     """SendInput with a strict check of the foreground process executable."""
 
+    _escape_latched = False
+
     def __init__(self) -> None:
         if os.name != 'nt':
             raise OSError('Live movement testing requires Windows')
@@ -132,8 +134,10 @@ class WindowsKeyboard:
                                    f'Win32 last error {ctypes.get_last_error()}')
 
     def emergency_stop_requested(self) -> bool:
-        """Check whether Escape is currently pressed; checked between pulses."""
-        return bool(self._user32.GetAsyncKeyState(0x1B) & 0x8000)
+        """Latch a verified Escape stop for the lifetime of this process."""
+        if self._user32.GetAsyncKeyState(0x1B) & 0x8000:
+            WindowsKeyboard._escape_latched = True
+        return WindowsKeyboard._escape_latched
 
     def key_down(self, scan_code: int) -> None:
         self._emit(scan_code, release=False)
