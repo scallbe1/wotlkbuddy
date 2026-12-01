@@ -14,7 +14,8 @@ from wotlkbuddy.live.capture import capture_monitor, TransientFrameUnavailable
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.horde.session_supervisor import (
     SessionIdentityChanged, SupervisedInterruption, observe_owner, recovery_action,
-    RecoveryAction, supervise_interruption, explicit_stop)
+    RecoveryAction, supervise_interruption, explicit_stop, finish_active_combat,
+    SessionFocusLost)
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
 from wotlkbuddy.horde.aggro_recovery import NpcInteractionInterrupted
 from wotlkbuddy.horde.session_activity import Activity, ActivityGate
@@ -112,10 +113,12 @@ class QuestSession:
         """A second verified death is a new recovery, not a fatal nested exception."""
         owner=self.identity.get('guid')
         for _ in range(3):
-            if self.time_expired():
-                raise exc
             before=capture_monitor(self.args.monitor)
-            if before.truncated or not before.player.guid or (owner and before.player.guid!=owner):
+            if self.time_expired() and not (self.identity and getattr(before.player,'in_combat',False) and not before.player.dead):
+                return {'status':'ghost_wait','character_guid':owner}
+            if owner and before.player.guid!=owner and not before.truncated:
+                raise SessionIdentityChanged('Continuous session character GUID changed during recovery')
+            if before.truncated or not before.player.guid:
                 raise exc
             owner=before.player.guid
             try:
@@ -200,7 +203,7 @@ class QuestSession:
     def supervised_phase(self,mode,cycle):
         keyboard=WindowsKeyboard()
         state=observe_owner(identity=self.identity,capture=lambda:capture_monitor(self.args.monitor),
-                            keyboard=keyboard,expired=self.time_expired,sleep=time.sleep)
+                            keyboard=keyboard,expired=self.time_expired,sleep=time.sleep,stop_on_focus_loss=True)
         action=recovery_action(state)
         if action is not RecoveryAction.RETRY:
             return self.interrupted(SupervisedInterruption(action.value),cycle)
@@ -209,7 +212,7 @@ class QuestSession:
         except BagSpaceBlocked as exc:
             self.interrupted(exc,cycle)
             return {'bag_space_recovery':{'status':'blocked','reason':str(exc)}}
-        except SessionIdentityChanged:
+        except (SessionIdentityChanged,SessionFocusLost):
             raise
         except (LiveControlError,TransientFrameUnavailable,WorldPositionError) as exc:
             return self.interrupted(exc,cycle)
@@ -373,7 +376,13 @@ class QuestSession:
 
     def run(self) -> dict:
         try:
-            return self._run_cycles()
+            report=self._run_cycles()
+            if self.identity:
+                finish_active_combat(self,capture=lambda:capture_monitor(self.args.monitor),
+                                     keyboard=WindowsKeyboard(),sleep=time.sleep)
+                report['steps']=self.steps
+                report['cycles']=len(self.steps)
+            return report
         finally:
             self.activity.finish()
 
