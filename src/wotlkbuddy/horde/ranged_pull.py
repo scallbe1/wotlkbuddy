@@ -50,6 +50,22 @@ def ranged_approach_clear(nav, map_id, start, end):
     return True
 
 
+def firing_geometry_hint(nav,map_id,start,end):
+    """Conservative walk-mesh firing hint, never proof of spell line of sight.
+
+    Require a near-straight connected route and check the actual sight-line
+    ground projection using the native short-ray contract. Missing coverage
+    or a blocked ground segment means no positive hint. VMAP collision and
+    live spell results are separate evidence.
+    """
+    try:
+        if not ranged_approach_clear(nav,map_id,start,end):
+            return False
+        return short_path_clear(nav,map_id,(start,end))
+    except (OSError,ValueError,RuntimeError,TimeoutError,AttributeError):
+        return False
+
+
 def face_target_in_place(state, *, capture, driver, player_position,
                          target_position, log=lambda _: None, sleep=real_sleep):
     """Turn A/D only; verify facing and target identity after each pulse."""
