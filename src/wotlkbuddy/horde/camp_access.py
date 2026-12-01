@@ -23,22 +23,29 @@ def terrain_access_failure(error):
 
 def reachable_prefix(nav,map_id,origin,destination,*,guard):
     """Return only validated reachable geometry, with explicit endpoint."""
+    best=()
     for smooth in (True,False):
         guard()
         try:
             raw=nav.find_path(map_id,origin,destination) if smooth else nav.find_path(
                 map_id,origin,destination,smooth=False)
-            guard()
+        except (OSError,ValueError,RuntimeError,TimeoutError,TypeError,AttributeError):
+            continue
+        guard()
+        try:
             if (not raw or len(raw)<2 or raw[0].distance_to(origin)>3
                     or abs(raw[0].z-origin.z)>2):
                 continue
             # Long queries can be partial; their verified prefix is useful
             # but the endpoint is never mislabeled as the desired location.
             path=validate_nav_path(raw,origin,raw[-1],max_distance=6000,max_step=5)
-            return path
         except (OSError,ValueError,RuntimeError,TimeoutError,TypeError,AttributeError):
             continue
-    return ()
+        if path[-1].distance_to(destination)<=3:
+            return path
+        if not best or path[-1].distance_to(destination)<best[-1].distance_to(destination):
+            best=path
+    return best
 
 
 def access_stage(path,center,origin,visited,hazards):
