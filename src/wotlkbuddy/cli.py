@@ -247,7 +247,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     from wotlkbuddy.horde.marla_prerequisite import collect_samuel_remains
     from wotlkbuddy.horde.return_turnin import return_and_turnin
     from wotlkbuddy.horde.merchant import free_bag_space
-    from wotlkbuddy.horde.quest_batching import choose_ready_turnin
+    from wotlkbuddy.horde.quest_batching import choose_ready_turnin, deliver_with_deferral
     from wotlkbuddy.horde.npc_catalog import (
         nearby_service_npcs)
     from wotlkbuddy.horde.npc_visit import visit_npc
@@ -411,7 +411,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     set_native_status('turnin', quest.quest_id)
                     log(f'Resuming already-complete quest {quest.title!r} '
                         f'(quest {quest.quest_id}); no additional combat')
-                    result = return_and_turnin(
+                    result = deliver_with_deferral(args,return_and_turnin,
                         profile=quest_profile, quest_id=quest.quest_id,
                         pid=pid, capture=cap, driver=driver, nav=nav,
                         spawns=db, max_seconds=450, log=log)

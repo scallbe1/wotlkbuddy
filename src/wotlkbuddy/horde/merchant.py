@@ -45,7 +45,7 @@ class VendorSaleReport:
     copper_received: int
 
 
-def next_ready_profile_turnin(profile: HordeProfile, state: ClientTelemetry, *, rank=None):
+def next_ready_profile_turnin(profile: HordeProfile, state: ClientTelemetry, *, rank=None, excluded=()):
     """Identify the next active, complete journal quest with exact XML turn-in.
 
     Never re-submit an absent journal quest merely because a previous reward
@@ -62,7 +62,7 @@ def next_ready_profile_turnin(profile: HordeProfile, state: ClientTelemetry, *, 
                 not step.npc_name or step.entry <= 0):
             continue
         quest = journal.get(step.quest_id)
-        if quest is None or quest.title != step.name or not can_visit_receiver(profile, quest):
+        if step.quest_id in excluded or quest is None or quest.title != step.name or not can_visit_receiver(profile, quest):
             continue
         if history.get(quest.quest_id) is True:
             raise LiveControlError(

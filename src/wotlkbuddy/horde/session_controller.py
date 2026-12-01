@@ -44,6 +44,7 @@ class QuestSession:
     training_route_memory: dict = field(default_factory=dict)
     repair_route_memory: dict = field(default_factory=dict)
     quest_deferrals: dict = field(default_factory=dict)
+    delivery_deferrals: dict = field(default_factory=dict)
     identity: dict = field(default_factory=dict)
 
     def time_expired(self) -> bool:
@@ -67,6 +68,7 @@ class QuestSession:
         child._training_route_memory = self.training_route_memory
         child._repair_route_memory = self.repair_route_memory
         child._quest_deferrals = self.quest_deferrals
+        child._delivery_deferrals = self.delivery_deferrals
         owner = {'objectives': Activity.OBJECTIVES, 'quests': Activity.OFFERS,
                  'train': Activity.TRAINING}[mode]
         try:

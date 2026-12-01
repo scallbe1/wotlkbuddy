@@ -1,5 +1,6 @@
 """Conservative geographic batching of independently eligible active quests."""
 from math import inf
+from time import monotonic
 from wotlkbuddy.horde.merchant import next_ready_profile_turnin
 from wotlkbuddy.horde.quest_priority import quest_ranker, active_deferrals
 
@@ -16,10 +17,10 @@ def receiver_distance(profile,quest_id,origin):
     return origin.distance_to(steps[0].world_position)
 
 
-def nearest_ready(profile,state,current):
+def nearest_ready(profile,state,current,*,excluded=()):
     # Unknown receiver locations preserve legacy XML precedence instead
     # of assuming the NPC is distant or safe to skip.
-    return next_ready_profile_turnin(profile,state,rank=lambda q:
+    return next_ready_profile_turnin(profile,state,excluded=excluded,rank=lambda q:
         -1. if receiver_distance(profile,q.quest_id,current.position)==inf
         else receiver_distance(profile,q.quest_id,current.position))
 
@@ -103,7 +104,7 @@ def local_batch_plan(args,profile,state,current,*,ready=None):
 def choose_ready_turnin(args,profile,state,current,*,log):
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
-    ready=nearest_ready(profile,state,current)
+    ready=nearest_ready(profile,state,current,excluded=active_delivery_deferrals(args,state))
     if ready is not None:
         plan=local_batch_plan(args,profile,state,current,ready=ready)
         if plan is not None:
@@ -132,3 +133,47 @@ def postpone_completed_objective(args,profile,location,quest_id,report,log):
     log(f'Geographic quest batch: quest {quest_id} complete; keeping reward pending '
         f'while finishing local quest {plan[1].quest_id}')
     return True
+
+
+def active_delivery_deferrals(args,state,*,now=monotonic):
+    memory=getattr(args,'_delivery_deferrals',None)
+    if not isinstance(memory,dict):
+        return ()
+    owner=state.player.guid
+    ready={q.quest_id for q in state.quests if q.complete}
+    active=[]
+    for key,expires in list(memory.items()):
+        if key[0]!=owner:
+            continue
+        if key[1] not in ready or expires<=now():
+            memory.pop(key,None)
+        else:
+            active.append(key[1])
+    return tuple(active)
+
+
+def deliver_with_deferral(args,deliver,**kwargs):
+    """Defer a failed reward journey, never discard its completed journal entry."""
+    from wotlkbuddy.live.control import LiveControlError, TaskInterrupted
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
+    from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+    memory=getattr(args,'_delivery_deferrals',None)
+    if not isinstance(memory,dict):
+        return deliver(**kwargs)
+    initial=kwargs['capture']()
+    try:
+        return deliver(**kwargs)
+    except LiveControlError as exc:
+        if not (isinstance(exc,(TaskInterrupted,EncounterRouteUnavailable,NpcTargetUnavailable))
+                or recoverable_hunt_failure(exc)):
+            raise
+        driver=kwargs['driver']
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise
+        state=kwargs['capture']()
+        qid=kwargs['quest_id']
+        if (not state.truncated and state.player.guid==initial.player.guid and
+                not state.player.dead and any(q.quest_id==qid and q.complete for q in state.quests)):
+            memory[(state.player.guid,qid)]=monotonic()+120.
+            kwargs['log'](f'Quest {qid}: receiver route blocked; preserving reward and trying other work for 120s')
+        raise
