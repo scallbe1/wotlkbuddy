@@ -10,13 +10,13 @@ from wotlkbuddy.combat.mage_hotbar import (
 
 @pytest.mark.parametrize('level,expected', [
     (1, {'Fireball', 'Frost Armor'}),
-    (4, {'Fireball', 'Frost Armor', 'Frostbolt', 'Conjure Water'}),
-    (6, {'Fireball', 'Frost Armor', 'Frostbolt', 'Conjure Water',
-         'Fire Blast', 'Conjure Food'}),
-    (8, {'Fireball', 'Frost Armor', 'Frostbolt', 'Conjure Water',
-         'Fire Blast', 'Conjure Food', 'Arcane Intellect', 'Polymorph'}),
-    (10, {'Fireball', 'Frost Armor', 'Frostbolt', 'Conjure Water',
-          'Fire Blast', 'Conjure Food', 'Arcane Intellect', 'Polymorph',
+    (4, {'Fireball', 'Frost Armor', 'Frostbolt'}),
+    (6, {'Fireball', 'Frost Armor', 'Frostbolt',
+         'Fire Blast'}),
+    (8, {'Fireball', 'Frost Armor', 'Frostbolt',
+         'Fire Blast', 'Arcane Intellect', 'Polymorph'}),
+    (10, {'Fireball', 'Frost Armor', 'Frostbolt',
+          'Fire Blast', 'Arcane Intellect', 'Polymorph',
           'Frost Nova'}),
 ])
 def test_level_eligible_spell_catalog(level, expected):
@@ -45,3 +45,13 @@ def test_fresh_mage_probes_only_eligible_spells():
     assert reconcile_mage_hotbar(capture=capture, driver=driver, sleep=lambda _: None) == ()
     assert commands == ['/wbtbar inspect', '/wbtability Fireball', '/wbtability Frost Armor']
     assert driver.missing_frost_spells == set()
+
+
+def test_remove_food_drink_and_conjuration_but_preserve_other_items():
+    from wotlkbuddy.combat.mage_hotbar import cleanup_plan
+    rows=((1,'spell',133,'Fireball'),(2,'spell',5504,'Conjure Water'),
+          (3,'spell',587,'Conjure Food'),(4,'fooddrink',5350,'Conjured Water'),
+          (5,'fooddrink',5349,'Conjured Muffin'),(6,'item',0,''),(7,'macro',0,''))
+    assert cleanup_plan(rows,set(range(1,11)))==[
+        (2,5504,'Conjure Water'),(3,587,'Conjure Food'),
+        (4,5350,'Conjured Water'),(5,5349,'Conjured Muffin')]

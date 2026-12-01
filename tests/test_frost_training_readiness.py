@@ -21,8 +21,9 @@ def test_frost_spells_prioritized_for_training_and_hotbar():
              NS(name='Frostbolt',cost=100,index=3)]
     assert [v.name for v in sorted(options,key=trainer_purchase_priority)]==[
         'Frostbolt','Frost Nova','Arcane Missiles']
-    assert MAGE_ACTIONS.index('Frostbolt')<MAGE_ACTIONS.index('Conjure Water')
-    assert MAGE_ACTIONS.index('Frost Nova')<MAGE_ACTIONS.index('Conjure Food')
+    assert MAGE_ACTIONS.index('Frostbolt')<MAGE_ACTIONS.index('Frost Armor')
+    assert MAGE_ACTIONS.index('Frost Nova')<MAGE_ACTIONS.index('Frost Armor')
+    assert not {'Conjure Water','Conjure Food'}.intersection(MAGE_ACTIONS)
     assert FROST_REQUIRED_LEVELS=={'Frostbolt':4,'Frost Nova':10}
 
 

@@ -34,7 +34,7 @@ class KnowledgeAuditTests(unittest.TestCase):
 
     def test_full_bar_reports_complete(self):
         text = self.audit(scene(13, BAR))
-        self.assertIn('hotbar 9/9', text)
+        self.assertIn('hotbar 7/7', text)
         self.assertNotIn('MISSING', text)
 
     def test_level_one_only_expects_starting_spells(self):
