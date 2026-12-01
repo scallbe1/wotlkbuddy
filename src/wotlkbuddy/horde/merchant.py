@@ -473,6 +473,7 @@ def _free_bag_space(
     min_free_slots: int = 3,
     raise_cash: bool = False,
     force_sale: bool = False,
+    local_only: bool = False,
     log: Callable[[str], None] = lambda _: None,
 ) -> VendorSaleReport | None:
     """Find a real local merchant, sell verified junk/gear, return to caller."""
@@ -486,14 +487,15 @@ def _free_bag_space(
     real_pid, world = verified_live_position(initial, pid=pid)
     if real_pid != pid:
         raise LiveControlError('WoW process changed during vendor routing')
+    radius=120 if local_only else 600
     def catalog(origin,map_id):
         return nearby_service_npcs(profile=profile,spawns=spawns,origin=origin,
-            map_id=map_id,role='merchant',profiles_root=profiles_root,radius=600)
+            map_id=map_id,role='merchant',profiles_root=profiles_root,radius=radius)
     from wotlkbuddy.horde.vendor_egress import vendor_hearth
     def position(state):
         return verified_live_position(state,pid=pid)
     options=catalog(world.position,world.map_id)
-    if vendor_hearth(state=initial,where=world,options=options,catalog=catalog,
+    if not local_only and vendor_hearth(state=initial,where=world,options=options,catalog=catalog,
             spawns=spawns,driver=driver,capture=capture,world_position=position,log=log):
         initial=capture()
         real_pid,world=position(initial)
@@ -501,19 +503,21 @@ def _free_bag_space(
             raise LiveControlError('Unsafe player state after vendor Hearthstone')
         options=catalog(world.position,world.map_id)
     if not options:
+        if local_only:
+            return None
         raise EncounterRouteUnavailable(
             'Full bags: no merchant named by Horde XML and verified in '
             'CreatureSpawns.db within 600 yards')
-    reason=('Explicit vendor sale' if force_sale else 'Raising training cash' if raise_cash else f'Bags low ({initial.resources.free_bag_slots} free)')
+    reason=('Opportunistic town sale' if local_only else 'Explicit vendor sale' if force_sale else 'Raising training cash' if raise_cash else f'Bags low ({initial.resources.free_bag_slots} free)')
     last_error=None
-    log(f'{len(options)} verified merchant candidate(s) within 600y')
+    log(f'{len(options)} verified merchant candidate(s) within {radius}y')
     # The catalog is bounded to the same map and 600y search radius.
     # A rejected path must not consume all viable merchant alternatives.
     for target in options[:24]:
         log(f'{reason}; visiting merchant {target.name} ({target.entry}), {target.distance:.1f}y from initial position; {target.source}')
         try:
             visit_npc(npc_name=target.name,npc_id=target.entry,pid=pid,capture=capture,driver=driver,
-                nav=nav,spawns=spawns,radius=600,destination_hint=target.position,log=log)
+                nav=nav,spawns=spawns,radius=radius,destination_hint=target.position,log=log)
             return sell_at_verified_merchant(npc_name=target.name,npc_id=target.entry,
                 profile=profile,capture=capture,driver=driver,min_free_slots=min_free_slots,
                 protect_mage_gear=True,log=log)
@@ -528,6 +532,9 @@ def _free_bag_space(
             actual,here=position(s)
             if actual!=pid:
                 raise LiveControlError('WoW PID changed during vendor recovery')
+            if local_only:
+                log('Optional local vendor unavailable; retaining loot for next town visit')
+                return None
             if vendor_hearth(state=s,where=here,options=options,catalog=catalog,
                     spawns=spawns,driver=driver,capture=capture,world_position=position,
                     log=log,blocked=True):
