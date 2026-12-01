@@ -109,3 +109,37 @@ def test_required_manageable_pair_retries_locally_before_rejection():
     assert [call.args[-1] for call in reposition.call_args_list]==[0,1]
     assert all(call.kwargs=={'prefer_close':True} for call in reposition.call_args_list)
     assert not routes.force_spawn_search and not routes.staging_visited
+
+
+def test_required_healer_pack_gets_local_approach_before_deferral(monkeypatch):
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde.encounter import Enemy, PullPlan
+    from wotlkbuddy.horde.hunt_engagement import retry_local_pair
+    from wotlkbuddy.combat import crowd_control
+    monkeypatch.setattr(crowd_control,'is_healer',lambda m:m.entry==124)
+    s=state()
+    s.player.health=s.player.max_health=200
+    s.player.level=11
+    s.player.dead=False
+    s.resources=NS(mana=500,max_mana=500)
+    s.action_spells=(NS(name='Polymorph',usable=True,cooldown_ms=0),)
+    s.combat_target.health=200
+    s.combat_target.reaction=2
+    s.combat_target.classification='normal'
+    chosen=Enemy('mob',123,'Captain',Vec3(32,0,0),11,'normal',200)
+    healer=Enemy('healer',124,'Healer',Vec3(34,1,0),10,'unknown',160)
+    add=Enemy('add',125,'Guard',Vec3(33,2,0),10,'normal',160)
+    plan=PullPlan(False,(chosen,healer,add),'healer pack requires verified control')
+    routes=HuntRouteState()
+    reposition=Mock(return_value=(s,True))
+    kwargs=dict(routes=routes,driver=NS(awareness=None),guard=Mock(),
+        reposition=reposition,world_position=lambda _:(42,NS(position=Vec3(0,0,0))),
+        clear_remaining_aggro=Mock(),capture=Mock(),log=Mock())
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,True)
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,True)
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,False)
+    assert reposition.call_count==2
+    assert not routes.force_spawn_search
+    routes.local_pull_attempts.clear()
+    s.resources.mana=100
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,False)
