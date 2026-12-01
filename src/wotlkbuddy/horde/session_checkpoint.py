@@ -145,7 +145,7 @@ def restore(args,state,map_id,data,*,clock=time,ticks=monotonic):
 
 def checkpoint_phase_start(args,state,where,log):
     identity=getattr(args,'_session_identity',None)
-    if not identity or identity.get('checkpoint_loaded'):
+    if not identity or identity.get('checkpoint_loaded') or state.player.in_combat:
         return
     identity['checkpoint_loaded']=True
     path=checkpoint_path(args,state.player.guid)
@@ -169,3 +169,22 @@ def checkpoint_phase_end(args,state,where,log):
         write_checkpoint(identity['checkpoint_path'],snapshot(args,state,where.map_id))
     except (OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
         log(f'Checkpoint write skipped: {exc}')
+
+
+def checkpoint_completed_phase(args,capture,log):
+    """Read-only, best-effort checkpoint after the activity has released input."""
+    identity=getattr(args,'_session_identity',None)
+    if not identity or not identity.get('checkpoint_path'):
+        return
+    from wotlkbuddy.live.codec import TelemetryError
+    from wotlkbuddy.live.control import LiveControlError
+    from wotlkbuddy.live.world_position import verified_live_position,WorldPositionError
+    try:
+        state=capture()
+        if (state.truncated or state.player.dead or state.player.in_combat
+                or state.player.guid!=identity.get('guid')):
+            return
+        _,where=verified_live_position(state,pid=getattr(args,'pid',None))
+        checkpoint_phase_end(args,state,where,log)
+    except (OSError,TelemetryError,LiveControlError,WorldPositionError) as exc:
+        log(f'Checkpoint observation skipped: {exc}')
