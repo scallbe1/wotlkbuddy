@@ -92,7 +92,7 @@ def test_recoverable_hunt_failure_defers_the_objective():
                                  now=lambda: 100.0):
             raise LiveControlError(PARTIAL)
     assert caught.value.args[0] == PARTIAL
-    deferred_at, level, _progress = memory[('player-aarr', 372)]
+    deferred_at, level, _progress = memory[('player-aarr', 372)][:3]
     assert deferred_at == 220.0 and level == 13
 
 
