@@ -52,3 +52,9 @@ def settle_with_clearance(args,driver,map_id,settle,state):
             return settle(state)
         finally:
             driver.direct_path_clear=None
+
+
+def clear_dead_encounter(args,state):
+    if state.player.dead:
+        record=getattr(args,'_hunt_memory',{}).get(state.player.guid,{})
+        record.get('linked_combat_memory',{}).clear()
