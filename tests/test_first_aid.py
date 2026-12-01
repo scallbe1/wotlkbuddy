@@ -170,56 +170,11 @@ class Driver:
         self.chat_log.append(line)
 
 
-def test_craft_converts_every_cloth_and_persists_knowledge(tmp_path):
-    states = iter([_craft_state(2, 1), _craft_state(1, 2), _craft_state(0, 3)])
+def test_unobserved_legacy_recipes_are_not_cast():
     driver = Driver()
-    logs = []
-    final = first_aid.craft_all_cloth(
-        _craft_state(3), driver=driver, log=logs.append,
-        fresh=lambda previous, delay=.6: next(states),
-        guid='GUID-1', name='Aarr', memory_root=tmp_path)
-    assert driver.chat_log == ['/cast "Heavy Linen Bandage"'] * 3
-    assert final.mage_supplies.cloth_count == 0
-    assert any('knowledge confirmed by crafting' in line for line in logs)
-    memory = first_aid.load_memory('GUID-1', 'Aarr', tmp_path)
-    assert memory is not None and memory.known
-
-
-def test_craft_falls_back_to_linen_when_higher_rank_unknown(tmp_path):
-    states = iter([_craft_state(2, 0), _craft_state(1, 1), _craft_state(0, 2)])
-    driver = Driver()
-    logs = []
-    final = first_aid.craft_all_cloth(
-        _craft_state(2), driver=driver, log=logs.append,
-        fresh=lambda previous, delay=.6: next(states),
-        guid='GUID-2', name='Aarr', memory_root=tmp_path)
-    assert driver.chat_log == ['/cast "Heavy Linen Bandage"',
-                               '/cast "Linen Bandage"',
-                               '/cast "Linen Bandage"']
-    assert any('falling back to Linen Bandage' in line for line in logs)
-    assert final.mage_supplies.cloth_count == 0
-
-
-def test_craft_stops_after_one_unverified_cast(tmp_path):
-    driver = Driver()
-    logs = []
-    final = first_aid.craft_all_cloth(
-        _craft_state(2), driver=driver, log=logs.append,
-        fresh=lambda previous, delay=.6: _craft_state(2))
-    assert driver.chat_log == ['/cast "Heavy Linen Bandage"',
-                               '/cast "Linen Bandage"']
-    assert any('may still be unlearned' in line for line in logs)
-    assert final.mage_supplies.cloth_count == 2
-
-
-def test_craft_idle_without_cloth_or_bag_space():
-    driver = Driver()
-    first_aid.craft_all_cloth(_craft_state(0), driver=driver,
-                              log=lambda message: None,
-                              fresh=lambda previous, delay=.6: previous)
-    first_aid.craft_all_cloth(_craft_state(4, free=0), driver=driver,
-                              log=lambda message: None,
-                              fresh=lambda previous, delay=.6: previous)
+    state = _craft_state(6)
+    assert first_aid.craft_all_cloth(state, driver=driver,
+        log=lambda _: None, fresh=lambda *_: state) is state
     assert driver.chat_log == []
 
 
@@ -306,19 +261,49 @@ def test_first_aid_reserve_and_fabric_transition():
     assert first_aid.first_aid_sale_allowed(NS(item_id=777,quantity=1), None) is None
 
 
-def test_known_recipe_crafting_verifies_both_inventory_deltas():
-    def state(cloth, stock, skill):
-        return NS(player=NS(guid='test', dead=False, in_combat=False),
-                  mage_supplies=_tier_supply(4, cloth, stock, skill, 150),
-                  resources=NS(free_bag_slots=4))
+def _native_state(cloth, stock, skill, opened, rank=4):
+    supply = _tier_supply(rank, cloth, stock, skill, 150)
+    supply.first_aid_open = opened
+    return NS(player=NS(guid='test', dead=False, in_combat=False),
+              truncated=False, mage_supplies=supply, resources=NS(free_bag_slots=4))
+
+
+def _native_driver():
     driver = Driver()
     driver.wow_is_foreground = lambda: True
     driver.emergency_stop_requested = lambda: False
-    states = iter([state(2, 21, 82), state(0, 22, 83)])
-    final = first_aid.craft_all_cloth(state(4, 20, 81), driver=driver,
-        fresh=lambda *_: next(states), log=lambda _: None)
-    assert driver.chat_log == ['/cast "Heavy Wool Bandage"']*2
+    return driver
+
+
+def test_known_recipe_crafting_verifies_both_inventory_deltas():
+    driver = _native_driver()
+    states = iter([_native_state(4, 20, 81, True),
+                   _native_state(2, 21, 82, True),
+                   _native_state(0, 22, 83, True),
+                   _native_state(0, 22, 83, False)])
+    final = first_aid.craft_all_cloth(_native_state(4, 20, 81, False),
+        driver=driver, fresh=lambda *_: next(states), log=lambda _: None)
+    assert driver.chat_log == ['/wbtcraft open', '/wbtcraft 4', '/wbtcraft 4', '/wbtcraft close']
     assert final.mage_supplies.bandage_totals[3] == 22
+    assert final.mage_supplies.first_aid_open is False
+
+
+def test_native_crafting_requires_verified_window_and_recipe():
+    driver = _native_driver()
+    state = _native_state(4, 20, 81, False)
+    first_aid.craft_all_cloth(state, driver=driver, fresh=lambda *_: state,
+                             log=lambda _: None)
+    assert driver.chat_log == ['/wbtcraft open', '/wbtcraft close']
+
+
+def test_native_crafting_stops_on_missing_inventory_delta():
+    driver = _native_driver()
+    opened = _native_state(4, 20, 81, True)
+    closed = _native_state(4, 20, 81, False)
+    states = iter([opened, opened, closed])
+    first_aid.craft_all_cloth(closed, driver=driver, fresh=lambda *_: next(states),
+                             log=lambda _: None)
+    assert driver.chat_log == ['/wbtcraft open', '/wbtcraft 4', '/wbtcraft close']
 
 
 def test_extended_first_aid_supplies_row():
@@ -326,8 +311,9 @@ def test_extended_first_aid_supplies_row():
     row = ['X','1','1', '0','0','-1','0','0','-1','0','0',
            '-1','0','0','0','0','5','1251','20','23',
            '1','25','75', '23','0','0','0','0','0','0',
-           '20',*(['0']*13)]
+           '20',*(['0']*13),'1']
     parsed = _parse_mage_supplies(row, None)
+    assert parsed.first_aid_open is True
     assert parsed.bandage_rank == 1
     assert parsed.first_aid_skill == 25 and parsed.first_aid_cap == 75
     assert parsed.cloth_totals[0] == 23

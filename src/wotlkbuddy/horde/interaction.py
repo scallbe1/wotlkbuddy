@@ -209,11 +209,9 @@ class KeyboardQuestInput:
             r'/wbtgoal (0|[1-9][0-9]{0,5})', command) is not None
         allowed_consumable = re.fullmatch(
             r'/use [0-4] ([1-9]|[12][0-9]|3[0-6])', command) is not None
-        # First Aid crafting quotes the recipe name; the spell name itself is
-        # fixed here so a new bandage tier needs an explicit whitelist entry.
+        # Explicit native First Aid commands; no arbitrary Lua or spell names.
         allowed_bandage = re.fullmatch(
-            r'/cast "(?:Heavy )?(?:Linen|Wool|Silk|Mageweave|Runecloth|Netherweave|Frostweave) Bandage"',
-            command) is not None
+            r'/wbtcraft (?:open|close|[1-9]|1[0-4])', command) is not None
         allowed_item_track = re.fullmatch(
             r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None
         if (not allowed_work and not allowed_combat and not allowed_goal and

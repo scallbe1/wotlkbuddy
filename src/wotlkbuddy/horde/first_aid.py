@@ -111,8 +111,6 @@ _FIRST_AID_RECIPE_NAMES = frozenset((
 ))
 
 
-_FIRST_AID_CRAFT_SPELLS = ('Heavy Linen Bandage', 'Linen Bandage')
-
 CLOTH_IDS = (2589, 2592, 4306, 4338, 14047, 21877, 33470)
 BANDAGE_IDS = (1251, 2581, 3530, 3531, 6450, 6451, 8544, 8545,
                14529, 14530, 21990, 21991, 34721, 34722)
@@ -143,16 +141,15 @@ def first_aid_sale_allowed(item, supply):
 
 
 def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
-    """Craft current fabric only; verify consumption AND resulting bandage count."""
-    guid = getattr(state.player, 'guid', None)
+    """Craft one native recipe at a time; verify materials and product."""
+    guid = state.player.guid
     for _ in range(max_casts):
         supply = state.mage_supplies
         rank = getattr(supply, 'bandage_rank', -1)
         if (not 1 <= rank <= len(BANDAGE_IDS) or len(supply.cloth_totals) != 7
                 or len(supply.bandage_totals) != 14
-                or getattr(state, 'truncated', False)
-                or getattr(state.player, 'guid', None) != guid
-                or getattr(state.player, 'dead', False) or state.player.in_combat
+                or supply.first_aid_open is not True or state.truncated
+                or state.player.guid != guid or state.player.dead or state.player.in_combat
                 or getattr(state, 'merchant_open', False) or getattr(state, 'trainer_open', False)
                 or getattr(state, 'loot_open', False)
                 or not driver.wow_is_foreground() or driver.emergency_stop_requested()):
@@ -163,10 +160,9 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
         cost = 2 if rank % 2 == 0 else 1
         if before < cost or (state.resources.free_bag_slots < 1 and stock % BANDAGE_RESERVE == 0):
             break
-        # Once capped, don't waste fabric making surplus that cannot raise skill.
         if supply.first_aid_cap and supply.first_aid_skill >= supply.first_aid_cap and stock >= BANDAGE_RESERVE:
             break
-        driver.chat(f'/cast "{bandage_recipe(rank)}"')
+        driver.chat(f'/wbtcraft {rank}')
         state = fresh(state, 4.0)
         after = state.mage_supplies
         if (after is None or len(after.cloth_totals) != 7 or len(after.bandage_totals) != 14
@@ -178,63 +174,43 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
     return state
 
 
-
 def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
                     memory_root=None, guid=None, name=None):
-    """Convert linen cloth into bandages during a safe rest window.
-
-    Prefers the highest rank the character actually knows: Heavy Linen
-    Bandage first, falling back once to the basic rank when the heavy cast
-    produces no verified item change (tier unknown, or a single cloth left).
-    Success is the telemetry delta (cloth down, bandage stack present), the
-    same verification style as conjuration; a cast with no delta on the
-    basic rank stops the loop instead of spamming, because First Aid may
-    still be unlearned.
-    """
+    """Open the profession, observe the learned recipe, craft, then close."""
     supply = state.mage_supplies
-    if getattr(supply, 'bandage_rank', -1) > 0:
-        return craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
-    if supply is None or supply.cloth_count <= 0:
+    if (getattr(supply, 'first_aid_open', None) is None
+            or not (getattr(supply, 'first_aid_skill', 0) > 0
+                    or getattr(supply, 'bandage_rank', -1) > 0)
+            or not any(getattr(supply, 'cloth_totals', ()))
+            or state.resources.free_bag_slots < 1):
         return state
-    log(f'First aid: converting {supply.cloth_count} linen cloth into bandages')
-    casts = 0
-    spell = 0
-    while casts < max_casts and state.mage_supplies.cloth_count > 0:
-        if state.resources.free_bag_slots < 1:
-            log('No free bag slots to hold a crafted bandage; not casting')
-            break
-        before = state.mage_supplies.cloth_count
-        driver.chat(f'/cast "{_FIRST_AID_CRAFT_SPELLS[spell]}"')
-        state = fresh(state, 4.0)
-        if state.mage_supplies is None:
-            break
-        casts += 1
-        if state.mage_supplies.cloth_count < before:
-            if guid and name:
-                memory = load_memory(guid, name, memory_root)
-                if memory is None or not memory.known:
-                    save_memory(guid, name,
-                                FirstAidMemory(True, memory.last_visit
-                                               if memory else 0.0,
-                                               getattr(getattr(state, 'player',
-                                                               None), 'level',
-                                                       0)),
-                                memory_root)
-                    log('First Aid knowledge confirmed by crafting; '
-                        'learn visit no longer needed')
-            log(f'First aid: linen cloth {before}->'
-                f'{state.mage_supplies.cloth_count}, bandage stack '
-                f'{state.mage_supplies.bandage_quantity}')
-            continue
-        if spell == 0:
-            spell = 1
-            log('Heavy Linen Bandage cast produced no verified item change; '
-                'falling back to Linen Bandage')
-            continue
-        log('Linen Bandage cast produced no verified item change; '
-            'First Aid may still be unlearned; not repeating this rest')
-        break
-    return state
+    owner = state.player.guid
+    def safe(s):
+        return (not s.truncated and s.player.guid == owner and not s.player.dead
+                and not s.player.in_combat and driver.wow_is_foreground()
+                and not driver.emergency_stop_requested())
+    if (not safe(state) or getattr(state, 'merchant_open', False)
+            or getattr(state, 'trainer_open', False) or getattr(state, 'loot_open', False)
+            or (getattr(state, 'dialog', None) and state.dialog.kind != 'none')):
+        return state
+    try:
+        driver.chat('/wbtcraft open')
+        for _ in range(5):
+            state = fresh(state, .5)
+            if not safe(state):
+                return state
+            if (state.mage_supplies and state.mage_supplies.first_aid_open is True
+                    and state.mage_supplies.bandage_rank > 0):
+                break
+        else:
+            log('First Aid: profession window or recipe list not verified; no crafting attempted')
+            return state
+        log(f'First Aid: verified profession recipe {bandage_recipe(state.mage_supplies.bandage_rank)}')
+        state = craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
+    finally:
+        if driver.wow_is_foreground() and not driver.emergency_stop_requested() and state.player.guid == owner:
+            driver.chat('/wbtcraft close')
+    return fresh(state, .3) if safe(state) else state
 
 
 def craft_at_safe_stop(state, *, capture, driver, log):

@@ -36,16 +36,14 @@ def typed_driver():
 
 class BandageWhitelistTests(unittest.TestCase):
     def test_craft_recipes_are_typed_not_rejected(self):
-        for spell in ('Heavy Linen Bandage', 'Linen Bandage', 'Wool Bandage'):
+        for command in ('/wbtcraft open', '/wbtcraft 1', '/wbtcraft 14', '/wbtcraft close'):
             driver, pressed = typed_driver()
-            driver.chat(f'/cast "{spell}"')
-            self.assertTrue(pressed, spell)
-            # The quote is Shift+apostrophe, the same physical key.
-            self.assertIn((0x28, True), pressed)
+            driver.chat(command)
+            self.assertTrue(pressed, command)
 
     def test_unquoted_or_unlisted_casts_stay_rejected(self):
         for command in ('/cast "Charged Bolt"', '/cast Heavy Linen Bandage',
-                        '/cast "Heavy Linen Bandage ; RunScript(SellAll)"'):
+                        '/cast "Heavy Linen Bandage ; RunScript(SellAll)"', '/wbtcraft 0', '/wbtcraft 15', '/wbtcraft 1 extra'):
             driver, pressed = typed_driver()
             with self.assertRaises(ValueError):
                 driver.chat(command)
@@ -58,11 +56,13 @@ class CraftClothGame(FakeSupplies):
     def capture(self):
         state = super().capture()
         return replace(state, mage_supplies=replace(
-            state.mage_supplies, cloth_count=6))
+            state.mage_supplies, cloth_count=6, cloth_totals=(6,0,0,0,0,0,0),
+            bandage_rank=1, first_aid_skill=1, first_aid_cap=75,
+            first_aid_open=False, bandage_totals=(0,)*14))
 
     def chat(self, command):
         self.commands.append(command)
-        if command.startswith('/cast "'):
+        if command.startswith('/wbtcraft '):
             raise ValueError('Only verified quest-targeting and fixed quest '
                              'API commands are allowed')
         if command == '/cast Conjure Water':
@@ -90,7 +90,7 @@ class CraftSurvivesRestTests(unittest.TestCase):
                                         capture=game.capture, driver=game,
                                         defend=game.defend, sleep=game.sleep,
                                         log=lines.append)
-        self.assertIn('/cast "Heavy Linen Bandage"', game.commands)
+        self.assertIn('/wbtcraft open', game.commands)
         self.assertTrue(any('cloth conversion skipped' in line for line in lines),
                         lines)
         self.assertGreaterEqual(state.player.health, 54)
@@ -99,17 +99,20 @@ class CraftSurvivesRestTests(unittest.TestCase):
     def test_normal_craft_still_reports_conversion(self):
         class WorkingCraft(CraftClothGame):
             def chat(self, command):
-                self.commands.append(command)
-                if command == '/cast "Heavy Linen Bandage"':
-                    return  # telemetry below reports cloth drop
+                if command.startswith('/wbtcraft '):
+                    self.commands.append(command)
+                    return
                 super().chat(command)
 
             def capture(self):
                 state = super().capture()
-                consumed = sum(1 for c in self.commands
-                               if c == '/cast "Heavy Linen Bandage"')
+                consumed = self.commands.count('/wbtcraft 1')
+                ui = [c for c in self.commands if c in ('/wbtcraft open','/wbtcraft close')]
                 return replace(state, mage_supplies=replace(
                     state.mage_supplies, cloth_count=max(0, 6 - consumed),
+                    cloth_totals=(max(0,6-consumed),0,0,0,0,0,0),
+                    first_aid_open=bool(ui and ui[-1]=='/wbtcraft open'),
+                    bandage_totals=(consumed,)+(0,)*13,
                     bandage_quantity=consumed,
                     bandage_item_id=1251 if consumed else 0,
                     bandage_bag=0 if consumed else -1,
@@ -119,7 +122,8 @@ class CraftSurvivesRestTests(unittest.TestCase):
         recover_after_encounter(initial=game.capture(), capture=game.capture,
                                 driver=game, defend=game.defend,
                                 sleep=game.sleep, log=lines.append)
-        self.assertTrue(any('linen cloth 6->' in line for line in lines), lines)
+        self.assertTrue(any('Linen Bandage stock 0->1' in line for line in lines), lines)
+        self.assertIn('/wbtcraft close',game.commands)
 
 
 def corridor_driver(mana, plan):
