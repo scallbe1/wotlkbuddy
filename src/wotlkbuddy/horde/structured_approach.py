@@ -9,6 +9,7 @@ from math import hypot
 
 from wotlkbuddy.horde.hunt_routes import (
     path_avoids_pack, recoverable_hunt_failure, RouteCombatInterrupted)
+from wotlkbuddy.horde.ranged_pull import firing_geometry_hint
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 
@@ -48,7 +49,7 @@ def mesh_approaches(nav, world, target, *, hazards, visited, guard, require_firi
         if origin.distance_to(point)<4 or any(point.distance_to(p)<4 for p in visited):
             continue
         try:
-            if require_firing and not nav.segment_clear(world.map_id,point,target):
+            if require_firing and not firing_geometry_hint(nav,world.map_id,point,target):
                 continue
             prefix=path[:index+1]
             if not path_avoids_pack(prefix,hazards,radius=19):
