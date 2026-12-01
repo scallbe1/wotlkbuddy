@@ -98,6 +98,8 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     from wotlkbuddy.live.world_position import verified_target_position
     from wotlkbuddy.horde.ranged_pull import face_target_in_place
     pid, world = verified_live_position(first, pid=args.pid)
+    from wotlkbuddy.horde.session_checkpoint import checkpoint_phase_start
+    checkpoint_phase_start(args,first,world,log)
     driver.face_combat_target = lambda state: face_target_in_place(
         state, capture=cap, driver=driver,
         player_position=lambda s: verified_live_position(s, pid=pid)[1],

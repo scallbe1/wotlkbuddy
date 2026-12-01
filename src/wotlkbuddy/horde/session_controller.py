@@ -68,8 +68,12 @@ class QuestSession:
         child._quest_deferrals = self.quest_deferrals
         owner = {'objectives': Activity.OBJECTIVES, 'quests': Activity.OFFERS,
                  'train': Activity.TRAINING}[mode]
-        with self.activity.claim(owner):
-            return self.progress(child, _skip_countdown=True, _emit_report=False)
+        try:
+            with self.activity.claim(owner):
+                return self.progress(child, _skip_countdown=True, _emit_report=False)
+        finally:
+            from wotlkbuddy.horde.session_checkpoint import checkpoint_completed_phase
+            checkpoint_completed_phase(child,lambda:capture_monitor(self.args.monitor),log_console)
 
     def retry_blocked_route(self, exc, cycle: int) -> None:
         log_console(f'Route temporarily unavailable: {exc}; refreshing after patrol wait')
