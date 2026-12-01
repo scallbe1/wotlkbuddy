@@ -19,7 +19,7 @@ from wotlkbuddy.horde.resurrection_site import (
     watch_reclaim_window, reclaim_window_ok, reclaim_escape_path)
 
 
-def _ghost_terrain_failure(reason):
+def _ghost_terrain_failure(reason,report=None):
     partial_replan = ('Backtracked but fresh Detour route unavailable:' in reason and
         any(marker in reason for marker in ('partial path', 'no usable bounded waypoint path',
             'route starts away from the verified player position',
@@ -28,7 +28,7 @@ def _ghost_terrain_failure(reason):
         'height/floor', 'No forward progress', 'Measured movement disagrees with client facing',
         'Movement diverged from waypoint', 'Unexpected player displacement during turn',
         'ghost terrain slide', 'ghost movement diverged', 'no forward progress during continuous ghost'))
-    return terrain_failure, partial_replan
+    return terrain_failure or report_needs_replan(report), partial_replan
 
 
 def wait_death_transition(*, observe, guard, predicate, seconds, now, sleep, log):
@@ -383,8 +383,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                     breadcrumbs.extend(path)
                     return True
                 reason = travel.stopped_reason
-                terrain_failure, partial_replan = _ghost_terrain_failure(reason)
-                terrain_failure=terrain_failure or report_needs_replan(travel)
+                terrain_failure, partial_replan = _ghost_terrain_failure(reason,travel)
                 if not terrain_failure:
                     raise LiveControlError(label+' navigation stopped: '+reason)
                 measured = ghost_position().position
