@@ -113,3 +113,36 @@ def test_blocked_caster_cannot_be_treated_as_clear_travel_corridor(monkeypatch):
     assert not blocked_caster_hazards([caster],[],origin,[Vec3(0,8,0)])
     caster.entry=11
     assert not blocked_caster_hazards([caster],blocked,origin,[Vec3(0,8,0)])
+
+
+def test_caster_pair_requires_common_firing_range_and_retreat_runway(monkeypatch):
+    from wotlkbuddy.horde.structured_approach import linked_firing_stages
+    from wotlkbuddy.combat import mob_roles
+    monkeypatch.setattr(mob_roles,'is_caster',lambda entry:entry==20)
+    class Open:
+        def find_path(self,map_id,start,end):
+            return (start,end)
+        def segment_clear(self,map_id,start,end):
+            return start.distance_to(end)<=2.6
+    world=NS(map_id=0,position=Vec3(0,0,0))
+    primary=Vec3(60,0,0)
+    healer=NS(entry=20,position=Vec3(64,0,0))
+    far=Vec3(30,0,0)
+    stage=Vec3(38,0,0)
+    options=[(30.,far),(38.,stage)]
+    assert linked_firing_stages(Open(),world,primary,(healer,),options,
+        [primary,healer.position],lambda:None)==[(38.,stage)]
+    class WallBehind(Open):
+        def segment_clear(self,map_id,start,end):
+            return end.x>=start.x and super().segment_clear(map_id,start,end)
+    assert not linked_firing_stages(WallBehind(),world,primary,(healer,),options,
+        [primary,healer.position],lambda:None)
+    assert not linked_firing_stages(Open(),world,primary,(healer,),options,
+        [primary,healer.position,Vec3(20,0,0)],lambda:None)
+
+
+def test_identical_template_spawns_are_still_distinct_linked_enemies():
+    from wotlkbuddy.horde.structured_approach import linked_neighbors
+    primary=NS(entry=20,guid='first',position=Vec3(60,0,0))
+    escort=NS(entry=20,guid='second',position=Vec3(62,0,0))
+    assert linked_neighbors(primary,primary.position,[primary,escort])==(escort,)

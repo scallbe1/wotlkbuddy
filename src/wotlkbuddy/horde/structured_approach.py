@@ -9,7 +9,9 @@ from math import hypot
 
 from wotlkbuddy.horde.hunt_routes import (
     path_avoids_pack, recoverable_hunt_failure, RouteCombatInterrupted)
-from wotlkbuddy.horde.ranged_pull import firing_geometry_hint
+from wotlkbuddy.horde.ranged_pull import firing_geometry_hint, short_path_clear
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 
@@ -60,15 +62,62 @@ def mesh_approaches(nav, world, target, *, hazards, visited, guard, require_firi
     return options
 
 
+def linked_neighbors(target,center,enemies):
+    """Same-entry enemies are separate individuals, not the same target."""
+    return tuple(e for e in enemies if (target is None or e.guid!=target.guid)
+                 and abs(e.position.z-center.z)<=6
+                 and hypot(e.position.x-center.x,e.position.y-center.y)<=13)
+
+
+def retreat_runway(nav,map_id,point,target,hazards):
+    """An advisory seven-yard backstep runway on the current walkable floor."""
+    dx,dy=point.x-target.x,point.y-target.y
+    distance=hypot(dx,dy)
+    if distance<1.:
+        return False
+    end=Vec3(point.x+7.2*dx/distance,point.y+7.2*dy/distance,point.z)
+    try:
+        return (path_avoids_pack((point,end),hazards,radius=19.)
+                and short_path_clear(nav,map_id,(point,end)))
+    except (OSError,ValueError,RuntimeError,TimeoutError,AttributeError):
+        return False
+
+
+def linked_firing_stages(nav,world,center,escorts,options,hazards,guard):
+    """Prefer a common ranged opening and clear reverse lane for a controlled pair.
+
+    Mesh evidence is not spell line-of-sight or control authorization. The
+    ordinary live encounter assessment must still verify both exact targets,
+    Polymorph readiness, resources and the confirmed aura.
+    """
+    if len(escorts)!=1 or not mob_roles.is_caster(escorts[0].entry):
+        return []
+    escort=escorts[0].position
+    viable=[]
+    for length,point in options:
+        guard()
+        if (not 20<=point.distance_to(center)<=32
+                or not 20<=point.distance_to(escort)<=28
+                or abs(point.z-escort.z)>4):
+            continue
+        if not retreat_runway(nav,world.map_id,point,center,hazards):
+            continue
+        guard()
+        if firing_geometry_hint(nav,world.map_id,point,escort):
+            viable.append((length,point))
+    return viable
+
+
 def plan_approach(nav, world, goal, enemies, unknown, *, visited, guard):
     """Prefer entrance-facing objective access; then isolated guard clearing."""
-    target=next((e for e in enemies if e.entry==goal.entry),None)
+    target=min((e for e in enemies if e.entry==goal.entry),
+               key=lambda e:e.position.distance_to(goal.position),default=None)
     center=target.position if target else goal.position
     hazards=[e.position for e in enemies]+[m.position for m in unknown]
     direct=mesh_approaches(nav,world,center,hazards=hazards,visited=visited,guard=guard)
     # A linked objective must not be pulled merely because geometry is clear.
-    linked=any(e.entry!=goal.entry and abs(e.position.z-center.z)<=6 and
-               hypot(e.position.x-center.x,e.position.y-center.y)<=13 for e in enemies)
+    escorts=linked_neighbors(target,center,enemies)
+    linked=bool(escorts)
     ranked=[]
     if not linked:
         ranked.extend(Approach(p,center,target.guid if target else '',goal.entry,False,d)
@@ -76,7 +125,7 @@ def plan_approach(nav, world, goal, enemies, unknown, *, visited, guard):
     if ranked:
         return min(ranked,key=lambda a:a.length)
     # Clear outer guards first, not arbitrary mobs or a linked boss pack.
-    guards=sorted((e for e in enemies if e.entry!=goal.entry and
+    guards=sorted((e for e in enemies if (target is None or e.guid!=target.guid) and
                    e.position.distance_to(center)<=55),
                   key=lambda e:e.position.distance_to(world.position))[:6]
     for enemy in guards:
@@ -92,9 +141,20 @@ def plan_approach(nav, world, goal, enemies, unknown, *, visited, guard):
             ranked.append(Approach(point,enemy.position,enemy.guid,enemy.entry,True,length))
     if ranked:
         return min(ranked,key=lambda a:a.length)
-    if direct:
+    # A caster-linked pair needs a common firing line and space to kite
+    # before it is sensible to offer the boss firing stage.
+    if target is not None and mob_roles.is_caster(target.entry) and len(escorts)==1:
+        # For a selected healer, the live assessment controls the healer
+        # while the partner is the damage focus. Reverse the geometry roles.
+        pair_options=linked_firing_stages(nav,world,escorts[0].position,
+            (target,),direct,hazards,guard)
+    elif len(escorts)==1 and mob_roles.is_caster(escorts[0].entry):
+        pair_options=linked_firing_stages(nav,world,center,escorts,direct,hazards,guard)
+    else:
+        pair_options=direct
+    if pair_options:
         return min((Approach(p,center,target.guid if target else '',goal.entry,False,d)
-                    for d,p in direct),key=lambda a:a.length)
+                    for d,p in pair_options),key=lambda a:a.length)
     # A door or bend can hide every firing position. Explore a safe prefix
     # of the *actual* entrance route, not another radial guess.
     bends=mesh_approaches(nav,world,center,hazards=hazards,visited=visited,
