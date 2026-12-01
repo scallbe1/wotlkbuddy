@@ -38,3 +38,13 @@ def prepare_character(*,cap,driver,log):
 def needs_resource_recovery(state):
     return (state.player.health/max(1,state.player.max_health)<.70 or
             state.resources.mana/max(1,state.resources.max_mana)<.45)
+
+
+def tactics():
+    from wotlkbuddy.combat import mage_tactics
+    return mage_tactics
+
+
+def supplies():
+    from wotlkbuddy.combat import mage_supplies
+    return mage_supplies
