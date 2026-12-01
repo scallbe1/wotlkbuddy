@@ -254,7 +254,10 @@ def test_first_aid_reserve_and_fabric_transition():
     assert not sale(4306, 20, 3, 40)
     assert not sale(3530, 20, 3, 39)
     assert sale(3530, 20, 3, 40)
-    assert not sale(1251, 20, 3, 19)
+    assert sale(1251, 20, 3, 19)
+    assert sale(1251, 20, 2, 1)
+    assert sale(1251, 20, 2, 0)
+    assert not sale(2581, 1, 2, 20)
     assert sale(1251, 20, 3, 20)
     assert not sale(3531, 20, 3, 20)
     assert first_aid.first_aid_sale_allowed(NS(item_id=2589,quantity=20), None) is False

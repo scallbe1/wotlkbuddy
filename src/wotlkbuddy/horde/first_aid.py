@@ -137,7 +137,7 @@ def first_aid_sale_allowed(item, supply):
         return False  # Never discard better bandages found as loot.
     if index == rank-1:
         return totals[index]-item.quantity >= BANDAGE_RESERVE
-    return totals[rank-1] >= BANDAGE_RESERVE
+    return True  # A verified learned higher rank supersedes old bandages.
 
 
 def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
