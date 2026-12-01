@@ -14,7 +14,7 @@ from wotlkbuddy.live.capture import capture_monitor, TransientFrameUnavailable
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.horde.session_supervisor import (
     SessionIdentityChanged, SupervisedInterruption, observe_owner, recovery_action,
-    RecoveryAction, supervise_interruption)
+    RecoveryAction, supervise_interruption, explicit_stop)
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
 from wotlkbuddy.horde.aggro_recovery import NpcInteractionInterrupted
 from wotlkbuddy.horde.session_activity import Activity, ActivityGate
@@ -151,11 +151,17 @@ class QuestSession:
             log_console(f'Inventory priority blocked: {exc}; no further questing until bags are cleared')
             return {'bag_space_recovery': {'status': 'blocked', 'reason': str(exc)}}
         except NpcInteractionInterrupted as exc:
+            if self.identity:
+                return self.interrupted(exc,cycle)
             self.steps.append({'cycle':cycle,'action':'interaction_combat_cleared','reason':str(exc)})
         except EncounterRouteUnavailable as exc:
+            if self.identity:
+                return self.interrupted(exc,cycle)
             with self.activity.claim(Activity.ROUTE_WAIT):
                 self.retry_blocked_route(exc, cycle)
         except HuntSliceExpired as exc:
+            if self.identity:
+                return self.interrupted(exc,cycle)
             if mode != 'objectives':
                 raise
             keyboard = WindowsKeyboard()
@@ -224,6 +230,8 @@ class QuestSession:
             self.steps.append({'cycle': cycle, 'action': 'train',
                                'trained_spells': training.get('trained_spells', ())})
         except LiveControlError as exc:
+            if self.identity and (explicit_stop(exc) or WindowsKeyboard().emergency_stop_requested()):
+                raise
             log_console(f'Mage training unavailable this cycle: {exc}')
 
     def record_local_offers(self,report,cycle):
@@ -266,6 +274,9 @@ class QuestSession:
         if completion.get('status') in ('turned_in', 'already_turned_in'):
             quest_id = completion.get('quest_id')
             if not isinstance(quest_id, int) or quest_id <= 0:
+                if self.identity:
+                    self.steps.append({'cycle':cycle,'action':'reconcile_turnin','reason':'missing verified quest ID'})
+                    return False
                 raise LiveControlError('Turn-in result missing verified quest ID')
             if quest_id in self.quest_ids:
                 if self.identity:
@@ -309,8 +320,11 @@ class QuestSession:
                            if status == 'unresolved_active_objectives'
                            else 'unsupported_objective:' + str(status))
             self.steps.append({
-                'cycle': cycle, 'action': 'stop', 'status': status,
+                'cycle': cycle, 'action': 'defer_objective' if self.identity else 'stop', 'status': status,
                 'unresolved_profile_objectives': objective.get('unresolved_profile_objectives', [])})
+            if self.identity:
+                self.reason='cycle_limit'
+                return True
             return False
         if newly_accepted:
             log_console('New quest accepted; refreshing journal before checking further offers')
