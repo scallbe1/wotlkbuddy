@@ -206,6 +206,29 @@ def _horde_mage_plan(args: argparse.Namespace) -> None:
           file=sys.stderr)
 
 
+def _record_turnin_audit(report, cap, quest_profile):
+    snapshot = cap()
+    history = dict(snapshot.quest_completions)
+    journal = {q.quest_id: q for q in snapshot.quests}
+    # Distinguish a previously completed quest from a still
+    # active ready quest, and from an *unknown* disappearance.
+    # Never invent completion based on absence from the journal.
+    quest_ids = tuple(dict.fromkeys(
+        step.quest_id for step in quest_profile.steps
+        if step.kind == 'turnin' and step.supported))
+    report['turnin_audit'] = {
+        str(qid): {
+            'in_journal': qid in journal,
+            'journal_complete': (
+                journal[qid].complete if qid in journal else None),
+            'server_history_complete': history.get(qid),
+        } for qid in quest_ids
+        if qid in journal or qid in history}
+    report['turnin_status'] = (
+        'no_ready_active_quest; unknown history is not a '
+        'safe reason to retry a reward')
+
+
 def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     _emit_report: bool = True) -> dict:
     """Attended profile-driven quest pickup, Mage training and vendor routing.
@@ -375,6 +398,9 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                 cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
                 hud=hud, set_native_status=set_native_status,
                 serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
+            if 'trained_spells' in report:
+                inventory.liquidate_in_town(profile=quest_profile,profiles_root=profiles_root,
+                    pid=pid,cap=cap,driver=driver,nav=nav,db=db,log=log)
             delivered_ready_quest = bool(resumed_offer)
             if args.only in ('all', 'objectives', 'collect', 'objects', 'turnin') and not delivered_ready_quest:
                 state, current = location()
@@ -400,26 +426,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                         if upgraded:
                             report['equipped_item_ids'] = tuple(upgraded)
             if args.only == 'turnin' and not delivered_ready_quest:
-                snapshot = cap()
-                history = dict(snapshot.quest_completions)
-                journal = {q.quest_id: q for q in snapshot.quests}
-                # Distinguish a previously completed quest from a still
-                # active ready quest, and from an *unknown* disappearance.
-                # Never invent completion based on absence from the journal.
-                quest_ids = tuple(dict.fromkeys(
-                    step.quest_id for step in quest_profile.steps
-                    if step.kind == 'turnin' and step.supported))
-                report['turnin_audit'] = {
-                    str(qid): {
-                        'in_journal': qid in journal,
-                        'journal_complete': (
-                            journal[qid].complete if qid in journal else None),
-                        'server_history_complete': history.get(qid),
-                    } for qid in quest_ids
-                    if qid in journal or qid in history}
-                report['turnin_status'] = (
-                    'no_ready_active_quest; unknown history is not a '
-                    'safe reason to retry a reward')
+                _record_turnin_audit(report, cap, quest_profile)
             if args.only in ('all', 'objectives', 'collect', 'objects') and not delivered_ready_quest:
                 from wotlkbuddy.horde.session_objectives import execute_active_objective
                 execute_active_objective(
@@ -427,6 +434,9 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     cap=cap, driver=driver, pid=pid, nav=nav, db=db, hud=hud,
                     set_native_status=set_native_status,
                     ensure_reward_bag_space=ensure_reward_bag_space, report=report, log=log)
+            if report.get('quest_turnin',{}).get('status')=='turned_in':
+                inventory.liquidate_in_town(profile=quest_profile,profiles_root=profiles_root,
+                    pid=pid,cap=cap,driver=driver,nav=nav,db=db,log=log)
     final_state = cap()
     if (final_state.truncated or
             final_state.player.guid != first.player.guid):

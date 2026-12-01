@@ -64,6 +64,22 @@ class SessionInventory:
         return result
 
 
+    def liquidate_in_town(self, *, profile, profiles_root, pid, cap, driver, nav, db, log):
+        """A completed town errand authorizes a short local sale, not a return trip."""
+        from wotlkbuddy.horde.merchant import estimated_vendor_copper
+        state=cap()
+        if (state.truncated or state.player.dead or state.player.in_combat
+                or state.resources is None or state.trainer_open or state.merchant_open
+                or state.loot_open or (state.dialog and state.dialog.kind!='none')
+                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            return None
+        if not (estimated_vendor_copper(state,profile) or 0)>0:
+            return None
+        sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
+            capture=cap,driver=driver,nav=nav,spawns=db,min_free_slots=1,
+            force_sale=True,local_only=True,log=log)
+        return self.record_sale(sale)
+
     def discover_item_quests(self, *, cap, driver, profile, log):
         from wotlkbuddy.horde.item_quests import accept_item_quests
         accepted=accept_item_quests(capture=cap,driver=driver,profile=profile,log=log)
