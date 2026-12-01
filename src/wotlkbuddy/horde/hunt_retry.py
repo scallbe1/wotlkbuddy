@@ -27,6 +27,7 @@ class HuntRouteState:
     tactical_retreats: int = 0
     terrain: HuntTerrain = field(default_factory=HuntTerrain)
     height_attempts: dict = field(default_factory=dict)
+    access_attempts: dict = field(default_factory=dict)
     resource_gate_waits: dict = field(default_factory=dict)
     local_pull_attempts: dict[str, int] = field(default_factory=dict)
 
@@ -422,10 +423,16 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
     routes.staging_visited.append(staging)
     try:
         s = navigate(s, staging, camp_transit=remote_camp)
-    except EncounterRouteUnavailable:
-        routes.recently_visited.pop(key,None)
-        raise
     except LiveControlError as exc:
+        from wotlkbuddy.horde.camp_access import terrain_access_failure,recover_camp_access
+        if terrain_access_failure(exc) and recover_camp_access(goal,routes=routes,driver=driver,
+                nav=nav,capture=capture,guard=guard,world_position=world_position,pid=pid,
+                map_id=world.map_id,navigate=navigate,now=now,
+                clear_remaining_aggro=clear_remaining_aggro,log=log):
+            return
+        if isinstance(exc,EncounterRouteUnavailable):
+            routes.recently_visited.pop(key,None)
+            raise
         from wotlkbuddy.horde.hunt_height_staging import is_height_failure
         if not reference_only and is_height_failure(exc) and retry_height():
             return
