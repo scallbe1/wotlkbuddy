@@ -74,8 +74,8 @@ def defend_against_aggro(
     from functools import partial
     fresh=partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver)
 
-    from wotlkbuddy.combat.control_rest import finish_defensive_exchange
-    finish=partial(finish_defensive_exchange,driver=driver,fresh=fresh,log=log,
+    from wotlkbuddy.combat.class_runtime import finish_exchange
+    finish=partial(finish_exchange,driver=driver,fresh=fresh,log=log,
                    resume=lambda s:defend_against_aggro(initial=s,capture=capture,driver=driver,log=log,
                        sleep=sleep,max_casts=max_casts,max_acquire=max_acquire))
     state=initial
