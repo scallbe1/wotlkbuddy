@@ -92,3 +92,19 @@ def test_live_target_selection_prefers_isolated_over_near_pack():
     result=acquire_hunt_target(snapshot(),**args)
     assert result.player.target_guid=='isolated'
     awareness.acquire.assert_called_once_with(__import__('unittest.mock',fromlist=['ANY']).ANY,'isolated',123)
+
+
+@pytest.mark.parametrize('connected', [True,False])
+def test_ramp_target_requires_connected_walkable_route(connected):
+    origin=Vec3(0,0,0)
+    target=Vec3(25,0,9)
+    nav=Mock()
+    nav.find_path.return_value=(origin,target if connected else Vec3(20,0,0))
+    nav.segment_clear.return_value=True
+    awareness=NS(read=Mock(return_value=[NS(guid='ramp',entry=123,position=target)]),
+                 acquire=Mock(return_value=snapshot('ramp')))
+    args=context(driver=NS(awareness=awareness,chat=Mock()),nav=nav,
+                 world_position=Mock(return_value=(42,NS(position=origin,z=0,map_id=7))))
+    result=acquire_hunt_target(snapshot(),**args)
+    assert result.player.target_guid==('ramp' if connected else '')
+    assert awareness.acquire.call_count==int(connected)
