@@ -252,11 +252,11 @@ def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic,
     """
     from wotlkbuddy.horde.hunt_routes import (EncounterRouteUnavailable,
                                               recoverable_hunt_failure)
-    from wotlkbuddy.live.control import LiveControlError
+    from wotlkbuddy.live.control import LiveControlError, TaskInterrupted
     try:
         yield
     except (EncounterRouteUnavailable, LiveControlError) as exc:
-        if not isinstance(exc, EncounterRouteUnavailable) \
+        if not isinstance(exc, (EncounterRouteUnavailable,TaskInterrupted)) \
                 and not recoverable_hunt_failure(exc):
             raise
         if isinstance(memory,dict):
