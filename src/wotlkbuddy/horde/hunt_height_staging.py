@@ -24,9 +24,11 @@ def target_height_reachable(nav, where, target):
         if (not raw or raw[0].distance_to(origin) > 2.5
                 or raw[-1].distance_to(target) > 2.5):
             return False
-        path = validate_nav_path(raw, origin, target, max_distance=65, max_step=5)
-        return all(nav.segment_clear(where.map_id, a, b)
-                   for a,b in zip(path,path[1:]))
+        # A complete validated mesh path establishes connectivity, not LOS.
+        # segment_clear only accepts short same-floor sidesteps; using it on
+        # every five-yard interpolated leg rejected legitimate hills/ramps.
+        validate_nav_path(raw, origin, target, max_distance=100, max_step=5)
+        return True
     except (OSError, ValueError, RuntimeError, TimeoutError, TypeError, AttributeError):
         return False
 
