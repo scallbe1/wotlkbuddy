@@ -12,7 +12,7 @@ from typing import Callable
 from wotlkbuddy.horde.first_aid import bandage_if_hurt, craft_all_cloth
 
 from wotlkbuddy.live.codec import ClientTelemetry
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 
 
 class SupplyCombatInterrupted(LiveControlError):
@@ -93,7 +93,7 @@ def maintain_mage_supplies(
             if state.sequence != previous.sequence:
                 return state
             sleep(.2)
-        raise LiveControlError('Mage supply telemetry did not advance')
+        raise SupplyInterrupted('Mage supply telemetry did not advance')
 
     state = first
     guard(state)
@@ -133,7 +133,7 @@ def maintain_mage_supplies(
         after_count = (after_supply.water_count if kind == 'water'
                        else after_supply.food_count)
         if after_count >= count:
-            raise LiveControlError('Conjured consumable did not leave verified bag; '
+            raise SupplyInterrupted('Conjured consumable did not leave verified bag; '
                                    'refusing additional /use commands')
         previous = ratio
         for _ in range(16):
@@ -184,7 +184,7 @@ def maintain_mage_supplies(
             newer = (state.mage_supplies.water_count if kind == 'water'
                      else state.mage_supplies.food_count)
             if newer <= previous:
-                raise LiveControlError(
+                raise SupplyInterrupted(
                     f'Conjure {kind.title()} cast produced no verified item '
                     'increase; stopping instead of spamming casts')
             log(f'Conjured {kind}: {previous}->{newer}')
@@ -274,4 +274,4 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
             _no_hostile_threat(state) and
             state.player.health / max(1, state.player.max_health) >= .70):
         return state
-    raise LiveControlError('Combat survived but health/mana did not recover; holding position')
+    raise SupplyInterrupted('Combat survived but health/mana did not recover; holding position')
