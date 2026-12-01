@@ -262,7 +262,11 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
             raise LiveControlError('Map changed during entrance approach')
         if unsafe_route_encounter(exc) or encounter_displaced_route(exc):
             memory.pending_path=()
-            log('Entrance model: combat interruption, not a physical obstruction; retaining target and route goal')
+            if unsafe_route_encounter(exc) and actual.position.distance_to(origin)<1.5:
+                memory.reject(actual.position,point,origin)
+                log('Entrance model: threat veto at unchanged position; seeking another approach to same target')
+            else:
+                log('Entrance model: encounter displaced player; retaining target and route goal')
             return True
         memory.reject(actual.position,point,origin)
         memory.pending_path=()
