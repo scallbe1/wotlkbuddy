@@ -170,5 +170,6 @@ def attach_hunt_memory(driver,guid,memory):
     record.setdefault('learned_control',{})
     record.setdefault('corpse_missing_since',{})
     record.setdefault('retired_corpses',set())
+    record.setdefault('gear_retry_after',{})
     for name,value in record.items():
         setattr(driver,name,value)

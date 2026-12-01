@@ -32,7 +32,7 @@ def _item_human(name: str, item_level: int, stats: str, score: int) -> str:
             f'{_stats_human(stats)}; mage score {score})')
 
 
-def best_cloth_upgrade(state: ClientTelemetry) -> BagArmor | None:
+def best_cloth_upgrade(state: ClientTelemetry, *, excluded=()) -> BagArmor | None:
     if not state.gear_scan_complete:
         raise LiveControlError('Complete inventory gear scan unavailable; update addon and /reload')
     if state.resources is None or state.resources.class_token.upper() != 'MAGE':
@@ -45,7 +45,7 @@ def best_cloth_upgrade(state: ClientTelemetry) -> BagArmor | None:
         counts[item.item_id] = counts.get(item.item_id, 0) + 1
     candidates = []
     for item in state.bag_armor:
-        if (not item.equippable or item.required_level > state.player.level or
+        if ((item.item_id,item.inventory_slot) in excluded or not item.equippable or item.required_level > state.player.level or
                 counts[item.item_id] != 1):
             continue
         if item.inventory_slot==16 and state.weapon_swap_safe is not True:
@@ -64,6 +64,40 @@ def best_cloth_upgrade(state: ClientTelemetry) -> BagArmor | None:
         i.item_level - (worn[i.inventory_slot].item_level if i.inventory_slot in worn else -1),
         -i.bag, -i.slot), reverse=True)
     return candidates[0]
+
+
+def equip_verified_candidate(candidate,verified,*,capture,driver,check,sleep,now,log):
+    """One transaction, one optional bind confirmation, fresh slot evidence."""
+    popup=verified.equip_bind_popup
+    if popup not in (None,0):
+        log('Equipment deferred: an existing confirmation dialog is not ours')
+        return verified,False
+    if popup is None:
+        # Legacy addon: ordinary non-binding equipment remains supported.
+        driver.chat(f'/run EquipItemByName({candidate.item_id},{candidate.inventory_slot})')
+    else:
+        driver.chat(f'/wbtequip {candidate.bag} {candidate.slot} {candidate.item_id} {candidate.inventory_slot}')
+    before=verified
+    deadline=now()+6
+    confirmed=False
+    while now()<deadline:
+        sleep(.6)
+        after=capture()
+        check(after)
+        if after.sequence==before.sequence:
+            continue
+        if any(item.inventory_slot==candidate.inventory_slot and
+               item.item_id==candidate.item_id for item in after.equipped_armor):
+            return after,True
+        if popup==0 and not confirmed and after.equip_bind_popup in (1,2,3,4):
+            driver.chat(f'/wbtequipconfirm {after.equip_bind_popup} {candidate.item_id} {candidate.inventory_slot}')
+            log(f'Confirming binding for selected equipment upgrade: {candidate.name}')
+            confirmed=True
+            deadline=now()+6
+        elif after.equip_bind_popup==-1:
+            return after,False
+        before=after
+    return before,False
 
 
 def equip_mage_upgrades(
@@ -88,10 +122,15 @@ def equip_mage_upgrades(
             raise LiveControlError('Gear telemetry incomplete; no equipment change')
 
     equipped = []
+    deferred=getattr(driver,'gear_retry_after',None)
+    if not isinstance(deferred,dict):
+        deferred={}
+        driver.gear_retry_after=deferred
     state = first
     for _ in range(max_equips):
         check(state)
-        candidate = best_cloth_upgrade(state)
+        excluded={key for key,until in deferred.items() if now()<until}
+        candidate = best_cloth_upgrade(state,excluded=excluded)
         if candidate is None:
             break
         # This precise ID and source must remain stable in the next full frame.
@@ -103,12 +142,13 @@ def equip_mage_upgrades(
             check(nxt)
             if nxt.sequence == state.sequence:
                 continue
-            latest = best_cloth_upgrade(nxt)
+            latest = best_cloth_upgrade(nxt,excluded=excluded)
             if latest == candidate:
                 verified = nxt
             break
         if verified is None:
-            raise LiveControlError('Gear inventory changed before equip; abort')
+            log('Gear inventory changed before equip; reassessing next phase')
+            break
         kind='weapon' if candidate.inventory_slot==16 else 'cloth'
         worn = {i.inventory_slot: i for i in verified.equipped_armor}.get(
             candidate.inventory_slot)
@@ -124,24 +164,15 @@ def equip_mage_upgrades(
                    else f'equal score at higher item level than worn')
         log(f'Found {kind} {_item_human(candidate.name, candidate.item_level, candidate.stats, candidate.score)}: '
             f'{verdict}, equipping')
-        driver.chat(f'/run EquipItemByName({candidate.item_id},{candidate.inventory_slot})')
-        before = verified
-        deadline = now() + 6
-        success = False
-        while now() < deadline:
-            sleep(.6)
-            after = capture()
-            check(after)
-            if after.sequence == before.sequence:
-                continue
-            if any(item.inventory_slot == candidate.inventory_slot and
-                   item.item_id == candidate.item_id for item in after.equipped_armor):
-                state = after
-                success = True
-                equipped.append(candidate.item_id)
-                log(f'Equipment confirmed in inventory slot {candidate.inventory_slot}')
-                break
-            before = after
-        if not success:
-            raise LiveControlError('Equip command sent but equipment slot change unconfirmed')
+        state,success=equip_verified_candidate(candidate,verified,capture=capture,driver=driver,
+            check=check,sleep=sleep,now=now,log=log)
+        key=(candidate.item_id,candidate.inventory_slot)
+        if success:
+            equipped.append(candidate.item_id)
+            deferred.pop(key,None)
+            log(f'Equipment confirmed in inventory slot {candidate.inventory_slot}')
+        else:
+            deferred[key]=now()+120.
+            log('Equip command or binding confirmation unverified; deferring this upgrade for 120s, continuing questing')
+            break
     return tuple(equipped)
