@@ -12,7 +12,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.codec import TelemetryError
 
-from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
+from wotlkbuddy.live.world_travel import report_needs_replan, follow_world_path, validate_nav_path
 from wotlkbuddy.horde.resurrection_site import (
     APPROACH_DISTANCE, MAX_RECLAIM_THREATS, acceptable_site, approach_path, alternate_approach_path, clearance,
     in_reclaim_ring, local_reclaim_threats, plan_resurrection_sites,
@@ -384,6 +384,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                     return True
                 reason = travel.stopped_reason
                 terrain_failure, partial_replan = _ghost_terrain_failure(reason)
+                terrain_failure=terrain_failure or report_needs_replan(travel)
                 if not terrain_failure:
                     raise LiveControlError(label+' navigation stopped: '+reason)
                 measured = ghost_position().position
