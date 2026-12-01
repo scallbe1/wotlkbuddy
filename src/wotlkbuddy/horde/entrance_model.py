@@ -158,8 +158,12 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
         safe=[m for m in targets if not recent_rejection(driver,where,m)]
         if not safe:
             terrain.entrance=None
+            memo=getattr(driver,'rejected_encounters',{})
+            blockers=tuple((mid,guid,pos) for (mid,guid),(pos,_) in memo.items()
+                if mid==where.map_id and any(pos.distance_to(t.position)<=16 for t in targets))
             raise CapabilityBlockedEncounter(
-                'Entrance model: required target still in rejected encounter memory; deferring until fresh reassessment')
+                'Entrance model: required target still in rejected encounter memory; deferring until fresh reassessment',
+                blockers=blockers)
         targets=safe
     memory=terrain.entrance
     if memory and (memory.map_id!=where.map_id or memory.entry!=entries[0]):

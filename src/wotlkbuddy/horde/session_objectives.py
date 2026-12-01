@@ -55,6 +55,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
                              ensure_reward_bag_space, report, log):
     """Execute one eligible objective or record why it cannot be executed."""
     state, current = location()
+    from wotlkbuddy.horde.quest_priority import refresh_live_deferrals
+    refresh_live_deferrals(state,current,driver,getattr(args,'_quest_deferrals',None),log)
     from wotlkbuddy.horde.quest_batching import local_batch_plan
     target_mode, target_quest, kill, collection = (local_batch_plan(args,quest_profile,state,current)
         or select_objective(args, quest_profile, state, current))
@@ -139,7 +141,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
         from wotlkbuddy.horde.bag_pressure import recover_hunt_bag_space
         with recover_hunt_bag_space(ensure_space=ensure_reward_bag_space, cap=cap,
                                     report=report, log=log), defer_blocked_quest(
-                state,target_quest.quest_id,getattr(args,'_quest_deferrals',None),log=log):
+                state,target_quest.quest_id,getattr(args,'_quest_deferrals',None),log=log,capture=cap):
             complete_objective(
                 args, quest_profile=quest_profile, target_mode=target_mode,
                 target_quest=target_quest, kill=kill, collection=collection,

@@ -89,3 +89,44 @@ def test_capability_deferral_lasts_longer_and_reopens_after_new_verified_spell()
     assert active_deferrals(state,memory,now=lambda:300.)=={77:700.}
     state.action_spells=(NS(name='New ability',spell_id=42,key='3'),)
     assert active_deferrals(state,memory,now=lambda:301.)=={}
+
+
+def test_general_deferral_wakes_on_restored_resources_but_not_unrelated_kills():
+    import pytest
+    from wotlkbuddy.horde.quest_priority import active_deferrals,defer_blocked_quest
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    state=NS(player=NS(guid='p',level=10,health=90,max_health=177),
+        resources=NS(mana=150,max_mana=486),quests=(NS(quest_id=77,complete=False,objectives=()),),
+        action_spells=(),recent_kills=())
+    memory={}
+    with pytest.raises(EncounterRouteUnavailable):
+        with defer_blocked_quest(state,77,memory,now=lambda:100.):
+            raise EncounterRouteUnavailable('resource-gated corridor pack')
+    state.recent_kills=((1,'unrelated','Rat'),)
+    assert active_deferrals(state,memory,now=lambda:101.)=={77:220.}
+    state.player.health=177
+    state.resources.mana=486
+    assert active_deferrals(state,memory,now=lambda:102.)=={}
+
+
+def test_capability_deferral_wakes_on_exact_blocker_death_or_movement():
+    import pytest
+    from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter
+    from wotlkbuddy.horde.quest_priority import active_deferrals,defer_blocked_quest
+    state=NS(player=NS(guid='p',level=10),quests=(NS(quest_id=77,complete=False,objectives=()),),
+        action_spells=(),recent_kills=((1,'escort','old kill'),))
+    p=Vec3(10,0,0)
+    memory={}
+    driver=NS(rejected_encounters={(0,'escort'):(p,400.)},dangerous_hunt_positions=[(p,100.)])
+    def defer():
+        with pytest.raises(CapabilityBlockedEncounter):
+            with defer_blocked_quest(state,77,memory,now=lambda:100.):
+                raise CapabilityBlockedEncounter('blocked',blockers=((0,'escort',p),))
+    defer()
+    assert active_deferrals(state,memory,now=lambda:101.,driver=driver,where=NS(map_id=0),rows=[])=={77:700.}
+    state.recent_kills=((1,'escort','old kill'),(2,'escort','new kill'))
+    assert active_deferrals(state,memory,now=lambda:102.,driver=driver)=={}
+    assert not driver.rejected_encounters and not driver.dangerous_hunt_positions
+    defer()
+    rows=[NS(guid='escort',health=90,position=Vec3(30,0,0))]
+    assert active_deferrals(state,memory,now=lambda:103.,where=NS(map_id=0),rows=rows)=={}

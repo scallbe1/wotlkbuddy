@@ -5,6 +5,10 @@ from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 class CapabilityBlockedEncounter(EncounterRouteUnavailable):
     """A required group exceeds the current combat capabilities."""
 
+    def __init__(self, message, *, blockers=()):
+        super().__init__(message)
+        self.blockers=tuple(blockers)
+
 
 def capability_signature(state):
     # Stable learned/bound abilities, not transient cooldown, range or mana.
