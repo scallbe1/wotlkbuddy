@@ -17,6 +17,10 @@ class SupervisedInterruption(LiveControlError):
     """A same-character interruption to be routed by fresh life/combat state."""
 
 
+class SessionFocusLost(LiveControlError):
+    """A live session may not resume input after losing WoW focus."""
+
+
 class SessionIdentityChanged(LiveControlError):
     """Never resume input on a different character."""
 
@@ -41,7 +45,7 @@ def recovery_action(state):
     return RecoveryAction.RETRY
 
 
-def observe_owner(*,identity,capture,keyboard,expired,sleep,attempts=20):
+def observe_owner(*,identity,capture,keyboard,expired,sleep,attempts=20,stop_on_focus_loss=False):
     """Wait without sending input; every returned frame is checked afresh."""
     owner=identity.get('guid')
     if not owner:
@@ -51,7 +55,10 @@ def observe_owner(*,identity,capture,keyboard,expired,sleep,attempts=20):
             raise LiveControlError('Escape pressed; continuous session stopped')
         if expired():
             return None
-        if keyboard.wow_is_foreground():
+        foreground=keyboard.wow_is_foreground()
+        if stop_on_focus_loss and not foreground:
+            raise SessionFocusLost('WoW lost foreground; continuous session stopped')
+        if foreground:
             try:
                 state=capture()
             except (TransientFrameUnavailable,WorldPositionError):
@@ -68,7 +75,7 @@ def explicit_stop(exc):
     """Legacy input guards can report Escape after the physical key is released."""
     message=str(exc).lower()
     return ('escape pressed' in message and 'or ' not in message
-            or isinstance(exc,SessionIdentityChanged))
+            or isinstance(exc,(SessionIdentityChanged,SessionFocusLost)))
 
 
 def supervise_interruption(session,exc,cycle,*,capture,keyboard,sleep):
@@ -76,7 +83,7 @@ def supervise_interruption(session,exc,cycle,*,capture,keyboard,sleep):
     if explicit_stop(exc):
         raise exc
     state=observe_owner(identity=session.identity,capture=capture,keyboard=keyboard,
-                        expired=session.time_expired,sleep=sleep)
+                        expired=lambda:False,sleep=sleep,stop_on_focus_loss=True)
     action=recovery_action(state)
     if action in (RecoveryAction.DEFEND,RecoveryAction.CORPSE):
         try:
@@ -93,3 +100,23 @@ def supervise_interruption(session,exc,cycle,*,capture,keyboard,sleep):
         if action is RecoveryAction.RETRY:
             sleep(1.)
     return None
+
+
+def finish_active_combat(session,*,capture,keyboard,sleep):
+    """A work budget stops new goals, never an already engaged character.
+
+    At this boundary no quest, vendor or travel action may start. Reobserve
+    after each bounded defense slice, including failures. A verified death
+    or combat end permits shutdown; explicit stop/focus loss always wins.
+    """
+    if not session.identity.get('guid'):
+        return
+    while True:
+        state=observe_owner(identity=session.identity,capture=capture,
+            keyboard=keyboard,expired=lambda:False,sleep=sleep,stop_on_focus_loss=True)
+        if state is None:
+            continue
+        if state.player.dead or not state.player.in_combat:
+            return
+        supervise_interruption(session,SupervisedInterruption('Work budget ended during active combat'),
+                               session.args.max_cycles,capture=capture,keyboard=keyboard,sleep=sleep)
