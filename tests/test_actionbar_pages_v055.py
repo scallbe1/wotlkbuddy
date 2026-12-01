@@ -91,6 +91,8 @@ def test_raw_chat_placement_command_is_rejected_before_any_keypress():
 def test_continuous_cli_uses_guarded_hotbar_reconciler_not_legacy_mutation():
     from wotlkbuddy import cli
     from wotlkbuddy.horde.session_startup import prepare_phase
+    from wotlkbuddy.combat.mage_startup import prepare_character
+    from wotlkbuddy.combat.class_runtime import live_class_runtime
     from wotlkbuddy.horde.session_training import execute_training_phase, visit_and_train
 
     def calls(function):
@@ -106,12 +108,21 @@ def test_continuous_cli_uses_guarded_hotbar_reconciler_not_legacy_mutation():
     assert calls_named(cli._horde_progress, 'prepare_phase')
     assert calls_named(cli._horde_progress, 'run_training_phases')
     assert calls_named(execute_training_phase, 'visit_and_train')
-    for function in (prepare_phase, visit_and_train):
+    # Startup now delegates to the runtime selected from observed class.
+    assert calls_named(prepare_phase, 'live_class_runtime')
+    delegated = [node for node in calls(prepare_phase)
+                 if isinstance(node.func, ast.Attribute)
+                 and ast.unparse(node.func) == 'runtime.prepare_character']
+    assert len(delegated) == 1
+    assert {kw.arg: ast.unparse(kw.value) for kw in delegated[0].keywords} == {
+        'cap': 'cap', 'driver': 'driver', 'log': 'log'}
+    assert live_class_runtime('MAGE').prepare_character is prepare_character
+    for function in (prepare_character, visit_and_train):
         guarded = calls_named(function, 'reconcile_mage_hotbar')
         assert len(guarded) == 1
         assert {kw.arg: ast.unparse(kw.value) for kw in guarded[0].keywords} == {
             'capture': 'cap', 'driver': 'driver', 'log': 'log'}
-    for function in (cli._horde_progress, prepare_phase,
+    for function in (cli._horde_progress, prepare_phase, prepare_character,
                      execute_training_phase, visit_and_train):
         assert not calls_named(function, 'provision_rotation_hotbar')
         assert not any(isinstance(node.func, ast.Attribute)
