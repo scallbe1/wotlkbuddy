@@ -1,42 +1,100 @@
-"""Python stdio IPC client for optional 32-bit native navigation helper."""
+"""Bounded JSON IPC for the optional 32-bit navigation helper.
 
+Only the IPC exchange runs on a daemon thread. The questing thread retains
+exclusive ownership of gameplay input. A failed exchange discards that
+process and its response stream, never reusing partial or stale responses.
+"""
 from __future__ import annotations
 
 import json
 from math import isfinite
-import subprocess
 from pathlib import Path
+from queue import Empty, Queue
+import subprocess
+from threading import Thread
+from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.live.control import LiveControlError
+
+
+class NavigationWorkerUnavailable(LiveControlError):
+    """The current route cannot be verified because IPC failed."""
+
+
+def exchange(proc, payload, result):
+    try:
+        if proc.poll() is not None or not proc.stdin or not proc.stdout:
+            raise EOFError('worker is not running')
+        proc.stdin.write(json.dumps(payload,separators=(',',':'))+'\n')
+        proc.stdin.flush()
+        line=proc.stdout.readline()
+        if not line:
+            raise EOFError('worker closed output')
+        response=json.loads(line)
+        if not isinstance(response,dict) or type(response.get('ok')) is not bool:
+            raise ValueError('invalid response envelope')
+        result.put((True,response))
+    except (OSError,ValueError,EOFError) as exc:
+        result.put((False,exc))
 
 
 class NavigationProxy:
-    def __init__(self, python32_exe: str | Path, dll: str | Path):
-        self._proc = subprocess.Popen(
-            [str(python32_exe), "-m", "wotlkbuddy.navigation.worker",
-             "--dll", str(dll)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-            encoding="utf-8", bufsize=1,
-        )
+    def __init__(self, python32_exe: str | Path, dll: str | Path, *,
+                 request_timeout: float = 8.0, restart_delay: float = 2.0):
+        if not 0<request_timeout<=60 or not 0<=restart_delay<=60:
+            raise ValueError('Invalid navigation watchdog timing')
+        self._command=[str(python32_exe),'-m','wotlkbuddy.navigation.worker','--dll',str(dll)]
+        self._timeout=request_timeout
+        self._restart_delay=restart_delay
+        self._retry_at=0.
+        self._proc=None
+        self._thread=None
+        self._closed=False
 
-    def close(self) -> None:
-        if self._proc.poll() is not None:
+    def _start(self):
+        if self._closed:
+            raise NavigationWorkerUnavailable('Navigation proxy is closed')
+        if monotonic()<self._retry_at:
+            raise NavigationWorkerUnavailable('Navigation worker restarting after cooldown')
+        try:
+            self._proc=subprocess.Popen(self._command,stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,text=True,encoding='utf-8',bufsize=1)
+        except OSError as exc:
+            self._retry_at=monotonic()+self._restart_delay
+            raise NavigationWorkerUnavailable('Navigation worker could not start') from exc
+
+    def _discard(self):
+        proc,self._proc=self._proc,None
+        thread,self._thread=self._thread,None
+        if proc is None:
             return
         try:
-            self._request({"op": "quit"})
-            self._proc.wait(timeout=2)
-        except (RuntimeError, subprocess.TimeoutExpired):
-            self._proc.terminate()
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=1.)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=1.)
+        except (OSError,subprocess.TimeoutExpired):
+            # A still-running old worker must never be replaced in parallel.
+            self._closed=True
+        if thread is not None:
+            thread.join(timeout=.25)
+        if thread is None or not thread.is_alive():
+            for stream in (proc.stdin,proc.stdout):
+                if stream is not None:
+                    stream.close()
+
+    def close(self) -> None:
+        if self._proc is not None and self._proc.poll() is None:
             try:
-                self._proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                self._proc.kill()
-                self._proc.wait()
-        finally:
-            if self._proc.stdin:
-                self._proc.stdin.close()
-            if self._proc.stdout:
-                self._proc.stdout.close()
+                self._request({'op':'quit'},timeout=min(1.,self._timeout))
+            except (NavigationWorkerUnavailable,RuntimeError):
+                pass
+        self._closed=True
+        self._discard()
 
     def __enter__(self) -> NavigationProxy:
         return self
@@ -44,18 +102,29 @@ class NavigationProxy:
     def __exit__(self, *_exc: object) -> None:
         self.close()
 
-    def _request(self, payload: dict[str, object]):
-        if self._proc.poll() is not None or not self._proc.stdin or not self._proc.stdout:
-            raise RuntimeError("Navigation helper is not running")
-        self._proc.stdin.write(json.dumps(payload, separators=(",", ":")) + "\n")
-        self._proc.stdin.flush()
-        line = self._proc.stdout.readline()
-        if not line:
-            raise RuntimeError("Navigation helper closed its output stream")
-        response = json.loads(line)
-        if not response.get("ok"):
-            raise RuntimeError(f"Navigation helper: {response.get('error', 'unknown error')}")
-        return response.get("result")
+    def _request(self,payload,*,timeout=None):
+        if self._closed:
+            raise NavigationWorkerUnavailable('Navigation proxy is closed')
+        if self._proc is not None and self._proc.poll() is not None:
+            self._discard()
+        if self._proc is None:
+            self._start()
+        result=Queue(maxsize=1)
+        self._thread=Thread(target=exchange,args=(self._proc,payload,result),daemon=True)
+        self._thread.start()
+        try:
+            ok,response=result.get(timeout=self._timeout if timeout is None else timeout)
+        except Empty:
+            ok,response=False,TimeoutError('worker response deadline expired')
+        if not ok:
+            self._discard()
+            self._retry_at=monotonic()+self._restart_delay
+            raise NavigationWorkerUnavailable(f'Navigation worker IPC interrupted: {response}')
+        self._thread.join(timeout=.25)
+        self._thread=None
+        if not response['ok']:
+            raise RuntimeError(f"Navigation helper: {response.get('error','unknown error')}")
+        return response.get('result')
 
     def ping(self) -> bool:
         return self._request({"op": "ping"}) == "pong"
