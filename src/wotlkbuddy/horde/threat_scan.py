@@ -14,7 +14,7 @@ from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.horde.defense import defend_against_aggro
 from wotlkbuddy.live.codec import ClientTelemetry
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, TargetInterrupted
 from wotlkbuddy.live.world_position import WorldPosition, WorldPositionError
 
 
@@ -240,7 +240,7 @@ def verify_turned_target(state,guid,entry):
     """Distinguish GUID loss from a live target losing range or eligibility."""
     target=state.combat_target
     if state.player.target_guid!=guid or not verified_ranged_target(target,entry):
-        raise LiveControlError(
+        raise TargetInterrupted(
             'Unsafe encounter: target changed while turning for ranged pull; '
             f'expected GUID={guid}, selected={state.player.target_guid}, '
             f'entry={getattr(target,"entry_id",None)}, '
