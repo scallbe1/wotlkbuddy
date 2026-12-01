@@ -128,6 +128,54 @@ SlashCmdList['WOTLKBUDDYTALENT'] = function(message)
     end
 end
 
+-- First Aid recipes are tradeskills, not ordinary spellbook actions.
+-- Only explicit keyboard commands may open, create one bandage, or close.
+local bandageRanks = {[1251]=1,[2581]=2,[3530]=3,[3531]=4,[6450]=5,[6451]=6,
+    [8544]=7,[8545]=8,[14529]=9,[14530]=10,[21990]=11,[21991]=12,[34721]=13,[34722]=14}
+local firstAidRank = -1
+local firstAidOwner = nil
+local function firstAidVisible()
+    return TradeSkillFrame and TradeSkillFrame:IsShown() and GetTradeSkillLine
+        and GetTradeSkillLine() == 'First Aid'
+end
+local function firstAidRecipes()
+    local best, available = 0, {}
+    if not firstAidVisible() or not GetNumTradeSkills or not GetTradeSkillItemLink
+            or not GetTradeSkillInfo then return -1, available end
+    for i=1,GetNumTradeSkills() do
+        local _,kind,count = GetTradeSkillInfo(i)
+        local link = kind ~= 'header' and GetTradeSkillItemLink(i)
+        local id = link and tonumber(string.match(link,'item:(%d+)'))
+        local rank = id and bandageRanks[id]
+        if rank then
+            best=math.max(best,rank)
+            if tonumber(count) and count>0 then available[rank]=i end
+        end
+    end
+    return best>0 and best or -1, available
+end
+SLASH_WOTLKBUDDYCRAFT1 = '/wbtcraft'
+SlashCmdList['WOTLKBUDDYCRAFT'] = function(message)
+    if UnitAffectingCombat('player') or UnitIsDeadOrGhost('player') or
+            (InCombatLockdown and InCombatLockdown()) then return end
+    if message == 'close' then
+        if firstAidVisible() then CloseTradeSkill() end
+        return
+    end
+    if message == 'open' then
+        if TradeSkillFrame and TradeSkillFrame:IsShown() and not firstAidVisible() then return end
+        if not firstAidVisible() then CastSpellByName('First Aid') end
+        return
+    end
+    local rank=tonumber(message)
+    if not rank or rank~=math.floor(rank) or rank<1 or rank>14 or not firstAidVisible()
+            or UnitCastingInfo('player') or UnitChannelInfo('player') then return end
+    local best,available=firstAidRecipes()
+    if rank==best and available[rank] and DoTradeSkill then
+        DoTradeSkill(available[rank],1)
+    end
+end
+
 local trackedQuestItemId = 0
 SLASH_WOTLKBUDDYTRACK1 = '/wbttrack'
 SlashCmdList['WOTLKBUDDYTRACK'] = function(message)
@@ -975,17 +1023,16 @@ local function tickData()
     end
     -- First aid supplies: known bandage items (observe the best stack) and
     -- total linen cloth held. Crafting and use decisions live in Python.
-    local bandageRanks = {[1251]=1,[2581]=2,[3530]=3,[3531]=4,[6450]=5,[6451]=6,
-        [8544]=7,[8545]=8,[14529]=9,[14530]=10,[21990]=11,[21991]=12,[34721]=13,[34722]=14}
     local clothIds = {[2589]=1,[2592]=2,[4306]=3,[4338]=4,[14047]=5,[21877]=6,[33470]=7}
     local clothTotals,bandageTotals = {0,0,0,0,0,0,0}, {0,0,0,0,0,0,0,0,0,0,0,0,0,0}
-    local recipes = {3275,3276,3277,3278,7928,7929,10840,10841,18629,18630,27032,27033,45545,45546}
-    local learned = 0
-    for rank,spell in ipairs(recipes) do
-        local value = known(spell)
-        if value == 1 then learned = rank end
-        if value == -1 then learned = -1; break end
+    local owner = UnitGUID('player')
+    if owner ~= firstAidOwner then firstAidRank,firstAidOwner = -1,owner end
+    local aidOpen = firstAidVisible() and 1 or 0
+    if aidOpen==1 then
+        local observed = firstAidRecipes()
+        if observed>0 then firstAidRank=observed end
     end
+    local learned = firstAidRank
     local skill,skillCap = 0,0
     if GetNumSkillLines and GetSkillLineInfo then
         for i=1,GetNumSkillLines() do
@@ -1032,7 +1079,7 @@ local function tickData()
         tostring(bandageBag), tostring(bandageSlot), tostring(bandageID),
         tostring(bandageQty), tostring(clothCount), tostring(learned),
         tostring(skill), tostring(skillCap), table.concat(clothTotals,'\t'),
-        table.concat(bandageTotals,'\t')}, '\t'))
+        table.concat(bandageTotals,'\t'), tostring(aidOpen)}, '\t'))
     -- BEGIN HEARTHSTONE TELEMETRY
     do
     -- Bind map and remaining stone cooldown, from the server's own state.
