@@ -2,7 +2,8 @@
 from wotlkbuddy.combat.profile_types import CharacterProfile, Rotation, RotationRule, ControlRule, BuffRule
 
 POLYMORPH_RULE = ControlRule('Polymorph', 'Polymorph',
-                            frozenset({'Humanoid', 'Beast', 'Critter'}), 20.)
+                            frozenset({'Humanoid', 'Beast', 'Critter'}), 20.,
+                            'control the healer or highest-risk caster','verified_polymorph_id')
 
 MAGE = CharacterProfile(
     class_token='MAGE',
