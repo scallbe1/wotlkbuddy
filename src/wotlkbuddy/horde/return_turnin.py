@@ -22,7 +22,7 @@ from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase, distance_world
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import verified_live_position
-from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
+from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path, report_needs_replan
 from wotlkbuddy.live.transport_plan import elevator_source
 
 
@@ -336,7 +336,7 @@ def return_and_turnin(
                 if result.stopped_reason!='complete':
                     reason=result.stopped_reason
                     blocked=unsafe_route_encounter(reason)
-                    encounter=blocked or encounter_route_failure(reason)
+                    encounter=blocked or report_needs_replan(result) or encounter_route_failure(reason)
                     if not encounter and not height_route_failure(reason):
                         raise LiveControlError('Return-to-NPC navigation stopped: '+reason)
                     state,measured=sample()
