@@ -39,14 +39,15 @@ def settle_live_encounter(args,first,cap):
     recovery_driver=KeyboardQuestInput(interact_key=args.interact_key)
     recovery_driver.native_hud_enabled=not getattr(args,'no_hud',False)
     from wotlkbuddy.horde.hunt_terrain import attach_hunt_memory
-    from wotlkbuddy.horde.combat_awareness import bind_combat_awareness
+    from wotlkbuddy.horde.combat_awareness import bind_combat_awareness, validate_linked_memory, settle_with_clearance
     attach_hunt_memory(recovery_driver,first.player.guid,getattr(args,'_hunt_memory',None))
     recovery_hearth = getattr(args, '_hearth_memory', None)
     if recovery_hearth is not None:
         setattr(recovery_driver, 'hearth_memory', recovery_hearth)
     # Resolve once from the actual GUID-matched client, even when --pid
     # was omitted. Every position callback must use the same integer PID.
-    recovery_pid,_=verified_live_position(first,pid=getattr(args,'pid',None))
+    recovery_pid,world=verified_live_position(first,pid=getattr(args,'pid',None))
+    validate_linked_memory(recovery_driver,first,world.map_id)
     log_console(f'Aggro recovery: verified WoW PID {recovery_pid}')
     recovery_driver.face_combat_target=lambda state: face_target_in_place(
         state,capture=cap,driver=recovery_driver,
@@ -59,11 +60,12 @@ def settle_live_encounter(args,first,cap):
         return settle_aggro(initial=state,capture=cap,driver=recovery_driver,
             defend=lambda current:defend_against_aggro(initial=current,capture=cap,
                 driver=recovery_driver,log=log_console),log=log_console)
-    first=settle(first)
+    first=settle_with_clearance(args,recovery_driver,world.map_id,settle,first)
     first=loot_after_settled_aggro(first,cap=cap,driver=recovery_driver,
                                    pid=recovery_pid,log=log_console)
     if first.player.in_combat and not first.player.dead:
-        first=settle(first)
+        first=settle_with_clearance(args,recovery_driver,world.map_id,settle,first)
+    validate_linked_memory(recovery_driver,first,world.map_id)
     return first,recovery_pid
 
 
@@ -113,6 +115,8 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
         if not first.player.dead:
             log_console('Combat cleared alive; refreshing quest and resource state')
             return {'status':'combat_cleared','character_guid':first.player.guid}
+    from wotlkbuddy.horde.combat_awareness import clear_dead_encounter
+    clear_dead_encounter(args,first)
     log_console('Verified death; starting corpse recovery')
     if not args.nav_dll or not args.python32:
         raise ValueError('Corpse recovery needs --nav-dll and --python32')
