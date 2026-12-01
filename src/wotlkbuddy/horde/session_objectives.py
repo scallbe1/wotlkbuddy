@@ -50,6 +50,24 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None)
     return target_mode, target_quest, kill, collection
 
 
+def wait_for_deferred_objective(args,state,target,report,log):
+    if not getattr(args,'_session_identity',None) or target is None:
+        return False
+    from wotlkbuddy.horde.quest_priority import active_deferrals
+    if target.quest_id not in active_deferrals(state,getattr(args,'_quest_deferrals',None)):
+        return False
+    report['active_objective']={'status':'temporarily_deferred','quest_id':target.quest_id}
+    log(f'Quest {target.quest_id}: all selectable objectives deferred; seeking other work')
+    return True
+
+
+def defer_unsupported_collection(args,state,collection,log):
+    from wotlkbuddy.horde.quest_priority import remember_quest_deferral
+    from wotlkbuddy.live.control import TaskInterrupted
+    remember_quest_deferral(state,collection.quest_id,getattr(args,'_quest_deferrals',None),
+                           TaskInterrupted('Verified item source unavailable'),log=log)
+
+
 def execute_active_objective(args, *, quest_profile, location, cap, driver,
                              pid, nav, db, hud, set_native_status,
                              ensure_reward_bag_space, report, log):
@@ -61,6 +79,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     target_mode, target_quest, kill, collection = (local_batch_plan(args,quest_profile,state,current)
         or select_objective(args, quest_profile, state, current))
     collecting = target_mode == 'collect'
+    if wait_for_deferred_objective(args,state,target_quest,report,log):
+        return
     report_active_journal(quest_profile,state,target_quest,report,log,db=db,current=current)
     if target_quest is not None:
         from wotlkbuddy.horde.quest_priority import describe_priority
@@ -122,6 +142,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
             log('No eligible CollectItem/KillMob/UseObject objective '
                 'in live journal and loaded Horde XML')
     elif collecting and not collection.sources:
+        defer_unsupported_collection(args,state,collection,log)
         report['active_objective'] = {
             'status': 'missing_item_mob_sources',
             'quest_id': collection.quest_id,
