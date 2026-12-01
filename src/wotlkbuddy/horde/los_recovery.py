@@ -13,6 +13,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.world_travel import validate_nav_path
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.navigation.realm_mesh import firing_perch_risky
+from wotlkbuddy.horde.ranged_pull import short_path_clear
 
 
 def detour_firing_approach(nav, *, map_id: int, player: Vec3,
@@ -31,8 +32,7 @@ def detour_firing_approach(nav, *, map_id: int, player: Vec3,
     initial = hypot(player.x-target.x, player.y-target.y)
     if (not all(isfinite(v) for v in
                 (player.x, player.y, player.z, target.x, target.y, target.z))
-            or not 5.5 <= initial <= 42.0
-            or abs(player.z-target.z) > 6.0):
+            or not 5.5 <= initial <= 42.0):
         return None
     try:
         raw = nav.find_path(map_id, player, target)
@@ -64,7 +64,7 @@ def detour_firing_approach(nav, *, map_id: int, player: Vec3,
         if accumulated > max_route_yards:
             break
         try:
-            if not clearance(map_id, a, point):
+            if not short_path_clear(nav,map_id,(a,point)):
                 return None
         except (RuntimeError, OSError, ValueError, TimeoutError):
             return None
@@ -72,7 +72,6 @@ def detour_firing_approach(nav, *, map_id: int, player: Vec3,
         if (accumulated >= 2.0 and 6.0 <= distance <= desired
                 and distance <= initial-reduction
                 and abs(point.z-target.z) <= 6.0
-                and abs(point.z-player.z) <= 6.0
                 and not firing_perch_risky(map_id,point)):
             return tuple(path[:i+1])
     return None
@@ -121,9 +120,8 @@ def orbit_firing_position(nav, *, map_id: int, player: Vec3,
             return None
         legs = validate_nav_path(raw, player, point,
                                  max_distance=max_route_yards, max_step=5.0)
-        for a, b in zip(legs, legs[1:]):
-            if not clearance(map_id, a, b):
-                return None
+        if not short_path_clear(nav,map_id,legs):
+            return None
     except (LiveControlError, RuntimeError, OSError, ValueError, TimeoutError):
         return None
     return tuple(legs)

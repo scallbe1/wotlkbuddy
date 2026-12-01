@@ -114,3 +114,42 @@ def test_required_pair_first_approach_closes_more_than_tiny_step():
         dx=27.5,dy=0,old_distance=27.5,attempt=0,log=Mock(),prefer_close=True)
     assert not short and 6<=path[-1].distance_to(Vec3(27.5,0,0))<=18
     assert path[-1].distance_to(start)<=20
+
+
+def test_native_short_raycast_contract_applies_to_ramp_and_close_building():
+    from math import hypot
+    from wotlkbuddy.horde.ranged_pull import short_path_clear
+    nav=Mock()
+    nav.segment_clear.side_effect=lambda _,a,b: hypot(a.x-b.x,a.y-b.y)<=2.6 and abs(a.z-b.z)<=2.
+    nav.nearest_point.side_effect=lambda _,point:point
+    nav.find_path.side_effect=lambda _,a,b:(a,b)
+    start=Vec3(0,0,0)
+    assert short_path_clear(nav,0,(start,Vec3(9,0,4)))
+    where=NS(x=0,y=0,z=0,position=start,map_id=0)
+    for attempt,side in ((0,1),(1,-1)):
+        path,short,_=plan_firing_route(nav=nav,player_pos=where,mob_pos=Vec3(5.8,0,0),
+            dx=5.8,dy=0,old_distance=5.8,attempt=attempt,log=Mock())
+        assert short and path[-1].y*side>1.
+        assert 3.5<=path[-1].distance_to(Vec3(5.8,0,0))<=8.5
+    nav.segment_clear.side_effect=lambda *_:False
+    assert not short_path_clear(nav,0,(start,Vec3(9,0,4)))
+
+
+def test_close_target_accepts_verified_lateral_change_without_one_yard_closure():
+    s,args=context()
+    target=Vec3(5.8,0,0)
+    args['target_xyz'].return_value=target
+    args['nav'].nearest_point.side_effect=lambda _,point:point
+    args['nav'].find_path.side_effect=lambda _,a,b:(a,b)
+    args['nav'].segment_clear.return_value=True
+    origin=Vec3(0,0,0)
+    current=[origin]
+    def position(_):
+        p=current[0]
+        return 42,NS(x=p.x,y=p.y,z=p.z,position=p,map_id=0)
+    def travel(path,**kwargs):
+        current[0]=path[-1]
+        return NS(stopped_reason='complete')
+    args.update(world_position=position,travel=travel,fresh=lambda *_:s)
+    assert recover_firing_position(s,'mob',123,0,**args)==(s,True)
+    assert abs(current[0].y)>1

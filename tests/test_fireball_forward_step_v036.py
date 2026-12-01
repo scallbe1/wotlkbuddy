@@ -202,7 +202,7 @@ class MageShortForwardRecoveryTests(unittest.TestCase):
         self.assertTrue(outcome.objectives_complete)
         # A bounded alternative path query is allowed, but none of its
         # segments are traversable: absolutely no keyboard movement.
-        self.assertEqual(len(nav.paths),1)
+        self.assertTrue(1<=len(nav.paths)<=2)
         self.assertTrue(any('Detour blocks safe short forward' in x
                             for x in notes))
         self.assertTrue(any('No bounded Detour firing position' in x

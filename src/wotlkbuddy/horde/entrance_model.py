@@ -1,6 +1,7 @@
 """Remember connected terrain and measured progress toward a required enemy."""
 from dataclasses import dataclass, field
 from math import atan2, cos, sin, pi
+from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.hunt_routes import (
@@ -25,6 +26,7 @@ class EntranceMemory:
     steps: int = 0
     last_remaining: float | None = None
     pending_path: tuple = ()
+    threat_edges: list = field(default_factory=list)
 
     def reject(self,start,end,approach_start=None):
         if start.distance_to(end)>.2:
@@ -33,6 +35,17 @@ class EntranceMemory:
                 heading_from=approach_start
             self.blocked_edges.append((start,atan2(end.y-heading_from.y,end.x-heading_from.x)))
             del self.blocked_edges[:-24]
+
+
+    def defer_threat_edge(self,start,end):
+        """Transient tactical veto, never permanent physical collision data."""
+        self.threat_edges.append((monotonic()+30.,start,atan2(end.y-start.y,end.x-start.x)))
+        del self.threat_edges[:-8]
+
+    def avoidance_edges(self):
+        stamp=monotonic()
+        self.threat_edges[:]=[row for row in self.threat_edges if row[0]>stamp]
+        return self.blocked_edges+[(start,heading) for _,start,heading in self.threat_edges]
 
 
 def verified_path(nav,map_id,start,end):
@@ -55,13 +68,14 @@ def choose_route(nav,where,memory,check):
     """Find a connected route, using alternate entrance waypoints when blocked."""
     start=where.position
     target=memory.target
+    edges=memory.avoidance_edges()
     check()
     if memory.pending_path and memory.pending_path[0].distance_to(start)<=3:
         retained=(start,*memory.pending_path[1:])
-        if not route_reuses_collision(retained,memory.blocked_edges):
+        if not route_reuses_collision(retained,edges):
             return retained
     direct=verified_path(nav,where.map_id,start,target)
-    if direct and not route_reuses_collision(direct,memory.blocked_edges):
+    if direct and not route_reuses_collision(direct,edges):
         return direct
     candidates=[]
     for radius in (18.,32.,46.):
@@ -81,7 +95,7 @@ def choose_route(nav,where,memory,check):
             if not first or not second:
                 continue
             path=first+second[1:]
-            if path_length(path)<=160 and not route_reuses_collision(path,memory.blocked_edges):
+            if path_length(path)<=160 and not route_reuses_collision(path,edges):
                 candidates.append(path)
         if candidates:
             break
@@ -262,7 +276,11 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
             raise LiveControlError('Map changed during entrance approach')
         if unsafe_route_encounter(exc) or encounter_displaced_route(exc):
             memory.pending_path=()
-            log('Entrance model: combat interruption, not a physical obstruction; retaining target and route goal')
+            if 'Possible pack behind cave bend' in str(exc) and actual.position.distance_to(origin)<1.5:
+                memory.defer_threat_edge(actual.position,point)
+                log('Entrance model: threat veto at unchanged position; seeking another approach to same target')
+            else:
+                log('Entrance model: encounter displaced player; retaining target and route goal')
             return True
         memory.reject(actual.position,point,origin)
         memory.pending_path=()

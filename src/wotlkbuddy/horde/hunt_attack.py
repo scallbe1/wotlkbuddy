@@ -195,6 +195,18 @@ def resolve_interrupted_target(state, *, recover, confirm):
     return recover(state) if state.player.in_combat else confirm(state)
 
 
+def retry_firing_approach(state, guid, entry, attempts, approach):
+    """Try the two bounded firing approaches before excluding this GUID."""
+    while attempts<2:
+        state,moved=approach(state,guid,entry,attempts)
+        attempts+=1
+        if moved:
+            return state,attempts,True
+        if state.player.in_combat:
+            break
+    return state,attempts,False
+
+
 def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
                   previous_credit: tuple[int, int] | None, *, driver, guard,
                   fresh, qlog, clear_remaining_aggro, approach_unhittable_target,
@@ -300,13 +312,13 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
                         'Two Fireballs did not damage an actively '
                         'attacking mob; movement during combat unsafe')
                 continue
-            if approach_attempts<2:
-                s, moved = approach_unhittable_target(
-                    s,target_guid,expected,approach_attempts)
-                approach_attempts+=1
-                if moved:
-                    unchanged=0
-                    continue
+            s,approach_attempts,moved=retry_firing_approach(
+                s,target_guid,expected,approach_attempts,approach_unhittable_target)
+            if s.player.in_combat:
+                return recover(s)
+            if moved:
+                unchanged=0
+                continue
             raise UnhittableMobError(
                 target_guid,
                 'Spell did not change target HP; bounded Detour LOS '
