@@ -6,14 +6,23 @@ from wotlkbuddy.live.world_travel import validate_nav_path
 from wotlkbuddy.horde.route_diagnostics import DetourDiagnostics, planning_status, xyz
 
 
+def turn_feedback_failed(reason):
+    message=str(reason).lower()
+    return any(marker in message for marker in (
+        'turn key did not rotate toward waypoint',
+        'turn key did not produce a plausible facing change',
+    ))
+
+
 def encounter_displaced_route(reason):
     message=str(reason).lower()
     return ('fresh detour replan' in message or 'fresh detour route required' in message
-            or 'target changed while turning for ranged pull' in message)
+            or 'target changed while turning for ranged pull' in message
+            or turn_feedback_failed(reason))
 
 
 def recoverable_hunt_failure(reason):
-    return any(marker in str(reason).lower() for marker in (
+    return turn_feedback_failed(reason) or any(marker in str(reason).lower() for marker in (
         'combat or death present; navigation is not a combat routine',
         'unsafe encounter:', 'possible pack', 'height/floor',
         'different heights/floors', 'no forward progress',

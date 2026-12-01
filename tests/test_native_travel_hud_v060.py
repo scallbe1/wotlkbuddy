@@ -186,6 +186,17 @@ def test_controller_uses_real_destination_status_only_during_detour():
                           if isinstance(node, ast.FunctionDef)
                           and node.name == 'travel_delivery_slice']
                 assert len(bodies) == 1
+            if kind == 'enemies':
+                # Hunt travel now delegates via the turn-recovery adapter.
+                # Require the original injected travel callback to remain
+                # inside the HUD scope, and verify the adapter actually calls it.
+                delegated = calls_named(bodies, 'travel_with_turn_recovery')
+                assert len(delegated) == 1
+                assert ast.unparse(delegated[0].args[0]) == 'travel'
+                bodies = [node for node in tree.body
+                          if isinstance(node, ast.FunctionDef)
+                          and node.name == 'travel_with_turn_recovery']
+                assert len(bodies) == 1
             assert calls_named(bodies, 'travel')
             return
         pytest.fail(f'No navigation status wrapper for {kind}: {target}')

@@ -166,3 +166,58 @@ def test_turn_verification_reports_range_loss_without_claiming_guid_changed():
         verify_turned_target(state,'same-guid',1538)
     target.fireball_in_range=True
     verify_turned_target(state,'same-guid',1538)
+
+
+@pytest.mark.parametrize('initial_calibration_failure',[False,True])
+def test_failed_turn_recalibrates_and_replans(initial_calibration_failure):
+    from wotlkbuddy.live.world_travel import _TURN_CALIBRATIONS
+    initial,args=context(Vec3(0,0,0))
+    keyboard=Mock()
+    args['driver'].keyboard=keyboard
+    _TURN_CALIBRATIONS[keyboard]=('character',0,-1,3.04)
+    destination=Vec3(40,0,0)
+    args['nav'].find_path.return_value=[Vec3(0,0,0),destination]
+    args['fresh'].return_value=initial
+    attempts=[]
+    def travel(*a,**kw):
+        attempts.append(1)
+        if len(attempts)==1:
+            assert keyboard in _TURN_CALIBRATIONS
+            if initial_calibration_failure:
+                raise LiveControlError('Turn key did not produce a plausible facing change')
+            return NS(stopped_reason='Turn key did not rotate toward waypoint')
+        assert keyboard not in _TURN_CALIBRATIONS
+        return NS(stopped_reason='complete')
+    args['travel']=travel
+    assert navigate_hunt(initial,destination,**args) is initial
+    assert len(attempts)==2
+
+
+def test_turn_failure_hands_aggro_to_defense_without_replanning():
+    initial,args=context(Vec3(0,0,0))
+    destination=Vec3(40,0,0)
+    args['nav'].find_path.return_value=[Vec3(0,0,0),destination]
+    engaged=NS(player=NS(in_combat=True))
+    args['fresh'].return_value=engaged
+    args['travel'].return_value=NS(stopped_reason='Turn key did not rotate toward waypoint')
+    assert navigate_hunt(initial,destination,**args) is engaged
+    assert args['travel'].call_count==1
+
+
+def test_repeated_failed_turn_defers_objective_not_fatal_navigation():
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    initial,args=context(Vec3(0,0,0))
+    destination=Vec3(40,0,0)
+    args['nav'].find_path.return_value=[Vec3(0,0,0),destination]
+    args['fresh'].return_value=initial
+    args['travel'].return_value=NS(stopped_reason='Turn key did not rotate toward waypoint')
+    with pytest.raises(EncounterRouteUnavailable,match='retry budget exhausted'):
+        navigate_hunt(initial,destination,**args)
+    assert args['travel'].call_count==9
+
+
+def test_turn_recovery_does_not_swallow_focus_loss():
+    from wotlkbuddy.horde.hunt_navigation import travel_with_turn_recovery
+    travel=Mock(side_effect=LiveControlError('Escape pressed or WoW lost focus'))
+    with pytest.raises(LiveControlError,match='lost focus'):
+        travel_with_turn_recovery(travel,[],keyboard=Mock())
