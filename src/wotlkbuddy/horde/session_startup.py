@@ -83,7 +83,8 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         state, capture=cap, driver=driver,
         player_position=lambda s: verified_live_position(s, pid=pid)[1],
         target_position=lambda s: verified_target_position(s, pid=pid), log=log)
-    from wotlkbuddy.horde.combat_awareness import bind_combat_awareness
+    from wotlkbuddy.horde.combat_awareness import bind_combat_awareness, validate_linked_memory
+    validate_linked_memory(driver,first,world.map_id)
     bind_combat_awareness(driver,pid=pid,cap=cap,log=log)
     if first.player.in_combat:
         first = driver.on_aggro(first)
