@@ -21,7 +21,12 @@ def test_firing_stage_follows_entrance_instead_of_wall():
     options=mesh_approaches(TowerMesh(),world,goal.position,
         hazards=[goal.position],visited=[],guard=lambda:None)
     assert options
-    assert all(p.y>=25 for _,p in options)
+    # The updated fixture has an unobstructed doorway line at x=50.
+    # Its walkable firing corridor includes y=20, unlike the old
+    # mock that arbitrarily rejected any ray starting below y=25.
+    assert all(p.x==50 and p.y>0 for _,p in options)
+    from wotlkbuddy.horde.ranged_pull import firing_geometry_hint
+    assert not firing_geometry_hint(TowerMesh(),0,Vec3(25,0,0),goal.position)
     assert all(p.distance_to(goal.position)>=19 for _,p in options)
 
 
