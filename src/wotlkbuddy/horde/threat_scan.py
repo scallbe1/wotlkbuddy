@@ -287,6 +287,17 @@ def _reject_corridor_pack(log, driver, plan, player, resources, pack_positions):
         else 'corridor pack not fully accounted for in assessment'))
 
 
+def reject_unknown_corridor(driver,unknown,origin,path_ahead):
+    """Reject and remember unclassified creatures approaching the route."""
+    from wotlkbuddy.horde.hunt_routes import remember_pack
+    from time import monotonic
+    urgent=[m for m in unknown if approaching_unknown(m,origin,path_ahead)]
+    if urgent:
+        remember_pack(driver,[m.position for m in urgent],monotonic())
+        raise LiveControlError('Unsafe encounter: unclassified nearby object(s) on route: '+
+            ', '.join(f'{m.entry} {m.guid} faction={m.faction} level={m.level} {m.position.distance_to(origin):.1f}y' for m in urgent))
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -379,11 +390,7 @@ def scan_and_clear_hostiles(
             lambda mob:corridor_relevant(mob,origin,path_ahead))
         if state.player.in_combat:
             return defend(state)
-        urgent=[m for m in unknown if approaching_unknown(m,origin,path_ahead)]
-        if urgent:
-            remember_pack(driver,[m.position for m in urgent],monotonic())
-            raise LiveControlError('Unsafe encounter: unclassified nearby object(s) on route: '+
-                ', '.join(f'{m.entry} {m.guid} faction={m.faction} level={m.level} {m.position.distance_to(origin):.1f}y' for m in urgent))
+        reject_unknown_corridor(driver,unknown,origin,path_ahead)
         if safe_departure(driver,origin,path_ahead,enemies,unknown):
             log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
             return finish(state)
