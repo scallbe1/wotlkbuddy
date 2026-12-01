@@ -26,6 +26,8 @@ class ControlRule:
     aura: str
     creature_types: frozenset[str]
     duration: float
+    intent: str = ''
+    verified_cast_attr: str = ''
 
 
 
