@@ -421,11 +421,24 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
         return
     routes.recently_visited[key]=routes.recently_visited.get(key,0)+1
     routes.staging_visited.append(staging)
+    attempt_origin=world.position
+    def measured_move():
+        # v039: a measured wrong-floor stop with no movement never replans.
+        try:
+            after_state=capture()
+            guard(after_state)
+            observed_pid,after_where=world_position(after_state)
+            return (observed_pid==pid and after_where.map_id==world.map_id and
+                    after_where.position.distance_to(attempt_origin)>2.)
+        except LiveControlError:
+            return False
     try:
         s = navigate(s, staging, camp_transit=remote_camp)
     except LiveControlError as exc:
         from wotlkbuddy.horde.camp_access import terrain_access_failure,recover_camp_access
-        if terrain_access_failure(exc) and recover_camp_access(goal,routes=routes,driver=driver,
+        from wotlkbuddy.horde.hunt_height_staging import is_height_failure
+        if terrain_access_failure(exc) and (not is_height_failure(exc) or measured_move()) \
+                and recover_camp_access(goal,routes=routes,driver=driver,
                 nav=nav,capture=capture,guard=guard,world_position=world_position,pid=pid,
                 map_id=world.map_id,navigate=navigate,now=now,
                 clear_remaining_aggro=clear_remaining_aggro,log=log):
