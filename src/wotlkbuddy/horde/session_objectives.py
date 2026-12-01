@@ -9,6 +9,7 @@ from wotlkbuddy.horde.gameobject_quests import (
 from wotlkbuddy.horde.combat import hunt_kill_objectives
 from wotlkbuddy.horde.marla_prerequisite import collect_samuel_remains
 from wotlkbuddy.horde.return_turnin import return_and_turnin
+from wotlkbuddy.horde.quest_batching import deliver_with_deferral
 from wotlkbuddy.horde.gear import equip_mage_upgrades
 from wotlkbuddy.live.control import LiveControlError
 
@@ -248,7 +249,7 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
     hud.set(goal=f'Turn in quest: {quest_title}',
             action='Returning to profile turn-in NPC')
     set_native_status('turnin', target_quest.quest_id)
-    completed = return_and_turnin(
+    completed = deliver_with_deferral(args,return_and_turnin,
         profile=quest_profile, quest_id=target_quest.quest_id,
         pid=pid, capture=cap, driver=driver, nav=nav, spawns=db,
         max_seconds=450, log=log)
