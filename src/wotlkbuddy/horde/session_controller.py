@@ -15,6 +15,7 @@ from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_
 from wotlkbuddy.horde.aggro_recovery import NpcInteractionInterrupted
 from wotlkbuddy.horde.session_activity import Activity, ActivityGate
 from wotlkbuddy.horde.bag_pressure import BagSpaceBlocked
+from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
 
 
 @dataclass
@@ -151,6 +152,19 @@ class QuestSession:
         except EncounterRouteUnavailable as exc:
             with self.activity.claim(Activity.ROUTE_WAIT):
                 self.retry_blocked_route(exc, cycle)
+        except HuntSliceExpired as exc:
+            if mode != 'objectives':
+                raise
+            keyboard = WindowsKeyboard()
+            state = capture_monitor(self.args.monitor)
+            if (keyboard.emergency_stop_requested() or not keyboard.wow_is_foreground()
+                    or state.truncated or not exc.guid or state.player.guid != exc.guid):
+                raise LiveControlError('Unsafe live state at hunt slice boundary') from exc
+            if state.player.dead or state.player.in_combat:
+                self.recover_phase(exc, cycle)
+                return None
+            log_console(f'Quest {exc.quest_id}: hunt time slice ended; refreshing journal and resuming next cycle')
+            return {'hunt_slice_yield': {'quest_id': exc.quest_id, 'reason': str(exc)}}
         except LiveControlError as exc:
             # A route the navmesh cannot finish is a blocked route, not a
             # death: wait out patrols instead of burning the recovery budget.
@@ -219,6 +233,10 @@ class QuestSession:
             self.steps.append({'cycle': cycle, 'action': 'turnin', 'quest_id': quest_id})
             if report.get('levels_gained_this_run', 0) and level != self.train_level:
                 self.train(cycle, level)
+            return False
+        if report.get('hunt_slice_yield'):
+            self.steps.append({'cycle': cycle, 'action': 'hunt_slice_yield',
+                               **report['hunt_slice_yield']})
             return False
         if report.get('objective_stage_complete'):
             self.steps.append({'cycle':cycle,'action':'objective_stage_complete',

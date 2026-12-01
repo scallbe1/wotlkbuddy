@@ -8,6 +8,15 @@ from wotlkbuddy.live.codec import ClientTelemetry, QuestRecord
 from wotlkbuddy.live.control import LiveControlError
 
 
+class HuntSliceExpired(LiveControlError):
+    """A bounded hunt yielded; carry live identity for safe session resumption."""
+
+    def __init__(self, guid, quest_id, message):
+        super().__init__(message)
+        self.guid = guid
+        self.quest_id = quest_id
+
+
 @dataclass
 class HuntTelemetry:
     capture: Callable[[], ClientTelemetry]
@@ -23,11 +32,11 @@ class HuntTelemetry:
     def guard(self, s: ClientTelemetry) -> None:
         if self.driver.emergency_stop_requested() or not self.driver.wow_is_foreground():
             raise LiveControlError('Escape pressed or WoW no longer has focus')
-        if self.now() - self.started > self.max_seconds:
-            raise LiveControlError('Quest combat time budget exhausted')
         if (s.truncated or s.player.guid != self.guid or s.player.dead or
                 s.resources is None or s.combat_target is None or s.mage_buffs is None):
             raise LiveControlError('Character/telemetry changed or died during combat')
+        if self.now() - self.started > self.max_seconds:
+            raise HuntSliceExpired(self.guid, self.quest_id, 'Quest combat time budget exhausted')
         # Do not abandon an active fight at arbitrary HP. Rest gates new pulls.
 
     def fresh(self, before: ClientTelemetry, delay: float = 0.15) -> ClientTelemetry:
