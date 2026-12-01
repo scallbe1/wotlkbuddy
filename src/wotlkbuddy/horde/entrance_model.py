@@ -27,6 +27,7 @@ class EntranceMemory:
     last_remaining: float | None = None
     pending_path: tuple = ()
     threat_edges: list = field(default_factory=list)
+    withdrawals: int = 0
 
     def reject(self,start,end,approach_start=None):
         if start.distance_to(end)>.2:
@@ -162,6 +163,64 @@ def nearby_selected_target(state, targets, where, memory):
     return target
 
 
+def withdrawal_route(nav,where,memory,hazards):
+    """Return to measured approach ground using a newly validated route."""
+    origin=where.position
+    if memory.map_id!=where.map_id or memory.withdrawals>=2:
+        return ()
+    for point in reversed(memory.reached):
+        if not 5<=origin.distance_to(point)<=45:
+            continue
+        if point.distance_to(memory.target)<origin.distance_to(memory.target)+3:
+            continue
+        path=verified_path(nav,where.map_id,origin,point)
+        if (path and path_length(path)<=65 and
+                path_avoids_pack(path,hazards,radius=15.) and
+                not route_reuses_collision(path,memory.blocked_edges)):
+            return path
+    return ()
+
+
+def withdraw_entrance(terrain,state,where,*,routes,world_position,navigate,nav,driver,awareness,rows,log):
+    """Bounded out-of-combat withdrawal; keep the required spawn committed."""
+    from wotlkbuddy.horde.hunt_retry import tactical_navigate
+    from wotlkbuddy.live.world_position import passive_creature, observed_race_token
+    memory=terrain.entrance
+    if memory is None or memory.entry not in driver.active_quest_entries or state.player.in_combat:
+        return False
+    race=observed_race_token(state)
+    hazards=list(rejected_route_hazards(driver,where.map_id))
+    hazards.extend(m.position for m in rows if m.health!=0 and
+                   not passive_creature(m,race_token=race))
+    path=withdrawal_route(nav,where,memory,hazards)
+    if not path:
+        return False
+    current=awareness.capture()
+    awareness._guard(current,state.player.guid)
+    _,measured=world_position(current)
+    if current.player.in_combat or measured.map_id!=where.map_id or measured.position.distance_to(where.position)>1.5:
+        return True
+    memory.withdrawals+=1
+    memory.pending_path=()
+    log(f'Committed assault: withdrawing {path_length(path):.1f}y to previously traversed ground; retaining entry {memory.entry}')
+    try:
+        result=tactical_navigate(driver,navigate,current,path[-1],path,'retreat')
+    except LiveControlError as exc:
+        if not recoverable_hunt_failure(exc):
+            raise
+        log('Committed assault: withdrawal interrupted; reobserving before retry')
+        return True
+    awareness._guard(result,state.player.guid)
+    _,actual=world_position(result)
+    if actual.map_id!=where.map_id:
+        raise LiveControlError('Map changed during tactical withdrawal')
+    if not result.player.in_combat and actual.position.distance_to(path[-1])<=3:
+        terrain.remember(actual)
+        memory.offered.clear()
+        routes.force_spawn_search=False
+    return True
+
+
 def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,log):
     """None = not applicable; True = handled movement; False = try the pull."""
     entries=getattr(driver,'active_quest_entries',())
@@ -182,6 +241,9 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
     if targets:
         safe=[m for m in targets if not recent_rejection(driver,where,m)]
         if not safe:
+            if withdraw_entrance(terrain,state,where,routes=routes,world_position=world_position,
+                    navigate=navigate,nav=nav,driver=driver,awareness=awareness,rows=rows,log=log):
+                return True
             terrain.suspend_entrance()
             memo=getattr(driver,'rejected_encounters',{})
             blockers=tuple((mid,guid,pos) for (mid,guid),(pos,_) in memo.items()
@@ -315,6 +377,8 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
             f'expected z={point.z:.2f}, measured z={actual.z:.2f}; corridor marked blocked')
     else:
         memory.pending_path=(actual.position,*path[path.index(point)+1:])
+        if not memory.reached:
+            memory.reached.append(origin)
         memory.reached.append(actual.position)
         del memory.reached[:-24]
         terrain.remember(actual)
