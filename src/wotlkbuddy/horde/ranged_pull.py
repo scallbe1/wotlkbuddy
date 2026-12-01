@@ -1,9 +1,24 @@
 """Conservative long-range navigation clearance and stationary target facing."""
-from math import atan2, hypot, isfinite
+from math import atan2, ceil, hypot, isfinite
 from time import sleep as real_sleep
 
+from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 from wotlkbuddy.live.world_travel import _TURN_CALIBRATIONS, _angle
+
+
+def short_path_clear(nav, map_id, path):
+    """Check real route legs using the native short-segment raycast contract."""
+    for a,b in zip(path,path[1:]):
+        dx,dy,dz=b.x-a.x,b.y-a.y,b.z-a.z
+        steps=max(1,ceil(hypot(dx,dy)/2.5),ceil(abs(dz)/1.8))
+        start=a
+        for i in range(1,steps+1):
+            point=b if i==steps else Vec3(a.x+dx*i/steps,a.y+dy*i/steps,a.z+dz*i/steps)
+            if not nav.segment_clear(map_id,start,point):
+                return False
+            start=point
+    return True
 
 
 def ranged_approach_clear(nav, map_id, start, end):
