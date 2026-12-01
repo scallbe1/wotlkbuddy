@@ -40,14 +40,15 @@ def test_both_phases_share_recovery_and_do_not_advance_on_error(mode,monkeypatch
                         'recovery': {'status': 'combat_cleared'}}]
 
 
-def test_recovery_budget_propagates_original_error():
-    s = session()
+def test_prior_recoveries_do_not_exhaust_session_budget(monkeypatch):
+    monkeypatch.setattr('wotlkbuddy.horde.session_controller.capture_monitor',
+                        lambda _:NS(truncated=False,player=NS(guid='player')))
+    s = session(recover=Mock(return_value={'status':'combat_cleared'}))
     s.recoveries = 3
-    error = LiveControlError('failed')
-    with pytest.raises(LiveControlError) as caught:
-        s.recover_phase(error, 1)
-    assert caught.value is error
-    s.recover.assert_not_called()
+    s.aggro_recoveries = 5
+    s.recover_phase(LiveControlError('failed'), 1)
+    s.recover.assert_called_once()
+    assert s.aggro_recoveries == 6
 
 
 def test_training_level_is_shared_with_next_phase():
@@ -205,3 +206,42 @@ def test_hunt_timeout_does_not_resume_unsafe_state(monkeypatch, guid, focus):
     with pytest.raises(LiveControlError, match='Unsafe live state'):
         s.guarded_phase('objectives', 1)
     s.recover.assert_not_called()
+
+
+@pytest.mark.parametrize('dead,combat,expected',[(True,False,'death_recovery'),
+                                                  (False,True,'aggro_recovery')])
+def test_supervisor_routes_arbitrary_phase_interruption_by_live_state(monkeypatch,dead,combat,expected):
+    import wotlkbuddy.horde.session_controller as controller
+    first=NS(truncated=False,player=NS(guid='player',dead=False,in_combat=False))
+    after=NS(truncated=False,player=NS(guid='player',dead=dead,in_combat=combat))
+    monkeypatch.setattr(controller,'capture_monitor',Mock(side_effect=[first,after,after]))
+    monkeypatch.setattr(controller,'WindowsKeyboard',lambda:NS(
+        emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True))
+    s=session(progress=Mock(side_effect=LiveControlError('new unclassified action error')),
+              recover=Mock(return_value={'status':'resurrected' if dead else 'combat_cleared'}))
+    s.identity['guid']='player'
+    assert s.guarded_phase('objectives',1) is None
+    assert s.steps[-1]['action']==expected
+    from wotlkbuddy.horde.session_supervisor import SupervisedInterruption
+    assert isinstance(s.recover.call_args.kwargs['original_error'],SupervisedInterruption)
+
+
+def test_supervisor_waits_for_focus_and_fresh_telemetry_without_input():
+    from wotlkbuddy.horde.session_supervisor import observe_owner
+    from wotlkbuddy.live.capture import TransientFrameUnavailable
+    keyboard=NS(emergency_stop_requested=lambda:False,
+                wow_is_foreground=Mock(side_effect=[False,True,True]))
+    state=NS(truncated=False,player=NS(guid='player'))
+    capture=Mock(side_effect=[TransientFrameUnavailable('frame missing'),state])
+    sleeps=[]
+    assert observe_owner(identity={'guid':'player'},capture=capture,keyboard=keyboard,
+                         expired=lambda:False,sleep=sleeps.append) is state
+    assert sleeps==[1.,1.] and capture.call_count==2
+
+
+def test_supervisor_never_switches_character():
+    from wotlkbuddy.horde.session_supervisor import observe_owner,SessionIdentityChanged
+    keyboard=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
+    with pytest.raises(SessionIdentityChanged):
+        observe_owner(identity={'guid':'player'},capture=lambda:NS(truncated=False,
+            player=NS(guid='other')),keyboard=keyboard,expired=lambda:False,sleep=lambda _:None)
