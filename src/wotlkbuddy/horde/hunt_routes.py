@@ -1,7 +1,7 @@
 """Choose alternate quest hunting approaches around recently observed packs."""
 from math import atan2, cos, sin, pi, hypot, isfinite
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, MovementInterrupted, TargetInterrupted
 from wotlkbuddy.live.world_travel import validate_nav_path
 from wotlkbuddy.horde.route_diagnostics import DetourDiagnostics, planning_status, xyz
 
@@ -22,7 +22,7 @@ def encounter_displaced_route(reason):
 
 
 def recoverable_hunt_failure(reason):
-    return turn_feedback_failed(reason) or any(marker in str(reason).lower() for marker in (
+    return isinstance(reason,(MovementInterrupted,TargetInterrupted)) or turn_feedback_failed(reason) or any(marker in str(reason).lower() for marker in (
         'combat or death present; navigation is not a combat routine',
         'unsafe encounter:', 'possible pack', 'height/floor',
         'different heights/floors', 'no forward progress',
