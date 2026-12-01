@@ -18,7 +18,7 @@ from wotlkbuddy.live.transport_route import TransportRequired
 from wotlkbuddy.live.transport_plan import elevator_source
 from wotlkbuddy.horde.transport_visit import walk_with_elevator
 from wotlkbuddy.live.world_position import verified_live_position
-from wotlkbuddy.live.world_travel import validate_nav_path, follow_world_path
+from wotlkbuddy.live.world_travel import validate_nav_path, follow_world_path, report_needs_replan
 from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.horde.dialog_cleanup import dismiss_quest_dialog
 from wotlkbuddy.horde.return_turnin import encounter_route_failure, height_route_failure
@@ -343,7 +343,7 @@ def visit_npc(
                     if reason == 'World navigation time limit reached':
                         raise PatrolTravelTimeout(reason)
                 blocked=unsafe_route_encounter(reason)
-                encounter=blocked or encounter_route_failure(reason) or (encounter_replans == 0 and bounded_position_jump(reason))
+                encounter=blocked or report_needs_replan(result) or encounter_route_failure(reason) or (encounter_replans == 0 and bounded_position_jump(reason))
                 if not encounter and not height_route_failure(reason):
                     raise LiveControlError(f'NPC visit to {npc_name} stopped: {reason}')
                 state,measured=confirm_stopped_position(sample,sleep,reason)

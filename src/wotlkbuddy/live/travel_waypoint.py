@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import atan2, hypot, pi
 
-from wotlkbuddy.live.control import LiveControlError, MovementInterrupted
+from wotlkbuddy.live.control import LiveControlError, MovementInterrupted, TurnInterrupted
 
 
 @dataclass
@@ -91,7 +91,7 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
                     'fresh Detour replan required')
             delta_actual = _angle(released[1].facing_rad - before.facing_rad)
             if abs(delta_actual) < 0.035 or delta_actual * delta < -0.025:
-                raise MovementInterrupted('Turn key did not rotate toward waypoint')
+                raise TurnInterrupted('Turn key did not rotate toward waypoint')
             if _distance_xy(before.position, released[1].position) > 2:
                 if ghost_only and recover_collision('terrain slide during ghost turn'):
                     return True

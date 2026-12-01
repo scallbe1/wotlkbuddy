@@ -12,14 +12,14 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.codec import TelemetryError
 
-from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
+from wotlkbuddy.live.world_travel import report_needs_replan, follow_world_path, validate_nav_path
 from wotlkbuddy.horde.resurrection_site import (
     APPROACH_DISTANCE, MAX_RECLAIM_THREATS, acceptable_site, approach_path, alternate_approach_path, clearance,
     in_reclaim_ring, local_reclaim_threats, plan_resurrection_sites,
     watch_reclaim_window, reclaim_window_ok, reclaim_escape_path)
 
 
-def _ghost_terrain_failure(reason):
+def _ghost_terrain_failure(reason,report=None):
     partial_replan = ('Backtracked but fresh Detour route unavailable:' in reason and
         any(marker in reason for marker in ('partial path', 'no usable bounded waypoint path',
             'route starts away from the verified player position',
@@ -28,7 +28,7 @@ def _ghost_terrain_failure(reason):
         'height/floor', 'No forward progress', 'Measured movement disagrees with client facing',
         'Movement diverged from waypoint', 'Unexpected player displacement during turn',
         'ghost terrain slide', 'ghost movement diverged', 'no forward progress during continuous ghost'))
-    return terrain_failure, partial_replan
+    return terrain_failure or report_needs_replan(report), partial_replan
 
 
 def wait_death_transition(*, observe, guard, predicate, seconds, now, sleep, log):
@@ -383,7 +383,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                     breadcrumbs.extend(path)
                     return True
                 reason = travel.stopped_reason
-                terrain_failure, partial_replan = _ghost_terrain_failure(reason)
+                terrain_failure, partial_replan = _ghost_terrain_failure(reason,travel)
                 if not terrain_failure:
                     raise LiveControlError(label+' navigation stopped: '+reason)
                 measured = ghost_position().position

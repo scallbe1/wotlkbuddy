@@ -16,7 +16,8 @@ from weakref import WeakKeyDictionary
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.travel_activity import TravelInput
-from wotlkbuddy.live.control import KeyboardDriver, LiveControlError, _MOVEMENT_SCANCODES
+from wotlkbuddy.live.control import (KeyboardDriver, LiveControlError, _MOVEMENT_SCANCODES,
+    TaskInterrupted, MovementInterrupted, TurnInterrupted, TargetInterrupted)
 from wotlkbuddy.live.world_position import WorldPosition
 
 
@@ -154,6 +155,32 @@ def alternate_wall_route(start,destination,*,replan_path,blocked_edges,
     return None
 
 
+def interruption_kind(exc, keyboard=None):
+    if isinstance(exc, TurnInterrupted):
+        if keyboard is not None:
+            invalidate_turn_cache(keyboard)
+        return 'turn'
+    if isinstance(exc, MovementInterrupted):
+        return 'movement'
+    if isinstance(exc, TargetInterrupted):
+        return 'target'
+    if isinstance(exc, TaskInterrupted):
+        return 'task'
+    return None
+
+
+def report_needs_replan(report):
+    """Typed movement/target failures require a fresh route, never old input."""
+    return getattr(report,'interruption',None) in ('turn','movement','target')
+
+
+def invalidate_turn_cache(keyboard):
+    try:
+        _TURN_CALIBRATIONS.pop(keyboard,None)
+    except TypeError:
+        pass
+
+
 @dataclass(frozen=True)
 class WorldTravelReport:
     character: str
@@ -168,6 +195,7 @@ class WorldTravelReport:
     distance_remaining_xy: float
     recovery_attempts: int = 0
     recovery_strafes: int = 0
+    interruption: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -266,7 +294,7 @@ def follow_world_path(
                                  (world0.x,world0.y,world0.z),
                                  (state.world.x,state.world.y,state.world.z),
                                  str(exc), _distance_xy(state.world.position, state.waypoints[-1]),
-                                 state.recoveries, state.strafes)
+                                 state.recoveries, state.strafes, interruption_kind(exc,keyboard))
     return WorldTravelReport(player.name, state.world.map_id, len(state.waypoints)-1,
                              state.reached, state.moves, state.turns,
                              (world0.x,world0.y,world0.z),

@@ -221,3 +221,28 @@ def test_turn_recovery_does_not_swallow_focus_loss():
     travel=Mock(side_effect=LiveControlError('Escape pressed or WoW lost focus'))
     with pytest.raises(LiveControlError,match='lost focus'):
         travel_with_turn_recovery(travel,[],keyboard=Mock())
+
+
+@pytest.mark.parametrize('kind',['turn','movement','target'])
+def test_typed_navigation_failure_replans_without_matching_text(kind):
+    initial,args=context(Vec3(0,0,0))
+    target=Vec3(40,0,0)
+    args['nav'].find_path.return_value=[Vec3(0,0,0),target]
+    args['fresh'].return_value=initial
+    args['travel'].side_effect=[
+        NS(stopped_reason='arbitrary diagnostic',interruption=kind),
+        NS(stopped_reason='complete')]
+    assert navigate_hunt(initial,target,**args) is initial
+    assert args['nav'].find_path.call_count==2
+
+
+def test_typed_report_preserves_failure_category_and_invalidates_turn_cache():
+    from wotlkbuddy.live.control import TurnInterrupted
+    from wotlkbuddy.live.world_travel import interruption_kind,report_needs_replan,_TURN_CALIBRATIONS
+    key=Mock()
+    _TURN_CALIBRATIONS[key]=('character',0,-1,3.04)
+    kind=interruption_kind(TurnInterrupted('new wording'),key)
+    assert kind=='turn'
+    assert key not in _TURN_CALIBRATIONS
+    assert report_needs_replan(NS(interruption=kind))
+    assert not report_needs_replan(NS(interruption=interruption_kind(LiveControlError('focus lost'))))
