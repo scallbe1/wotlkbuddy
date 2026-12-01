@@ -102,15 +102,26 @@ def choose_route(nav,where,memory,check):
     return min(candidates,key=path_length,default=())
 
 
+def access_sections(path):
+    """Describe consecutive mesh legs by cumulative distance and grade."""
+    sections=[]
+    distance=0.
+    for a,b in zip(path,path[1:]):
+        run=((b.x-a.x)**2+(b.y-a.y)**2)**.5
+        length=a.distance_to(b)
+        distance+=length
+        grade=(b.z-a.z)/max(run,.01)
+        sections.append((distance,b,grade))
+    return sections
+
+
 def next_stage(path,target):
     """Advance along the connected route, including bends away from the target."""
-    distance=0.
     chosen=None
-    for a,b in zip(path,path[1:]):
-        distance+=a.distance_to(b)
+    for distance,b,grade in access_sections(path):
         if b.distance_to(target)<2.5:
             break
-        if distance>10:
+        if distance>10 or (chosen is not None and abs(grade)>.35):
             break
         if path[0].distance_to(b)>=1.8:
             chosen=b

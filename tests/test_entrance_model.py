@@ -140,3 +140,13 @@ def test_tactical_veto_expires_without_poisoning_physical_memory(monkeypatch):
     clock[0]=131.
     assert not memory.avoidance_edges()
     assert not memory.threat_edges
+
+
+def test_access_sections_follow_mesh_not_direct_bearing():
+    from wotlkbuddy.horde.entrance_model import access_sections,next_stage
+    path=(Vec3(0,0,0),Vec3(3,0,0),Vec3(3,3,2),Vec3(3,6,4),Vec3(0,9,4))
+    sections=access_sections(path)
+    assert sections[1][2]>0.35
+    assert sections[-1][0]>path[0].distance_to(path[-1])
+    assert next_stage(path,path[-1])==path[1]
+    assert next_stage(path[1:],path[-1])==path[2]
