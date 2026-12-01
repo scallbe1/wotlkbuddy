@@ -3,12 +3,12 @@ from time import sleep as real_sleep
 from wotlkbuddy.live.control import LiveControlError
 
 MAGE_ACTIONS=('Fireball','Frostbolt','Frost Nova','Polymorph','Fire Blast',
-              'Arcane Intellect','Frost Armor','Conjure Food','Conjure Water')
+              'Arcane Intellect','Frost Armor')
 FROST_REQUIRED_LEVELS={'Frostbolt':4,'Frost Nova':10}
 ESSENTIAL_REQUIRED_LEVELS={**FROST_REQUIRED_LEVELS,'Fire Blast':6,'Polymorph':8}
 MAGE_MIN_LEVEL = {
     'Fireball': 1, 'Frost Armor': 1, 'Frostbolt': 4,
-    'Conjure Water': 4, 'Fire Blast': 6, 'Conjure Food': 6,
+    'Fire Blast': 6,
     'Polymorph': 8, 'Arcane Intellect': 8, 'Frost Nova': 10,
 }
 
@@ -26,8 +26,9 @@ def cleanup_plan(rows,bound):
             continue
         keep[name]=button
     return [(b,sid,name) for b,kind,sid,name in rows
-            if kind=='spell' and (name not in MAGE_ACTIONS or
-                (keep.get(name)!=b and keep.get(name) in bound))]
+            if (kind=='spell' and (name not in MAGE_ACTIONS or
+                (keep.get(name)!=b and keep.get(name) in bound))) or
+                (kind=='fooddrink' and sid>0)]
 
 
 def verified_empty(state,button):
