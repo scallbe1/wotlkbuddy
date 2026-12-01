@@ -170,8 +170,8 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
             nav is None or state.player.in_combat):
         return None
     if terrain.entrance is not None and terrain.entrance.entry!=entries[0]:
-        terrain.entrance=None
-    if routes.route_replans<2 and terrain.failures<2 and terrain.entrance is None:
+        terrain.suspend_entrance()
+    if routes.route_replans<2 and terrain.failures<2 and terrain.entrance is None and not any(key[1]==entries[0] for key in terrain.entrance_archive):
         return None
     _,where=world_position(state)
     origin=where.position
@@ -182,7 +182,7 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
     if targets:
         safe=[m for m in targets if not recent_rejection(driver,where,m)]
         if not safe:
-            terrain.entrance=None
+            terrain.suspend_entrance()
             memo=getattr(driver,'rejected_encounters',{})
             blockers=tuple((mid,guid,pos) for (mid,guid),(pos,_) in memo.items()
                 if mid==where.map_id and any(pos.distance_to(t.position)<=16 for t in targets))
@@ -192,7 +192,8 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
         targets=safe
     memory=terrain.entrance
     if memory and (memory.map_id!=where.map_id or memory.entry!=entries[0]):
-        terrain.entrance=memory=None
+        terrain.suspend_entrance()
+        memory=None
     nearby = nearby_selected_target(state, targets, where, memory) if not routes.force_spawn_search else None
     target=nearby or next((m for m in targets if memory and m.guid==memory.guid),None)
     if target is None and targets:
@@ -203,8 +204,13 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
         return None
     awareness._guard(state,state.player.guid)
     if memory is None or memory.guid!=target.guid or memory.target.distance_to(target.position)>5:
-        memory=EntranceMemory(where.map_id,target.entry,target.guid,target.position)
-        terrain.entrance=memory
+        terrain.suspend_entrance()
+        memory=terrain.resume_entrance(where.map_id,target.entry,target.guid,target.position,origin)
+        if memory is None:
+            memory=EntranceMemory(where.map_id,target.entry,target.guid,target.position)
+            terrain.entrance=memory
+        else:
+            log(f'Entrance model: resumed measured approach history ({len(memory.reached)} confirmed positions)')
         log(f'Entrance model: tracking required entry {target.entry} {target.guid} at '
             f'XYZ ({target.position.x:.2f},{target.position.y:.2f},{target.position.z:.2f})')
     else:
@@ -310,6 +316,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
     else:
         memory.pending_path=(actual.position,*path[path.index(point)+1:])
         memory.reached.append(actual.position)
+        del memory.reached[:-24]
         terrain.remember(actual)
         log(f'Entrance model: confirmed XYZ ({actual.x:.2f},{actual.y:.2f},{actual.z:.2f})')
     terrain.failures=0

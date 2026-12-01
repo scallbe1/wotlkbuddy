@@ -1,6 +1,7 @@
 """Retreat from repeated targeting trouble using measured hunt breadcrumbs."""
 from dataclasses import dataclass, field
 from math import cos, sin, pi
+from time import monotonic
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.world_position import passive_creature, observed_race_token
 
@@ -16,6 +17,39 @@ class HuntTerrain:
     failures: int = 0
     retreats: int = 0
     entrance: object | None = None
+    entrance_archive: dict = field(default_factory=dict)
+
+    def suspend_entrance(self):
+        """Remember measured approach history, without asserting guards remain dead."""
+        memory=self.entrance
+        if memory is None:
+            return
+        key=(memory.map_id,memory.entry,memory.guid)
+        self.entrance_archive[key]=(monotonic(),memory)
+        self.entrance=None
+        while len(self.entrance_archive)>12:
+            oldest=min(self.entrance_archive,key=lambda k:self.entrance_archive[k][0])
+            del self.entrance_archive[oldest]
+
+    def resume_entrance(self,map_id,entry,guid,target,origin):
+        """Restore only recent history for the same live spawn and map."""
+        key=(map_id,entry,guid)
+        record=self.entrance_archive.pop(key,None)
+        if record is None:
+            return None
+        stamp,memory=record
+        age=monotonic()-stamp
+        if age>300 or memory.target.distance_to(target)>5:
+            return None
+        if memory.pending_path and (memory.pending_path[0].distance_to(origin)>3 or
+                                    memory.target.distance_to(target)>2):
+            memory.pending_path=()
+        if age>60:
+            memory.offered.clear()
+        memory.target=target
+        memory.avoidance_edges()
+        self.entrance=memory
+        return memory
 
     def remember(self, where):
         if not self.anchors or self.anchors[-1][1].distance_to(where.position)>=5:
