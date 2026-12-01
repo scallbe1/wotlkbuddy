@@ -32,6 +32,9 @@ def guard_interaction_aggro(state, *, owner, driver, capture, log):
 
 
 def recoverable_aggro_error(exc):
+    from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
+    if isinstance(exc, HuntSliceExpired):
+        return True
     text=str(exc)
     return any(marker in text for marker in (
         'Aggro began during verified NPC interaction',
