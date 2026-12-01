@@ -206,16 +206,27 @@ def _horde_mage_plan(args: argparse.Namespace) -> None:
           file=sys.stderr)
 
 
-def _native_phase_status(args, driver, phase: str, quest_id: int = 0) -> None:
-    if args.no_hud:
-        return
-    if phase not in ('idle','hunt','turnin','quests','train','gear','vendor'):
-        raise ValueError('Invalid fixed native HUD phase')
-    if not 0 <= quest_id <= 999999:
-        raise ValueError('Invalid native HUD quest ID')
-    driver.chat(f'/wbtgoal {quest_id}')
-    driver.chat(f'/wbtphase {phase}')
-
+def _record_turnin_audit(report, cap, quest_profile):
+    snapshot = cap()
+    history = dict(snapshot.quest_completions)
+    journal = {q.quest_id: q for q in snapshot.quests}
+    # Distinguish a previously completed quest from a still
+    # active ready quest, and from an *unknown* disappearance.
+    # Never invent completion based on absence from the journal.
+    quest_ids = tuple(dict.fromkeys(
+        step.quest_id for step in quest_profile.steps
+        if step.kind == 'turnin' and step.supported))
+    report['turnin_audit'] = {
+        str(qid): {
+            'in_journal': qid in journal,
+            'journal_complete': (
+                journal[qid].complete if qid in journal else None),
+            'server_history_complete': history.get(qid),
+        } for qid in quest_ids
+        if qid in journal or qid in history}
+    report['turnin_status'] = (
+        'no_ready_active_quest; unknown history is not a '
+        'safe reason to retry a reward')
 
 
 def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
@@ -287,8 +298,15 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     first, driver, pid, world = startup.first, startup.driver, startup.pid, startup.world
     needs_recovery = startup.needs_recovery
 
-    from functools import partial
-    set_native_status = partial(_native_phase_status, args, driver)
+    def set_native_status(phase: str, quest_id: int = 0) -> None:
+        if args.no_hud:
+            return
+        if phase not in ('idle','hunt','turnin','quests','train','gear','vendor'):
+            raise ValueError('Invalid fixed native HUD phase')
+        if not 0 <= quest_id <= 999999:
+            raise ValueError('Invalid native HUD quest ID')
+        driver.chat(f'/wbtgoal {quest_id}')
+        driver.chat(f'/wbtphase {phase}')
 
     report = {}
     from wotlkbuddy.horde.session_inventory import SessionInventory, bind_encounter_loot
@@ -408,26 +426,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                         if upgraded:
                             report['equipped_item_ids'] = tuple(upgraded)
             if args.only == 'turnin' and not delivered_ready_quest:
-                snapshot = cap()
-                history = dict(snapshot.quest_completions)
-                journal = {q.quest_id: q for q in snapshot.quests}
-                # Distinguish a previously completed quest from a still
-                # active ready quest, and from an *unknown* disappearance.
-                # Never invent completion based on absence from the journal.
-                quest_ids = tuple(dict.fromkeys(
-                    step.quest_id for step in quest_profile.steps
-                    if step.kind == 'turnin' and step.supported))
-                report['turnin_audit'] = {
-                    str(qid): {
-                        'in_journal': qid in journal,
-                        'journal_complete': (
-                            journal[qid].complete if qid in journal else None),
-                        'server_history_complete': history.get(qid),
-                    } for qid in quest_ids
-                    if qid in journal or qid in history}
-                report['turnin_status'] = (
-                    'no_ready_active_quest; unknown history is not a '
-                    'safe reason to retry a reward')
+                _record_turnin_audit(report, cap, quest_profile)
             if args.only in ('all', 'objectives', 'collect', 'objects') and not delivered_ready_quest:
                 from wotlkbuddy.horde.session_objectives import execute_active_objective
                 execute_active_objective(
