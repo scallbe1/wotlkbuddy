@@ -100,12 +100,21 @@ class KeyboardQuestInput:
         self.keyboard = WindowsKeyboard()
         self.interact_key = interact_key
         self.native_hud_enabled = True
+        self.linked_combat_memory = {}
         # Exact names from profile data are an acquisition hint, not authorization.
         self.defeated_corpses = {}
         self.finished_corpses = set()
         self.seen_kill_events = set()
         self.corpse_missing_since = {}
         self.retired_corpses = set()
+
+    @property
+    def linked_fight(self):
+        return self.linked_combat_memory.get('fight')
+
+    @linked_fight.setter
+    def linked_fight(self,value):
+        self.linked_combat_memory['fight']=value
 
     def wow_is_foreground(self) -> bool:
         return self.keyboard.wow_is_foreground()
