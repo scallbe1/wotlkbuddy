@@ -4,7 +4,7 @@ from __future__ import annotations
 from functools import partial
 
 from wotlkbuddy.live.codec import ClientTelemetry
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetInterrupted
 
 
 def quest_credit_advanced(snapshot: ClientTelemetry, *, previous_credit, objective_index, qlog) -> bool:
@@ -109,7 +109,7 @@ def observe_cast(s, *, action, target_guid, fresh):
             break
         s = fresh(s, min(.20, max(.06, remaining/1000.0)))
     else:
-        raise LiveControlError('Cast did not complete within bounded observation')
+        raise CombatInterrupted('Cast did not complete within bounded observation')
     return s
 
 
@@ -149,7 +149,7 @@ def confirm_lost_target(s, *, collect_items, target_guid, expected, driver,
             return s
         if attempt < 4:
             s = fresh(s, 0.8)
-    raise LiveControlError(
+    raise TargetInterrupted(
         f'Target changed while casting ({target_guid} -> '
         f'{s.player.target_guid or "<none>"}) without confirmed '
         'quest kill credit; no further spells sent')
@@ -214,12 +214,12 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
     """Execute one bounded fight with explicit evidence and recovery callbacks."""
     from wotlkbuddy.horde.combat import UnhittableMobError
     if s.mage_buffs.knows_fireball is not True:
-        raise LiveControlError('Fireball is not confirmed learned; Mage spell driver cannot fire')
+        raise CombatInterrupted('Fireball is not confirmed learned; Mage spell driver cannot fire')
     t = s.combat_target
     if not t or t.entry_id != expected or not t.attackable or t.dead or t.health == 0:
-        raise LiveControlError('Target entry/hostility mismatch; refusing to attack')
+        raise TargetInterrupted('Target entry/hostility mismatch; refusing to attack')
     if t.fireball_in_range is not True:
-        raise LiveControlError('Fireball range not confirmed; move closer before attacking')
+        raise TargetInterrupted('Fireball range not confirmed; move closer before attacking')
     target_guid = s.player.target_guid
     log(f'Engaging verified creature entry {expected}, GUID {target_guid}')
     credit_advanced = partial(quest_credit_advanced, previous_credit=previous_credit,
@@ -258,7 +258,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
         if s.resources.mana < 20:
             if s.player.in_combat:
                 return recover(s)
-            raise LiveControlError('Insufficient mana for another Fireball; recovery needed')
+            raise CombatInterrupted('Insufficient mana for another Fireball; recovery needed')
         faced=reface_before_cast(s,driver,guard,target_guid,expected)
         if faced is None:
             return resolve_interrupted_target(fresh(s), recover=recover, confirm=confirm)
@@ -308,7 +308,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
             if s.player.in_combat:
                 if unchanged>=2:
                     log(f'Combat recovery: {target_guid} stopped taking damage; possible evade, resist or blocked line of sight; reassessing active attackers')
-                    raise LiveControlError(
+                    raise CombatInterrupted(
                         'Two Fireballs did not damage an actively '
                         'attacking mob; movement during combat unsafe')
                 continue
@@ -326,4 +326,4 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
         else:
             unchanged=0
             landed_damage = landed_damage or new.health < previous_health
-    raise LiveControlError('Exceeded bounded Fireball casts on one target')
+    raise CombatInterrupted('Exceeded bounded Fireball casts on one target')

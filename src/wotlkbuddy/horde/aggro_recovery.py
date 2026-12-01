@@ -1,6 +1,6 @@
 """Bounded live combat settlement before a continuous run abandons a phase."""
 from time import monotonic, sleep as real_sleep
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetInterrupted, SupplyInterrupted
 
 
 class NpcInteractionInterrupted(LiveControlError):
@@ -34,7 +34,7 @@ def guard_interaction_aggro(state, *, owner, driver, capture, log):
 def recoverable_aggro_error(exc):
     from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
     from wotlkbuddy.horde.session_supervisor import SupervisedInterruption
-    if isinstance(exc, (HuntSliceExpired,SupervisedInterruption)):
+    if isinstance(exc, (HuntSliceExpired,SupervisedInterruption,CombatInterrupted,TargetInterrupted,SupplyInterrupted)):
         return True
     text=str(exc)
     return any(marker in text for marker in (

@@ -37,6 +37,30 @@ class LiveControlError(RuntimeError):
     """Failed a live-control safety guard or Windows API call."""
 
 
+class TaskInterrupted(LiveControlError):
+    """An action failed; its goal may be retried from fresh observations."""
+
+
+class MovementInterrupted(TaskInterrupted):
+    """A movement attempt failed without authorizing an unsafe movement."""
+
+
+class TargetInterrupted(TaskInterrupted):
+    """The expected target or its eligibility could not be retained."""
+
+
+class CombatInterrupted(TaskInterrupted):
+    """A bounded combat action failed or needs reassessment."""
+
+
+class SupplyInterrupted(TaskInterrupted):
+    """A resource preparation attempt needs another strategy."""
+
+
+class InteractionInterrupted(TaskInterrupted):
+    """A verified NPC or inventory interaction needs fresh observations."""
+
+
 class KeyboardDriver(Protocol):
     """Testable boundary for Windows focus inspection and keyboard events."""
 

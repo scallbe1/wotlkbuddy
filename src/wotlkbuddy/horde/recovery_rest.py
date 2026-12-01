@@ -3,7 +3,7 @@ from time import sleep as real_sleep
 from wotlkbuddy.horde.resurrection_site import local_reclaim_threats,plan_rest_site
 from wotlkbuddy.horde.defense import defend_against_aggro
 from wotlkbuddy.horde.sustain import maintain_mage_supplies
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.world_travel import follow_world_path
 
 
@@ -73,7 +73,7 @@ def maintain_travel_buffs(*,state,capture,driver,log=lambda _:None,sleep=real_sl
             break
         if not getattr(state.mage_buffs,field):
             if field=='armor_active':
-                raise LiveControlError('Cannot confirm Frost Armor buff; stop before pulling')
+                raise SupplyInterrupted('Cannot confirm Frost Armor buff; stop before pulling')
             log('Arcane Intellect not verified after both cast methods; continue with verified resources, retry next phase')
     return state
 
@@ -206,7 +206,7 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
             name,field=missing[0]
             buff_attempts[field]=buff_attempts.get(field,0)+1
             if buff_attempts[field]>3:
-                raise LiveControlError(f'Could not verify self-buff {name} after three attempts; '
+                raise SupplyInterrupted(f'Could not verify self-buff {name} after three attempts; '
                     f'mana {state.resources.mana}/{state.resources.max_mana}; holding position')
             log(f'Restoring buff: {name} (attempt {buff_attempts[field]}/3)')
             state=restore_self_buff(state=state,capture=capture,driver=driver,
@@ -225,4 +225,4 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
         log(f'Waiting for recovery: HP {state.player.health}/{state.player.max_health}, '
             f'mana {state.resources.mana}/{state.resources.max_mana}, missing buffs {[name for name,_ in missing]}')
         sleep(2)
-    raise LiveControlError('Post-resurrection resources not restored within recovery budget')
+    raise SupplyInterrupted('Post-resurrection resources not restored within recovery budget')

@@ -11,7 +11,7 @@ from typing import Callable
 
 from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.live.codec import ClientTelemetry
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
 from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
 from wotlkbuddy.combat.frost_kite import reactive_control_and_kite
 
@@ -49,7 +49,7 @@ def fresh_defense(before: ClientTelemetry, delay: float=.15, *, guard, sleep, ca
         if state.sequence != before.sequence:
             return state
         sleep(.08)
-    raise LiveControlError('Defensive combat telemetry stalled')
+    raise CombatInterrupted('Defensive combat telemetry stalled')
 
 
 def defend_against_aggro(
@@ -102,7 +102,7 @@ def defend_against_aggro(
                     (verified_attacker(state) or fleeing_target(state,target_guid,target_entry))):
                 break
             if _acquire == max_acquire:
-                raise LiveControlError(
+                raise CombatInterrupted(
                     'Aggro persists but no exact living attacker could be verified')
             driver.chat('/targetenemy')
             state = fresh(state)
@@ -129,10 +129,10 @@ def defend_against_aggro(
             critical_logged = True
         t = state.combat_target
         if t.fireball_in_range is not True:
-            raise LiveControlError('Verified attacker is outside Fireball range; '
+            raise CombatInterrupted('Verified attacker is outside Fireball range; '
                                    'unsafe combat pursuit is unavailable')
         if state.mage_buffs is None or state.mage_buffs.knows_fireball is not True:
-            raise LiveControlError('Learned Fireball not verified during defense')
+            raise CombatInterrupted('Learned Fireball not verified during defense')
         before_hp=t.health
         from wotlkbuddy.combat.runtime import selected_action
         ability=selected_action(state)
@@ -160,7 +160,7 @@ def defend_against_aggro(
         else:
             # Compatibility only for older test/legacy input adapters.
             if state.resources.mana<20:
-                raise LiveControlError('Insufficient mana for defensive Fireball')
+                raise CombatInterrupted('Insufficient mana for defensive Fireball')
             cast=getattr(driver,'cast_fireball',None)
             if callable(cast):
                 cast(state)
@@ -179,7 +179,7 @@ def defend_against_aggro(
                 break
             state = fresh(state, min(.20, max(.06, remaining/1000.0)))
         else:
-            raise LiveControlError('Defensive cast did not complete')
+            raise CombatInterrupted('Defensive cast did not complete')
         for _impact in range(3):
             new = state.combat_target
             if (state.player.target_guid == target_guid and new and new.dead):
@@ -213,7 +213,7 @@ def defend_against_aggro(
         else:
             no_damage+=1
             if no_damage>=2:
-                raise LiveControlError(
+                raise CombatInterrupted(
                     'Two Fireballs failed to damage verified attacker; '
                     'aborting rather than casting indefinitely')
-    raise LiveControlError('Defensive fight cast limit reached')
+    raise CombatInterrupted('Defensive fight cast limit reached')
