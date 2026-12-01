@@ -115,6 +115,7 @@ def safe_sale_candidates(
         if protect_upgrades and item.equip_loc.startswith('INVTYPE_') and not state.gear_scan_complete:
             continue
         if item.quality == 0 or (item.quality==1 and item.equip_loc=='VENDOR_JUNK') or (
+                item.quality==2 and item.equip_loc=='VENDOR_RECIPE') or (
                 0 < item.quality <= 2 and item.equip_loc.startswith('INVTYPE_')
                 and item.equip_loc not in ('INVTYPE_BAG', 'INVTYPE_AMMO',
                                            'INVTYPE_QUIVER', 'INVTYPE_TABARD')):
