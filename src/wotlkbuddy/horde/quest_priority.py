@@ -240,6 +240,20 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
     return ranked
 
 
+def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=monotonic):
+    """Record temporary obstruction only for a live unfinished quest."""
+    if not isinstance(memory,dict):
+        return
+    quest=next((q for q in state.quests if q.quest_id==quest_id and not q.complete),None)
+    if quest is None:
+        return
+    from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter,capability_signature
+    duration=600. if isinstance(exc,CapabilityBlockedEncounter) else 120.
+    memory[(state.player.guid,quest_id)]=(now()+duration,state.player.level,
+        quest_progress(quest),capability_signature(state),deferral_evidence(state,exc))
+    log(f'Quest {quest_id}: temporary obstruction; deprioritized for {duration:.0f}s while other objectives are available')
+
+
 @contextmanager
 def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic,capture=None):
     """Remember only verified temporary hunt failures, not telemetry/focus errors.
@@ -264,13 +278,5 @@ def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic,
                 latest=capture()
                 if not latest.truncated and latest.player.guid==state.player.guid:
                     state=latest
-            quest=next((q for q in state.quests if q.quest_id==quest_id and not q.complete),None)
-            if quest is not None:
-                from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter,capability_signature
-                duration=600. if isinstance(exc,CapabilityBlockedEncounter) else 120.
-                record=(now()+duration,state.player.level,quest_progress(quest),
-                        capability_signature(state),deferral_evidence(state,exc))
-                memory[(state.player.guid,quest_id)]=record
-                log(f'Quest {quest_id}: temporary hunt obstruction; deprioritized for {duration:.0f}s while other objectives are available'
-                    + '; retry sooner on verified capability, resource or obstruction change')
+            remember_quest_deferral(state,quest_id,memory,exc,log=log,now=now)
         raise
