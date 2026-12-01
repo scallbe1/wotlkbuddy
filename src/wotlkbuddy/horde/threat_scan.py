@@ -272,6 +272,32 @@ def safe_departure(driver, origin, path_ahead, enemies, unknown):
     return True
 
 
+def blocked_caster_hazards(enemies,blocked_nearby,origin,path_ahead):
+    """A blocked firing line does not make a caster safe to walk past."""
+    blocked={guid for _,guid in blocked_nearby}
+    hazards=[]
+    for mob in enemies:
+        if mob.guid not in blocked or not mob_roles.is_caster(mob.entry):
+            continue
+        if abs(mob.position.z-origin.z)>6:
+            continue
+        radius=mob_roles.detection_yards(mob.entry) or mob_roles.default_detection_yards()
+        initial=hypot(mob.position.x-origin.x,mob.position.y-origin.y)
+        closest=distance_to_corridor(mob.position,origin,path_ahead)
+        if closest<=radius+2 and closest<initial-.5:
+            hazards.append(mob.position)
+    return hazards
+
+
+def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead):
+    from wotlkbuddy.horde.hunt_routes import remember_pack
+    from time import monotonic
+    hazards=blocked_caster_hazards(enemies,blocked_nearby,origin,path_ahead)
+    if hazards:
+        remember_pack(driver,hazards,monotonic())
+        raise LiveControlError('Unsafe encounter: route closes into unverified caster aggro range; seek a verified firing approach')
+
+
 def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,pack_positions,log,weak):
     distance,guid,entry=candidates[0]
     try:
@@ -518,10 +544,10 @@ def scan_and_clear_hostiles(
         remember_pack(driver,pack_positions,monotonic())
         raise LiveControlError('Possible pack behind cave bend; holding position rather than walking into multiple hostiles')
     if not candidates:
+        if awareness is not None:
+            reject_blocked_caster_route(driver,enemies,blocked_nearby,player_position.position,path_ahead)
         if weak and blocked_nearby:
             log('Weaker corridor pack behind geometry: advancing on verified route; defense armed')
-        # Restore a neutral target state, so subsequent quest drivers always
-        # reacquire their own exact GUID. The scan never attacks a neutral mob.
         if state.player.target_guid:
             driver.chat('/cleartarget')
             state=fresh(state)
@@ -591,7 +617,7 @@ def scan_and_clear_hostiles(
                 target.entry_id != chosen_entry or not target.attackable or
                 target.reaction is None or not 1 <= target.reaction <= 3 or
                 target.fireball_in_range is not True):
-            raise LiveControlError('Target changed while turning for ranged pull')
+            raise LiveControlError('Unsafe encounter: target changed while turning for ranged pull')
     assess=getattr(driver,'assess_pull',None)
     if callable(assess):
         state,plan=assess_corridor_pull(driver,assess,state)
