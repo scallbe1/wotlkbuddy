@@ -81,3 +81,31 @@ def test_unhittable_active_attacker_cannot_be_abandoned():
                            driver=Mock(), fresh=Mock(), clear_remaining_aggro=Mock(),
                            loot=Mock(), log=Mock())
     assert blocked.count == 0
+
+
+def test_required_manageable_pair_retries_locally_before_rejection():
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde.encounter import Enemy, PullPlan
+    from wotlkbuddy.horde.hunt_engagement import retry_local_pair
+    s=state()
+    s.player.health=s.player.max_health=177
+    s.player.level=10
+    s.player.dead=False
+    s.resources=NS(mana=486,max_mana=486)
+    s.combat_target.health=176
+    s.combat_target.reaction=2
+    s.combat_target.classification='normal'
+    chosen=Enemy('mob',123,'Captain',Vec3(27.5,0,0),9,'normal',176)
+    escort=Enemy('escort',124,'Escort',Vec3(28,2,0),8,'normal',156)
+    plan=PullPlan(False,(chosen,escort),'prefer isolated enemy; nearby linked group')
+    reposition=Mock(return_value=(s,True))
+    routes=HuntRouteState()
+    kwargs=dict(routes=routes,driver=NS(awareness=None),guard=Mock(),
+        reposition=reposition,world_position=lambda _:(42,NS(position=Vec3(0,0,0))),
+        clear_remaining_aggro=Mock(),capture=Mock(),log=Mock())
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,True)
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,True)
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,False)
+    assert [call.args[-1] for call in reposition.call_args_list]==[0,1]
+    assert all(call.kwargs=={'prefer_close':True} for call in reposition.call_args_list)
+    assert not routes.force_spawn_search and not routes.staging_visited
