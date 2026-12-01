@@ -83,9 +83,17 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
     from wotlkbuddy.live.world_position import verified_target_position
     from wotlkbuddy.navigation.proxy import NavigationProxy
     from pathlib import Path
-    cap = lambda: capture_monitor(args.monitor)
+    from wotlkbuddy.horde.session_supervisor import bind_session_owner, SessionIdentityChanged
+    def cap():
+        state=capture_monitor(args.monitor)
+        identity=getattr(args,'_session_identity',None)
+        if identity and not state.truncated:
+            bind_session_owner(identity,state)
+        return state
     try:
         first = cap()
+    except SessionIdentityChanged:
+        raise
     except Exception:
         if original_error is not None:
             raise original_error
