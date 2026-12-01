@@ -217,6 +217,32 @@ def weaker_corridor(state,enemies,unknown,pack_positions):
             and manageable_corridor_budget(state.player,state.resources,pack))
 
 
+def safe_departure(driver, origin, path_ahead, enemies, unknown):
+    """A retreat must increase clearance, not force a pull past a bend."""
+    if getattr(driver,'hunt_travel_kind',None)!='retreat' or not path_ahead or unknown:
+        return False
+    nearby=[e for e in enemies if e.position.distance_to(origin)<=35]
+    if not nearby:
+        return False
+    # Check the whole upcoming polyline, not a single endpoint or 2D radius.
+    for mob in nearby:
+        pos=mob.position
+        start=origin
+        initial=origin.distance_to(pos)
+        for end in path_ahead:
+            dx,dy,dz=end.x-start.x,end.y-start.y,end.z-start.z
+            norm=dx*dx+dy*dy+dz*dz
+            t=max(0.,min(1.,((pos.x-start.x)*dx+(pos.y-start.y)*dy+
+                             (pos.z-start.z)*dz)/norm)) if norm else 0.
+            closest=Vec3(start.x+t*dx,start.y+t*dy,start.z+t*dz)
+            if closest.distance_to(pos)<min(initial,24.)-.1:
+                return False
+            start=end
+        if path_ahead[-1].distance_to(pos)<initial+1.:
+            return False
+    return True
+
+
 def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,pack_positions,log,weak):
     distance,guid,entry=candidates[0]
     try:
@@ -358,6 +384,9 @@ def scan_and_clear_hostiles(
             remember_pack(driver,[m.position for m in urgent],monotonic())
             raise LiveControlError('Unsafe encounter: unclassified nearby object(s) on route: '+
                 ', '.join(f'{m.entry} {m.guid} faction={m.faction} level={m.level} {m.position.distance_to(origin):.1f}y' for m in urgent))
+        if safe_departure(driver,origin,path_ahead,enemies,unknown):
+            log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
+            return finish(state)
         for enemy in enemies:
             distance=enemy.position.distance_to(origin)
             corridor=distance_to_corridor(enemy.position,origin,path_ahead)
