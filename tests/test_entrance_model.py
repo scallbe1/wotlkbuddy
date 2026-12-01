@@ -150,3 +150,15 @@ def test_access_sections_follow_mesh_not_direct_bearing():
     assert sections[-1][0]>path[0].distance_to(path[-1])
     assert next_stage(path,path[-1])==path[1]
     assert next_stage(path[1:],path[-1])==path[2]
+
+
+def test_entrance_guard_clearance_prefers_outer_guard_over_boss():
+    from wotlkbuddy.horde.threat_scan import entrance_guard_order
+    origin=Vec3(0,0,0)
+    path=(Vec3(10,0,0),Vec3(10,10,3))
+    enemies=[NS(guid='boss',position=Vec3(10,10,3)),
+             NS(guid='outer',position=Vec3(5,0,0)),
+             NS(guid='inner',position=Vec3(10,5,1))]
+    rows=[(14,'boss',1),(11,'inner',2),(5,'outer',3)]
+    assert [row[1] for row in entrance_guard_order(NS(entrance_approach_guid='boss'),
+        rows,enemies,origin,path)]==['outer','inner','boss']

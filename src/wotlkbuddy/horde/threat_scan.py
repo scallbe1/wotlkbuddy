@@ -25,6 +25,35 @@ def entrance_scan_scope(driver, path_ahead, detection_yards, corridor_yards):
     return path_ahead,detection_yards,corridor_yards
 
 
+def entrance_guard_order(driver,candidates,enemies,origin,path):
+    """Prefer exterior defenders in route order over the required enemy."""
+    goal=getattr(driver,'entrance_approach_guid',None)
+    if not isinstance(goal,str):
+        return sorted(candidates,key=lambda row:(0,row[0]) if row[0]<=20 else (1,abs(row[0]-32)))
+    positions={m.guid:m.position for m in enemies}
+    def rank(row):
+        point=positions.get(row[1])
+        along=0.
+        best=float('inf')
+        progress=0.
+        start=origin
+        if point is not None:
+            for end in path:
+                dx,dy,dz=end.x-start.x,end.y-start.y,end.z-start.z
+                length=start.distance_to(end)
+                t=max(0.,min(1.,((point.x-start.x)*dx+(point.y-start.y)*dy+
+                                (point.z-start.z)*dz)/max(length**2,.001)))
+                projection=Vec3(start.x+t*dx,start.y+t*dy,start.z+t*dz)
+                gap=projection.distance_to(point)
+                if gap<best:
+                    best=gap
+                    along=progress+t*length
+                progress+=length
+                start=end
+        return row[1]==goal,along,row[0]
+    return sorted(candidates,key=rank)
+
+
 def reacquired_corridor_candidate(state,candidates):
     """An exact other observed corridor GUID may be a valid new pull."""
     return next((row for row in candidates if row[1]==state.player.target_guid
@@ -505,8 +534,7 @@ def scan_and_clear_hostiles(
     if state.resources.mana < 20:
         # Only require combat mana if there is a detected red mob ahead.
         raise LiveControlError('Mage lacks minimum mana to clear hostile travel path')
-    # Prefer a ranged opening, not the nearest melee-range enemy.
-    candidates.sort(key=(lambda row: (0,row[0]) if row[0]<=20 else (1,abs(row[0]-32))) if awareness is not None else None)
+    candidates=entrance_guard_order(driver,candidates,enemies,player_position.position,path_ahead) if awareness is not None else candidates
     state,chosen_guid,chosen_entry=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,
         fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak)
     if chosen_guid is None:
