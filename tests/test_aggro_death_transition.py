@@ -45,7 +45,7 @@ def test_recovery_passes_discovered_pid_to_both_facing_callbacks(monkeypatch):
     from wotlkbuddy.horde import interaction,defense,ranged_pull
     live=snapshot()
     safe=snapshot(combat=False)
-    pos=object()
+    pos=NS(map_id=0)
     target=object()
     seen=[]
     def player_position(s,*,pid=None):

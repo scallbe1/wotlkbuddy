@@ -214,6 +214,59 @@ SlashCmdList['WOTLKBUDDYBUYTHREAD'] = function(message)
 end
 -- END VERIFIED QUEST VENDOR PURCHASE
 
+-- BEGIN VERIFIED EQUIPMENT BINDING
+local function equipmentPopup()
+    local found=0
+    for i=1,(STATICPOPUP_NUMDIALOGS or 4) do
+        local popup=_G['StaticPopup' .. i]
+        local button=_G['StaticPopup' .. i .. 'Button1']
+        if popup and popup:IsShown() then
+            if found~=0 or i>4 or not button or not button:IsEnabled() or
+                    (popup.which~='EQUIP_BIND' and popup.which~='AUTOEQUIP_BIND') then
+                return -1
+            end
+            found=i
+        end
+    end
+    return found
+end
+do
+    local pendingEquipBind
+    local function safeEquipState()
+        return not UnitIsDeadOrGhost('player') and not UnitAffectingCombat('player') and
+            not (InCombatLockdown and InCombatLockdown())
+    end
+    local equipSlots={[1]=true,[3]=true,[5]=true,[6]=true,[7]=true,[8]=true,
+                      [9]=true,[10]=true,[15]=true,[16]=true}
+    SLASH_WOTLKBUDDYEQUIP1='/wbtequip'
+    SlashCmdList['WOTLKBUDDYEQUIP']=function(message)
+        local bag,slot,id,inv=string.match(message or '', '^(%d+) (%d+) (%d+) (%d+)$')
+        bag,slot,id,inv=tonumber(bag),tonumber(slot),tonumber(id),tonumber(inv)
+        if not bag or bag>4 or not slot or slot<1 or slot>36 or not id or id<1 or
+                id>99999999 or not equipSlots[inv] or not safeEquipState() or
+                equipmentPopup()~=0 or not GetContainerItemLink or not EquipItemByName then return end
+        local link=GetContainerItemLink(bag,slot)
+        if not link or tonumber(string.match(link,'item:(%d+)'))~=id then return end
+        local guid=UnitGUID('player')
+        if not guid then return end
+        pendingEquipBind={guid=guid,id=id,inv=inv,untilTime=GetTime()+20}
+        EquipItemByName(id,inv)
+    end
+    SLASH_WOTLKBUDDYEQUIPCONFIRM1='/wbtequipconfirm'
+    SlashCmdList['WOTLKBUDDYEQUIPCONFIRM']=function(message)
+        local index,id,inv=string.match(message or '', '^(%d+) (%d+) (%d+)$')
+        index,id,inv=tonumber(index),tonumber(id),tonumber(inv)
+        local pending=pendingEquipBind
+        if not pending or not index or index<1 or index>4 or pending.id~=id or
+                pending.inv~=inv or pending.guid~=UnitGUID('player') or
+                GetTime()>pending.untilTime or not safeEquipState() or
+                equipmentPopup()~=index then return end
+        pendingEquipBind=nil
+        _G['StaticPopup' .. index .. 'Button1']:Click()
+    end
+end
+-- END VERIFIED EQUIPMENT BINDING
+
 -- BEGIN VERIFIED EQUIPMENT REPAIR
 SLASH_WOTLKBUDDYREPAIR1 = '/wbtrepair'
 SlashCmdList['WOTLKBUDDYREPAIR'] = function(message)
@@ -1565,12 +1618,13 @@ local function tickData()
     end
     local mainGear = mainLink and armorInfo(mainLink) or nil
     local weaponSafe = not offLink and (not mainLink or (mainGear and mainGear.inv==16))
-    local bytes = 12
+    local bindPopup=equipmentPopup()
+    local bytes = 16
     for _, row in ipairs(rows) do bytes = bytes + string.len(row) + 1 end
     if gearComplete == 1 and payloadBytes + bytes <= CAPACITY - 20 then
         for _, row in ipairs(rows) do appendLine(row) end
         appendLine('Z\t1')
-        appendLine('WG\t' .. (weaponSafe and '1' or '0'))
+        appendLine('WG\t' .. (weaponSafe and '1' or '0') .. '\t' .. tostring(bindPopup))
     elseif payloadBytes + 4 <= CAPACITY - 20 then
         appendLine('Z\t0')
     end

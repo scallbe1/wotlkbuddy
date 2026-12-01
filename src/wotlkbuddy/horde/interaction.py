@@ -100,12 +100,21 @@ class KeyboardQuestInput:
         self.keyboard = WindowsKeyboard()
         self.interact_key = interact_key
         self.native_hud_enabled = True
+        self.linked_combat_memory = {}
         # Exact names from profile data are an acquisition hint, not authorization.
         self.defeated_corpses = {}
         self.finished_corpses = set()
         self.seen_kill_events = set()
         self.corpse_missing_since = {}
         self.retired_corpses = set()
+
+    @property
+    def linked_fight(self):
+        return self.linked_combat_memory.get('fight')
+
+    @linked_fight.setter
+    def linked_fight(self,value):
+        self.linked_combat_memory['fight']=value
 
     def wow_is_foreground(self) -> bool:
         return self.keyboard.wow_is_foreground()
@@ -220,7 +229,7 @@ class KeyboardQuestInput:
                 command not in ('/run AcceptQuest()', '/run CompleteQuest()', '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()') and
                 not re.fullmatch(r'/run GetQuestReward\((0|[1-9]|1[0-2])\)', command) and
                 not re.fullmatch(r'/run EquipItemByName\(([1-9][0-9]{0,7}),(1|3|5|6|7|8|9|10|15|16|20|21|22|23)\)', command) and
-                not re.fullmatch(r'/wbtrepair [1-9][0-9]{0,7} [1-9][0-9]{0,6}', command) and
+                not re.fullmatch(r'/wbtrepair [1-9][0-9]{0,7} [1-9][0-9]{0,6}|/wbtequip [0-4] (?:[1-9]|[12][0-9]|3[0-6]) [1-9][0-9]{0,7} (?:1|3|5|6|7|8|9|10|15|16)|/wbtequipconfirm [1-4] [1-9][0-9]{0,7} (?:1|3|5|6|7|8|9|10|15|16)', command) and
                 not re.fullmatch(r'/run BuyTrainerService\(([1-9][0-9]{0,3}|10000)\)', command) and
                 not re.fullmatch(r'/run UseContainerItem\(([0-4]),([1-9]|[12][0-9]|3[0-6])\)', command) and
                 not re.fullmatch(r'/run SelectGossipOption\(([1-9]|[12][0-9]|3[0-2])\)', command) and
