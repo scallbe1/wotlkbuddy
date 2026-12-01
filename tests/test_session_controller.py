@@ -170,3 +170,38 @@ def test_blocked_bag_recovery_after_interrupted_objective_stays_terminal(monkeyp
     monkeypatch.setattr(s,'guarded_phase',phase)
     assert s.run()['status']=='bag_space_blocked'
     assert phase.call_count==2
+
+
+def test_safe_hunt_timeout_resumes_objectives_without_offer_sweep(monkeypatch):
+    from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
+    import wotlkbuddy.horde.session_controller as controller
+
+    state = NS(truncated=False, player=NS(guid='player', dead=False, in_combat=False))
+    monkeypatch.setattr(controller, 'capture_monitor', lambda _: state)
+    monkeypatch.setattr(controller, 'WindowsKeyboard', lambda: NS(
+        emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True))
+    error = HuntSliceExpired('player', 427, 'Quest combat time budget exhausted')
+    s = session(progress=Mock(side_effect=[
+        error, {'quest_turnin': {'status':'turned_in','quest_id':427}}]))
+    s.args.max_cycles = 2
+    result = s.run()
+    assert result['quest_ids_turned_in'] == [427]
+    assert [call.args[0].only for call in s.progress.call_args_list] == [
+        'objectives', 'objectives']
+    assert s.steps[0]['action'] == 'hunt_slice_yield'
+    s.recover.assert_not_called()
+
+
+@pytest.mark.parametrize('guid,focus', [('different', True), ('player', False)])
+def test_hunt_timeout_does_not_resume_unsafe_state(monkeypatch, guid, focus):
+    from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
+    import wotlkbuddy.horde.session_controller as controller
+    monkeypatch.setattr(controller, 'capture_monitor', lambda _: NS(
+        truncated=False, player=NS(guid=guid, dead=False, in_combat=False)))
+    monkeypatch.setattr(controller, 'WindowsKeyboard', lambda: NS(
+        emergency_stop_requested=lambda: False, wow_is_foreground=lambda: focus))
+    s = session(progress=Mock(side_effect=HuntSliceExpired(
+        'player', 427, 'Quest combat time budget exhausted')))
+    with pytest.raises(LiveControlError, match='Unsafe live state'):
+        s.guarded_phase('objectives', 1)
+    s.recover.assert_not_called()
