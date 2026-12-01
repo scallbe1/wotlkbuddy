@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from wotlkbuddy.live.codec import ClientTelemetry, QuestRecord
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 
 
 class HuntSliceExpired(LiveControlError):
@@ -79,7 +79,7 @@ class HuntTelemetry:
             return s
         if (s.player.health / s.player.max_health < .70 or
                 s.resources.mana / max(1, s.resources.max_mana) < .45):
-            raise LiveControlError('Health/mana did not recover within 40 seconds')
+            raise SupplyInterrupted('Health/mana did not recover within 40 seconds')
         return s
 
     def buffs(self, s: ClientTelemetry) -> ClientTelemetry:
