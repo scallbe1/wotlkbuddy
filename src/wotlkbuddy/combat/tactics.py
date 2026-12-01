@@ -28,12 +28,10 @@ ABILITY_CONTROL_RULES = {rule.spell:rule for profile in PROFILES.values() for ru
 
 # The declared intent behind each ability, stated as the outcome the
 # planner wants, not the button pressed.
-ABILITY_INTENTS = {
-    'Polymorph': 'control the healer or highest-risk caster',
-}
+ABILITY_INTENTS = {name:rule.intent for name,rule in ABILITY_CONTROL_RULES.items()}
 
 # Driver attributes proving a spell actually fired at least once.
-VERIFIED_CAST_ATTRS = {'Polymorph': 'verified_polymorph_id'}
+VERIFIED_CAST_ATTRS = {name:rule.verified_cast_attr for name,rule in ABILITY_CONTROL_RULES.items()}
 
 # Compatibility fallback for telemetry with no action bindings and no
 # verified cast: a class whose spell kit always contains the ability.
