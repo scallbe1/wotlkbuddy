@@ -8,10 +8,12 @@ from wotlkbuddy.horde.profile import OrderStep, QuestSpec
 from wotlkbuddy.horde.quest_metadata import metadata_for
 
 DISCOVERY_RADIUS=600.
+RECEIVER_RADIUS=4000.
 
 
 def local_relation_step(node,role,db,current):
     """Require a named creature relation and a bounded same-map spawn."""
+    radius=DISCOVERY_RADIUS if role=='pickup' else RECEIVER_RADIUS
     candidates=[]
     for rel in node.findall('Giver' if role=='pickup' else 'Receiver'):
         if rel.get('kind')!='creature' or not rel.get('name'):
@@ -23,7 +25,7 @@ def local_relation_step(node,role,db,current):
         if len(points)>=100:
             continue
         nearby=[s.position for s in points
-                if s.position.distance_to(current.position)<=DISCOVERY_RADIUS]
+                if s.position.distance_to(current.position)<=radius]
         if not nearby:
             continue
         position=min(nearby,key=lambda p:p.distance_to(current.position))
@@ -65,20 +67,22 @@ def augment_profile(profile,state,current,db,log=lambda _:None):
             continue
         quest=active.get(qid)
         if quest is None and not catalog.discovery_eligible(
-                rule,state,set(active),done,recommended_level=True):
+                rule,state,set(active),done,recommended_level=False):
             continue
         node=catalog.records[qid]
-        receiver=local_relation_step(node,'turnin',db,current)
-        if receiver is None:
-            continue
         giver=local_relation_step(node,'pickup',db,current) if quest is None else None
         if quest is None and giver is None:
+            continue
+        receiver=local_relation_step(node,'turnin',db,current)
+        if receiver is None:
+            log(f'Realm catalog: eligible quest {qid} ({node.attrib["title"]}) deferred: no verified same-map receiver within travel budget')
             continue
         objectives=delivery_objectives(node,quest)
         if objectives is None:
             from wotlkbuddy.horde.realm_execution import compile_objectives
             objectives=compile_objectives(node,quest,db,current)
         if objectives is None:
+            log(f'Realm catalog: eligible quest {qid} ({node.attrib["title"]}) deferred: objective plan not verified')
             continue
         if giver is not None:
             new_steps.append(giver)
