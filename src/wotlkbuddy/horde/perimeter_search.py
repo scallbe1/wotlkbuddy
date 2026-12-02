@@ -1,0 +1,125 @@
+"""Bounded target-relative perimeter search; no building or quest coordinates.
+
+Mesh connectivity is a walking constraint, not proof of spell visibility.
+The existing combat engine verifies damage and clears threats along the way.
+"""
+from dataclasses import dataclass, field
+from math import atan2, cos, hypot, pi, sin
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.horde.ranged_pull import short_path_clear
+from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.world_travel import validate_nav_path
+from wotlkbuddy.navigation.realm_mesh import firing_perch_risky
+
+MAX_PERIMETER_STEPS = 12
+
+
+@dataclass
+class PerimeterSearch:
+    direction: int = 1
+    visited: list = field(default_factory=list)
+    blocked: list = field(default_factory=list)
+
+    def route(self, nav, map_id, origin, target, *, check):
+        radius=hypot(origin.x-target.x,origin.y-target.y)
+        if not 3.5<=radius<=42:
+            return None
+        bearing=atan2(origin.y-target.y,origin.x-target.x)
+        # Stay close to the structure, taking consecutive angular steps.
+        # A modest outward move is allowed when a wall blocks the inner ring.
+        for side in (self.direction,-self.direction):
+            for angle in (pi/6,pi/4):
+                for ring in (max(6.,radius-2.),max(6.,radius),min(34.,radius+2.)):
+                    check()
+                    a=bearing+side*angle
+                    desired=Vec3(target.x+ring*cos(a),target.y+ring*sin(a),origin.z)
+                    try:
+                        point=nav.nearest_point(map_id,desired)
+                        if (point is None or point.distance_to(desired)>3.
+                                or not 4.5<=hypot(point.x-target.x,point.y-target.y)<=36.
+                                or origin.distance_to(point)<3.
+                                or firing_perch_risky(map_id,point)
+                                or any(point.distance_to(p)<3. for p in (*self.visited,*self.blocked))):
+                            continue
+                        raw=nav.find_path(map_id,origin,point)
+                        if not raw or raw[0].distance_to(origin)>2 or raw[-1].distance_to(point)>2:
+                            continue
+                        path=validate_nav_path(raw,origin,point,max_distance=32,max_step=5)
+                        if not path or not short_path_clear(nav,map_id,path):
+                            continue
+                        # Reject shortcuts through the center or a different floor.
+                        if any(hypot(p.x-target.x,p.y-target.y)<4.5 for p in path):
+                            continue
+                    except (OSError,ValueError,RuntimeError,TimeoutError,TypeError,AttributeError):
+                        continue
+                    check()
+                    self.direction=side
+                    return path
+        return None
+
+
+def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
+                         world_position,target_xyz,capture,guard,searches,log):
+    if state.player.in_combat:
+        return state,False
+    if (state.player.target_guid!=guid or not state.combat_target
+            or state.combat_target.entry_id!=entry or state.combat_target.dead):
+        raise LiveControlError('Target changed before LOS recovery')
+    guard(state)
+    _,where=world_position(state)
+    target=target_xyz(state)
+    key=(where.map_id,guid)
+    search=searches.setdefault(key,PerimeterSearch())
+    if not search.visited:
+        search.visited.append(where.position)
+    def check():
+        observed=capture()
+        guard(observed)
+        if observed.player.in_combat:
+            raise LiveControlError('Combat began during perimeter planning')
+    path=search.route(nav,where.map_id,where.position,target,check=check)
+    if not path:
+        log('Perimeter search: no new connected sector; retaining measured approach evidence')
+        return state,False
+    point=path[-1]
+    direction='counterclockwise' if search.direction>0 else 'clockwise'
+    log(f'Perimeter search {attempt+1}/{MAX_PERIMETER_STEPS}: {direction}; '
+        f'target {guid}; next XYZ ({point.x:.2f},{point.y:.2f},{point.z:.2f}); '
+        f'current range {where.position.distance_to(target):.1f}y; clearing corridor guards')
+    from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure
+    try:
+        result=navigate(state,point,approach_path=path)
+    except LiveControlError as exc:
+        if not recoverable_hunt_failure(exc):
+            raise
+        search.blocked.append(point)
+        result=capture()
+        guard(result)
+        log('Perimeter sector interrupted: '+str(exc))
+    guard(result)
+    if result.player.in_combat:
+        return result,False
+    _,actual=world_position(result)
+    if actual.map_id!=where.map_id:
+        raise LiveControlError('Map changed during perimeter search')
+    reached=actual.position.distance_to(point)<=2.
+    if reached:
+        search.visited.append(actual.position)
+        log(f'Perimeter sector confirmed: XYZ ({actual.x:.2f},{actual.y:.2f},{actual.z:.2f}); '
+            f'range {actual.position.distance_to(target):.1f}y; LOS still requires spell evidence')
+    else:
+        search.blocked.append(point)
+    # Proactive guard clearing may legitimately change the selected target.
+    # Reacquire the required GUID; no damage authorization by name alone.
+    awareness=getattr(driver,'awareness',None)
+    if result.player.target_guid!=guid and awareness is not None:
+        result=awareness.acquire(result,guid,entry)
+        guard(result)
+    t=result.combat_target
+    if result.player.in_combat:
+        return result,False
+    if result.player.target_guid!=guid or not t or t.entry_id!=entry:
+        from wotlkbuddy.horde.hunt_attack import TargetReassessment
+        raise TargetReassessment('Perimeter guard clearing changed target; refreshing live objective')
+    return result,reached and not t.dead and t.fireball_in_range is True
