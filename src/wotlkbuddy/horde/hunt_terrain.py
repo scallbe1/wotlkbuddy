@@ -19,6 +19,7 @@ class HuntTerrain:
     entrance: object | None = None
     entrance_archive: dict = field(default_factory=dict)
     assault_losses: list = field(default_factory=list)
+    perimeter_searches: dict = field(default_factory=dict)
 
     def record_assault_loss(self,where,log):
         """Remember a death during a committed entrance, not a generic wall."""
