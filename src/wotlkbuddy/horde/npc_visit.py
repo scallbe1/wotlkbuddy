@@ -263,6 +263,9 @@ def visit_npc(
     dest = _waypoint if _waypoint is not None else resolve_npc_spawn(
         spawns, world, npc_id, npc_name, radius, destination_hint, object_giver=object_giver)
     if _waypoint is None:
+        from wotlkbuddy.horde.hearth_travel import consider_hearth
+        first,world=consider_hearth(first,world,dest,spawns=spawns,capture=capture,
+            driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
         found = visit_known_patrol(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
             driver=driver,nav=nav,spawns=spawns,world=world,owner=player.guid,dest=dest,
             sleep=sleep,now=now,world_position=world_position,travel=travel,log=log)
