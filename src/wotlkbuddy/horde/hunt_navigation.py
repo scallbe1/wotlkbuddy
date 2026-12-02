@@ -73,6 +73,21 @@ def camp_transit_legs(path, position, dest, last_partial_gap, validate, log,
     return legs, gap
 
 
+def verified_arrival(world,dest,remaining_xy,precise):
+    if remaining_xy >= (1.0 if precise else 4):
+        return False
+    if abs(world.z-dest.z) > (1.5 if precise else 5):
+        raise LiveControlError(
+            'Camp reached in XY but player and camp are on '
+            'different heights/floors; refusing to claim arrival')
+    return True
+
+
+def preserved_route_interrupted(report):
+    return (report_needs_replan(report) or encounter_displaced_route(report.stopped_reason)
+            or 'height/floor' in report.stopped_reason)
+
+
 def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None, preserve_approach=False,
                   pid, guid, quest_id, capture, driver, nav, world_position,
                   guard, fresh, travel, max_seconds, now, started, log) -> ClientTelemetry:
@@ -101,11 +116,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
         if camp_transit and camp_recovery is None:
             camp_recovery = HeightRecovery(world.position, dest, max_stagnant=0, min_progress=5.)
         remaining_xy = hypot(world.x-dest.x, world.y-dest.y)
-        if remaining_xy < (1.0 if precise else 4):
-            if abs(world.z-dest.z) > (1.5 if precise else 5):
-                raise LiveControlError(
-                    'Camp reached in XY but player and camp are on '
-                    'different heights/floors; refusing to claim arrival')
+        if verified_arrival(world,dest,remaining_xy,precise):
             return s
         path = approach_path if approach_path is not None else nav.find_path(world.map_id, world.position, dest)
         approach_path = None
@@ -161,7 +172,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
         out = fresh(s)
         if report.stopped_reason == 'complete':
             return out
-        if preserve_approach and (report_needs_replan(report) or encounter_displaced_route(report.stopped_reason) or 'height/floor' in report.stopped_reason):
+        if preserve_approach and preserved_route_interrupted(report):
             verify_replan_position(out,world_position,pid,guid,world.map_id)
             log('Static collision route interrupted; returning measured position for fresh planning')
             return out
