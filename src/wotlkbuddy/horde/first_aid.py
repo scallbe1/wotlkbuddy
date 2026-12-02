@@ -60,6 +60,7 @@ class FirstAidMemory:
     # because new skill ranks arrive with skill gained by crafting.
     level: int = 0
     skill: int = 0
+    skill_observed: bool = False
 
 
 def memory_path(guid, name, root=None):
@@ -77,7 +78,8 @@ def load_memory(guid, name, root=None):
         return FirstAidMemory(bool(raw['goal']['known']),
                               float(raw['goal']['last_visit']),
                               int(raw['goal'].get('level', 0)),
-                              int(raw['goal'].get('skill', 0)))
+                              int(raw['goal'].get('skill', 0)),
+                              bool(raw['goal'].get('skill_observed', False)))
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -300,6 +302,12 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
         skill = getattr(getattr(state, 'mage_supplies', None), 'first_aid_skill', 0)
         memory = load_memory(guid, name, memory_root)
         if memory is not None:
+            if (memory.known and not memory.skill_observed and skill>1 and
+                    level-memory.level<FIRST_AID_RECHECK_LEVELS):
+                # Legacy audits stored a purchase Boolean instead of the
+                # actual profession skill. Repair once without visiting.
+                memory=FirstAidMemory(True,memory.last_visit,memory.level,skill,True)
+                save_memory(guid,name,memory,memory_root)
             # An audit stands until the character has gained real levels:
             # new bandage ranks arrive with skill, which tracks play time.
             if (memory.known and
@@ -344,15 +352,15 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
         # A trainer sells the skill as 'Apprentice First Aid'; the old
         # startswith('first aid') check missed that exact string, so even a
         # successful skill purchase never set known and the walk repeated.
-        skill = any('first aid' in str(item).lower() for item in services)
+        purchased_skill = any('first aid' in str(item).lower() for item in services)
         # A completed visit is proof for right now: it either bought
         # something or the refreshed frame offered nothing learnable at the
         # current skill. At level 5+ an unlearned character is ALWAYS
         # offered Apprentice First Aid, so a silent frame means the skill
         # is held; either way the audit stands until FIRST_AID_RECHECK_LEVELS.
-        save_memory(guid, name, FirstAidMemory(True, clock(), level, skill),
+        save_memory(guid, name, FirstAidMemory(True, clock(), level, skill, skill>0),
                     memory_root)
-        if skill:
+        if purchased_skill:
             log('First Aid skill purchased; linen bandage crafting policy active')
         elif services:
             log(f'First Aid trainer purchased: {", ".join(services)}')
