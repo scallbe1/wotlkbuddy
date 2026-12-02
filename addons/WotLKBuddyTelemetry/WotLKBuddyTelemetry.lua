@@ -720,6 +720,33 @@ do
     end)
 end
 
+local function taxiRows()
+    if not UnitOnTaxi then return {} end
+    local riding=UnitOnTaxi('player') and '1' or '0'
+    local rows={}
+    local visible=TaxiFrame and TaxiFrame:IsShown()
+    if visible and NumTaxiNodes and TaxiNodeName and TaxiNodeGetType and TaxiNodeCost then
+        local count=NumTaxiNodes()
+        if type(count)=='number' and count>=1 and count<=256 then
+            for i=1,count do
+                local name,kind,cost=TaxiNodeName(i),TaxiNodeGetType(i),TaxiNodeCost(i)
+                if type(name)~='string' or name=='' or string.len(name)>100 or
+                        (kind~='CURRENT' and kind~='REACHABLE' and kind~='NONE' and kind~='DISTANT') then
+                    rows={} break
+                end
+                if kind=='REACHABLE' and (type(cost)~='number' or cost<0 or cost%1~=0) then
+                    rows={} break
+                end
+                table.insert(rows,table.concat({'TN',tostring(i),kind,
+                    tostring(kind=='REACHABLE' and cost or -1),safe(name,100)},'\t'))
+            end
+            if #rows~=count then rows={} end
+        end
+    end
+    table.insert(rows,1,table.concat({'TX',riding,visible and '1' or '0',tostring(#rows)},'\t'))
+    return rows
+end
+
 local function tickData()
     if GetTime() < completionRefreshUntil then queryCompletions() end
     local lines = {}
@@ -758,6 +785,12 @@ local function tickData()
         safe(UnitName('target'), 50),
     }, '\t')
     appendLine(playerLine)
+    local taxi=taxiRows()
+    local taxiBytes=0
+    for _,row in ipairs(taxi) do taxiBytes=taxiBytes+string.len(row)+1 end
+    if payloadBytes+taxiBytes<=CAPACITY-20 then
+        for _,row in ipairs(taxi) do appendLine(row) end
+    end
     if UnitXP and UnitXPMax then
         appendLine(table.concat({'PX', tostring(UnitXP('player') or 0),
             tostring(UnitXPMax('player') or 0)}, '\t'))

@@ -535,6 +535,7 @@ class ClientTelemetry:
     bag_candidates: tuple[tuple[int,int,int,int], ...] = ()  # source bag, slot, item ID, capacity
     bag_scan_complete: bool = False
     item_quest_starters: tuple[tuple[int,int,int,int,int,int], ...] = ()  # bag, slot, item, quest, active, locked
+    taxi: object | None = None  # TaxiObservation; absent with older addons
 
 
 def _parse_hearth_row(parts, hearth):
@@ -706,6 +707,10 @@ def parse_current_cast(parts,previous):
     return parts[1],remaining
 
 
+from wotlkbuddy.live.taxi_telemetry import with_taxi_telemetry
+
+
+@with_taxi_telemetry
 def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     content = data.decode('utf-8', errors='replace')
     player = None
