@@ -137,9 +137,13 @@ def walk_with_elevator(route, *, sample, walk, nav, destination, map_id,
     target, _ = APPROACHES[floor]
     log(f'Undercity elevator route: {floor} landing; retaining original NPC destination')
     if world.position.distance_to(target) > 1.5:
-        approach = validate_nav_path(nav.find_path(map_id, world.position, target),
-                                     world.position, target, max_step=18.)
-        result = walk(approach, deadline-now())
+        if long_delivery:
+            result=walk_delivery_legs(nav,map_id,world.position,target,sample=sample,
+                walk=walk,owner=owner,deadline=deadline,now=now,log=log,phase='Pre-elevator')
+        else:
+            approach = validate_nav_path(nav.find_path(map_id, world.position, target),
+                                         world.position, target, max_step=18.)
+            result = walk(approach, deadline-now())
         if result.stopped_reason != 'complete':
             return result
     if deadline-now() < 35:
@@ -158,31 +162,41 @@ def walk_with_elevator(route, *, sample, walk, nav, destination, map_id,
         raise LiveControlError('NPC travel time exhausted after elevator')
     if arrived.position.distance_to(destination) <= 1.8:
         return SimpleNamespace(stopped_reason='complete')
-    from wotlkbuddy.horde.return_turnin import delivery_legs, fresh_delivery_route
-
     if not long_delivery:
         continuation = validate_nav_path(nav.find_path(map_id, arrived.position, destination),
                                          arrived.position, destination, max_step=18.)
         return walk(continuation, deadline-now())
-    continuation = fresh_delivery_route(nav, map_id, arrived.position, destination)
+    return walk_delivery_legs(nav,map_id,arrived.position,destination,sample=sample,
+        walk=walk,owner=owner,deadline=deadline,now=now,log=log,phase='Post-elevator')
+
+
+def walk_delivery_legs(nav,map_id,origin,destination,*,sample,walk,owner,deadline,now,log,phase):
+    """Split either stationary-ground elevator leg without crossing a shaft."""
+    from wotlkbuddy.horde.return_turnin import delivery_legs, fresh_delivery_route
+    continuation = fresh_delivery_route(nav, map_id, origin, destination)
+    if transport_edges(continuation):
+        raise LiveControlError('Route requires unverified vertical transport')
     legs = delivery_legs(continuation)
     length = sum(a.distance_to(b) for a,b in zip(continuation, continuation[1:]))
-    log(f'Post-elevator delivery: {length:.1f}y over {len(legs)} travel segment(s)')
+    log(f'{phase} delivery: {length:.1f}y over {len(legs)} travel segment(s)')
+    result=SimpleNamespace(stopped_reason='complete')
     for index, leg in enumerate(legs):
         remaining = deadline-now()
         if remaining < 15:
-            return SimpleNamespace(stopped_reason='NPC travel time exhausted after elevator')
+            return SimpleNamespace(stopped_reason='NPC travel time exhausted')
         if index:
             state, measured = sample()
             if (state.truncated or state.player.guid != owner or state.player.dead
                     or state.player.in_combat or measured.map_id != map_id):
-                raise LiveControlError('Unsafe player state before post-elevator delivery segment')
+                raise LiveControlError('Unsafe player state before elevator delivery segment')
             offset = measured.position.distance_to(leg[0])
             if offset > 7:
-                return SimpleNamespace(stopped_reason='Post-elevator segment endpoint not confirmed')
+                return SimpleNamespace(stopped_reason='Elevator segment endpoint not confirmed')
             if offset > 3:
                 leg = validate_nav_path(nav.find_path(map_id, measured.position, leg[-1]),
                                         measured.position, leg[-1], max_step=18.)
+                if transport_edges(leg):
+                    raise LiveControlError('Route requires unverified vertical transport')
         result = walk(leg, min(600, deadline-now()))
         if result.stopped_reason != 'complete':
             return result
