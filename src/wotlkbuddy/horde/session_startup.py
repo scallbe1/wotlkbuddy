@@ -40,6 +40,9 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         raise LiveControlError('Only a verified living Undead Mage is supported')
     driver = KeyboardQuestInput(interact_key=args.interact_key)
     driver.native_hud_enabled = not args.no_hud
+    if getattr(getattr(first,'taxi',None),'riding',False):
+        from wotlkbuddy.horde.taxi_execution import await_grounded
+        first=await_grounded(first,capture=cap,driver=driver,owner=first.player.guid,log=log)
     from wotlkbuddy.horde.hunt_terrain import attach_hunt_memory
     attach_hunt_memory(driver,first.player.guid,getattr(args,'_hunt_memory',None))
     # Shared hearth bind record: survives phase switches for this character.
