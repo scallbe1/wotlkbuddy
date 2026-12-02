@@ -1,6 +1,7 @@
 """Experimental collision-guided firing recovery, never raw keyboard travel."""
 from functools import lru_cache
 from math import hypot
+from time import monotonic
 
 from wotlkbuddy.horde.ranged_pull import short_path_clear
 from wotlkbuddy.live.control import LiveControlError
@@ -9,6 +10,9 @@ from wotlkbuddy.navigation.firing_access import (
     find_firing_access, static_firing_clear, walk_edge)
 from wotlkbuddy.navigation.realm_mesh import MeshAtlas, narrow_firing_perch
 from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
+
+MAX_ROUTE_YARDS=55.
+MAX_PLANNING_SECONDS=8.
 
 
 @lru_cache(maxsize=2)
@@ -30,47 +34,89 @@ def passes_melee_radius(a,b,target):
     return hypot(a.x+t*dx-target.x,a.y+t*dy-target.y)>=4.5
 
 
-def native_candidate_route(nav,mesh,collision,map_id,start,target,point,*,report=None):
-    """Use native complete paths, not the offline sampled search route."""
+def reject(info,reason,**details):
+    info.update(reason=reason,**details)
+    return None
+
+
+def validate_candidate_path(nav,mesh,collision,map_id,start,target,point,raw,info,
+                            *,cancelled=lambda:False):
+    """Every accepted route must independently pass both geometry systems."""
+    path=validate_nav_path(raw,start,point,max_distance=MAX_ROUTE_YARDS,max_step=5.)
+    info['raw_cost']=sum(a.distance_to(b) for a,b in zip(raw,raw[1:]))
+    info['firing_distance']=path[-1].distance_to(target)
+    if hypot(path[-1].x-start.x,path[-1].y-start.y)>45.:
+        return reject(info,'displacement_limit')
+    if not 7.<=info['firing_distance']<=30.:
+        return reject(info,'firing_range')
+    if narrow_firing_perch(mesh,map_id,path[-1]):
+        return reject(info,'narrow_firing_perch')
+    if static_firing_clear(collision,map_id,path[-1],target) is not True:
+        return reject(info,'native_endpoint_visibility')
+    for index,(a,b) in enumerate(zip(path,path[1:])):
+        if cancelled():
+            return reject(info,'validation_interrupted')
+        segment=dict(segment=index,start=(a.x,a.y,a.z),end=(b.x,b.y,b.z))
+        if not short_path_clear(nav,map_id,(a,b)):
+            return reject(info,'native_segment_blocked',**segment)
+        if not passes_melee_radius(a,b,target):
+            return reject(info,'melee_radius',**segment)
+        clear=walk_edge(mesh,collision,map_id,a,b)
+        if clear is not True:
+            return reject(info,'static_walk_unknown' if clear is None else
+                          'static_walk_blocked',**segment)
+    if cancelled():
+        return reject(info,'validation_interrupted')
+    info['reason']='accepted'
+    return tuple(path)
+
+
+def native_candidate_route(nav,mesh,collision,map_id,start,target,point,*,report=None,
+                           cancelled=lambda:False):
+    """First try a complete native Detour path."""
     info={} if report is None else report
-    def reject(reason,**details):
-        info.update(reason=reason,**details)
-        return None
     try:
+        if cancelled():
+            return reject(info,'validation_interrupted')
         raw=nav.find_path(map_id,start,point)
         if not raw:
-            return reject('empty_native_path')
+            return reject(info,'empty_native_path')
         info.update(raw_nodes=len(raw),start_gap=raw[0].distance_to(start),
                     end_gap=raw[-1].distance_to(point))
         if info['start_gap']>1.0 or info['end_gap']>1.0:
-            return reject('native_endpoint_mismatch',
+            return reject(info,'native_endpoint_mismatch',
                           native_start=(raw[0].x,raw[0].y,raw[0].z),
                           native_end=(raw[-1].x,raw[-1].y,raw[-1].z))
         if raw[0].distance_to(start)>.01:
             raw=[start,*raw]
         info['raw_cost']=sum(a.distance_to(b) for a,b in zip(raw,raw[1:]))
-        path=validate_nav_path(raw,start,point,max_distance=45.,max_step=5.)
-        info['firing_distance']=path[-1].distance_to(target)
-        if not 7.<=info['firing_distance']<=30.:
-            return reject('firing_range')
-        if narrow_firing_perch(mesh,map_id,path[-1]):
-            return reject('narrow_firing_perch')
-        if static_firing_clear(collision,map_id,path[-1],target) is not True:
-            return reject('native_endpoint_visibility')
-        for index,(a,b) in enumerate(zip(path,path[1:])):
-            segment=dict(segment=index,start=(a.x,a.y,a.z),end=(b.x,b.y,b.z))
-            if not short_path_clear(nav,map_id,(a,b)):
-                return reject('native_segment_blocked',**segment)
-            if not passes_melee_radius(a,b,target):
-                return reject('melee_radius',**segment)
-            clear=walk_edge(mesh,collision,map_id,a,b)
-            if clear is not True:
-                return reject('static_walk_unknown' if clear is None else
-                              'static_walk_blocked',**segment)
-        info['reason']='accepted'
-        return tuple(path)
+        return validate_candidate_path(nav,mesh,collision,map_id,start,target,point,
+                                       raw,info,cancelled=cancelled)
     except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError,AttributeError) as exc:
-        return reject('validation_error',error=str(exc))
+        return reject(info,'validation_error',error=str(exc))
+
+
+def sampled_candidate_route(nav,mesh,collision,map_id,start,target,candidate,*,report=None,
+                            cancelled=lambda:False):
+    """Preserve the search bends when Detour's global route cuts a corner.
+
+    The sampled route is never trusted by itself: all its consecutive legs
+    must pass native short raycasts as well as the same static walk checks.
+    """
+    info={} if report is None else report
+    try:
+        if cancelled():
+            return reject(info,'validation_interrupted')
+        if len(candidate)<2 or candidate[0].distance_to(start)>.65:
+            return reject(info,'sampled_start_mismatch')
+        # Use actual feet at the first point; do not insert a vertical-only hop.
+        raw=[start,*candidate[1:]]
+        info['raw_nodes']=len(raw)
+        info['raw_cost']=sum(a.distance_to(b) for a,b in zip(raw,raw[1:]))
+        return validate_candidate_path(nav,mesh,collision,map_id,start,target,
+                                       candidate[-1],raw,info,cancelled=cancelled)
+    except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError,AttributeError) as exc:
+        return reject(info,'validation_error',error=str(exc))
 
 
 def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lambda:False,diagnostics=None):
@@ -80,11 +126,14 @@ def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lamb
         return ('unknown' if direct is None else 'already_clear'),None
     if cancelled():
         return 'cancelled',None
+    deadline=monotonic()+MAX_PLANNING_SECONDS
+    def interrupted():
+        return cancelled() or monotonic()>=deadline
     path=None
     attempted=[]
     def accept(candidate):
         nonlocal path
-        if cancelled() or len(candidate)<2 or len(attempted)>=6:
+        if interrupted() or len(candidate)<2 or len(attempted)>=6:
             return False
         point=candidate[-1]
         if any(point.distance_to(prior)<2.5 for prior in attempted):
@@ -92,13 +141,23 @@ def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lamb
         attempted.append(point)
         info={'candidate':(point.x,point.y,point.z),
               'offline_cost':sum(a.distance_to(b) for a,b in zip(candidate,candidate[1:]))}
-        path=native_candidate_route(nav,mesh,collision,map_id,start,target,point,report=info)
+        path=native_candidate_route(nav,mesh,collision,map_id,start,target,point,
+                                    report=info,cancelled=interrupted)
+        if path is not None:
+            info['selected_route']='native'
+        elif not interrupted():
+            sampled={}
+            path=sampled_candidate_route(nav,mesh,collision,map_id,start,target,candidate,
+                                         report=sampled,cancelled=interrupted)
+            info['sampled_route']=sampled
+            if path is not None:
+                info['selected_route']='sampled_native_verified'
         if diagnostics is not None:
             diagnostics.append(info)
         return path is not None
 
     result=find_firing_access(mesh,collision,map_id,start,target,step=1.5,
-                             radius=45.,max_nodes=1800,max_seconds=8.,
+                             radius=45.,max_nodes=1800,max_seconds=MAX_PLANNING_SECONDS,
                              cancelled=cancelled,accept_candidate=accept)
     if cancelled():
         return 'cancelled',None
