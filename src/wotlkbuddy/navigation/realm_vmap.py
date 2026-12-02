@@ -14,6 +14,7 @@ from collections import defaultdict
 from itertools import product
 import os
 import tarfile
+from wotlkbuddy.navigation.geography_source import geography_directory, read_member
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.realm_terrain import GRID, grid_coordinates
@@ -269,10 +270,14 @@ class VmapAtlas:
     @lru_cache(maxsize=128)
     def read(self,name):
         if self.source.is_dir():
-            path=self.source/'vmaps'/name
-            if path.stat().st_size>MAX_BYTES:
-                raise GeometryUnavailable('VMAP file too large')
-            return path.read_bytes()
+            try:
+                return read_member(self.source,'vmaps/'+name,MAX_BYTES)
+            except FileNotFoundError:
+                # Realm exports sometimes retain the raw model filename.
+                # Only try the exact name without the appended .vmo suffix.
+                if not name.endswith('.vmo'):
+                    raise
+                return read_member(self.source,'vmaps/'+name[:-4],MAX_BYTES)
         return self.archive_members[name]
 
     @lru_cache(maxsize=4)
@@ -318,7 +323,10 @@ def default_vmap_atlas():
     override=os.environ.get('WOTLKBUDDY_COLLISION_ARCHIVE')
     if override:
         source=Path(override).expanduser()
-        return VmapAtlas(source) if source.is_file() else None
+        return VmapAtlas(source) if source.is_file() or (source/'vmaps').is_dir() else None
+    root=geography_directory()
+    if root is not None and (root/'vmaps').is_dir() and (root/'mmaps').is_dir():
+        return VmapAtlas(root)
     for parent in Path(__file__).resolve().parents:
         source=parent/'datadb'/'realm-source'/'tirisfal-collision-geography.tar.gz'
         if source.is_file():
