@@ -1,0 +1,84 @@
+from math import atan2, pi
+from types import SimpleNamespace as NS
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.horde.perimeter_search import PerimeterSearch, perimeter_reposition
+
+
+class HouseMesh:
+    """Synthetic square house. Only the east wall has a doorway."""
+    def nearest_point(self, map_id, point):
+        return point
+
+    def find_path(self, map_id, a, b):
+        return a,b
+
+    def segment_clear(self, map_id, a, b):
+        # Segments used by walking must stay outside the house.
+        return all(max(abs(a.x+(b.x-a.x)*i/20),
+                       abs(a.y+(b.y-a.y)*i/20))>=8 for i in range(21))
+
+
+def test_consecutive_sectors_find_doorway_from_south(monkeypatch):
+    from wotlkbuddy.horde import perimeter_search
+    monkeypatch.setattr(perimeter_search,'firing_perch_risky',lambda *_:False)
+    nav=HouseMesh()
+    target=Vec3(0,0,0)
+    origin=Vec3(0,-24,0)
+    search=PerimeterSearch(visited=[origin],target=target)
+    positions=[origin]
+    for _ in range(3):
+        path=search.route(nav,0,positions[-1],target,check=lambda:None)
+        assert path
+        positions.append(path[-1])
+        search.visited.append(path[-1])
+    assert all(a.distance_to(target)>b.distance_to(target)
+               for a,b in zip(positions,positions[1:]))
+    assert search.direction==1
+    assert abs(atan2(positions[-1].y,positions[-1].x))<.01
+    assert positions[-1].x>8
+    # The planner has found the east-facing sector, not proven spell LOS.
+
+
+def test_blocked_side_reverses_and_does_not_repeat_visited_sector(monkeypatch):
+    from wotlkbuddy.horde import perimeter_search
+    monkeypatch.setattr(perimeter_search,'firing_perch_risky',lambda *_:False)
+    class Mesh(HouseMesh):
+        def nearest_point(self, map_id, point):
+            return None if point.x>0 else point
+    origin=Vec3(0,-24,0)
+    search=PerimeterSearch(visited=[origin])
+    path=search.route(Mesh(),0,origin,Vec3(0,0,0),check=lambda:None)
+    assert path and path[-1].x<0 and search.direction==-1
+    search.visited.append(path[-1])
+    second=search.route(Mesh(),0,path[-1],Vec3(0,0,0),check=lambda:None)
+    assert second and second[-1].distance_to(origin)>=3
+
+
+def test_perimeter_walk_reacquires_target_after_corridor_guard_clear(monkeypatch):
+    from wotlkbuddy.horde import perimeter_search
+    monkeypatch.setattr(perimeter_search,'firing_perch_risky',lambda *_:False)
+    origin=Vec3(0,-24,0)
+    current=[origin]
+    state=NS(player=NS(target_guid='required',in_combat=False),
+             combat_target=NS(entry_id=42,dead=False,fireball_in_range=True))
+    other=NS(player=NS(target_guid='guard',in_combat=False),combat_target=None)
+    calls=[]
+    def walk(s,point,*,approach_path):
+        assert approach_path[0]==origin
+        calls.append('guard-aware travel')
+        current[0]=point
+        return other
+    def acquire(s,guid,entry):
+        assert s is other and (guid,entry)==('required',42)
+        calls.append('reacquire')
+        return state
+    def position(_):
+        p=current[0]
+        return 1,NS(map_id=0,position=p,x=p.x,y=p.y,z=p.z)
+    result,moved=perimeter_reposition(state,'required',42,0,
+        driver=NS(awareness=NS(acquire=acquire)),nav=HouseMesh(),navigate=walk,
+        world_position=position,target_xyz=lambda _:Vec3(0,0,0),
+        capture=lambda:state,guard=lambda _:None,searches={},log=lambda _:None)
+    assert result is state and moved
+    assert calls==['guard-aware travel','reacquire']

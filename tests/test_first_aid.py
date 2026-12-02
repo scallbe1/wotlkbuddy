@@ -321,3 +321,33 @@ def test_extended_first_aid_supplies_row():
     assert parsed.first_aid_skill == 25 and parsed.first_aid_cap == 75
     assert parsed.cloth_totals[0] == 23
     assert parsed.bandage_totals[0] == 20
+
+
+def test_legacy_boolean_audit_migrates_without_revisiting_trainer(monkeypatch,tmp_path):
+    first_aid.save_memory('GUID-1','Aarr',
+        first_aid.FirstAidMemory(True,0.,12,1),tmp_path)
+    state,where=_scene(12)
+    state.mage_supplies=NS(first_aid_skill=73)
+    monkeypatch.setattr(first_aid,'visit_service_npc',
+        lambda **_: (_ for _ in ()).throw(AssertionError('unnecessary trainer visit')))
+    first_aid.first_aid_phase(NS(),cap=lambda:state,driver=object(),
+        location=lambda:(state,where),pid=1,nav=object(),
+        db=Spawns({5759:[where.position]}),hud=NS(set=lambda **_:None),
+        set_native_status=lambda _:None,report={},log=lambda _:None,
+        memory_root=tmp_path)
+    memory=first_aid.load_memory('GUID-1','Aarr',tmp_path)
+    assert memory.skill==73 and memory.skill_observed
+
+
+def test_completed_audit_persists_numeric_skill_not_purchase_boolean(monkeypatch,tmp_path):
+    state,where=_scene(12)
+    state.mage_supplies=NS(first_aid_skill=73)
+    monkeypatch.setattr(first_aid,'visit_service_npc',lambda **kw:kw['service'](None))
+    monkeypatch.setattr(first_aid,'train_available_mage_spells',lambda **_:())
+    first_aid.first_aid_phase(NS(),cap=lambda:state,driver=object(),
+        location=lambda:(state,where),pid=1,nav=object(),
+        db=Spawns({5759:[where.position]}),hud=NS(set=lambda **_:None),
+        set_native_status=lambda _:None,report={},log=lambda _:None,
+        memory_root=tmp_path)
+    memory=first_aid.load_memory('GUID-1','Aarr',tmp_path)
+    assert memory.skill==73 and memory.skill_observed

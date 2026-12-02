@@ -195,9 +195,9 @@ def resolve_interrupted_target(state, *, recover, confirm):
     return recover(state) if state.player.in_combat else confirm(state)
 
 
-def retry_firing_approach(state, guid, entry, attempts, approach):
-    """Try the two bounded firing approaches before excluding this GUID."""
-    while attempts<2:
+def retry_firing_approach(state, guid, entry, attempts, approach, *, limit=2):
+    """Try distinct bounded firing approaches before excluding this GUID."""
+    while attempts<limit:
         state,moved=approach(state,guid,entry,attempts)
         attempts+=1
         if moved:
@@ -210,7 +210,7 @@ def retry_firing_approach(state, guid, entry, attempts, approach):
 def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
                   previous_credit: tuple[int, int] | None, *, driver, guard,
                   fresh, qlog, clear_remaining_aggro, approach_unhittable_target,
-                  collect_items, record_kill, log) -> ClientTelemetry:
+                  collect_items, record_kill, log, max_firing_approaches=2) -> ClientTelemetry:
     """Execute one bounded fight with explicit evidence and recovery callbacks."""
     from wotlkbuddy.horde.combat import UnhittableMobError
     if s.mage_buffs.knows_fireball is not True:
@@ -235,7 +235,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
     landed_damage = False
     approach_attempts = 0
     from wotlkbuddy.combat.consumables import emergency_heal
-    for _ in range(18):
+    for _ in range(18+max(0,max_firing_approaches-2)):
         guard(s)
         s=emergency_heal(s,driver=driver,fresh=fresh,log=log)
         t = s.combat_target
@@ -302,7 +302,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
                     f'HP {previous_health}->{new.health}')
                 continue
             unchanged+=1
-            log(f'Fireball caused no observable HP change against '
+            log(f'{action.name if action is not None else "Fireball"} caused no observable HP change against '
                 f'{target_guid} after projectile wait '
                 f'({unchanged} unchanged cast)')
             if s.player.in_combat:
@@ -313,7 +313,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
                         'attacking mob; movement during combat unsafe')
                 continue
             s,approach_attempts,moved=retry_firing_approach(
-                s,target_guid,expected,approach_attempts,approach_unhittable_target)
+                s,target_guid,expected,approach_attempts,approach_unhittable_target,limit=max_firing_approaches)
             if s.player.in_combat:
                 return recover(s)
             if moved:
