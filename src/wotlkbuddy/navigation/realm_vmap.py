@@ -201,7 +201,7 @@ def triangle_hit(start,end,triangle):
     q=cross(offset,e1)
     v=dot(direction,q)/det
     t=dot(e2,q)/det
-    return t if u>=-1e-7 and v>=-1e-7 and u+v<=1.0000001 and 1e-6<t<1-1e-6 else None
+    return t if u>=-1e-7 and v>=-1e-7 and u+v<=1.0000001 and -1e-7<=t<=1.0000001 else None
 
 
 def cells(points,spacing=16.):
