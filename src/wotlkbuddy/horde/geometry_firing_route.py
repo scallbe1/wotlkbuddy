@@ -63,17 +63,30 @@ def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lamb
         return ('unknown' if direct is None else 'already_clear'),None
     if cancelled():
         return 'cancelled',None
+    path=None
+    attempted=[]
+    def accept(candidate):
+        nonlocal path
+        if cancelled() or len(candidate)<2 or len(attempted)>=6:
+            return False
+        point=candidate[-1]
+        if any(point.distance_to(prior)<2.5 for prior in attempted):
+            return False
+        attempted.append(point)
+        path=native_candidate_route(nav,mesh,collision,map_id,start,target,point)
+        return path is not None
+
     result=find_firing_access(mesh,collision,map_id,start,target,step=1.5,
                              radius=45.,max_nodes=1800,max_seconds=8.,
-                             cancelled=cancelled)
-    if result.status!='candidate' or len(result.path)<2:
-        return result.status,None
+                             cancelled=cancelled,accept_candidate=accept)
     if cancelled():
         return 'cancelled',None
-    path=native_candidate_route(nav,mesh,collision,map_id,start,target,result.path[-1])
-    if cancelled():
-        return 'cancelled',None
-    return ('candidate',path) if path else ('native_rejected',None)
+    if path is not None:
+        return 'candidate',path
+    if attempted:
+        return 'native_rejected',None
+    return result.status,None
+
 
 
 def local_collision_route(nav,map_id,start,target,*,cancelled=lambda:False):
