@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from heapq import heappush, heappop
 from itertools import count
 from math import ceil, hypot
+from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 
@@ -71,7 +72,8 @@ def reconstruct(previous,points,last):
 
 
 def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
-                       radius=48.,min_range=7.,max_range=30.,max_nodes=3500):
+                       radius=48.,min_range=7.,max_range=30.,max_nodes=3500,
+                       max_seconds=None, cancelled=lambda:False):
     """Search nearby reachable floor cells for a static LOS candidate.
 
     Missing source tiles/models produce an explicit incomplete result.
@@ -81,6 +83,7 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
         raise ValueError('Invalid local search bounds')
     if not 0<min_range<max_range<=40:
         raise ValueError('Invalid firing range')
+    deadline=None if max_seconds is None else monotonic()+max_seconds
     floors=surface_points(mesh,map_id,start.x,start.y,start.z,tolerance=1.)
     if not floors:
         return FiringAccess('missing_start_surface' if floors is None else 'start_floor_mismatch',(),0)
@@ -94,6 +97,10 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
     examined=0
     unknown=False
     while queue and examined<max_nodes:
+        if cancelled():
+            return FiringAccess('cancelled',(),examined)
+        if deadline is not None and monotonic()>=deadline:
+            return FiringAccess('time_limit',(),examined)
         cost,_,current=heappop(queue)
         if cost!=costs[current]:
             continue
