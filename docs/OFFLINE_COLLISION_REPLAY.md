@@ -78,8 +78,11 @@ path through the wall. The experiment can be disabled with
 `Remove-Item Env:WOTLKBUDDY_STATIC_COLLISION`.
 
 This does not implement dynamic door state or terrain spell LOS, or guarantee
-a route through every entrance. The search now attempts up to six distinct native candidates within its
-bounded planning budget. Real client validation and wider-zone coverage
+a route through every entrance. The search tries up to six distinct endpoints per search tree, with at most
+18 candidate validations, eight replans, 6,000 examined nodes and a 12-second
+planning budget. A failed sampled walking edge is remembered locally; the
+next search discards its stale parent tree and checks native clearance on
+nearby edges. The static edge cache is scoped to the current planning session. Real client validation and wider-zone coverage
 remain required. To exercise the exact experimental native planner without
 keyboard input, add `--nav-dll` and `--python32` to the offline replay command.
 The report includes `native_status`, `native_path`, `native_cost`, and timing.
@@ -88,3 +91,7 @@ The complete route must satisfy a 55-yard walking-length limit and a
 native rejection reasons, sampled-route validation, and the selected
 route source. The deadline is checked between native requests, not a hard
 interrupt of a request already in flight.
+
+`replan_requested` and `learned_edges_before` show whether rejected walking
+segments actually influenced later searches. A learned edge is local to this
+planning session, not a permanent world obstruction.
