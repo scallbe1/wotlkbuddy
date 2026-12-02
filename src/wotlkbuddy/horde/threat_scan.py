@@ -367,6 +367,17 @@ def reject_unknown_corridor(driver,unknown,origin,path_ahead):
             ', '.join(f'{m.entry} {m.guid} faction={m.faction} level={m.level} {m.position.distance_to(origin):.1f}y' for m in urgent))
 
 
+def separated_corridor_candidates(candidates,enemies,unknown,origin):
+    """A crowd count is not a pack: select a possible isolated outer pull.
+
+    The live assessor must still confirm a second spatial sample before damage.
+    """
+    from wotlkbuddy.horde.pull_windows import isolated_window
+    by_guid={e.guid:e for e in enemies}
+    return [c for c in candidates if c[1] in by_guid and
+            isolated_window(origin,by_guid[c[1]],enemies,enemies,unknown)]
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -548,6 +559,11 @@ def scan_and_clear_hostiles(
     # A known three-pack should reach the strength assessment rather than
     # be rejected solely by count. Larger/unsurveyable packs still stop.
     allowed_count=3 if callable(assess) else crowd_limit
+    if corridor_count>allowed_count:
+        if awareness is not None and callable(assess):
+            candidates=separated_corridor_candidates(candidates,enemies,unknown,origin)
+            if candidates:
+                corridor_count=len(candidates)
     if corridor_count>allowed_count:
         remember_pack(driver,pack_positions,monotonic())
         raise LiveControlError(
