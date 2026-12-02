@@ -58,7 +58,10 @@ def firing_geometry_hint(nav,map_id,start,end):
     or a blocked ground segment means no positive hint. VMAP collision and
     live spell results are separate evidence.
     """
+    from wotlkbuddy.horde.geometry_firing_route import static_visibility_hint
     try:
+        if static_visibility_hint(map_id,start,end) is False:
+            return False
         if not ranged_approach_clear(nav,map_id,start,end):
             return False
         return short_path_clear(nav,map_id,(start,end))
