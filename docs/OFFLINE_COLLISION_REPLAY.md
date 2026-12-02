@@ -79,7 +79,7 @@ path through the wall. The experiment can be disabled with
 
 This does not implement dynamic door state or terrain spell LOS, or guarantee
 a route through every entrance. The search tries up to six distinct endpoints per search tree, with at most
-18 candidate validations, eight replans, 6,000 examined nodes and a 12-second
+18 candidate validations, nine search passes, 9,000 examined nodes and a 12-second
 planning budget. A failed sampled walking edge is remembered locally; the
 next search discards its stale parent tree and checks native clearance on
 nearby edges. The static edge cache is scoped to the current planning session. Real client validation and wider-zone coverage
@@ -95,3 +95,10 @@ interrupt of a request already in flight.
 `replan_requested` and `learned_edges_before` show whether rejected walking
 segments actually influenced later searches. A learned edge is local to this
 planning session, not a permanent world obstruction.
+
+When the search tree is exhausted, the planner tries alternate grid spacings
+(1.5, 1, 2 and 2.5 yards) within the same overall budget. `native_search`
+reports each pass's resolution, termination status, remaining nodes and
+native edge checks. `native_detail` reports the actual short-ray hit fraction
+or native mesh surface mismatch, including horizontal and vertical gaps.
+Neither failure type is treated as clearance.
