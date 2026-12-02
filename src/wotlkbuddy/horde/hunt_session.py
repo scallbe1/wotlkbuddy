@@ -92,10 +92,17 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
         return result
 
     from wotlkbuddy.horde.hunt_firing import recover_firing_position
+    from wotlkbuddy.horde.perimeter_search import perimeter_reposition, MAX_PERIMETER_STEPS
+    perimeter_searches={}
+    perimeter_enabled=getattr(driver,'awareness',None) is not None
 
     def approach_unhittable_target(
         s: ClientTelemetry, target_guid: str, entry: int, attempt: int, *, prefer_close=False,
     ) -> tuple[ClientTelemetry, bool]:
+        if not prefer_close and perimeter_enabled:
+            return perimeter_reposition(s,target_guid,entry,attempt,driver=driver,
+                nav=nav,navigate=navigate,world_position=world_position,target_xyz=target_xyz,
+                capture=capture,guard=guard,searches=perimeter_searches,log=log)
         return recover_firing_position(
             s, target_guid, entry, attempt, nav=nav, driver=driver, capture=capture,
             world_position=world_position, target_xyz=target_xyz, pid=pid,
@@ -129,7 +136,8 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
             guard=guard, fresh=fresh, qlog=qlog,
             clear_remaining_aggro=clear_remaining_aggro,
             approach_unhittable_target=approach_unhittable_target,
-            collect_items=collect_items, record_kill=progress.record_kill, log=log)
+            collect_items=collect_items, record_kill=progress.record_kill, log=log,
+            max_firing_approaches=MAX_PERIMETER_STEPS if perimeter_enabled else 2)
 
     def loot(s: ClientTelemetry, corpse: Vec3 | None,
              dead_guid: str, expected_entry: int) -> ClientTelemetry:
