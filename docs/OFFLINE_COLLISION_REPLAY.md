@@ -21,9 +21,14 @@ python3 tools/export_collision_geography.py \
 ```
 
 The exporter includes every referenced VMAP model and the map tree,
-MAPS and MMAP tiles, and SHA-256 manifest. Missing inputs are errors.
+MAPS and MMAP tiles, and SHA-256 manifest. Missing central VMAP tiles,
+terrain, navigation tiles, and unresolved model files are errors. Missing
+neighboring VMAP tiles are recorded as unknown coverage. Verified model
+filename aliases are stored under the canonical referenced names; the
+manifest records each alias.
 Do not commit a large binary export to the repository; provide the archive
-as a separate replay input.
+as a separate replay input. For local use place it in
+`datadb/realm-source/tirisfal-collision-geography.tar.gz`.
 
 ## Offline replay
 
