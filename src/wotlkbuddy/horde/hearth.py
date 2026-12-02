@@ -121,7 +121,7 @@ def _ready(state: ClientTelemetry, memory: dict, map_id: int) -> bool:
 def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetry],
                      driver, world_position, log: Callable[[str], None],
                      sleep: Callable[[float], None] = real_sleep,
-                     now=monotonic, blocked_route=False) -> ClientTelemetry:
+                     now=monotonic, blocked_route=False, planned_bind=None) -> ClientTelemetry:
     """Stone to the bound town, then verify arrival near the service point."""
     first = capture()
     guid = first.player.guid
@@ -140,6 +140,8 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
     walking = where.position.distance_to(dest)
     if walking <= RIDE_MIN_DISTANCE and not blocked_route:
         raise HearthRideUnavailable(f'Only {walking:.0f}y to walk; stone skipped')
+    if planned_bind is not None and (getattr(first.hearth,'bind_name','') or '').strip().casefold()!=planned_bind:
+        raise HearthRideUnavailable('Verified home bind changed before casting')
     slot_info = stone_slot(first)
     if slot_info is None or not _ready(first, memory, where.map_id):
         raise HearthRideUnavailable('Stone not bound, not off cooldown, or not in bags')
@@ -171,8 +173,14 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
         remaining = landed.position.distance_to(dest)
         if state.player.in_combat:
             raise LiveControlError('Combat interrupted Hearthstone travel')
-        if (landed.map_id == where.map_id and remaining <= RIDE_LANDING_RADIUS
-                and landed.position.distance_to(where.position)>50 and remaining<walking-25):
+        displacement=landed.position.distance_to(where.position)
+        planned_arrival=(planned_bind is not None and remaining<=100.
+                         and displacement>5.
+                         and getattr(state.hearth,'cooldown_remaining',0)>0
+                         and (getattr(state.hearth,'bind_name','') or '').strip().casefold()==planned_bind)
+        legacy_arrival=(planned_bind is None and remaining<=RIDE_LANDING_RADIUS
+                        and displacement>50 and remaining<walking-25)
+        if landed.map_id==where.map_id and (planned_arrival or legacy_arrival):
             memory['last_ride'] = now()
             log(f'Hearthstone arrival verified: {remaining:.0f}y from service')
             return state
@@ -398,5 +406,7 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
             f'(stone still reports "{baseline or "unbound"}")')
     memory['bind_entry'] = npc_id
     memory['bind_map'] = bound_map
+    if getattr(state.hearth,'bind_name',None):
+        memory['observed_bind_name']=state.hearth.bind_name.strip().casefold()
     log(f'{npc_name}: hearthstone now bound to map {bound_map}')
     return state
