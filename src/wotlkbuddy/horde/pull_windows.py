@@ -72,25 +72,31 @@ def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
             or not exact_hostile(state,chosen) or unknown or len(enemies)<2):
         return state,None
     first=player_position(state)
+    if not isolated_window(first.position,chosen,enemies,enemies,unknown):
+        return state,None
+    # Do not interpret a failed second sample as permission to cast from stale geometry.
+    denied=PullPlan(False,tuple(enemies),'independent pull window changed; reobserve')
     sleep(SAMPLE_SECONDS)
     current=fresh(state)
     if current.player.in_combat:
         return current,None
     where=player_position(current)
     if where.map_id!=first.map_id or where.position.distance_to(first.position)>.75:
-        return current,None
+        return current,denied
     current,observed,unclassified=awareness.survey(current,where,probe=False)
-    if current.player.in_combat or not exact_hostile(current,chosen):
+    if current.player.in_combat:
         return current,None
+    if not exact_hostile(current,chosen):
+        return current,denied
     if not isolated_window(where.position,chosen,enemies,observed,unclassified):
-        return current,None
+        return current,denied
     from dataclasses import replace
     actual=replace(chosen,position=target_position(current),health=current.combat_target.health)
     if actual.position.distance_to(chosen.position)>2.:
-        return current,None
+        return current,denied
     plan=assess_encounter(current.player,current.resources,where.position,actual,(actual,),quest_entries)
     if not plan.allowed:
-        return current,None
+        return current,plan
     log(f'Independent pull window: exact target {actual.entry} {actual.guid}; '
         f'{len(observed)-1} other hostiles spatially separated in two observations; reactive defense armed')
     return current,PullPlan(True,(actual,),'observed independent ranged pull window')
