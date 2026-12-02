@@ -9,6 +9,7 @@ from math import floor, hypot, ceil, isfinite
 from pathlib import Path
 from struct import unpack_from, calcsize, error as StructError
 import tarfile
+from wotlkbuddy.navigation.geography_source import geography_directory, read_member
 
 GRID = 1600 / 3
 ARCHIVE = 'deathknell-geography.tar.gz'
@@ -86,12 +87,8 @@ class TerrainAtlas:
     @lru_cache(maxsize=32)
     def tile(self, map_id, ix, iy):
         try:
-            with tarfile.open(self.archive,'r:gz') as tar:
-                member=tar.getmember(f'maps/{map_id:03d}{ix:02d}{iy:02d}.map')
-                if not member.isfile() or member.size>MAX_TILE:
-                    return None
-                stream=tar.extractfile(member)
-                return TerrainTile(stream.read()) if stream else None
+            return TerrainTile(read_member(self.archive,
+                f'maps/{map_id:03d}{ix:02d}{iy:02d}.map',MAX_TILE))
         except (OSError, KeyError, ValueError, StructError, tarfile.TarError):
             return None
 
@@ -106,6 +103,9 @@ class TerrainAtlas:
 
 @lru_cache(maxsize=1)
 def default_atlas():
+    root=geography_directory()
+    if root is not None and (root/'maps').is_dir():
+        return TerrainAtlas(root)
     # Source checkout data is optional; installed packages and other zones
     # keep the existing validated navigation behaviour.
     for parent in Path(__file__).resolve().parents:

@@ -21,3 +21,7 @@ QuestRelations.local.tsv
 QuestObjectives.local.tsv
 QuestLoot.local.json
 QuestScripts.local.json
+
+# Local realm geography (large generated binary inputs)
+/datadb/geography/
+/wotlk-world-geography.tar.gz
