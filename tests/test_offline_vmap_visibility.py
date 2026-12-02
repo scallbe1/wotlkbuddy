@@ -1,4 +1,3 @@
-from math import isclose
 from struct import pack
 from pathlib import Path
 import tarfile
@@ -74,8 +73,9 @@ def test_binary_parser_and_real_transform(tmp_path):
     tile=atlas.tile(0,31,31)
     assert tile.hit(Vec3(-3,0,2),Vec3(3,0,2))==pytest.approx(.5)
     assert tile.hit(Vec3(-3,6,2),Vec3(3,6,2)) is None
+    assert tile.hit(Vec3(-3,0,2),Vec3(0,0,2))==pytest.approx(1.)
     assert atlas.clear(0,Vec3(1,1,2),Vec3(3,1,2)) is True
-    assert atlas.clear(0,Vec3(1,1,2),Vec3(-3,1,2)) is None
+    assert atlas.clear(0,Vec3(1,6,2),Vec3(-3,6,2)) is None
 
 
 def test_model_rotation_scale_translation():
