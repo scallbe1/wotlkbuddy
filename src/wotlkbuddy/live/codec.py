@@ -505,6 +505,7 @@ class ClientTelemetry:
     merchant_scan_complete: bool = False
     merchant_items: tuple[MerchantItem, ...] = ()
     current_cast_name: str | None = None
+    ui_error: tuple[int,str,str] | None = None
     current_cast_remaining_ms: int | None = None
     player_auras: tuple[str, ...] = ()
     target_auras: tuple[str, ...] = ()
@@ -685,6 +686,26 @@ def parse_world_hover(parts):
     return parts[1],(parts[2]=='1' if len(parts)>=3 else None),guid,dead
 
 
+def parse_ui_error(parts,previous):
+    if (previous is not None or len(parts)!=4 or not parts[1].isdigit()
+            or len(parts[1])>10 or len(parts[2])>32 or len(parts[3])>100
+            or not 0<=int(parts[1])<2147483647):
+        raise TelemetryError('Invalid or duplicate UI error row')
+    return int(parts[1]),parts[2],parts[3]
+
+
+def parse_current_cast(parts,previous):
+    if len(parts)!=3 or previous is not None or not parts[1] or len(parts[1])>44:
+        raise TelemetryError('Invalid or duplicate current cast row')
+    try:
+        remaining=int(parts[2])
+    except ValueError as exc:
+        raise TelemetryError('Invalid cast timer') from exc
+    if not 0<=remaining<=20000:
+        raise TelemetryError('Current cast timer out of range')
+    return parts[1],remaining
+
+
 def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     content = data.decode('utf-8', errors='replace')
     player = None
@@ -729,7 +750,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     merchant_scan_complete = False
     merchant_count = 0
     merchant_items: dict[tuple[int, int], MerchantItem] = {}
-    current_cast_name = None
+    current_cast_name, ui_error = None, None
     current_cast_remaining_ms = None
     player_auras: list[str] = []
     target_auras: list[str] = []
@@ -911,18 +932,10 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
             fireball_record_seen = True
             fireball_key = parts[1] if parts[1] != '-' else None
             fireball_cast_remaining_ms = remaining if remaining >= 0 else None
+        elif parts[0] == 'UE':
+            ui_error = parse_ui_error(parts,ui_error)
         elif parts[0] == 'CT':
-            if len(parts) != 3 or current_cast_name is not None or (
-                    not parts[1] or len(parts[1]) > 44):
-                raise TelemetryError('Invalid or duplicate current cast row')
-            try:
-                remaining = int(parts[2])
-            except ValueError as exc:
-                raise TelemetryError('Invalid cast timer') from exc
-            if not 0 <= remaining <= 20000:
-                raise TelemetryError('Current cast timer out of range')
-            current_cast_name = parts[1]
-            current_cast_remaining_ms = remaining
+            current_cast_name,current_cast_remaining_ms=parse_current_cast(parts,current_cast_name)
         elif parts[0] in ('AP', 'AT'):
             if len(parts) != 2 or not parts[1] or len(parts[1]) > 44:
                 raise TelemetryError('Invalid aura observation')
@@ -1422,7 +1435,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            merchant_scan_complete=merchant_scan_complete,
                            merchant_items=tuple(
                                merchant_items[k] for k in sorted(merchant_items)),
-                           current_cast_name=current_cast_name,
+                           current_cast_name=current_cast_name, ui_error=ui_error,
                            current_cast_remaining_ms=current_cast_remaining_ms,
                            player_auras=tuple(player_auras),
                            target_auras=tuple(target_auras),
