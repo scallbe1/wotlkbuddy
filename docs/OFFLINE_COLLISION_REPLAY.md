@@ -77,6 +77,9 @@ path through the wall. The experiment can be disabled with
 `Remove-Item Env:WOTLKBUDDY_STATIC_COLLISION`.
 
 This does not implement dynamic door state or terrain spell LOS, or guarantee
-a route through every entrance. The current single-candidate search can
-reject a valid alternative if native Detour declines its first candidate.
-Real client validation and wider-zone coverage remain required.
+a route through every entrance. The search now attempts up to six distinct native candidates within its
+bounded planning budget. Real client validation and wider-zone coverage
+remain required. To exercise the exact experimental native planner without
+keyboard input, add `--nav-dll` and `--python32` to the offline replay command.
+The report includes `native_status`, `native_path`, `native_cost`, and timing.
+The native route must still satisfy the 45-yard travel limit.
