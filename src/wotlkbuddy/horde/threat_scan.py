@@ -378,6 +378,31 @@ def separated_corridor_candidates(candidates,enemies,unknown,origin):
             isolated_window(origin,by_guid[c[1]],enemies,enemies,unknown)]
 
 
+def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unknown,origin,
+                       crowd_limit,weak,driver,pack_positions,detection_yards):
+    from wotlkbuddy.horde.hunt_routes import remember_pack
+    from time import monotonic
+    corridor_count=len(candidates)+sum(d<=18 for d,_ in blocked_nearby)
+    # A known three-pack should reach the strength assessment rather than
+    # be rejected solely by count. Larger/unsurveyable packs still stop.
+    allowed_count=3 if callable(assess) else crowd_limit
+    if corridor_count>allowed_count:
+        if awareness is not None and callable(assess):
+            candidates=separated_corridor_candidates(candidates,enemies,unknown,origin)
+            if candidates:
+                corridor_count=len(candidates)
+    if corridor_count>allowed_count:
+        remember_pack(driver,pack_positions,monotonic())
+        raise LiveControlError(
+            f'{len(candidates)} verified hostile mobs within '
+            f'{detection_yards:g}y of travel corridor; possible pack, '
+            'stopping before pulling into group')
+    if not weak and (awareness is not None or not candidates) and sum(distance <= (24 if awareness is not None else 18) for distance, _ in blocked_nearby) >= 2:
+        remember_pack(driver,pack_positions,monotonic())
+        raise LiveControlError('Possible pack behind cave bend; holding position rather than walking into multiple hostiles')
+    return candidates,corridor_count
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -555,24 +580,11 @@ def scan_and_clear_hostiles(
                 break
     weak=awareness is not None and weaker_corridor(state,enemies,unknown,pack_positions)
     assess=getattr(driver,'assess_pull',None)
-    corridor_count=len(candidates)+sum(d<=18 for d,_ in blocked_nearby)
-    # A known three-pack should reach the strength assessment rather than
-    # be rejected solely by count. Larger/unsurveyable packs still stop.
-    allowed_count=3 if callable(assess) else crowd_limit
-    if corridor_count>allowed_count:
-        if awareness is not None and callable(assess):
-            candidates=separated_corridor_candidates(candidates,enemies,unknown,origin)
-            if candidates:
-                corridor_count=len(candidates)
-    if corridor_count>allowed_count:
-        remember_pack(driver,pack_positions,monotonic())
-        raise LiveControlError(
-            f'{len(candidates)} verified hostile mobs within '
-            f'{detection_yards:g}y of travel corridor; possible pack, '
-            'stopping before pulling into group')
-    if not weak and (awareness is not None or not candidates) and sum(distance <= (24 if awareness is not None else 18) for distance, _ in blocked_nearby) >= 2:
-        remember_pack(driver,pack_positions,monotonic())
-        raise LiveControlError('Possible pack behind cave bend; holding position rather than walking into multiple hostiles')
+    candidates,corridor_count=corridor_pack_gate(candidates,blocked_nearby,
+        awareness=awareness,assess=assess,enemies=enemies if awareness is not None else (),
+        unknown=unknown if awareness is not None else (),origin=player_position.position,
+        crowd_limit=crowd_limit,weak=weak,driver=driver,pack_positions=pack_positions,
+        detection_yards=detection_yards)
     if not candidates:
         if awareness is not None:
             reject_blocked_caster_route(driver,enemies,blocked_nearby,player_position.position,path_ahead)
