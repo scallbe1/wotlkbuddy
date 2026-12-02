@@ -53,11 +53,11 @@ class Arena:
                           sleep=lambda _:None,now=lambda:100)
 
 
-def test_verified_root_allows_only_three_short_backward_pulses():
+def test_verified_root_allows_one_backward_pulse_then_damage():
     a=Arena()
     a.run()
-    assert a.commands==['nova','down','up','down','up','down','up']
-    assert a.x==-6
+    assert a.commands==['nova','down','up']
+    assert a.x==-2
     a.run()
     assert a.commands.count('nova')==1
 
@@ -90,8 +90,8 @@ def test_linked_nova_keeps_distant_sheep_out_of_aoe_and_retreats():
                                        remaining=(extra,))
     a.driver.awareness.survey=lambda state,where,probe=False:(state,(primary,secondary,extra),())
     a.run()
-    assert a.commands==['nova','down','up','down','up','down','up']
-    assert a.x==-6
+    assert a.commands==['nova','down','up']
+    assert a.x==-2
 
 
 def test_linked_nova_refuses_to_break_nearby_sheep():
@@ -112,3 +112,17 @@ def test_retreat_requires_increasing_separation_from_nearby_hostiles():
     assert safe_departure(driver,origin,(Vec3(-2,0,0),Vec3(-8,0,0)),enemies,())
     assert not safe_departure(driver,origin,(Vec3(3,0,0),Vec3(-8,0,0)),enemies,())
     assert not safe_departure(driver,origin,(Vec3(-8,0,0),),enemies,(NS(),))
+
+
+def test_already_separated_attacker_needs_no_backpedal():
+    a=Arena()
+    a.driver.awareness.survey=lambda state,where,probe=False:(
+        state,(NS(guid='attacker',entry=1504,position=Vec3(6.2,0,0)),),())
+    a.run()
+    assert a.commands==['nova']
+
+
+def test_one_pulse_is_bounded_even_at_point_blank():
+    from wotlkbuddy.combat.mage_tactics import retreat_duration
+    assert .35<=retreat_duration(.5)<=1.
+    assert retreat_duration(4.)<retreat_duration(1.)

@@ -65,18 +65,25 @@ def path_length(path):
     return sum(a.distance_to(b) for a,b in zip(path,path[1:]))
 
 
-def choose_route(nav,where,memory,check):
+def choose_route(nav,where,memory,check,*,failed_positions=(),log=lambda _:None):
     """Find a connected route, using alternate entrance waypoints when blocked."""
     start=where.position
     target=memory.target
     edges=memory.avoidance_edges()
+    def viable(path):
+        if not path or route_reuses_collision(path,edges):
+            return False
+        if not path_avoids_pack(path,failed_positions,radius=8.):
+            log('Assault route rejected: revisits a recorded fatal approach; seeking different access')
+            return False
+        return True
     check()
     if memory.pending_path and memory.pending_path[0].distance_to(start)<=3:
         retained=(start,*memory.pending_path[1:])
-        if not route_reuses_collision(retained,edges):
+        if viable(retained):
             return retained
     direct=verified_path(nav,where.map_id,start,target)
-    if direct and not route_reuses_collision(direct,edges):
+    if viable(direct):
         return direct
     candidates=[]
     for radius in (18.,32.,46.):
@@ -96,7 +103,7 @@ def choose_route(nav,where,memory,check):
             if not first or not second:
                 continue
             path=first+second[1:]
-            if path_length(path)<=160 and not route_reuses_collision(path,edges):
+            if path_length(path)<=160 and viable(path):
                 candidates.append(path)
         if candidates:
             break
@@ -309,7 +316,8 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
         if current.player.in_combat:
             raise LiveControlError('Aggro/combat detected during entrance planning')
     try:
-        path=choose_route(nav,where,memory,check)
+        path=choose_route(nav,where,memory,check,
+            failed_positions=terrain.failed_assault_positions(where.map_id,memory.entry,memory.target),log=log)
         check()
     except LiveControlError as exc:
         if 'Aggro/combat detected during entrance planning' in str(exc):

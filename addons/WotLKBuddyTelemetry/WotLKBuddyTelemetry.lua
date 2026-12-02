@@ -707,6 +707,19 @@ local function trainerServiceRows()
 end
 -- END TRAINER SERVICE AUDIT
 
+-- Read-only spell/UI failure evidence; not a visibility oracle.
+local lastUiError = {seq=0,guid='',message=''}
+do
+    local frame=CreateFrame('Frame')
+    frame:RegisterEvent('UI_ERROR_MESSAGE')
+    frame:SetScript('OnEvent',function(_,event,message,alternate)
+        if type(message)~='string' then message=alternate end
+        if type(message)~='string' then return end
+        lastUiError={seq=(lastUiError.seq+1)%2147483647,
+                     guid=UnitGUID('target') or '',message=safe(message,100)}
+    end)
+end
+
 local function tickData()
     if GetTime() < completionRefreshUntil then queryCompletions() end
     local lines = {}
@@ -1827,6 +1840,11 @@ local function tickData()
         if payloadBytes + string.len(record) + 1 <= CAPACITY - 20 then
             appendLine(record)
         end
+    end
+    local errorRow=table.concat({'UE',tostring(lastUiError.seq),
+        safe(lastUiError.guid,32),lastUiError.message}, '\t')
+    if payloadBytes + string.len(errorRow) + 1 <= CAPACITY - 20 then
+        appendLine(errorRow)
     end
     for _, aura in ipairs({{'player','AP',UnitBuff}, {'target','AT',UnitDebuff}}) do
         if aura[3] and UnitExists(aura[1]) then

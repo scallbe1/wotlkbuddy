@@ -18,6 +18,25 @@ class HuntTerrain:
     retreats: int = 0
     entrance: object | None = None
     entrance_archive: dict = field(default_factory=dict)
+    assault_losses: list = field(default_factory=list)
+
+    def record_assault_loss(self,where,log):
+        """Remember a death during a committed entrance, not a generic wall."""
+        memory=self.entrance
+        if (memory is None or memory.map_id!=where.map_id or not memory.pending_path
+                or where.position.distance_to(memory.target)>65
+                or where.position.distance_to(memory.pending_path[0])>22):
+            return
+        self.assault_losses.append((memory.map_id,memory.entry,memory.target,where.position))
+        del self.assault_losses[:-64]
+        memory.pending_path=()
+        memory.steps=0
+        log(f'Assault evidence: entry {memory.entry}; verified death XYZ '
+            f'({where.x:.3f},{where.y:.3f},{where.z:.3f}); retaining failed approach for this session')
+
+    def failed_assault_positions(self,map_id,entry,target):
+        return tuple(point for mid,e,center,point in self.assault_losses
+                     if mid==map_id and e==entry and center.distance_to(target)<=6)
 
     def suspend_entrance(self):
         """Remember measured approach history, without asserting guards remain dead."""
