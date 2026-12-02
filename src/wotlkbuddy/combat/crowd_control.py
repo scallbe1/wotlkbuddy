@@ -362,11 +362,11 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
 
 
 def refresh_expired_control(state,fight,*,driver,fresh,log):
-    """Re-sheep a verified attacking healer after expiration, then restore focus."""
+    """Re-sheep a verified attacking controlled enemy, then restore focus."""
     driver.linked_fight=None
     if (fight.primary_dead or fight.primary is None or fight.secondary is None
             or not state.player.in_combat or state.player.dead
-            or not (is_healer(fight.secondary) or fight.remaining)):
+            or fight.secondary is None):
         return state
     state=select_exact(state,fight.secondary,driver=driver,fresh=fresh,max_tabs=3)
     if not state.player.in_combat or state.player.dead:
