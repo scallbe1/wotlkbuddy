@@ -218,7 +218,9 @@ def deliver_with_deferral(args,deliver,**kwargs):
         state=kwargs['capture']()
         qid=kwargs['quest_id']
         if (not state.truncated and state.player.guid==initial.player.guid and
-                active_receiver_candidate(kwargs['profile'],state,qid)):
+                (any(q.quest_id==qid and q.complete for q in state.quests)
+                 or (kwargs.get('profile') is not None and
+                     active_receiver_candidate(kwargs['profile'],state,qid)))):
             if state.player.dead:
                 memory[(owner,qid)]=monotonic()+600.
                 kwargs['log'](f'Quest {qid}: verified death during delivery; preserving reward and trying other work for 600s')
