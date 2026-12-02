@@ -216,6 +216,34 @@ def travel_delivery_slice(travel,driver,origin,destination,log,segment,**kwargs)
     return result
 
 
+def delivery_hearth_origin(initial,world,destination,*,spawns,capture,driver,
+                          world_position,pid,log):
+    """Use a ready stone only for a receiver near its verified bound inn."""
+    from wotlkbuddy.horde.hearth import (
+        HearthRideUnavailable, bind_matches_inn, ride_hearthstone,
+        town_innkeeper, RIDE_MIN_DISTANCE, RIDE_LANDING_RADIUS)
+    memory=getattr(driver,'hearth_memory',None)
+    if not isinstance(memory,dict) or world.position.distance_to(destination)<=RIDE_MIN_DISTANCE:
+        return initial,world
+    inn=town_innkeeper(spawns,origin=destination,map_id=world.map_id,
+                       radius=RIDE_LANDING_RADIUS)
+    if inn is None or not bind_matches_inn(getattr(initial,'hearth',None),inn['entry']):
+        return initial,world
+    memory.update(bind_entry=inn['entry'],bind_map=world.map_id)
+    try:
+        state=ride_hearthstone(dest=destination,memory=memory,capture=capture,
+                               driver=driver,world_position=world_position,log=log)
+    except HearthRideUnavailable as exc:
+        log(f'Quest delivery Hearthstone skipped: {exc}')
+        state=capture()
+    actual,where=world_position(state)
+    if (actual!=pid or where.map_id!=world.map_id or state.truncated
+            or state.player.guid!=initial.player.guid or state.player.dead
+            or state.player.in_combat):
+        raise LiveControlError('Unsafe or changed player state after delivery Hearthstone check')
+    return state,where
+
+
 def return_and_turnin(
     *, profile: HordeProfile, quest_id: int, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav,
@@ -246,6 +274,10 @@ def return_and_turnin(
         raise LiveControlError('WoW PID changed before quest delivery')
     step, destination = turnin_destination(
         profile, spawns, quest_id, world.map_id, world.position)
+    initial,world=delivery_hearth_origin(initial,world,destination,spawns=spawns,
+        capture=capture,driver=driver,world_position=world_position,pid=pid,log=log)
+    if not active_receiver_candidate(profile,initial,quest_id):
+        raise LiveControlError('Quest receiver no longer eligible after Hearthstone check')
     direct_distance=distance_world(world.position,destination)
     show_activity_priority(driver, 'delivery', direct_distance)
     log(f'Quest {quest_id} delivery destination: {step.npc_name} ({step.entry}), map {world.map_id}, '
