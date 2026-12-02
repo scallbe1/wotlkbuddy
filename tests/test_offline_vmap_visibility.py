@@ -1,4 +1,4 @@
-from struct import pack
+from struct import pack, unpack
 from pathlib import Path
 import tarfile
 
@@ -71,9 +71,11 @@ def test_binary_parser_and_real_transform(tmp_path):
     assert len(read_model(data))==2
     atlas=VmapAtlas(tmp_path)
     tile=atlas.tile(0,31,31)
-    assert tile.hit(Vec3(-3,0,2),Vec3(3,0,2))==pytest.approx(.5)
+    # VMAP positions are stored as float32; MID itself is not exact.
+    wall_x=MID-unpack('<f',pack('<f',MID))[0]
+    assert tile.hit(Vec3(-3,0,2),Vec3(3,0,2))==pytest.approx((wall_x+3)/6)
     assert tile.hit(Vec3(-3,6,2),Vec3(3,6,2)) is None
-    assert tile.hit(Vec3(-3,0,2),Vec3(0,0,2))==pytest.approx(1.)
+    assert tile.hit(Vec3(-3,0,2),Vec3(wall_x,0,2))==pytest.approx(1.)
     assert atlas.clear(0,Vec3(1,1,2),Vec3(3,1,2)) is True
     assert atlas.clear(0,Vec3(1,6,2),Vec3(-3,6,2)) is None
 
