@@ -1,7 +1,7 @@
 """Static geometry is advisory until a complete native route is verified."""
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.geometry_firing_route import (
-    native_candidate_route, plan_collision_route)
+    native_candidate_route, plan_collision_route, sampled_candidate_route)
 from wotlkbuddy.horde import hunt_firing, ranged_pull
 from wotlkbuddy.navigation.firing_access import static_firing_clear
 from test_offline_vmap_visibility import Flat, Static, house
@@ -80,3 +80,53 @@ def test_native_rejection_reports_segment_blocked():
         Vec3(0,-16,0),Vec3(0,0,0),Vec3(12,0,0),report=report) is None
     assert report['reason']=='native_segment_blocked'
     assert report['segment']==0
+
+
+def test_preserved_sampled_bends_recover_from_native_corner_cut(monkeypatch):
+    from wotlkbuddy.horde import geometry_firing_route as geometry
+    from wotlkbuddy.navigation.firing_access import FiringAccess
+
+    class CornerCut(HouseNav):
+        def find_path(self,map_id,start,end):
+            return (start,Vec3(0,0,0),end)
+
+    start,target=Vec3(0,-16,0),Vec3(0,0,0)
+    candidate=(start,Vec3(12,-16,0),Vec3(12,0,0))
+    def replay(*args,accept_candidate,**kwargs):
+        assert accept_candidate(candidate)
+        return FiringAccess('candidate',candidate,1,28.)
+    monkeypatch.setattr(geometry,'find_firing_access',replay)
+    diagnostics=[]
+    status,path=plan_collision_route(CornerCut(),Flat(),Static(house()),0,
+                                      start,target,diagnostics=diagnostics)
+    assert status=='candidate'
+    assert path[-1]==candidate[-1]
+    assert candidate[1] in path
+    assert diagnostics[0]['selected_route']=='sampled_native_verified'
+    assert diagnostics[0]['sampled_route']['reason']=='accepted'
+
+
+def test_sampled_route_cannot_bypass_native_ray_veto():
+    class Blocked(HouseNav):
+        def segment_clear(self,map_id,start,end):
+            return False
+
+    start,target=Vec3(0,-16,0),Vec3(0,0,0)
+    candidate=(start,Vec3(12,-16,0),Vec3(12,0,0))
+    report={}
+    assert sampled_candidate_route(Blocked(),Flat(),Static(house()),0,
+        start,target,candidate,report=report) is None
+    assert report['reason']=='native_segment_blocked'
+
+
+def test_sampled_route_accepts_bounded_detour_over_45_yards():
+    start,target=Vec3(0,0,0),Vec3(40,0,0)
+    candidate=(start,Vec3(0,12,0),Vec3(30,12,0),Vec3(30,0,0))
+
+    class Clear:
+        def clear(self,*args):
+            return True
+
+    path=sampled_candidate_route(HouseNav(),Flat(),Clear(),0,start,target,candidate)
+    assert path and path[-1]==candidate[-1]
+    assert 45.<sum(a.distance_to(b) for a,b in zip(path,path[1:]))<=55.
