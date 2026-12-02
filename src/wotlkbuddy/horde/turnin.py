@@ -144,7 +144,8 @@ def turnin_profile_quest(
     if quest_id <= 0:
         raise ValueError('Valid profile quest ID required')
     step = next((s for s in profile.steps if s.kind == 'turnin' and
-                 s.quest_id == quest_id and s.npc_name and s.entry > 0 and s.name), None)
+                 s.quest_id == quest_id and s.npc_name and s.entry > 0 and s.name
+                 and s.supported and s.giver_type!='object'), None)
     if step is None:
         raise LiveControlError(f'Unverified quest {quest_id} turn-in NPC in Horde quest profile')
     npc_name, npc_id, expected_title = step.npc_name, step.entry, step.name
