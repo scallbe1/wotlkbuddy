@@ -660,3 +660,41 @@ def test_hearth_loading_keeps_escape_and_focus_guards():
             capture=capture,driver=driver,world_position=lambda s:(1,location(-5,-942)),
             log=lambda s:None,sleep=lambda s:None,now=FakeClock())
     assert driver.sent==['/use 0 5']
+
+
+def test_completed_quest_delivery_uses_matching_bound_inn(monkeypatch):
+    from wotlkbuddy.horde import hearth
+    from wotlkbuddy.horde.return_turnin import delivery_hearth_origin
+    initial=state(1,hearth=HearthState(0,0,bind_name="Gallows' End Tavern"))
+    landed=replace(initial,sequence=2)
+    origin=location(2800,1000)
+    arrival=location(2260,250)
+    dest=Vec3(2262,244,33)
+    driver=FakeDriver()
+    driver.hearth_memory={'bind_entry':'known','bind_map':0}
+    monkeypatch.setattr(hearth,'town_innkeeper',lambda *a,**k:{'entry':5688,'position':arrival.position})
+    def ride(**kwargs):
+        assert kwargs['dest']==dest
+        assert kwargs['memory']['bind_entry']==5688
+        return landed
+    monkeypatch.setattr(hearth,'ride_hearthstone',ride)
+    result=delivery_hearth_origin(initial,origin,dest,spawns=None,
+        capture=lambda:landed,driver=driver,
+        world_position=lambda s:(1,arrival),pid=1,log=lambda _:None)
+    assert result==(landed,arrival)
+
+
+def test_completed_quest_delivery_does_not_assume_same_map_means_same_inn(monkeypatch):
+    from wotlkbuddy.horde import hearth
+    from wotlkbuddy.horde.return_turnin import delivery_hearth_origin
+    initial=state(1,hearth=HearthState(0,0,bind_name='The Undercity'))
+    origin=location(2800,1000)
+    driver=FakeDriver()
+    driver.hearth_memory={'bind_entry':'known','bind_map':0}
+    monkeypatch.setattr(hearth,'town_innkeeper',lambda *a,**k:{'entry':5688})
+    def unexpected(**kwargs):
+        raise AssertionError('wrong bound inn')
+    monkeypatch.setattr(hearth,'ride_hearthstone',unexpected)
+    assert delivery_hearth_origin(initial,origin,Vec3(2262,244,33),spawns=None,
+        capture=lambda:initial,driver=driver,world_position=lambda s:(1,origin),
+        pid=1,log=lambda _:None)==(initial,origin)
