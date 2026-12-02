@@ -130,3 +130,56 @@ def test_sampled_route_accepts_bounded_detour_over_45_yards():
     path=sampled_candidate_route(HouseNav(),Flat(),Clear(),0,start,target,candidate)
     assert path and path[-1]==candidate[-1]
     assert 45.<sum(a.distance_to(b) for a,b in zip(path,path[1:]))<=55.
+
+
+def test_failed_sampled_edge_rebuilds_search_instead_of_reusing_prefix():
+    from wotlkbuddy.navigation.firing_access import find_firing_access, key
+    from wotlkbuddy.horde.geometry_firing_route import MAX_ROUTE_YARDS
+
+    mesh,collision=Flat(),Static(house())
+    start,target=Vec3(0,-16,0),Vec3(0,0,0)
+    initial=find_firing_access(mesh,collision,0,start,target,step=1.5,
+                               radius=45.,max_cost=MAX_ROUTE_YARDS)
+    assert initial.status=='candidate'
+    assert len(initial.path)>4
+    blocked=(key(initial.path[2]),key(initial.path[3]))
+
+    class RejectedCorridor(HouseNav):
+        def find_path(self,map_id,start,end):
+            return ()
+
+        def segment_clear(self,map_id,a,b):
+            return (key(a),key(b))!=blocked
+
+    diagnostics=[]
+    status,path=plan_collision_route(RejectedCorridor(),mesh,collision,0,
+                                      start,target,diagnostics=diagnostics)
+    assert status=='candidate'
+    assert path
+    assert diagnostics[0]['sampled_route']['reason']=='native_segment_blocked'
+    assert diagnostics[0]['replan_requested'] is True
+    assert diagnostics[-1]['learned_edges_before']>=1
+    assert diagnostics[-1]['selected_route']=='sampled_native_verified'
+    assert all((key(a),key(b))!=blocked for a,b in zip(path,path[1:]))
+
+
+def test_native_feedback_vetoes_neighboring_edges_but_not_unrelated_region():
+    from wotlkbuddy.horde.geometry_firing_route import NativeEdgeFeedback
+    calls=[]
+
+    class Native:
+        def segment_clear(self,map_id,a,b):
+            calls.append((a,b))
+            return False
+
+    feedback=NativeEdgeFeedback(Native(),0,Vec3(0,0,0),lambda:False)
+    assert feedback.remember(dict(reason='native_segment_blocked',
+                                  start=(5,5,0),end=(6.5,5,0)))
+    assert not feedback.allows(Vec3(5,5,0),Vec3(6.5,5,0))
+    assert not calls
+    assert not feedback.allows(Vec3(5,6.5,0),Vec3(6.5,6.5,0))
+    assert len(calls)==1
+    assert not feedback.allows(Vec3(5,6.5,0),Vec3(6.5,6.5,0))
+    assert len(calls)==1
+    assert feedback.allows(Vec3(20,20,0),Vec3(21.5,20,0))
+    assert len(calls)==1
