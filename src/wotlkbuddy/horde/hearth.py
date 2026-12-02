@@ -143,7 +143,10 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
     if planned_bind is not None and (getattr(first.hearth,'bind_name','') or '').strip().casefold()!=planned_bind:
         raise HearthRideUnavailable('Verified home bind changed before casting')
     slot_info = stone_slot(first)
-    if slot_info is None or not _ready(first, memory, where.map_id):
+    ready=(_ready(first,memory,where.map_id) if planned_bind is None else
+           first.hearth is not None and first.hearth.cooldown_remaining==0
+           and (first.hearth.bind_map_id is None or first.hearth.bind_map_id==where.map_id))
+    if slot_info is None or not ready:
         raise HearthRideUnavailable('Stone not bound, not off cooldown, or not in bags')
     bag, slot = slot_info
     log(f'Hearthstone: casting at bag {bag} slot {slot}; '
@@ -176,7 +179,7 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
         displacement=landed.position.distance_to(where.position)
         planned_arrival=(planned_bind is not None and remaining<=100.
                          and displacement>5.
-                         and getattr(state.hearth,'cooldown_remaining',0)>0
+                         and (getattr(state.hearth,'cooldown_remaining',0) or 0)>0
                          and (getattr(state.hearth,'bind_name','') or '').strip().casefold()==planned_bind)
         legacy_arrival=(planned_bind is None and remaining<=RIDE_LANDING_RADIUS
                         and displacement>50 and remaining<walking-25)
@@ -189,6 +192,10 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
     # Either the stone never fired or it landed at another inn on this map.
     # Forget the bind point until a bind is observed again; walking resumes.
     memory.pop('bind_entry', None)
+    if planned_bind is not None:
+        memory['last_ride']=now()
+        for name in ('anchor_name','anchor_map','anchor_position','anchor_entry'):
+            memory.pop(name,None)
     raise HearthRideUnavailable('Teleport not observed inside the ride budget')
 
 
@@ -274,7 +281,9 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
     throttles retries instead of raising into the quest loop.
     """
     memory = getattr(driver, 'hearth_memory', None)
-    if memory is None or memory.get('bind_entry') is not None:
+    if memory is None:
+        return False
+    if memory.get('bind_entry') is not None:
         return False
     attempt = memory.get('bind_attempt')
     if attempt is not None and now() - attempt < BIND_RETRY_SECONDS:
@@ -283,6 +292,8 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
     hearth = state.hearth
     if hearth is None:
         return False
+    from wotlkbuddy.horde.hearth_travel import bound_anchor
+    bound_anchor(state,here,memory,spawns)
     inn = town_innkeeper(spawns, origin=here.position, map_id=here.map_id,
                          radius=radius)
     bind_name = (hearth.bind_name or '').strip()
