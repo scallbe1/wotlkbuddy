@@ -643,9 +643,28 @@ def scan_and_clear_hostiles(
             tactical_status(driver,'range')
             log('Approved isolated target moved out of range; advancing along checked route')
             return finish(state)
-        if (state.player.target_guid!=chosen_guid or not target or target.dead or
-                target.fireball_in_range is not True):
+        chosen_guid,chosen_entry=assessed_damage_target(state,driver,plan,chosen_guid,chosen_entry,log)
+        target=state.combat_target
+        if state.player.target_guid!=chosen_guid or not verified_ranged_target(target,chosen_entry):
             raise LiveControlError('Unsafe encounter: target moved during assessment')
+    return execute_preemptive_pull(state,chosen_guid,chosen_entry,driver=driver,
+        fresh=fresh,defend=defend,finish=finish,blocked=blocked,log=log)
+
+
+def assessed_damage_target(state,driver,plan,guid,entry,log):
+    from wotlkbuddy.combat.crowd_control import controlled_damage_target
+    primary=controlled_damage_target(state,driver,plan,guid)
+    if primary is not None and primary.guid!=guid:
+        log(f'Controlled encounter: deliberate damage focus changed from {guid} to {primary.guid}; continuing planned pull')
+        return primary.guid,primary.entry
+    return guid,entry
+
+
+def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend,finish,blocked,log):
+    """Shared verified opener and combat handoff for a selected damage target."""
+    target=state.combat_target
+    if state.player.target_guid!=chosen_guid or not verified_ranged_target(target,chosen_entry):
+        raise TargetInterrupted('Preemptive opener: exact damage target or range no longer verified')
     before_hp=target.health
     before_quests = state.quests
     from wotlkbuddy.combat.runtime import selected_action
