@@ -1,5 +1,6 @@
 """Read-only taxi frame observations. UI indices are never persistent node IDs."""
-from dataclasses import dataclass
+from dataclasses import dataclass,replace
+from functools import wraps
 
 
 @dataclass(frozen=True)
@@ -47,3 +48,21 @@ def parse_taxi_rows(lines):
     if len(rows)!=header[2]:
         raise ValueError('Incomplete taxi observation')
     return TaxiObservation(header[0],header[1],tuple(rows))
+
+
+def with_taxi_telemetry(decode):
+    """Validate optional rows atomically without expanding the legacy decoder."""
+    @wraps(decode)
+    def wrapped(data,sequence):
+        lines=data.splitlines(keepends=True)
+        taxi=[line for line in lines if line.startswith((b'TX\t',b'TN\t'))]
+        if not taxi:
+            return decode(data,sequence)
+        try:
+            observation=parse_taxi_rows([line.decode('utf-8').rstrip('\r\n') for line in taxi])
+        except (ValueError,UnicodeError) as exc:
+            from wotlkbuddy.live.codec import TelemetryError
+            raise TelemetryError(str(exc)) from exc
+        core=b''.join(line for line in lines if not line.startswith((b'TX\t',b'TN\t')))
+        return replace(decode(core,sequence),taxi=observation)
+    return wrapped
