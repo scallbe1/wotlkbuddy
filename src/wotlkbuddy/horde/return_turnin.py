@@ -436,10 +436,19 @@ def elevator_delivery(*,profile,step,quest_id,pid,capture,driver,nav,world,
             nav=nav,map_id=world.map_id,log=log,npc_id=step.entry,patrol_watch=False)
 
     def execute():
-        result=walk_with_elevator(path,sample=sample,walk=walk,nav=nav,
-            destination=destination,map_id=world.map_id,keyboard=getattr(driver,'keyboard',driver),
-            pid=pid,owner=player.guid,remaining=max_seconds-(monotonic()-start_time),log=log,
-            long_delivery=True)
+        try:
+            result=walk_with_elevator(path,sample=sample,walk=walk,nav=nav,
+                destination=destination,map_id=world.map_id,keyboard=getattr(driver,'keyboard',driver),
+                pid=pid,owner=player.guid,remaining=max_seconds-(monotonic()-start_time),log=log,
+                long_delivery=True)
+        except LiveControlError as exc:
+            if str(exc) in ('World navigation time limit reached',
+                            'Insufficient remaining time for elevator traversal',
+                            'NPC travel time exhausted after elevator'):
+                delivery_timeout(sample,driver,world.position,destination,str(exc),log)
+            raise
+        if result.stopped_reason in ('World navigation time limit reached','NPC travel time exhausted'):
+            delivery_timeout(sample,driver,world.position,destination,result.stopped_reason,log)
         if result.stopped_reason!='complete':
             raise EncounterRouteUnavailable('Elevator delivery walk interrupted: '+result.stopped_reason)
         return result
