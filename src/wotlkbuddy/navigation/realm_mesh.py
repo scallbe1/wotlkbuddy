@@ -10,6 +10,7 @@ from math import floor,isfinite
 from pathlib import Path
 from struct import unpack_from,error as StructError
 import tarfile
+from wotlkbuddy.navigation.geography_source import geography_directory, read_member
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.realm_terrain import grid_coordinates
@@ -111,13 +112,8 @@ class MeshAtlas:
     def tile(self,map_id,ix,iy):
         for path in self.archives:
             try:
-                with tarfile.open(path,'r:gz') as tar:
-                    m=tar.getmember(f'mmaps/{map_id:03d}{ix:02d}{iy:02d}.mmtile')
-                    if not m.isfile() or m.size>MAX_BYTES:
-                        continue
-                    stream=tar.extractfile(m)
-                    if stream is not None:
-                        return MeshTile(stream.read())
+                return MeshTile(read_member(path,
+                    f'mmaps/{map_id:03d}{ix:02d}{iy:02d}.mmtile',MAX_BYTES))
             except (OSError,KeyError,ValueError,StructError,tarfile.TarError):
                 continue
         return None
@@ -132,6 +128,9 @@ class MeshAtlas:
 
 @lru_cache(maxsize=1)
 def default_mesh_atlas():
+    root=geography_directory()
+    if root is not None and (root/'mmaps').is_dir():
+        return MeshAtlas([root])
     for parent in Path(__file__).resolve().parents:
         root=parent/'datadb'/'realm-source'
         archives=sorted(root.glob('*-geography.tar.gz'))

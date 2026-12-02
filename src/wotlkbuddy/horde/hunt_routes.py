@@ -32,6 +32,7 @@ def recoverable_hunt_failure(reason):
         'target changed while turning for ranged pull',
         'navmesh route does not reach the quest destination (partial path)',
         'navmesh returned no usable bounded waypoint path',
+        'navmesh path distance outside bounded travel limits',
         'no complete verified route to distant quest camp',
         'route requires unverified vertical transport',
         'unreachable after bounded detour los recovery'))
