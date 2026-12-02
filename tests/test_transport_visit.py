@@ -285,3 +285,42 @@ def test_long_delivery_continues_in_bounded_segments_after_ascent():
     assert len(walks) >= 3
     assert walks[-1] == destination
     assert result.stopped_reason == 'complete'
+
+
+def test_long_delivery_approach_is_segmented_before_boarding():
+    from wotlkbuddy.horde.return_turnin import DELIVERY_LEG_YARDS
+    target,_=APPROACHES['upper']
+    start=Vec3(target.x+2000,target.y,target.z)
+    landing=Vec3(1596.15,305.2,-41.424)
+    destination=Vec3(1610,320,-41.424)
+    current=[start]
+    snap=SimpleNamespace(truncated=False,player=SimpleNamespace(
+        guid='test',dead=False,in_combat=False))
+    actions=[]
+    def plan(map_id,a,b):
+        return [a,b]
+    def walk(path,budget):
+        assert path[0].distance_to(current[0])<=3
+        assert sum(a.distance_to(b) for a,b in zip(path,path[1:]))<=DELIVERY_LEG_YARDS+.01
+        assert all(abs(a.z-b.z)<5 for a,b in zip(path,path[1:]))
+        current[0]=path[-1]
+        actions.append('walk')
+        return SimpleNamespace(stopped_reason='complete')
+    def ride(**kw):
+        assert current[0]==target
+        assert kw['floor']=='upper'
+        actions.append('ride')
+        current[0]=landing
+    result=walk_with_elevator([start,UP,MID,DOWN,destination],
+        sample=lambda:(snap,world(current[0])),walk=walk,
+        nav=SimpleNamespace(find_path=plan),destination=destination,map_id=0,
+        keyboard=None,pid=1,owner='test',remaining=600,
+        log=lambda _:None,ride=ride,now=lambda:0,long_delivery=True)
+    assert result.stopped_reason=='complete'
+    assert actions.index('ride')>=5
+    assert actions[-1]=='walk' and current[0]==destination
+
+
+def test_bounded_distance_failure_is_recoverable():
+    from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure
+    assert recoverable_hunt_failure(LiveControlError('Navmesh path distance outside bounded travel limits'))
