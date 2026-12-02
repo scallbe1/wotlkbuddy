@@ -30,33 +30,50 @@ def passes_melee_radius(a,b,target):
     return hypot(a.x+t*dx-target.x,a.y+t*dy-target.y)>=4.5
 
 
-def native_candidate_route(nav,mesh,collision,map_id,start,target,point):
+def native_candidate_route(nav,mesh,collision,map_id,start,target,point,*,report=None):
     """Use native complete paths, not the offline sampled search route."""
+    info={} if report is None else report
+    def reject(reason,**details):
+        info.update(reason=reason,**details)
+        return None
     try:
         raw=nav.find_path(map_id,start,point)
-        if not raw or raw[0].distance_to(start)>1.0 or raw[-1].distance_to(point)>1.0:
-            return None
+        if not raw:
+            return reject('empty_native_path')
+        info.update(raw_nodes=len(raw),start_gap=raw[0].distance_to(start),
+                    end_gap=raw[-1].distance_to(point))
+        if info['start_gap']>1.0 or info['end_gap']>1.0:
+            return reject('native_endpoint_mismatch',
+                          native_start=(raw[0].x,raw[0].y,raw[0].z),
+                          native_end=(raw[-1].x,raw[-1].y,raw[-1].z))
         if raw[0].distance_to(start)>.01:
             raw=[start,*raw]
+        info['raw_cost']=sum(a.distance_to(b) for a,b in zip(raw,raw[1:]))
         path=validate_nav_path(raw,start,point,max_distance=45.,max_step=5.)
-        if not 7.<=path[-1].distance_to(target)<=30.:
-            return None
+        info['firing_distance']=path[-1].distance_to(target)
+        if not 7.<=info['firing_distance']<=30.:
+            return reject('firing_range')
         if narrow_firing_perch(mesh,map_id,path[-1]):
-            return None
+            return reject('narrow_firing_perch')
         if static_firing_clear(collision,map_id,path[-1],target) is not True:
-            return None
-        if not short_path_clear(nav,map_id,path):
-            return None
-        for a,b in zip(path,path[1:]):
-            if (not passes_melee_radius(a,b,target)
-                    or walk_edge(mesh,collision,map_id,a,b) is not True):
-                return None
+            return reject('native_endpoint_visibility')
+        for index,(a,b) in enumerate(zip(path,path[1:])):
+            segment=dict(segment=index,start=(a.x,a.y,a.z),end=(b.x,b.y,b.z))
+            if not short_path_clear(nav,map_id,(a,b)):
+                return reject('native_segment_blocked',**segment)
+            if not passes_melee_radius(a,b,target):
+                return reject('melee_radius',**segment)
+            clear=walk_edge(mesh,collision,map_id,a,b)
+            if clear is not True:
+                return reject('static_walk_unknown' if clear is None else
+                              'static_walk_blocked',**segment)
+        info['reason']='accepted'
         return tuple(path)
-    except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError,AttributeError):
-        return None
+    except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError,AttributeError) as exc:
+        return reject('validation_error',error=str(exc))
 
 
-def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lambda:False):
+def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lambda:False,diagnostics=None):
     """Return an explicit status; unknown coverage never authorizes a route."""
     direct=static_firing_clear(collision,map_id,start,target)
     if direct is not False:
@@ -73,7 +90,11 @@ def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lamb
         if any(point.distance_to(prior)<2.5 for prior in attempted):
             return False
         attempted.append(point)
-        path=native_candidate_route(nav,mesh,collision,map_id,start,target,point)
+        info={'candidate':(point.x,point.y,point.z),
+              'offline_cost':sum(a.distance_to(b) for a,b in zip(candidate,candidate[1:]))}
+        path=native_candidate_route(nav,mesh,collision,map_id,start,target,point,report=info)
+        if diagnostics is not None:
+            diagnostics.append(info)
         return path is not None
 
     result=find_firing_access(mesh,collision,map_id,start,target,step=1.5,
