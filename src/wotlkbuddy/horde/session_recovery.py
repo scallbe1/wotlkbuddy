@@ -69,6 +69,21 @@ def settle_live_encounter(args,first,cap):
     return first,recovery_pid
 
 
+def observed_death_position(args,state,pid,position):
+    resolved,where=position(state,pid=pid)
+    record_assault_death(args,state,where)
+    return resolved,where
+
+
+def record_assault_death(args,state,where):
+    if (state.truncated or not state.player.dead or not state.death_state
+            or state.death_state.ghost):
+        return
+    terrain=getattr(args,'_hunt_memory',{}).get(state.player.guid,{}).get('hunt_terrain')
+    if terrain is not None:
+        terrain.record_assault_loss(where,log_console)
+
+
 def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dict:
     from wotlkbuddy.horde.death_recovery import recover_corpse
     from wotlkbuddy.horde.ghost_staging import resolve_with_ghost_staging
@@ -130,7 +145,7 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
     def sample():
         nonlocal pid
         state = cap()
-        pid, pos = verified_live_position(state, pid=pid)
+        pid, pos = observed_death_position(args,state,pid,verified_live_position)
         return state, pos
     log = log_console
 
