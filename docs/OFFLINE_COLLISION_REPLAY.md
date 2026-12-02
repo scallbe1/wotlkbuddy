@@ -1,0 +1,49 @@
+# Offline collision replay
+
+The historical deathknell-geography archive has nine MAPS tiles and nine
+MMAP tiles (grid indices 27–29 on both axes), plus 000.mmap. It contains
+no VMAP data. The Agamand Mills replay region (26,30) is not in that archive.
+
+This draft is deliberately isolated from live input. Do not enable it
+for questing until real realm geometry is replayed and validated.
+
+## Export from the realm data host
+
+The data root must contain maps/, mmaps/, and vmaps/. Copy or check out
+this branch on the host (the Python tools have no third-party dependencies).
+The centers below are logged encounter coordinates, not production rules:
+
+```bash
+python3 tools/export_collision_geography.py \
+  --data-root /path/to/azerothcore/data \
+  --map 0 --center 2767 782 --center 2146 -528 \
+  --neighbors 1 --output tirisfal-collision-geography.tar.gz
+```
+
+The exporter includes every referenced VMAP model and the map tree,
+MAPS and MMAP tiles, and SHA-256 manifest. Missing inputs are errors.
+Do not commit a large binary export to the repository; provide the archive
+as a separate replay input.
+
+## Offline replay
+
+```powershell
+py -3.12 tools/inspect_firing_access.py --archive tirisfal-collision-geography.tar.gz --map 0 --start 2761.9 770.9 115.0 --target 2767.19 781.84 119.13
+```
+
+These are example coordinates from the log, not a guaranteed live spawn
+position; replay other observed target/player pairs as well. JSON reports
+static visibility, coverage failures, searched nodes and candidate XYZ
+path. The reader is static VMAP 4.8 only. Dynamic gameobjects, terrain
+occlusion beyond walkable surface evidence, server spell flags and exact
+unit collision heights are not reproduced. A candidate is not a live
+authorization. Before live integration, compare the resulting path against
+native Detour, verify doorway/ramp geometry against the actual realm
+models, and verify real client spell behavior. Do not silently substitute
+unknown collision for a clear ray.
+
+The algorithm performs bounded Dijkstra search on sampled adjacent
+walkable surfaces with collision rays. It does not require fixed target
+circling, or repeated spell attempts as visibility sensors. It is not
+a complete Detour implementation, and grid resolution may miss narrow
+passages. Synthetic doorway and malformed-data tests run in CI.
