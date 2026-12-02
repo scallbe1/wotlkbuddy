@@ -33,7 +33,10 @@ def bound_anchor(state,world,memory,spawns):
     if len(entries)!=1:
         return None
     entry=entries[0]
-    points=[s.position for s in spawns.find(entry,world.map_id,100)]
+    try:
+        points=[s.position for s in spawns.find(entry,world.map_id,100)]
+    except (AttributeError,TypeError,ValueError,OSError,RuntimeError):
+        return None
     if not points or any(p.distance_to(points[0])>40. for p in points):
         return None
     point=points[0]
