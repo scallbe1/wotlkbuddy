@@ -74,6 +74,26 @@ def retry_local_pair(s, plan, selected_guid, expected, *, routes, driver, guard,
     return s,True
 
 
+def controlled_quest_escort(state,driver,plan,selected_guid,fresh,defend,blocked,log):
+    """Clear a controlled encounter's DPS without assigning it quest credit.
+
+    The quest target can be the sheep. Use the ordinary corridor opener
+    and defense, then let the live journal select the next quest action.
+    """
+    from wotlkbuddy.combat.crowd_control import controlled_damage_target
+    from wotlkbuddy.horde.threat_scan import execute_preemptive_pull, verified_ranged_target
+    primary=controlled_damage_target(state,driver,plan,selected_guid)
+    if primary is None or primary.guid==selected_guid:
+        return None
+    if not verified_ranged_target(state.combat_target,primary.entry):
+        log('Controlled quest pair: DPS not in verified damage range; reobserve without attacking healer')
+        return state
+    log(f'Controlled quest pair: clear DPS {primary.guid} before quest healer; no assumed objective credit')
+    return execute_preemptive_pull(state,primary.guid,primary.entry,driver=driver,
+        fresh=fresh,defend=defend,finish=lambda s:defend(s) if s.player.in_combat else s,
+        blocked=blocked,log=log)
+
+
 def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids,
                        unhittable_positions, target_xyz, world_position, driver,
                        navigate, capture, guard, clear_remaining_aggro, fresh, now, log,
@@ -172,6 +192,9 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                         driver.chat('/cleartarget')
                         s=fresh(s)
                     return s, expected, corpse_xyz, 'retry'
+                primary=controlled_quest_escort(s,driver,plan,selected_guid,fresh,clear_remaining_aggro,unhittable_guids,log)
+                if primary is not None:
+                    return primary, expected, corpse_xyz, 'retry'
                 if (s.player.target_guid!=selected_guid or not s.combat_target or
                         s.combat_target.fireball_in_range is not True):
                     log('Target moved during encounter survey; reacquiring')
