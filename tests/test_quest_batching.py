@@ -64,3 +64,56 @@ def test_completed_local_batch_report_continues_without_offer_phase():
     assert not s.handle_objectives({'active_objective':{'status':'complete'},
         'deferred_turnin':{'quest_id':354,'next_local_quest_id':362}},1)
     assert s.reason=='cycle_limit' and s.steps[-1]['action']=='deferred_turnin'
+
+
+def test_progressing_delivery_yield_retains_receiver_and_bypasses_local_batch():
+    import pytest
+    from wotlkbuddy.horde.quest_batching import deliver_with_deferral
+    from wotlkbuddy.horde.return_turnin import DeliverySliceExpired
+    profile,state,current,args=fixture()
+    state=replace(state,player=replace(state.player,dead=False,in_combat=False))
+    args._delivery_deferrals={}
+    args._delivery_resume={}
+    logs=[]
+    driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
+    kwargs=dict(profile=profile,quest_id=361,capture=lambda:state,
+                driver=driver,log=logs.append)
+    assert choose_ready_turnin(args,profile,state,current,log=logs.append) is None
+    def yielded(**kw):
+        raise DeliverySliceExpired('verified progress')
+    with pytest.raises(DeliverySliceExpired):
+        deliver_with_deferral(args,yielded,**kwargs)
+    assert args._delivery_deferrals=={}
+    assert args._delivery_resume=={state.player.guid:361}
+    assert choose_ready_turnin(args,profile,state,current,log=logs.append).quest_id==361
+    result=object()
+    assert deliver_with_deferral(args,lambda **kw:result,**kwargs) is result
+    assert args._delivery_resume=={}
+
+
+def test_genuine_delivery_obstruction_clears_resume_and_keeps_deferral():
+    import pytest
+    from wotlkbuddy.horde.quest_batching import deliver_with_deferral
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    profile,state,current,args=fixture()
+    state=replace(state,player=replace(state.player,dead=False,in_combat=False))
+    args._delivery_deferrals={}
+    args._delivery_resume={state.player.guid:361}
+    driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
+    def blocked(**kw):
+        raise EncounterRouteUnavailable('no safe route')
+    with pytest.raises(EncounterRouteUnavailable):
+        deliver_with_deferral(args,blocked,profile=profile,quest_id=361,
+            capture=lambda:state,driver=driver,log=lambda _:None)
+    assert args._delivery_resume=={}
+    assert (state.player.guid,361) in args._delivery_deferrals
+    assert choose_ready_turnin(args,profile,state,current,log=lambda _:None) is None
+
+
+def test_resume_pin_cleared_when_receiver_no_longer_eligible():
+    profile,state,current,args=fixture()
+    args._delivery_deferrals={}
+    args._delivery_resume={state.player.guid:361}
+    state=replace(state,quests=(state.quests[0],))
+    assert choose_ready_turnin(args,profile,state,current,log=lambda _:None) is None
+    assert args._delivery_resume=={}
