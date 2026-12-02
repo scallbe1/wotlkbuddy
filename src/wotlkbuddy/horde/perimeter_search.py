@@ -5,6 +5,7 @@ The existing combat engine verifies damage and clears threats along the way.
 """
 from dataclasses import dataclass, field
 from math import atan2, cos, hypot, pi, sin
+from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.ranged_pull import short_path_clear
@@ -75,11 +76,26 @@ def choose_perimeter_route(search,nav,where,target,*,check,log):
                and search.static_attempt_origin.distance_to(where.position)<2.
                and search.static_attempt_target.distance_to(target)<2.)
     if not unchanged:
+        next_check=0.
+        interrupted=None
         def cancelled():
-            check()
+            nonlocal next_check,interrupted
+            if interrupted is not None:
+                return True
+            if monotonic()>=next_check:
+                try:
+                    check()
+                except LiveControlError as exc:
+                    interrupted=exc
+                    return True
+                next_check=monotonic()+.5
             return False
         status,path=local_collision_route(nav,where.map_id,where.position,target,
                                           cancelled=cancelled)
+        if interrupted is not None:
+            raise interrupted
+        if status not in ('unknown','already_clear'):
+            check()
         if status not in ('unknown','already_clear'):
             search.static_attempt_origin=where.position
             search.static_attempt_target=target
@@ -132,7 +148,8 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
             raise LiveControlError('Combat began during perimeter planning')
     path,static_route=choose_perimeter_route(search,nav,where,target,check=check,log=log)
     if not path:
-        log('Perimeter search: no new connected sector; retaining measured approach evidence')
+        if attempt==0 or not search.exhausted_origin:
+            log('Perimeter search: no new connected sector; retaining measured approach evidence')
         return state,False
     if static_route:
         state,valid=refresh_perimeter_plan(capture,guard,world_position,target_xyz,
