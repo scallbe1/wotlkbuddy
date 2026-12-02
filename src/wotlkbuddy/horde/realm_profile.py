@@ -150,9 +150,13 @@ def classify_profile_receivers(profile,db,*,active_ids=(),log=lambda _:None):
         else:
             kinds=set()
         if step.giver_type=='object' or ('gameobject' in kinds and 'creature' not in kinds):
-            step=replace(step,giver_type='object',supported=False,
-                         detail='Gameobject receiver: verified reward interaction not implemented')
-            if step.quest_id in active_ids:
+            from wotlkbuddy.horde.object_rewards import enabled
+            verified=(enabled() and 'gameobject' in kinds and 'creature' not in kinds
+                      and step.world_position is not None and bool(step.npc_name))
+            step=replace(step,giver_type='object',supported=verified,
+                         detail='Experimental gameobject reward' if verified else
+                         'Gameobject receiver: verified reward interaction not enabled')
+            if step.quest_id in active_ids and not verified:
                 log(f'Quest {step.quest_id}: {step.npc_name} is a gameobject receiver; '
                     'deferred without NPC travel until object reward interaction is supported')
         steps.append(step)

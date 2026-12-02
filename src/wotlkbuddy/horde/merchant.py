@@ -45,6 +45,9 @@ class VendorSaleReport:
     copper_received: int
 
 
+from wotlkbuddy.horde.object_rewards import enabled as object_rewards_enabled
+
+
 def next_ready_profile_turnin(profile: HordeProfile, state: ClientTelemetry, *, rank=None, excluded=()):
     """Identify the next active, complete journal quest with exact XML turn-in.
 
@@ -59,7 +62,7 @@ def next_ready_profile_turnin(profile: HordeProfile, state: ClientTelemetry, *, 
     ready = []
     for step in profile.steps:
         if (step.kind != 'turnin' or not step.supported or
-                getattr(step,'giver_type','npc')=='object' or
+                (getattr(step,'giver_type','npc')=='object' and not object_rewards_enabled()) or
                 not step.npc_name or step.entry <= 0):
             continue
         quest = journal.get(step.quest_id)

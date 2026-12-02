@@ -239,6 +239,10 @@ def verify_delivery_travel(*,world,destination,driver,nav,spawns,step,quest_id,l
         f'(NPC {step.entry}) using Detour path')
 
 
+from wotlkbuddy.horde.object_rewards import dispatch_object_delivery
+
+
+@dispatch_object_delivery
 def return_and_turnin(
     *, profile: HordeProfile, quest_id: int, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav,
