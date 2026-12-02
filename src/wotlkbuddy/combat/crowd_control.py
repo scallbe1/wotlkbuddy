@@ -56,6 +56,20 @@ def healer_order(enemies, chosen):
     return active[0],escort,tuple(active[1:])
 
 
+def controlled_pack_order(enemies,chosen,quest_entries=()):
+    """Prefer healer/caster control; otherwise split a genuine melee trio."""
+    ordered=healer_order(enemies,chosen)
+    if ordered is not None:
+        return ordered
+    if len(enemies)!=3:
+        return None
+    control=max(enemies,key=lambda e:(e.entry in quest_entries,e.health,
+                                    e.level or 0,e.guid==chosen.guid,e.guid))
+    active=sorted((e for e in enemies if e.guid!=control.guid),
+                  key=lambda e:(e.health,e.level or 0,e.guid))
+    return active[0],control,tuple(active[1:])
+
+
 def controlled_damage_target(state,driver,plan,original_guid):
     """Only accept an intentional retarget backed by a confirmed control plan."""
     fight=getattr(driver,'linked_fight',None)
@@ -176,11 +190,11 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
     """Only authorize a healer pack with verified control and bounded active damage."""
     from dataclasses import replace
     from wotlkbuddy.horde.encounter import PullPlan
-    denied=PullPlan(False,plan.enemies,'healer pack requires verified control')
+    denied=PullPlan(False,plan.enemies,'healer pack requires verified control' if any(is_caster(e) for e in plan.enemies) else 'three-enemy pack requires verified control')
     from wotlkbuddy.combat.class_runtime import combat_tactics
     tactics=combat_tactics(state)
     pair=tactics.healer_pair(plan.enemies) if tactics is not None else None
-    ordered=(*pair,()) if pair else healer_order(plan.enemies,chosen)
+    ordered=(*pair,()) if pair else controlled_pack_order(plan.enemies,chosen,quest_entries)
     player,resources=state.player,state.resources
     required=(chosen.entry in quest_entries or
               getattr(driver,'assessing_travel_corridor',False) is True or
@@ -210,7 +224,7 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
             enemy=replace(enemy,classification=t.classification,level=t.level,health=t.health)
         verified.append(enemy)
     pair=tactics.healer_pair(verified) if tactics is not None else None
-    primary,escort,remaining=(*pair,()) if pair else healer_order(verified,chosen)
+    primary,escort,remaining=(*pair,()) if pair else controlled_pack_order(verified,chosen,quest_entries)
     if sum(e.health for e in (primary,*remaining))>2.5*player.max_health:
         return state,denied
     state=select_exact(state,escort,driver=driver,fresh=fresh,max_tabs=4)
@@ -222,7 +236,7 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
         if control_action(state,escort,rule,driver) is not None:
             if pair:
                 log('Mage healer-pair tactic: Polymorph healer, Frostbolt DPS, Nova when close, one backstep, Fireball/Fire Blast, recover, finish healer')
-            log(f'Healer pull: sheep {escort.entry} {escort.guid}; kill {primary.entry} {primary.guid} first')
+            log(f'Controlled pack: sheep {escort.entry} {escort.guid}; kill {primary.entry} {primary.guid} first; remaining {[e.guid for e in remaining]}')
             verified_plan=PullPlan(plan.allowed,tuple(verified),plan.reason)
             return cast_control(state,primary,escort,rule,verified_plan,denied,
                                 driver=driver,fresh=fresh,log=log,remaining=remaining)
@@ -233,7 +247,7 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
 def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries, log):
     """Attempt control on a required objective or verified travel-corridor pair."""
     from wotlkbuddy.horde.encounter import PullPlan
-    if any(is_caster(e) for e in plan.enemies):
+    if any(is_caster(e) for e in plan.enemies) or len(plan.enemies)==3:
         return prepare_healer_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                    quest_entries=quest_entries,log=log)
     denied=PullPlan(False,plan.enemies,'prefer isolated enemy; nearby linked group')
@@ -352,7 +366,7 @@ def refresh_expired_control(state,fight,*,driver,fresh,log):
     driver.linked_fight=None
     if (fight.primary_dead or fight.primary is None or fight.secondary is None
             or not state.player.in_combat or state.player.dead
-            or not is_healer(fight.secondary)):
+            or not (is_healer(fight.secondary) or fight.remaining)):
         return state
     state=select_exact(state,fight.secondary,driver=driver,fresh=fresh,max_tabs=3)
     if not state.player.in_combat or state.player.dead:
@@ -364,7 +378,7 @@ def refresh_expired_control(state,fight,*,driver,fresh,log):
     if (exact_hostile(state,fight.secondary)
             and state.combat_target.attacks_player is True
             and control_action(state,fight.secondary,fight.rule,driver) is not None):
-        log('Healer control expired; attempting verified re-sheep before resuming damage')
+        log('Pack control expired; attempting verified re-sheep before resuming damage')
         return reactive_cast(state,fight.primary,fight.secondary,fight.rule,
             driver=driver,fresh=fresh,log=log,remaining=fight.remaining)
     return select_exact(state,fight.primary,driver=driver,fresh=fresh,max_tabs=3)
@@ -387,7 +401,7 @@ def linked_focus(state, *, driver, fresh, log):
         fight.primary,*rest=fight.remaining
         fight.remaining=tuple(rest)
         fight.primary_dead=False
-        log(f'Priority enemy dead; keeping healer controlled, next target {fight.primary.guid}')
+        log(f'Priority enemy dead; keeping escort controlled, next target {fight.primary.guid}')
     if not fight.primary_dead:
         if not exact_hostile(state,fight.primary):
             state=select_exact(state,fight.primary,driver=driver,fresh=fresh,max_tabs=3)
