@@ -222,3 +222,50 @@ def test_withdrawal_requires_complete_mesh_route_and_same_map():
     nav=NS(find_path=lambda map_id,start,end:(start,Vec3(16,0,0)))
     assert not withdrawal_route(nav,NS(map_id=7,position=origin),memory,[])
     assert not withdrawal_route(nav,NS(map_id=8,position=origin),memory,[])
+
+
+def test_fatal_entrance_evidence_survives_archive_expiry_and_spawn_guid_change(monkeypatch):
+    from wotlkbuddy.horde import hunt_terrain
+    # Recorded approach and corpse positions from the repeated failed
+    # Tirisfal assault, used only as regression fixtures.
+    start=Vec3(2165.56,-504.46,79.79)
+    stage=Vec3(2159.39,-502.73,81.72)
+    target=Vec3(2146,-528,82)
+    death=Vec3(2159.987,-502.695,81.340)
+    later_death=Vec3(2161.264,-502.558,81.458)
+    clock=[100.]
+    monkeypatch.setattr(hunt_terrain,'monotonic',lambda:clock[0])
+    memory=EntranceMemory(0,1664,'old-spawn',target,pending_path=(start,stage,target))
+    terrain=HuntTerrain(entrance=memory)
+    logs=[]
+    terrain.record_assault_loss(NS(map_id=0,position=death,x=death.x,y=death.y,z=death.z),logs.append)
+    assert not memory.pending_path
+    assert memory.steps==0
+    terrain.suspend_entrance()
+    clock[0]+=5100.
+    assert terrain.resume_entrance(0,1664,'old-spawn',target,start) is None
+    failures=terrain.failed_assault_positions(0,1664,target)
+    assert failures==(death,)
+    assert later_death.distance_to(failures[0])<2
+    assert not terrain.failed_assault_positions(1,1664,target)
+    assert not terrain.failed_assault_positions(0,999,target)
+    assert not terrain.failed_assault_positions(0,1664,Vec3(100,100,100))
+
+
+def test_entrance_search_rejects_lethal_shortest_and_retained_paths():
+    from wotlkbuddy.horde.hunt_routes import path_avoids_pack
+    start,target=Vec3(0,-30,0),Vec3(0,0,0)
+    failed=Vec3(0,-10,0)
+    class Mesh:
+        def find_path(self,map_id,a,b):
+            return [a,b]
+        def nearest_point(self,map_id,point):
+            return point
+    memory=EntranceMemory(0,42,'new-spawn',target,pending_path=(start,failed,target))
+    logs=[]
+    path=choose_route(Mesh(),NS(map_id=0,position=start),memory,lambda:None,
+                      failed_positions=(failed,),log=logs.append)
+    assert path and path[-1]==target
+    assert path_avoids_pack(path,(failed,),radius=8)
+    assert len(path)>2
+    assert any('recorded fatal approach' in line for line in logs)
