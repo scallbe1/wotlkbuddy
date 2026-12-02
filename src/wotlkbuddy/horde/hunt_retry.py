@@ -357,11 +357,92 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
         clear_remaining_aggro=clear_remaining_aggro,driver=driver,log=log)
 
 
+def remote_transit_waypoint(nav,world,destination,*,limit=180.):
+    """Use an existing route corner for local obstacle avoidance on a long trip."""
+    from wotlkbuddy.horde.hunt_navigation import camp_transit_legs
+    from wotlkbuddy.live.world_travel import validate_nav_path
+    raw=nav.find_path(world.map_id,world.position,destination)
+    path,_=camp_transit_legs(raw,world.position,destination,None,
+                            validate_nav_path,lambda _:None,max_step=9.)
+    distance=0.
+    point=path[0]
+    for a,b in zip(path,path[1:]):
+        step=a.distance_to(b)
+        if distance+step>limit:
+            break
+        distance+=step
+        point=b
+    if distance<8:
+        raise EncounterRouteUnavailable('Remote camp transit has no meaningful verified prefix')
+    return point
+
+
+def remote_camp_bypass(s,*,routes,world,goal,hazards,driver,nav,navigate,
+                       capture,guard,world_position,pid,clear_remaining_aggro,log):
+    """Resolve nearby threats against a route prefix, never the remote spawn."""
+    from wotlkbuddy.horde.hunt_routes import detour_around_encounters
+    def supervise():
+        current=capture()
+        guard(current)
+        actual,where=world_position(current)
+        if actual!=pid or where.map_id!=world.map_id:
+            raise LiveControlError('Map/PID changed during distant camp transit planning')
+        if current.player.in_combat:
+            raise RouteCombatInterrupted('Aggro/combat detected during route retry')
+    try:
+        supervise()
+        point=remote_transit_waypoint(nav,world,goal.position)
+        log(f'Distant camp blocked locally: planning a {world.position.distance_to(point):.1f}y route prefix; retaining final camp destination')
+        path=detour_around_encounters(nav,world.map_id,world.position,point,hazards,
+            guard=supervise,log=log,max_distance=450.,avoid_radius=15.,candidate_limit=12)
+        supervise()
+        if not path:
+            raise EncounterRouteUnavailable('No verified distant camp transit prefix around local threats')
+        out=tactical_navigate(driver,navigate,capture(),point,path,'detour')
+        guard(out)
+        if out.player.in_combat:
+            clear_remaining_aggro(out)
+        else:
+            _,measured=world_position(out)
+            if measured.position.distance_to(world.position)<5.:
+                raise EncounterRouteUnavailable('Distant camp transit bypass made no measured progress')
+        routes.force_spawn_search=False
+        routes.route_replans=0
+    except RouteCombatInterrupted:
+        current=capture()
+        guard(current)
+        if current.player.in_combat:
+            clear_remaining_aggro(current)
+    except LiveControlError as exc:
+        if isinstance(exc,EncounterRouteUnavailable) or not recoverable_hunt_failure(exc):
+            raise
+        raise EncounterRouteUnavailable('Distant camp transit blocked; refresh local corridor: '+str(exc)) from exc
+
+
+def measured_spawn_move(capture,guard,world_position,pid,world):
+    """Require actual displacement before retrying a height/floor failure."""
+    try:
+        after_state=capture()
+        guard(after_state)
+        observed_pid,after_where=world_position(after_state)
+        return (observed_pid==pid and after_where.map_id==world.map_id and
+                after_where.position.distance_to(world.position)>2.)
+    except LiveControlError:
+        return False
+
+
 def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_camp,
                     allowed_sources, driver, nav, now, rest, fresh,
                     clear_remaining_aggro, navigate, capture, guard,
-                    world_position, pid, drain_travel_corpses, log):
+                    world_position, pid, drain_travel_corpses, log,spawns=None):
     """Attempt one bounded spawn approach, then return for a fresh hunt iteration."""
+    from wotlkbuddy.horde.hearth_travel import consider_hearth
+    before=world.position
+    s,world=consider_hearth(s,world,goal.position,spawns=spawns,capture=capture,
+        driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now)
+    if world.position.distance_to(before)>2.:
+        guard(s)
+        return  # Refresh goal and threats from the new origin.
     key=(round(goal.x),round(goal.y),round(goal.z))
     from wotlkbuddy.horde.hunt_height_staging import recover_height_staging
     def retry_height():
@@ -369,13 +450,18 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
             capture=capture,guard=guard,world_position=world_position,pid=pid,
             map_id=world.map_id,navigate=navigate,now=now,
             clear_remaining_aggro=clear_remaining_aggro,log=log)
+    hazards=[p for p,t in getattr(driver,'dangerous_hunt_positions',[]) if now()-t<90]
+    if remote_camp and world.position.distance_to(goal.position)>600 and hazards:
+        return remote_camp_bypass(s,routes=routes,world=world,goal=goal,hazards=hazards,
+            driver=driver,nav=nav,navigate=navigate,capture=capture,guard=guard,
+            world_position=world_position,pid=pid,clear_remaining_aggro=clear_remaining_aggro,log=log)
     if key in routes.height_attempts:
         if retry_height():
             return
         routes.recently_visited[key]=2
         routes.failed_navigation[key]=LiveControlError('Alternate height/floor staging exhausted')
         return
-    if len(allowed_sources)==1 and routes.route_replans>=2:
+    if not remote_camp and len(allowed_sources)==1 and routes.route_replans>=2:
         from wotlkbuddy.horde.structured_approach import explore_required_approach
         if explore_required_approach(s,routes=routes,goal=goal,world=world,
                 driver=driver,nav=nav,navigate=navigate,capture=capture,guard=guard,
@@ -391,7 +477,6 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
     stand_off=min(32.,max(0.,d-12.)) if getattr(driver,'awareness',None) else min(10.,max(0.,d-12.))
     staging = (goal.position if reference_only and remote_camp else
                Vec3(goal.x+dx/d*stand_off,goal.y+dy/d*stand_off,goal.z))
-    hazards=[p for p,t in getattr(driver,'dangerous_hunt_positions',[]) if now()-t<90]
     if not hazards and routes.route_replans:
         log('No remembered enemy obstruction; resuming normal spawn navigation rather than retreating')
         routes.route_replans=0
@@ -421,23 +506,12 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
         return
     routes.recently_visited[key]=routes.recently_visited.get(key,0)+1
     routes.staging_visited.append(staging)
-    attempt_origin=world.position
-    def measured_move():
-        # v039: a measured wrong-floor stop with no movement never replans.
-        try:
-            after_state=capture()
-            guard(after_state)
-            observed_pid,after_where=world_position(after_state)
-            return (observed_pid==pid and after_where.map_id==world.map_id and
-                    after_where.position.distance_to(attempt_origin)>2.)
-        except LiveControlError:
-            return False
     try:
         s = navigate(s, staging, camp_transit=remote_camp)
     except LiveControlError as exc:
         from wotlkbuddy.horde.camp_access import terrain_access_failure,recover_camp_access
         from wotlkbuddy.horde.hunt_height_staging import is_height_failure
-        if terrain_access_failure(exc) and (not is_height_failure(exc) or measured_move()) \
+        if terrain_access_failure(exc) and (not is_height_failure(exc) or measured_spawn_move(capture,guard,world_position,pid,world)) \
                 and recover_camp_access(goal,routes=routes,driver=driver,
                 nav=nav,capture=capture,guard=guard,world_position=world_position,pid=pid,
                 map_id=world.map_id,navigate=navigate,now=now,

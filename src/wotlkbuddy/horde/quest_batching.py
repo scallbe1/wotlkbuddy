@@ -101,9 +101,33 @@ def local_batch_plan(args,profile,state,current,*,ready=None):
     return plan
 
 
+def resume_ready_delivery(args,profile,state,*,log):
+    """Retain a progressing receiver across cycle boundaries, not across owners."""
+    memory=getattr(args,'_delivery_resume',None)
+    if not isinstance(memory,dict):
+        return None
+    owner=state.player.guid
+    qid=memory.get(owner)
+    if qid is None:
+        return None
+    if qid in active_delivery_deferrals(args,state):
+        memory.pop(owner,None)
+        return None
+    quest=next_ready_profile_turnin(profile,state,
+        excluded=tuple(q.quest_id for q in state.quests if q.quest_id!=qid))
+    if quest is None:
+        memory.pop(owner,None)
+        return None
+    log(f'Quest {qid}: resuming progressing delivery to original receiver before other quest work')
+    return quest
+
+
 def choose_ready_turnin(args,profile,state,current,*,log):
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
+    resumed=resume_ready_delivery(args,profile,state,log=log)
+    if resumed is not None:
+        return resumed
     ready=nearest_ready(profile,state,current,excluded=active_delivery_deferrals(args,state))
     if ready is not None:
         plan=local_batch_plan(args,profile,state,current,ready=ready)
@@ -140,7 +164,7 @@ def active_delivery_deferrals(args,state,*,now=monotonic):
     if not isinstance(memory,dict):
         return ()
     owner=state.player.guid
-    ready={q.quest_id for q in state.quests if q.complete}
+    ready={q.quest_id for q in state.quests}
     active=[]
     for key,expires in list(memory.items()):
         if key[0]!=owner:
@@ -157,23 +181,48 @@ def deliver_with_deferral(args,deliver,**kwargs):
     from wotlkbuddy.live.control import LiveControlError, TaskInterrupted
     from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
     from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+    from wotlkbuddy.horde.return_turnin import DeliverySliceExpired
+    from wotlkbuddy.horde.delivery_readiness import active_receiver_candidate
+    resume=getattr(args,'_delivery_resume',None)
     memory=getattr(args,'_delivery_deferrals',None)
     if not isinstance(memory,dict):
         return deliver(**kwargs)
     initial=kwargs['capture']()
+    owner=initial.player.guid
+    qid=kwargs['quest_id']
     try:
-        return deliver(**kwargs)
+        result=deliver(**kwargs)
+        if isinstance(resume,dict) and resume.get(owner)==qid:
+            resume.pop(owner,None)
+        return result
+    except DeliverySliceExpired:
+        state=kwargs['capture']()
+        driver=kwargs['driver']
+        if (not state.truncated and state.player.guid==owner and not state.player.dead
+                and not state.player.in_combat and not driver.emergency_stop_requested()
+                and driver.wow_is_foreground()
+                and active_receiver_candidate(kwargs['profile'],state,qid)):
+            memory.pop((owner,qid),None)
+            if isinstance(resume,dict):
+                resume[owner]=qid
+            kwargs['log'](f'Quest {qid}: delivery yielded with progress; retaining original receiver')
+        raise
     except LiveControlError as exc:
-        if not (isinstance(exc,(TaskInterrupted,EncounterRouteUnavailable,NpcTargetUnavailable))
-                or recoverable_hunt_failure(exc)):
-            raise
+        if isinstance(resume,dict) and resume.get(owner)==qid:
+            resume.pop(owner,None)
+        blocked=(isinstance(exc,(TaskInterrupted,EncounterRouteUnavailable,NpcTargetUnavailable))
+                 or recoverable_hunt_failure(exc))
         driver=kwargs['driver']
         if driver.emergency_stop_requested() or not driver.wow_is_foreground():
             raise
         state=kwargs['capture']()
         qid=kwargs['quest_id']
         if (not state.truncated and state.player.guid==initial.player.guid and
-                not state.player.dead and any(q.quest_id==qid and q.complete for q in state.quests)):
-            memory[(state.player.guid,qid)]=monotonic()+120.
-            kwargs['log'](f'Quest {qid}: receiver route blocked; preserving reward and trying other work for 120s')
+                active_receiver_candidate(kwargs['profile'],state,qid)):
+            if state.player.dead:
+                memory[(owner,qid)]=monotonic()+600.
+                kwargs['log'](f'Quest {qid}: verified death during delivery; preserving reward and trying other work for 600s')
+            elif blocked:
+                memory[(owner,qid)]=monotonic()+120.
+                kwargs['log'](f'Quest {qid}: receiver route blocked; preserving reward and trying other work for 120s')
         raise

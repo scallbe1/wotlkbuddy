@@ -49,3 +49,40 @@ def test_empty_journal_objectives_do_not_authorize_combat_quest_delivery():
     assert not can_visit_receiver(profile, QuestRecord(363, 1, False, 'Rude Awakening',
         (QuestObjective(1, False, 'event', 'Unfinished'),)))
     assert not can_visit_receiver(profile, QuestRecord(999999, 1, False, 'Unknown'))
+
+
+def test_objective_free_delivery_deferral_survives_false_complete_flag():
+    import pytest
+    from wotlkbuddy.horde.quest_batching import deliver_with_deferral, active_delivery_deferrals, choose_ready_turnin
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    profile=native_profile()
+    quest=QuestRecord(363,1,False,'Rude Awakening')
+    state=replace(snapshot(),quests=(quest,))
+    args=NS(only='objectives',_continuous_training_check=True,
+            _delivery_deferrals={},_delivery_resume={})
+    def blocked(**kwargs):
+        raise EncounterRouteUnavailable('No safe route')
+    with pytest.raises(EncounterRouteUnavailable):
+        deliver_with_deferral(args,blocked,profile=profile,quest_id=363,
+            capture=lambda:state,driver=FakeDriver(),log=lambda _:None)
+    assert active_delivery_deferrals(args,state)==(363,)
+    assert choose_ready_turnin(args,profile,state,NS(position=START),log=lambda _:None) is None
+
+
+def test_delivery_death_triggers_longer_backoff():
+    import pytest
+    from wotlkbuddy.horde.quest_batching import deliver_with_deferral, active_delivery_deferrals
+    from wotlkbuddy.live.control import LiveControlError
+    from time import monotonic
+    profile=native_profile()
+    state=replace(snapshot(),quests=(QuestRecord(363,1,False,'Rude Awakening'),))
+    dead=replace(state,player=replace(state.player,dead=True))
+    frames=iter((state,dead))
+    args=NS(_delivery_deferrals={},_delivery_resume={})
+    def failed(**kwargs):
+        raise LiveControlError('Character died during travel')
+    with pytest.raises(LiveControlError):
+        deliver_with_deferral(args,failed,profile=profile,quest_id=363,
+            capture=lambda:next(frames),driver=FakeDriver(),log=lambda _:None)
+    assert args._delivery_deferrals[(state.player.guid,363)]>monotonic()+590
+    assert active_delivery_deferrals(args,state)==(363,)

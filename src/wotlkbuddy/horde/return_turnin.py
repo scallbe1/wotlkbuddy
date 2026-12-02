@@ -82,7 +82,8 @@ def turnin_destination(profile: HordeProfile, db: CreatureSpawnDatabase,
     """Locate one profile-verified turn-in NPC; avoid ambiguous DB-only guesses."""
     matches = [step for step in profile.steps
                if step.kind == 'turnin' and step.quest_id == quest_id
-               and step.entry > 0 and step.npc_name and step.name and step.supported]
+               and step.entry > 0 and step.npc_name and step.name and step.supported
+               and step.giver_type!='object']
     if len(matches) != 1:
         raise LiveControlError(
             f'Quest {quest_id} requires exactly one verified profile turn-in NPC')
@@ -141,7 +142,7 @@ def finish_delivery(*,profile,step,quest_id,pid,capture,driver,world_position,pl
     if driver.emergency_stop_requested() or not driver.wow_is_foreground():
         raise LiveControlError('Escape or WoW focus lost before NPC interaction')
     if monotonic() - start_time > max_seconds:
-        raise EncounterRouteUnavailable('Return-to-NPC time budget exhausted at verified receiver; resume turn-in next cycle')
+        raise DeliverySliceExpired('Return-to-NPC time budget exhausted at verified receiver; resume turn-in next cycle')
     log(f'Arrived near {step.npc_name}; verifying quest dialogue and reward')
     # The guarded quest-dialogue turn-in accepts identity/UI verification
     # callbacks, not navigation combat callbacks. The latter belong only
@@ -188,6 +189,10 @@ def patrol_delivery(*,profile,step,quest_id,pid,capture,driver,nav,spawns,world,
         max_seconds=max_seconds,turnin=turnin,log=log,moving=True)
 
 
+class DeliverySliceExpired(EncounterRouteUnavailable):
+    """A verified progressing delivery has yielded, not encountered a blocked route."""
+
+
 def delivery_timeout(sample,driver,origin,destination,reason,log):
     """Yield a progressing delivery, but retain genuine stagnation errors."""
     state,where=sample()
@@ -199,7 +204,7 @@ def delivery_timeout(sample,driver,origin,destination,reason,log):
         raise LiveControlError(reason+'; no meaningful progress toward NPC')
     log(f'Delivery time slice exhausted after advancing {advanced:.1f}y toward NPC; '
         f'{where.position.distance_to(destination):.1f}y remaining; resuming from measured position next cycle')
-    raise EncounterRouteUnavailable(reason+'; delivery made verified progress, resume completed quest next cycle')
+    raise DeliverySliceExpired(reason+'; delivery made verified progress, resume completed quest next cycle')
 
 
 def travel_delivery_slice(travel,driver,origin,destination,log,segment,**kwargs):
@@ -214,6 +219,24 @@ def travel_delivery_slice(travel,driver,origin,destination,log,segment,**kwargs)
     if result.stopped_reason=='World navigation time limit reached':
         delivery_timeout(kwargs['sample'],driver,origin,destination,result.stopped_reason,log)
     return result
+
+
+def verify_delivery_travel(*,world,destination,driver,nav,spawns,step,quest_id,log):
+    """Check the receiver route against bounded, authoritative travel evidence."""
+    direct_distance=distance_world(world.position,destination)
+    show_activity_priority(driver, 'delivery', direct_distance)
+    log(f'Quest {quest_id} delivery destination: {step.npc_name} ({step.entry}), map {world.map_id}, '
+        f'XYZ ({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}), {direct_distance:.1f}y from current position')
+    if direct_distance>MAX_DELIVERY_RADIUS:
+        raise LiveControlError(f'Turn-in destination exceeds bounded {MAX_DELIVERY_RADIUS}y travel radius')
+    if direct_distance>700:
+        anchors=spawns.find(step.entry,world.map_id,limit=100)
+        if not any(distance_world(a.position,destination)<=40 for a in anchors):
+            raise LiveControlError('Remote turn-in destination not corroborated by same-map creature spawn')
+    if not nav.ping():
+        raise LiveControlError('Navmesh worker unavailable for quest delivery')
+    log(f'Quest {quest_id} receiver eligible: returning to {step.npc_name} '
+        f'(NPC {step.entry}) using Detour path')
 
 
 def return_and_turnin(
@@ -246,20 +269,13 @@ def return_and_turnin(
         raise LiveControlError('WoW PID changed before quest delivery')
     step, destination = turnin_destination(
         profile, spawns, quest_id, world.map_id, world.position)
-    direct_distance=distance_world(world.position,destination)
-    show_activity_priority(driver, 'delivery', direct_distance)
-    log(f'Quest {quest_id} delivery destination: {step.npc_name} ({step.entry}), map {world.map_id}, '
-        f'XYZ ({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}), {direct_distance:.1f}y from current position')
-    if direct_distance>MAX_DELIVERY_RADIUS:
-        raise LiveControlError(f'Turn-in destination exceeds bounded {MAX_DELIVERY_RADIUS}y travel radius')
-    if direct_distance>700:
-        anchors=spawns.find(step.entry,world.map_id,limit=100)
-        if not any(distance_world(a.position,destination)<=40 for a in anchors):
-            raise LiveControlError('Remote turn-in destination not corroborated by same-map creature spawn')
-    if not nav.ping():
-        raise LiveControlError('Navmesh worker unavailable for quest delivery')
-    log(f'Quest {quest_id} receiver eligible: returning to {step.npc_name} '
-        f'(NPC {step.entry}) using Detour path')
+    from wotlkbuddy.horde.hearth_travel import consider_hearth
+    initial,world=consider_hearth(initial,world,destination,spawns=spawns,
+        capture=capture,driver=driver,nav=nav,world_position=world_position,pid=pid,log=log)
+    if not active_receiver_candidate(profile,initial,quest_id):
+        raise LiveControlError('Quest receiver no longer eligible after Hearthstone check')
+    verify_delivery_travel(world=world,destination=destination,driver=driver,
+        nav=nav,spawns=spawns,step=step,quest_id=quest_id,log=log)
     start_time = monotonic()
     moving=patrol_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
         capture=capture,driver=driver,nav=nav,spawns=spawns,world=world,

@@ -202,7 +202,7 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
 
 def assess_linked_pull(state, plan, chosen, driver, awareness, quest_entries, log):
     from wotlkbuddy.combat.crowd_control import prepare_linked_pull, exact_hostile, is_caster
-    if any(is_caster(e) for e in plan.enemies):
+    if any(is_caster(e) for e in plan.enemies) or (len(plan.enemies)==3 and not plan.allowed):
         return prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                    quest_entries=quest_entries,log=log)
     # Prefer crowd control, but do not discard an independently approved
@@ -257,6 +257,64 @@ def uncertain_near_pull(unknown,chosen_guid,position,plan):
              any(m.position.distance_to(e.position) <= 16 for e in plan.enemies))]
 
 
+def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
+                        player_position,target_position,quest_entries,log,sleep):
+    """Assess exact spatial targets and independent pull windows."""
+    state,enemies,unknown=awareness.survey(initial,position,probe=False)
+    if state.player.in_combat:
+        return state,None
+    chosen=next((m for m in enemies if m.guid==chosen_guid),None)
+    if chosen is None:
+        if state.player.target_guid==chosen_guid and neutral_quest_target(state,quest_entries):
+            target=state.combat_target
+            try:
+                chosen=Enemy(chosen_guid,target.entry_id,state.player.target_name,
+                    target_position(state),target.level,target.classification,target.health)
+            except (OSError,ValueError,RuntimeError):
+                return state,PullPlan(False,(),'neutral quest target position unavailable')
+            log('Encounter: exact neutral quest source; assessing nearby hostile adds')
+        else:
+            return state,PullPlan(False,(),'selected enemy absent from verified spatial census')
+    state=awareness.acquire(state,chosen.guid,chosen.entry)
+    if state.player.in_combat:
+        return state,None
+    t=state.combat_target
+    if (state.player.target_guid!=chosen_guid or not t or t.dead or
+            not t.attackable or t.reaction is None or
+            not (1<=t.reaction<=3 or neutral_quest_target(state,quest_entries))):
+        return state,PullPlan(False,(),'could not verify exact hostile after spatial survey')
+    try:
+        chosen=Enemy(chosen.guid,chosen.entry,chosen.name,target_position(state),
+                     t.level,t.classification,t.health)
+    except (OSError,ValueError,RuntimeError):
+        return state,PullPlan(False,(),'target position unavailable after spatial survey')
+    from wotlkbuddy.horde.pull_windows import observe_isolated_pull
+    state,window=observe_isolated_pull(state,chosen,enemies,unknown,driver=driver,
+        awareness=awareness,player_position=player_position,target_position=target_position,
+        quest_entries=quest_entries,sleep=sleep,log=log)
+    if state.player.in_combat or window is not None:
+        return state,window
+    plan=assess_encounter(state.player,state.resources,position.position,chosen,enemies,quest_entries)
+    uncertain=uncertain_near_pull(unknown,chosen_guid,position,plan)
+    if uncertain:
+        plan=PullPlan(False,plan.enemies,'unclassified creature near potential pull: '+
+                      ', '.join(str(m.entry) for m in uncertain))
+    elif len(plan.enemies)>1:
+        if neutral_quest_target(state,quest_entries):
+            # The exact neutral quest target is not a red escort. Use the
+            # ordinary strength budget; never authorize neutral adds.
+            log(f'Neutral quest encounter: {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
+            return state,plan
+        return assess_linked_pull(state,plan,chosen,driver,awareness,quest_entries,log)
+    elif plan.allowed and len(plan.enemies)==1 and not neutral_quest_target(
+            state,quest_entries) and pull_is_required(driver,plan.enemies[0],quest_entries):
+        return sheep_first_pull(state,plan,chosen,enemies,driver,awareness,
+                                quest_entries,log)
+    log(f'Object encounter: {len(enemies)} red, {len(unknown)} unknown, '
+        f'{len(plan.enemies)} linked; {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
+    return state,plan
+
+
 def survey_pull(*,initial,capture,driver,player_position,target_position,quest_entries=(),
                 log=lambda _:None,sleep=real_sleep):
     """Survey red targets around the current firing position; restore exact GUID."""
@@ -266,53 +324,9 @@ def survey_pull(*,initial,capture,driver,player_position,target_position,quest_e
     state=initial
     awareness=getattr(driver,'awareness',None)
     if awareness is not None:
-        state,enemies,unknown=awareness.survey(initial,position,probe=False)
-        if state.player.in_combat:
-            return state,None
-        chosen=next((m for m in enemies if m.guid==chosen_guid),None)
-        if chosen is None:
-            if state.player.target_guid==chosen_guid and neutral_quest_target(state,quest_entries):
-                target=state.combat_target
-                try:
-                    chosen=Enemy(chosen_guid,target.entry_id,state.player.target_name,
-                        target_position(state),target.level,target.classification,target.health)
-                except (OSError,ValueError,RuntimeError):
-                    return state,PullPlan(False,(),'neutral quest target position unavailable')
-                log('Encounter: exact neutral quest source; assessing nearby hostile adds')
-            else:
-                return state,PullPlan(False,(),'selected enemy absent from verified spatial census')
-        state=awareness.acquire(state,chosen.guid,chosen.entry)
-        if state.player.in_combat:
-            return state,None
-        t=state.combat_target
-        if (state.player.target_guid!=chosen_guid or not t or t.dead or
-                not t.attackable or t.reaction is None or
-                not (1<=t.reaction<=3 or neutral_quest_target(state,quest_entries))):
-            return state,PullPlan(False,(),'could not verify exact hostile after spatial survey')
-        try:
-            chosen=Enemy(chosen.guid,chosen.entry,chosen.name,target_position(state),
-                         t.level,t.classification,t.health)
-        except (OSError,ValueError,RuntimeError):
-            return state,PullPlan(False,(),'target position unavailable after spatial survey')
-        plan=assess_encounter(state.player,state.resources,position.position,chosen,enemies,quest_entries)
-        uncertain=uncertain_near_pull(unknown,chosen_guid,position,plan)
-        if uncertain:
-            plan=PullPlan(False,plan.enemies,'unclassified creature near potential pull: '+
-                          ', '.join(str(m.entry) for m in uncertain))
-        elif len(plan.enemies)>1:
-            if neutral_quest_target(state,quest_entries):
-                # The exact neutral quest target is not a red escort. Use the
-                # ordinary strength budget; never authorize neutral adds.
-                log(f'Neutral quest encounter: {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
-                return state,plan
-            return assess_linked_pull(state,plan,chosen,driver,awareness,quest_entries,log)
-        elif plan.allowed and len(plan.enemies)==1 and not neutral_quest_target(
-                state,quest_entries) and pull_is_required(driver,plan.enemies[0],quest_entries):
-            return sheep_first_pull(state,plan,chosen,enemies,driver,awareness,
-                                    quest_entries,log)
-        log(f'Object encounter: {len(enemies)} red, {len(unknown)} unknown, '
-            f'{len(plan.enemies)} linked; {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
-        return state,plan
+        return survey_spatial_pull(initial=initial,driver=driver,awareness=awareness,
+            position=position,chosen_guid=chosen_guid,player_position=player_position,
+            target_position=target_position,quest_entries=quest_entries,log=log,sleep=sleep)
     observed={}
     seen=set()
     def fresh(before):

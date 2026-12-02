@@ -189,3 +189,31 @@ def test_exhausted_wall_recovery_retries_another_spawn_then_defers():
     with pytest.raises(EncounterRouteUnavailable,match='Repeated blocked hunting corridors'):
         handle_spawn_failure(error,**dict(args,key=(4,5,6)))
     assert args['routes'].navigation_mismatches==2
+
+
+def test_remote_camp_bypass_uses_local_prefix_not_distant_goal(monkeypatch):
+    from wotlkbuddy.horde import hunt_retry
+    from wotlkbuddy.horde import hunt_routes
+    start=Vec3(2800,1000,100)
+    target=Vec3(3075,-529,100)
+    state=NS(player=NS(in_combat=False))
+    world=NS(map_id=0,position=start)
+    nav=Mock()
+    nav.find_path.return_value=[start,target]
+    point=hunt_retry.remote_transit_waypoint(nav,world,target)
+    assert 8<=start.distance_to(point)<=180
+    path=(start,point)
+    detour=Mock(return_value=path)
+    monkeypatch.setattr(hunt_routes,'detour_around_encounters',detour)
+    current=NS(map_id=0,position=point)
+    positions=Mock(side_effect=[(42,world),(42,world),(42,current)])
+    navigate=Mock(return_value=state)
+    routes=HuntRouteState()
+    hunt_retry.remote_camp_bypass(state,routes=routes,world=world,
+        goal=NS(position=target),hazards=[Vec3(2800,980,100)],driver=Mock(),
+        nav=nav,navigate=navigate,capture=lambda:state,guard=Mock(),
+        world_position=positions,pid=42,clear_remaining_aggro=Mock(),log=Mock())
+    assert detour.call_args.args[3]==point
+    assert detour.call_args.kwargs['max_distance']==450.
+    navigate.assert_called_once_with(state,point,approach_path=path)
+    assert not routes.failed_navigation

@@ -25,3 +25,69 @@ def test_catalog_only_delivery_is_added_and_level_gate_enforced(monkeypatch):
     state.player.level=0
     assert realm_profile.augment_profile(profile,state,world,db)==profile
     assert not realm_profile.eligible_giver_ids(extended,state,db,NS(entry=10,role='quest'),0)
+
+
+def test_eligible_above_recommended_level_with_distant_objectives(monkeypatch):
+    node=ET.fromstring(
+        '<Quest id="99" title="Crypt test" minLevel="7" level="13" maxLevel="0" '
+        'raceMask="0" classMask="0" questType="2" disabled="false">'
+        '<Requirements PrevQuestID="98" ExclusiveGroup="0" NextQuestID="0"/>'
+        '<LogDescription>Kill 8 Wolf and 8 Bear and bring the Skull.</LogDescription>'
+        '<Giver kind="creature" entry="10" name="Giver"/>'
+        '<Receiver kind="creature" entry="10" name="Giver"/>'
+        '<Objectives><Objective type="creature_credit" entry="20" count="8" name="Wolf"/>'
+        '<Objective type="creature_credit" entry="21" count="8" name="Bear"/>'
+        '<Objective type="collect_item" entry="30" count="1" name="Skull">'
+        '<QuestItemAssociation kind="creature" entry="22" name="Chief"/>'
+        '</Objective></Objectives></Quest>')
+    catalog=RealmQuestCatalog({99:node},'test')
+    monkeypatch.setattr(realm_profile,'metadata_for',lambda db:catalog)
+    profile=HordeProfile('zone','test.xml',(),(),(),.2,2,())
+    state=NS(truncated=False,player=NS(level=12),
+        resources=NS(race_token='Scourge',class_token='MAGE'),quests=(),
+        quest_completions=((98,True),))
+    world=NS(map_id=0,position=Vec3(0,0,0))
+    positions={10:Vec3(10,0,0),20:Vec3(1000,0,0),
+               21:Vec3(1010,0,0),22:Vec3(1020,0,0)}
+    db=NS(find=lambda entry,map_id,limit:(NS(position=positions[entry]),))
+    extended=realm_profile.augment_profile(profile,state,world,db)
+    assert [s.kind for s in extended.steps]==['pickup','objective','objective','objective','turnin']
+    assert [o.kind for o in extended.quests[0].objectives]==['KillMob','KillMob','CollectItem']
+    assert extended.quests[0].objectives[0].hotspots==(positions[20],)
+    assert realm_profile.eligible_giver_ids(extended,state,db,NS(entry=10,role='quest'),0)==frozenset({99})
+    # A rewarded prerequisite is still mandatory.
+    state.quest_completions=((98,False),)
+    assert realm_profile.augment_profile(profile,state,world,db)==profile
+    state.quest_completions=((98,True),)
+    state.player.level=6
+    assert realm_profile.augment_profile(profile,state,world,db)==profile
+    # Once accepted, the original receiver is still known from the camp.
+    state.player.level=12
+    state.quests=(NS(quest_id=99,complete=False,objectives=(
+        NS(kind='monster',description='Wolf slain: 0/8'),
+        NS(kind='monster',description='Bear slain: 0/8'),
+        NS(kind='item',description='Skull: 0/1'))),)
+    world.position=positions[20]
+    active=realm_profile.augment_profile(profile,state,world,db)
+    assert [s.kind for s in active.steps]==['objective','objective','objective','turnin']
+    assert active.steps[-1].world_position==positions[10]
+
+
+def test_gameobject_receiver_is_not_scheduled_as_same_numbered_npc(monkeypatch):
+    from dataclasses import replace
+    from wotlkbuddy.horde.profile import OrderStep
+    catalog=sample_catalog()
+    catalog.records[99].find('Receiver').set('kind','gameobject')
+    monkeypatch.setattr(realm_profile,'metadata_for',lambda db:catalog)
+    step=OrderStep('turnin',99,'Delivery',11,npc_name='Crate',
+                   world_position=Vec3(11,0,0))
+    profile=HordeProfile('zone','test.xml',(),(),(step,),.2,2,())
+    logs=[]
+    result=realm_profile.classify_profile_receivers(profile,NS(),active_ids={99},log=logs.append)
+    assert result.steps[0].giver_type=='object'
+    assert not result.steps[0].supported
+    assert 'gameobject receiver' in logs[0]
+    catalog.records[99].find('Receiver').set('kind','creature')
+    assert realm_profile.classify_profile_receivers(profile,NS()).steps==(step,)
+    explicit=replace(profile,steps=(replace(step,giver_type='object'),))
+    assert not realm_profile.classify_profile_receivers(explicit,NS()).steps[0].supported
