@@ -20,8 +20,12 @@ class PerimeterSearch:
     direction: int = 1
     visited: list = field(default_factory=list)
     blocked: list = field(default_factory=list)
+    target: Vec3 | None = None
+    exhausted_origin: Vec3 | None = None
 
     def route(self, nav, map_id, origin, target, *, check):
+        if self.exhausted_origin is not None and origin.distance_to(self.exhausted_origin)<2.:
+            return None
         radius=hypot(origin.x-target.x,origin.y-target.y)
         if not 3.5<=radius<=42:
             return None
@@ -55,7 +59,9 @@ class PerimeterSearch:
                         continue
                     check()
                     self.direction=side
+                    self.exhausted_origin=None
                     return path
+        self.exhausted_origin=origin
         return None
 
 
@@ -70,7 +76,11 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
     _,where=world_position(state)
     target=target_xyz(state)
     key=(where.map_id,guid)
-    search=searches.setdefault(key,PerimeterSearch())
+    search=searches.get(key)
+    if search is None or search.target is None or search.target.distance_to(target)>6.:
+        search=searches[key]=PerimeterSearch(target=target)
+    while len(searches)>32:
+        searches.pop(next(iter(searches)))
     if not search.visited:
         search.visited.append(where.position)
     def check():
@@ -106,6 +116,7 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
     reached=actual.position.distance_to(point)<=2.
     if reached:
         search.visited.append(actual.position)
+        del search.visited[:-32]
         log(f'Perimeter sector confirmed: XYZ ({actual.x:.2f},{actual.y:.2f},{actual.z:.2f}); '
             f'range {actual.position.distance_to(target):.1f}y; LOS still requires spell evidence')
     else:
@@ -122,4 +133,5 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
     if result.player.target_guid!=guid or not t or t.entry_id!=entry:
         from wotlkbuddy.horde.hunt_attack import TargetReassessment
         raise TargetReassessment('Perimeter guard clearing changed target; refreshing live objective')
-    return result,reached and not t.dead and t.fireball_in_range is True
+    del search.blocked[:-32]
+    return result,reached and (t.dead or t.fireball_in_range is True)
