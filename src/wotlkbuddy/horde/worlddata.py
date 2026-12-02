@@ -248,9 +248,10 @@ def prepare_quest_corridor(profile: HordeProfile, db: CreatureSpawnDatabase,
 
 def nearest_objective_spawns(db: CreatureSpawnDatabase, *, entry: int, map_id: int,
                              origin: Vec3, hotspots: tuple[Vec3, ...],
-                             radius: float = 360, limit: int = 15) -> tuple[Spawn, ...]:
+                             radius: float = 360, limit: int = 15,
+                             strategic: bool = False) -> tuple[Spawn, ...]:
     """Bound nearby spawn search using profile hotspot geography and world XYZ."""
-    if not 0 < entry < 2**24 or not 30 <= radius <= 800 or not 1 <= limit <= 100:
+    if not 0 < entry < 2**24 or not 30 <= radius <= (4000 if strategic else 800) or not 1 <= limit <= 100:
         raise ValueError('Invalid objective spawn search limits')
     # The database's existing find() only returns the first N unsorted rows.
     # Restrict SQL with an XY bounding box and then sort in 3D; never rely on

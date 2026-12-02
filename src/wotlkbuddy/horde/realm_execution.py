@@ -9,16 +9,23 @@ from wotlkbuddy.horde.combat import objective_progress
 from wotlkbuddy.horde.profile import ObjectiveSpec, Source
 from wotlkbuddy.horde.realm_object_spawns import object_search_points
 
+OBJECTIVE_TRAVEL_RADIUS=4000.
+
 
 def creature_points(db,entry,current):
     from wotlkbuddy.horde.worlddata import nearest_objective_spawns
     if hasattr(db,'_conn'):
         rows=nearest_objective_spawns(db,entry=entry,map_id=current.map_id,
             origin=current.position,hotspots=(),radius=600,limit=20)
+        if not rows:
+            rows=nearest_objective_spawns(db,entry=entry,map_id=current.map_id,
+                origin=current.position,hotspots=(),radius=OBJECTIVE_TRAVEL_RADIUS,
+                limit=20,strategic=True)
     else:
-        rows=db.find(entry,current.map_id,100)
+        rows=sorted(db.find(entry,current.map_id,100),
+                    key=lambda s:s.position.distance_to(current.position))
     return tuple(s.position for s in rows
-                 if s.position.distance_to(current.position)<=600)[:20]
+                 if s.position.distance_to(current.position)<=OBJECTIVE_TRAVEL_RADIUS)[:20]
 
 
 def compile_row(obj,description,db,current,*,live=False):
@@ -48,7 +55,7 @@ def compile_row(obj,description,db,current,*,live=False):
                          +re.escape(name.casefold())+r'\b',description):
             return None
         expected=obj.get('text','').strip() or name
-        points=object_search_points(db,entry,current)
+        points=object_search_points(db,entry,current,radius=OBJECTIVE_TRAVEL_RADIUS)
         return (ObjectiveSpec('UseObject',entry,count,(Source('gameobject',entry,name),),
                               points,expected),('object','event','monster','gameobject')) if points else None
     return None
