@@ -506,7 +506,8 @@ class BindLocationName(unittest.TestCase):
             capture=scripted([greeting, targeted, targeted, gossip, bound]),
             driver=driver, log=log.append, sleep=lambda _s: None,
             now=FakeClock(0.0, .5))
-        self.assertEqual(memory, {'bind_entry': 5688, 'bind_map': 0})
+        self.assertEqual(memory, {'bind_entry': 5688, 'bind_map': 0,
+                                  'observed_bind_name': 'brill'})
 
     def _ensure(self, frame, *, entry=5688):
         from unittest import mock
