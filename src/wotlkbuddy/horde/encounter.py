@@ -162,18 +162,22 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
 
     Polymorph first (a healer is the preferred sheep), then damage the primary:
     the fight starts one-enemy-down instead of reacting to the add mid-cast.
-    Any failure falls back to the ordinary isolated opener, never to a worse pull.
+    A healer-linked pair must not fall back to an uncontrolled damage pull.
     """
     from wotlkbuddy.combat.crowd_control import (
         prepare_linked_pull, select_exact, exact_hostile)
+    from wotlkbuddy.combat.class_runtime import combat_tactics
     resources = state.resources
-    if (resources is None or state.player.health < .95 * state.player.max_health or
-            resources.mana < .85 * resources.max_mana):
-        return state, plan
     escort = arriving_escort(chosen, enemies)
     if escort is None:
         return state, plan
     primary = plan.enemies[0]
+    tactics=combat_tactics(state)
+    mandatory_control=bool(tactics is not None and tactics.healer_pair((primary,escort)))
+    if not mandatory_control and (resources is None or
+            state.player.health < .95 * state.player.max_health or
+            resources.mana < .85 * resources.max_mana):
+        return state, plan
     log(f'Sheep-first pull: escort {escort.entry} {escort.guid} arriving for '
         f'{primary.entry}; controlling it before damage')
     widened = PullPlan(True, (primary, escort), 'isolated target with arriving escort')
@@ -185,6 +189,9 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
     player = getattr(controlled, 'player', None)
     if player is None or player.dead or player.in_combat:
         return controlled, None
+    if mandatory_control:
+        log('Mage healer-pair tactic: control not confirmed; reposition or restore resources before damage')
+        return controlled,control_plan or PullPlan(False,widened.enemies,'healer pack requires verified control')
     controlled = select_exact(controlled, primary, driver=driver,
                               fresh=awareness._fresh, max_tabs=3)
     if exact_hostile(controlled, primary):
