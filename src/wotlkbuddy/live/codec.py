@@ -535,6 +535,7 @@ class ClientTelemetry:
     bag_candidates: tuple[tuple[int,int,int,int], ...] = ()  # source bag, slot, item ID, capacity
     bag_scan_complete: bool = False
     item_quest_starters: tuple[tuple[int,int,int,int,int,int], ...] = ()  # bag, slot, item, quest, active, locked
+    taxi: object | None = None  # TaxiObservation; absent with older addons
 
 
 def _parse_hearth_row(parts, hearth):
@@ -707,7 +708,9 @@ def parse_current_cast(parts,previous):
 
 
 def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
+    from wotlkbuddy.live.taxi_telemetry import parse_taxi_rows
     content = data.decode('utf-8', errors='replace')
+    taxi=parse_taxi_rows(content.splitlines())
     player = None
     quests: dict[int, QuestRecord] = {}
     obj: dict[int, list[QuestObjective]] = {}
@@ -775,6 +778,8 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     spell_targeting = None
     for line in content.splitlines():
         parts = line.split('\t')
+        if parts[0] in ('TX','TN'):
+            continue  # validated as a complete group before the main decoder
         if parts[0] == 'HV':
             if len(parts)!=5:
                 raise TelemetryError('Invalid visible hotbar record')
@@ -1410,6 +1415,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     entries = tuple(QuestRecord(q.quest_id, q.level, q.complete, q.title,
                                 tuple(obj[q.quest_id])) for q in quests.values())
     return ClientTelemetry(sequence, player, entries, truncated=truncated,
+                           taxi=taxi,
                            resources=resources, dialog=dialog,
                            quest_completions=tuple(sorted(completion_states.items())),
                            quest_menu=tuple(menu.values()),
