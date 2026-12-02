@@ -422,8 +422,15 @@ def remote_camp_bypass(s,*,routes,world,goal,hazards,driver,nav,navigate,
 def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_camp,
                     allowed_sources, driver, nav, now, rest, fresh,
                     clear_remaining_aggro, navigate, capture, guard,
-                    world_position, pid, drain_travel_corpses, log):
+                    world_position, pid, drain_travel_corpses, log,spawns=None):
     """Attempt one bounded spawn approach, then return for a fresh hunt iteration."""
+    from wotlkbuddy.horde.hearth_travel import consider_hearth
+    before=world.position
+    s,world=consider_hearth(s,world,goal.position,spawns=spawns,capture=capture,
+        driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now)
+    if world.position.distance_to(before)>2.:
+        guard(s)
+        return  # Refresh goal and threats from the new origin.
     key=(round(goal.x),round(goal.y),round(goal.z))
     from wotlkbuddy.horde.hunt_height_staging import recover_height_staging
     def retry_height():
