@@ -102,8 +102,8 @@ def read_tile(data,primitive_count=None):
             raise GeometryUnavailable('Invalid VMAP placement')
         if flags&4:
             reader.take(24)
-        name=reader.take(reader.count(512)).decode('utf-8')
-        if not name or '/' in name or chr(92) in name or name in ('.','..'):
+        name=reader.take(reader.count(512)).decode('utf-8').rstrip(chr(0))
+        if not name or chr(0) in name or '/' in name or chr(92) in name or name in ('.','..'):
             raise GeometryUnavailable('Unsupported VMAP model name')
         ref=reader.u32()
         if primitive_count is not None and ref>=primitive_count:
