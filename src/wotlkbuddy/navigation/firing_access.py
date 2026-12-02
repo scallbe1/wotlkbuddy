@@ -74,11 +74,14 @@ def reconstruct(previous,points,last):
 def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
                        radius=48.,min_range=7.,max_range=30.,max_nodes=3500,
                        max_seconds=None, cancelled=lambda:False,
-                       accept_candidate=None):
+                       accept_candidate=None, edge_allowed=None,
+                       should_replan=lambda:False, max_cost=None, edge_cache=None):
     """Search nearby reachable floor cells for a static LOS candidate.
 
     Missing source tiles/models produce an explicit incomplete result.
     No route is ever constructed through unknown cells or collision.
+    Optional edge feedback restricts traversal. A replan request discards
+    the current shortest-path tree rather than reusing its invalid parents.
     """
     if not 1<=step<=3 or not 4<=radius<=80 or not 1<=max_nodes<=10000:
         raise ValueError('Invalid local search bounds')
@@ -115,6 +118,8 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
                 if accept_candidate is None or accept_candidate(candidate):
                     return FiringAccess('candidate',candidate,examined,cost)
                 rejected=True
+                if should_replan():
+                    return FiringAccess('replan',(),examined)
             unknown|=visible is None
         for dx,dy in ((1,0),(-1,0),(0,1),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1)):
             x,y=p.x+dx*step,p.y+dy*step
@@ -127,11 +132,19 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
             for q in candidates:
                 qkey=key(q)
                 total=cost+p.distance_to(q)
-                if total>=costs.get(qkey,float('inf')):
+                if total>=costs.get(qkey,float('inf')) or (max_cost is not None and total>max_cost):
                     continue
-                clear=walk_edge(mesh,collision,map_id,p,q)
+                edge=(current,qkey)
+                if edge_cache is not None and edge in edge_cache:
+                    clear=edge_cache[edge]
+                else:
+                    clear=walk_edge(mesh,collision,map_id,p,q)
+                    if edge_cache is not None:
+                        edge_cache[edge]=clear
                 if clear is not True:
                     unknown|=clear is None
+                    continue
+                if edge_allowed is not None and not edge_allowed(p,q):
                     continue
                 points[qkey]=q
                 costs[qkey]=total
