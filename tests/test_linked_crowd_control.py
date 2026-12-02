@@ -330,7 +330,7 @@ def test_sheep_first_pull_controls_the_arriving_healer_before_damage():
     assert driver.linked_fight.secondary.guid==friar.guid
 
 
-def test_sheep_first_pull_falls_back_to_the_isolated_opener_when_sheep_fails():
+def test_healer_pair_never_falls_back_to_isolated_damage_when_sheep_fails():
     from wotlkbuddy.horde.encounter import PullPlan, sheep_first_pull
     primary,friar=friar_pack()
     opening=state(primary)
@@ -346,12 +346,12 @@ def test_sheep_first_pull_falls_back_to_the_isolated_opener_when_sheep_fails():
     isolated=PullPlan(True,(primary,),'isolated target')
     result,plan=sheep_first_pull(opening,isolated,primary,(primary,friar),
         driver,NS(_fresh=lambda _:next(frames)),(),logs.append)
-    assert plan is isolated and result.player.target_guid==primary.guid
+    assert not plan.allowed and result.player.target_guid==friar.guid
     assert 118 not in actions
-    assert any('opener unavailable' in line for line in logs)
+    assert any('control not confirmed' in line for line in logs)
 
 
-def test_sheep_first_pull_is_skipped_at_low_mana_without_touching_the_target():
+def test_healer_pair_is_resource_gated_at_low_mana_without_touching_target():
     from wotlkbuddy.horde.encounter import PullPlan, sheep_first_pull
     primary,friar=friar_pack()
     opening=state(primary)
@@ -363,4 +363,47 @@ def test_sheep_first_pull_is_skipped_at_low_mana_without_touching_the_target():
     isolated=PullPlan(True,(primary,),'isolated target')
     result,plan=sheep_first_pull(opening,isolated,primary,(primary,friar),
         driver,NS(_fresh=lambda _:state(primary)),(),logs.append)
-    assert result is opening and plan is isolated and actions==[] and logs==[]
+    assert result is opening and not plan.allowed and actions==[]
+    assert any('control not confirmed' in line for line in logs)
+
+
+def test_healer_selected_first_changes_to_verified_dps_and_continues_corridor():
+    from time import monotonic
+    from wotlkbuddy.horde.threat_scan import assessed_damage_target
+    from wotlkbuddy.combat.mage_tactics import healer_pair
+    primary,friar=friar_pack()
+    assert healer_pair((friar,primary))==(primary,friar)
+    opening=full_state(primary)
+    driver=NS(linked_fight=LinkedFight(primary,friar,RULE,monotonic()+20))
+    plan=PullPlan(True,(friar,primary),'verified crowd-controlled escort')
+    assert assessed_damage_target(opening,driver,plan,friar.guid,friar.entry,
+                                  lambda _:None)==(primary.guid,primary.entry)
+    # A changed GUID is only accepted for the exact verified controlled plan.
+    assert assessed_damage_target(opening,driver,PullPlan(True,(friar,primary),'isolated'),
+                                  friar.guid,friar.entry,lambda _:None)==(friar.guid,friar.entry)
+    assert assessed_damage_target(full_state(friar),driver,plan,friar.guid,friar.entry,
+                                  lambda _:None)==(friar.guid,friar.entry)
+
+
+def test_quest_healer_uses_shared_dps_opener_without_assuming_credit(monkeypatch):
+    from time import monotonic
+    from unittest.mock import Mock
+    from wotlkbuddy.horde.hunt_engagement import controlled_quest_escort
+    from wotlkbuddy.horde import threat_scan
+    primary,friar=friar_pack()
+    opening=full_state(primary)
+    opening.combat_target.fireball_in_range=True
+    driver=NS(linked_fight=LinkedFight(primary,friar,RULE,monotonic()+20))
+    plan=PullPlan(True,(friar,primary),'verified crowd-controlled escort')
+    execute=Mock(return_value=opening)
+    monkeypatch.setattr(threat_scan,'execute_preemptive_pull',execute)
+    assert controlled_quest_escort(opening,driver,plan,friar.guid,Mock(),Mock(),set(),
+                                   lambda _:None) is opening
+    assert execute.call_args.args==(opening,primary.guid,primary.entry)
+    assert controlled_quest_escort(opening,driver,plan,primary.guid,Mock(),Mock(),set(),
+                                   lambda _:None) is None
+    assert execute.call_count==1
+    opening.combat_target.fireball_in_range=False
+    assert controlled_quest_escort(opening,driver,plan,friar.guid,Mock(),Mock(),set(),
+                                   lambda _:None) is opening
+    assert execute.call_count==1
