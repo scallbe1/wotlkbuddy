@@ -202,7 +202,7 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
 
 def assess_linked_pull(state, plan, chosen, driver, awareness, quest_entries, log):
     from wotlkbuddy.combat.crowd_control import prepare_linked_pull, exact_hostile, is_caster
-    if any(is_caster(e) for e in plan.enemies):
+    if any(is_caster(e) for e in plan.enemies) or (len(plan.enemies)==3 and not plan.allowed):
         return prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                    quest_entries=quest_entries,log=log)
     # Prefer crowd control, but do not discard an independently approved
@@ -294,6 +294,12 @@ def survey_pull(*,initial,capture,driver,player_position,target_position,quest_e
                          t.level,t.classification,t.health)
         except (OSError,ValueError,RuntimeError):
             return state,PullPlan(False,(),'target position unavailable after spatial survey')
+        from wotlkbuddy.horde.pull_windows import observe_isolated_pull
+        state,window=observe_isolated_pull(state,chosen,enemies,unknown,driver=driver,
+            awareness=awareness,player_position=player_position,target_position=target_position,
+            quest_entries=quest_entries,sleep=sleep,log=log)
+        if state.player.in_combat or window is not None:
+            return state,window
         plan=assess_encounter(state.player,state.resources,position.position,chosen,enemies,quest_entries)
         uncertain=uncertain_near_pull(unknown,chosen_guid,position,plan)
         if uncertain:
