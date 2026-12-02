@@ -52,26 +52,20 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
                        now, sleep, log, pid, nav, target_xyz, world_position,
                        travel, collect_items) -> HuntServices:
     """Create the original hunt services and shared state exactly once per hunt."""
-    from wotlkbuddy.horde.hunt_objective_state import HuntObjectiveState
     objectives = HuntObjectiveState()
     progress = HuntProgress()
-    from wotlkbuddy.horde.hunt_retry import HuntRouteState
     routes = HuntRouteState()
     if getattr(driver,'hunt_terrain',None) is not None:
         routes.terrain=driver.hunt_terrain
     from wotlkbuddy.horde.hunt_loot import LootStats, loot_corpse
     loot_stats = LootStats()
-    # Share exact GUID exclusions with the proactive path scanner.
-    # An unreachable quest target must not be immediately pulled again by
-    # a different combat path during the same attended phase.
+    # Share exact GUID exclusions with proactive path scanning.
     unhittable_guids = getattr(driver, 'blocked_combat_guids', None)
     if unhittable_guids is None:
         unhittable_guids = set()
         driver.blocked_combat_guids = unhittable_guids
     unhittable_positions: list[Vec3] = []
-    from wotlkbuddy.horde.hunt_engagement import BlockedEngagements
     blocked = BlockedEngagements()
-    from wotlkbuddy.horde.hunt_telemetry import HuntTelemetry
     telemetry = HuntTelemetry(
         capture=capture, driver=driver, guid=guid, quest_id=quest_id,
         started=started, max_seconds=max_seconds, now=now, sleep=sleep, log=log)
@@ -93,7 +87,7 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
 
     from wotlkbuddy.horde.hunt_firing import recover_firing_position
     from wotlkbuddy.horde.perimeter_search import perimeter_reposition, MAX_PERIMETER_STEPS
-    perimeter_searches={}
+    perimeter_searches=routes.terrain.perimeter_searches
     perimeter_enabled=getattr(driver,'awareness',None) is not None
 
     def approach_unhittable_target(
