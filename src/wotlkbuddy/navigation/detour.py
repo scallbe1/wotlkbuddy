@@ -111,26 +111,41 @@ class DetourNavigator:
         return out.as_vec() if ok else None
 
     def segment_clear(self, map_id: int, start: Vec3, end: Vec3) -> bool:
-        """Fail closed unless a *short* lateral move remains on the same mesh floor.
+        """Fail closed unless the short segment is verified on the native mesh."""
+        return self.segment_detail(map_id,start,end)['clear']
 
-        Raycast_C returns query success, and fills tHit (1 = unobstructed),
-        NOT a boolean that itself indicates whether the segment is clear.
-        This is a navmesh check; the actual client may still hit a dynamic wall.
-        """
+    def segment_detail(self,map_id,start,end):
+        """Expose the exact short-ray rejection without relaxing its contract."""
         from math import hypot, isfinite
-        if self._raycast is None or map_id < 0 or not all(isfinite(v) for v in
-                (start.x, start.y, start.z, end.x, end.y, end.z)):
-            return False
-        if hypot(end.x-start.x,end.y-start.y) > 2.6 or abs(end.z-start.z) > 2.0:
-            return False
+        def result(reason,**details):
+            return dict(clear=reason=='clear',reason=reason,**details)
+        if self._raycast is None:
+            return result('raycast_unavailable')
+        if map_id < 0 or not all(isfinite(v) for v in
+                (start.x,start.y,start.z,end.x,end.y,end.z)):
+            return result('invalid_coordinates')
+        if hypot(end.x-start.x,end.y-start.y)>2.6 or abs(end.z-start.z)>2.0:
+            return result('segment_too_long')
         self._dll.EnsureTiles_C(map_id, XYZ.from_vec(start), 1)
         self._dll.EnsureTiles_C(map_id, XYZ.from_vec(end), 1)
-        nearest = self.nearest_point(map_id, end)
-        if nearest is None or hypot(nearest.x-end.x,nearest.y-end.y) > 0.85 or abs(nearest.z-end.z) > 1.6:
-            return False
-        hit = XYZ()
-        fraction = c_float(0.0)
-        if not self._raycast(map_id, XYZ.from_vec(start), XYZ.from_vec(end),
-                             byref(hit), byref(fraction)):
-            return False
-        return isfinite(fraction.value) and fraction.value >= 0.99
+        nearest=self.nearest_point(map_id,end)
+        if nearest is None:
+            return result('no_native_surface')
+        details=dict(nearest=[nearest.x,nearest.y,nearest.z],
+                     horizontal_gap=hypot(nearest.x-end.x,nearest.y-end.y),
+                     vertical_gap=abs(nearest.z-end.z))
+        if not all(isfinite(v) for v in (nearest.x,nearest.y,nearest.z)):
+            return result('invalid_native_surface')
+        if details['horizontal_gap']>.85 or details['vertical_gap']>1.6:
+            return result('native_surface_mismatch',**details)
+        hit=XYZ()
+        fraction=c_float(0.)
+        if not self._raycast(map_id,XYZ.from_vec(start),XYZ.from_vec(end),
+                             byref(hit),byref(fraction)):
+            return result('raycast_query_failed',**details)
+        if not isfinite(fraction.value):
+            return result('nonfinite_raycast',**details)
+        details['fraction']=fraction.value
+        if all(isfinite(v) for v in (hit.x,hit.y,hit.z)):
+            details['hit']=[float(hit.x),float(hit.y),float(hit.z)]
+        return result('clear' if fraction.value>=.99 else 'raycast_hit',**details)
