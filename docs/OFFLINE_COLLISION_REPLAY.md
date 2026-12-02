@@ -68,8 +68,9 @@ $env:WOTLKBUDDY_COLLISION_ARCHIVE = "$HOME\wotlkbuddy-v05\datadb\realm-source\ti
 
 Then use the normal questing command. A known wall vetoes a blind approach.
 For blocked LOS, sampled walkable surfaces and static model collision propose
-a firing position, then native Detour must independently supply a complete,
-short, collision-checked route. The character must retain the exact target,
+a firing position. Prefer a complete native Detour route, but if that
+route is rejected, preserve the sampled path's bends and independently
+validate every leg with native short raycasts and static body clearance. The character must retain the exact target,
 recheck live position and aggro before movement, and confirm live spell
 damage afterward. Unknown geometry keeps the existing native recovery
 behavior. A failed bounded search reports its status and does not guess a
@@ -82,4 +83,8 @@ bounded planning budget. Real client validation and wider-zone coverage
 remain required. To exercise the exact experimental native planner without
 keyboard input, add `--nav-dll` and `--python32` to the offline replay command.
 The report includes `native_status`, `native_path`, `native_cost`, and timing.
-The native route must still satisfy the 45-yard travel limit.
+The complete route must satisfy a 55-yard walking-length limit and a
+45-yard horizontal displacement limit. Per-candidate diagnostics include
+native rejection reasons, sampled-route validation, and the selected
+route source. The deadline is checked between native requests, not a hard
+interrupt of a request already in flight.
