@@ -257,6 +257,32 @@ def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries
     return state,denied
 
 
+def describe_control_opening(state,primary,escort,rule,driver,action,log):
+    locate=getattr(driver,'combat_position',None)
+    if callable(locate):
+        try:
+            where=locate(state)
+            origin=where.position
+            log(f'Pull geometry: map {where.map_id}; caster XYZ '
+                f'({origin.x:.2f},{origin.y:.2f},{origin.z:.2f}); '
+                f'primary {primary.entry} XYZ ({primary.position.x:.2f},{primary.position.y:.2f},{primary.position.z:.2f}); '
+                f'escort {escort.entry} XYZ ({escort.position.x:.2f},{escort.position.y:.2f},{escort.position.z:.2f}); '
+                f'{rule.spell} range={getattr(action,"in_range",None)}; '
+                f'distances primary={origin.distance_to(primary.position):.1f}y escort={origin.distance_to(escort.position):.1f}y; spell LOS unverified')
+        except (OSError,RuntimeError,ValueError,AttributeError,TypeError):
+            log('Pull geometry: measured coordinates unavailable; spell LOS unverified')
+    return getattr(state,'ui_error',None)
+
+
+def describe_control_failure(state,baseline,escort,log):
+    error=getattr(state,'ui_error',None)
+    if (isinstance(baseline,tuple) and isinstance(error,tuple) and
+            len(error)==len(baseline)==3 and error[0]!=baseline[0] and error[1]==escort.guid):
+        log(f'Linked pull client error for {escort.guid}: {error[2]}')
+    else:
+        log('Linked pull: no fresh matching client error; cause of missing aura unverified')
+
+
 def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, log, remaining=()):
     from wotlkbuddy.horde.encounter import PullPlan
     face=getattr(driver,'face_combat_target',None)
@@ -272,6 +298,7 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
     cast=getattr(driver,'cast_action_spell',None)
     if not callable(cast):
         return state,denied
+    baseline=describe_control_opening(state,primary,escort,rule,driver,action,log)
     log(f'Linked pull: casting {rule.spell} on escort {escort.entry} {escort.guid}')
     if getattr(action,'named_fallback',False):
         log('Polymorph: verified learned spell fallback (hotbar placement unconfirmed)')
@@ -294,6 +321,7 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
                 if exact_hostile(state,primary):
                     return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort')
             return state,None if state.player.in_combat else denied
+    describe_control_failure(state,baseline,escort,log)
     log(f'Linked pull: {rule.spell} not confirmed; no planned damage pull')
     return state,None if state.player.in_combat else denied
 
