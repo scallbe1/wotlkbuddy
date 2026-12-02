@@ -6,12 +6,13 @@ are supported. Missing/unsupported geometry is UNKNOWN, never clear LOS.
 This is not the server's dynamic gameobject or spell-validation engine.
 """
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from math import cos, sin, radians, isfinite
 from pathlib import Path
 from struct import unpack_from, calcsize
 from collections import defaultdict
 from itertools import product
+import os
 import tarfile
 
 from wotlkbuddy.game.types import Vec3
@@ -20,6 +21,7 @@ from wotlkbuddy.navigation.realm_terrain import GRID, grid_coordinates
 MAGIC=b'VMAP_4.8'
 MID=32*GRID
 MAX_BYTES=64*1024*1024
+MAX_ARCHIVE_BYTES=128*1024*1024
 
 
 class GeometryUnavailable(ValueError):
@@ -238,6 +240,32 @@ class VmapAtlas:
     def __init__(self,source):
         self.source=Path(source)
 
+    @cached_property
+    def archive_members(self):
+        """Decode a scoped gzip archive once, with strict memory bounds."""
+        members={}
+        total=0
+        with tarfile.open(self.source,'r|*') as tar:
+            for member in tar:
+                if not member.name.startswith('vmaps/'):
+                    continue
+                name=member.name[len('vmaps/'):]
+                if (not member.isfile() or not name or '/' in name
+                        or chr(92) in name or name in ('.','..')
+                        or member.size>MAX_BYTES or name in members):
+                    raise GeometryUnavailable('Invalid VMAP archive member')
+                total+=member.size
+                if total>MAX_ARCHIVE_BYTES:
+                    raise GeometryUnavailable('VMAP archive exceeds memory budget')
+                stream=tar.extractfile(member)
+                if stream is None:
+                    raise GeometryUnavailable('Unreadable VMAP archive member')
+                data=stream.read()
+                if len(data)!=member.size:
+                    raise GeometryUnavailable('Truncated VMAP archive member')
+                members[name]=data
+        return members
+
     @lru_cache(maxsize=128)
     def read(self,name):
         if self.source.is_dir():
@@ -245,11 +273,7 @@ class VmapAtlas:
             if path.stat().st_size>MAX_BYTES:
                 raise GeometryUnavailable('VMAP file too large')
             return path.read_bytes()
-        with tarfile.open(self.source,'r:*') as tar:
-            member=tar.getmember('vmaps/'+name)
-            if not member.isfile() or member.size>MAX_BYTES:
-                raise GeometryUnavailable('Unsupported VMAP archive member')
-            return tar.extractfile(member).read()
+        return self.archive_members[name]
 
     @lru_cache(maxsize=4)
     def primitives(self,map_id):
@@ -284,3 +308,19 @@ class VmapAtlas:
         except (OSError,ValueError,KeyError,tarfile.TarError):
             return None
         return True
+
+
+@lru_cache(maxsize=1)
+def default_vmap_atlas():
+    """Opt-in for live validation; a missing local archive is unknown."""
+    if os.environ.get('WOTLKBUDDY_STATIC_COLLISION')!='1':
+        return None
+    override=os.environ.get('WOTLKBUDDY_COLLISION_ARCHIVE')
+    if override:
+        source=Path(override).expanduser()
+        return VmapAtlas(source) if source.is_file() else None
+    for parent in Path(__file__).resolve().parents:
+        source=parent/'datadb'/'realm-source'/'tirisfal-collision-geography.tar.gz'
+        if source.is_file():
+            return VmapAtlas(source)
+    return None

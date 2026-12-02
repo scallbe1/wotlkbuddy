@@ -148,3 +148,9 @@ class NavigationProxy:
         return self._request({"op": "segment", "map_id": map_id,
                               "start": [start.x, start.y, start.z],
                               "end": [end.x, end.y, end.z]}) is True
+
+    def segment_detail(self,map_id,start,end):
+        """Read-only diagnostic of a short native segment."""
+        return self._request({"op":"segment_detail","map_id":map_id,
+                              "start":[start.x,start.y,start.z],
+                              "end":[end.x,end.y,end.z]})

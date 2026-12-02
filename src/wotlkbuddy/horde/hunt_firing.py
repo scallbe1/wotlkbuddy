@@ -10,12 +10,22 @@ from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.live.world_travel import validate_nav_path
 from wotlkbuddy.navigation.realm_mesh import firing_perch_risky
 from wotlkbuddy.horde.ranged_pull import short_path_clear
+from wotlkbuddy.horde.geometry_firing_route import local_collision_route, static_visibility_hint
 
 
 def plan_firing_route(*, nav, player_pos, mob_pos, dx, dy, old_distance, attempt, log,
-                      prefer_close=False):
-    """Prefer a short traversable step; otherwise request a bounded corner route."""
+                      prefer_close=False, cancelled=lambda:False):
+    """Prefer a measured doorway route where static geometry is available."""
     from wotlkbuddy.horde.los_recovery import detour_firing_approach, orbit_firing_position
+    if old_distance >= 8:
+        status,path=local_collision_route(nav,player_pos.map_id,player_pos.position,
+                                          mob_pos,cancelled=cancelled)
+        if path:
+            log('Static VMAP wall detected; verified a native route to visible firing access')
+            return path,False,0.
+        if status not in ('unknown','already_clear'):
+            log(f'Static VMAP wall detected; firing access: {status}; no blind wall approach')
+            return None,False,0.
     if old_distance < 8:
         path=diagonal_firing_step(nav,player_pos,mob_pos,dx,dy,old_distance,attempt=attempt)
         return (path,True,player_pos.position.distance_to(path[-1])) if path else (None,False,0.)
@@ -104,6 +114,37 @@ def diagonal_firing_step(nav, where, target, dx, dy, distance, *, attempt=0):
     return None
 
 
+def refresh_collision_route(capture,guard,world_position,target_xyz,
+                            pid,player_pos,target_guid,entry,legs,log):
+    """Revalidate live state after the potentially expensive geometry search."""
+    current=capture()
+    guard(current)
+    current_pid,where=world_position(current)
+    valid=(current_pid==pid and where.map_id==player_pos.map_id
+           and where.position.distance_to(player_pos.position)<=1.5
+           and current.player.target_guid==target_guid and not current.player.in_combat
+           and current.combat_target is not None and not current.combat_target.dead
+           and current.combat_target.entry_id==entry
+           and static_visibility_hint(where.map_id,legs[-1],target_xyz(current)) is True)
+    if not valid:
+        log('Static firing route became stale during planning; refreshing live state')
+    return current,valid
+
+
+def log_firing_route(log,prefer_close,short_route,short_step,attempt,
+                     route_length,legs,target_guid):
+    if prefer_close:
+        log(f'Local firing approach {attempt+1}/2: {route_length:.1f}y of verified mesh; retaining GUID {target_guid}')
+    elif short_route:
+        log(f'Fireball range reports valid but no damage: moving '
+            f'{short_step:.1f}y toward same GUID {target_guid} '
+            f'({attempt+1}/2) with verified short Detour')
+    else:
+        log(f'No verified spell damage: Detour LOS recovery {attempt+1}/2 '
+            f'around cave geometry via {len(legs)-1} legs '
+            f'({route_length:.1f}y); target GUID {target_guid}')
+
+
 def recover_firing_position(
     s: ClientTelemetry, target_guid: str, entry: int, attempt: int, *,
     nav, driver, capture, world_position, target_xyz, pid, quest_id,
@@ -140,25 +181,24 @@ def recover_firing_position(
             (abs(mob_pos.z-player_pos.z)>6 and not target_height_reachable(nav,player_pos,mob_pos))):
         log('No safe LOS reposition: target distance/height outside bounds')
         return s, False
+    old_visibility=static_visibility_hint(player_pos.map_id,player_pos.position,mob_pos)
     legs, short_route, short_step = plan_firing_route(
         nav=nav, player_pos=player_pos, mob_pos=mob_pos, dx=dx, dy=dy,
-        old_distance=old_distance, attempt=attempt, log=log, prefer_close=prefer_close)
+        old_distance=old_distance, attempt=attempt, log=log, prefer_close=prefer_close,
+        cancelled=lambda: driver.emergency_stop_requested() or now()-started>=max_seconds)
     if not legs:
         log('No bounded Detour firing position around cave geometry; '
             'not moving directly through an obstructing wall')
         return s, False
+    if old_visibility is False and old_distance>=8:
+        s,valid=refresh_collision_route(capture,guard,world_position,target_xyz,
+            pid,player_pos,target_guid,entry,legs,log)
+        if not valid:
+            return s,False
     route_length = sum(a.distance_to(b)
                        for a,b in zip(legs, legs[1:]))
-    if prefer_close:
-        log(f'Local firing approach {attempt+1}/2: {route_length:.1f}y of verified mesh; retaining GUID {target_guid}')
-    elif short_route:
-        log(f'Fireball range reports valid but no damage: moving '
-            f'{short_step:.1f}y toward same GUID {target_guid} '
-            f'({attempt+1}/2) with verified short Detour')
-    else:
-        log(f'No verified spell damage: Detour LOS recovery {attempt+1}/2 '
-            f'around cave geometry via {len(legs)-1} legs '
-            f'({route_length:.1f}y); target GUID {target_guid}')
+    log_firing_route(log,prefer_close,short_route,short_step,attempt,
+                     route_length,legs,target_guid)
     kb = getattr(driver, 'keyboard', driver)
 
     def sample():
@@ -211,7 +251,10 @@ def recover_firing_position(
         return after, False
     new_mob = target_xyz(after)
     new_distance = hypot(new_mob.x-where.x, new_mob.y-where.y)
-    if old_distance-new_distance < 1.0 and not (old_distance<8 and 3.5<=new_distance<=8.5 and displacement>=1.):
+    visibility_improved=(old_visibility is False and 7.<=new_distance<=30.
+                         and static_visibility_hint(where.map_id,where.position,new_mob) is True)
+    if (not visibility_improved and old_distance-new_distance < 1.0
+            and not (old_distance<8 and 3.5<=new_distance<=8.5 and displacement>=1.)):
         log(f'Detour moved but target distance did not improve sufficiently '
             f'({old_distance:.1f} -> {new_distance:.1f}y)')
         return after, False

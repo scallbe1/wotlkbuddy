@@ -73,7 +73,22 @@ def camp_transit_legs(path, position, dest, last_partial_gap, validate, log,
     return legs, gap
 
 
-def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None,
+def verified_arrival(world,dest,remaining_xy,precise):
+    if remaining_xy >= (1.0 if precise else 4):
+        return False
+    if abs(world.z-dest.z) > (1.5 if precise else 5):
+        raise LiveControlError(
+            'Camp reached in XY but player and camp are on '
+            'different heights/floors; refusing to claim arrival')
+    return True
+
+
+def preserved_route_interrupted(report):
+    return (report_needs_replan(report) or encounter_displaced_route(report.stopped_reason)
+            or 'height/floor' in report.stopped_reason)
+
+
+def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None, preserve_approach=False,
                   pid, guid, quest_id, capture, driver, nav, world_position,
                   guard, fresh, travel, max_seconds, now, started, log) -> ClientTelemetry:
     """Follow Detour; replan from measured XYZ while a distant camp gets closer.
@@ -89,6 +104,8 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
     camp_recovery = None
     last_partial_gap = None
     precise = approach_path is not None
+    if preserve_approach and not precise:
+        raise ValueError('Route preservation requires a prevalidated approach')
     while True:
         if now()-started >= max_seconds:
             from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
@@ -99,11 +116,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
         if camp_transit and camp_recovery is None:
             camp_recovery = HeightRecovery(world.position, dest, max_stagnant=0, min_progress=5.)
         remaining_xy = hypot(world.x-dest.x, world.y-dest.y)
-        if remaining_xy < (1.0 if precise else 4):
-            if abs(world.z-dest.z) > (1.5 if precise else 5):
-                raise LiveControlError(
-                    'Camp reached in XY but player and camp are on '
-                    'different heights/floors; refusing to claim arrival')
+        if verified_arrival(world,dest,remaining_xy,precise):
             return s
         path = approach_path if approach_path is not None else nav.find_path(world.map_id, world.position, dest)
         approach_path = None
@@ -128,7 +141,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             + (f' (height replan {height_replans}; progress-based)' if camp_transit and height_replans
                else f' (height replan {height_replans}/{height_limit})' if height_replans else ''))
         # A long prevalidated escape corridor is transit, not a final precision approach.
-        smooth_corridor = not precise or (len(legs) >= 4 and remaining_xy >= 15)
+        smooth_corridor = not preserve_approach and (not precise or (len(legs) >= 4 and remaining_xy >= 15))
         kb = getattr(driver, 'keyboard', driver)
         def sample():
             snap = capture()
@@ -142,7 +155,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
                         expected_map_id=world.map_id,
                         max_seconds=min(450, max(15, max_seconds-(now()-started))),
                         can_traverse=lambda a,b: nav.segment_clear(world.map_id,a,b),
-                        replan_path=lambda a,b:nav.find_path(world.map_id,a,b),
+                        replan_path=None if preserve_approach else lambda a,b:nav.find_path(world.map_id,a,b),
         destination_status=getattr(driver,'set_navigation_destination',None),
                 distance_status=getattr(driver,'set_navigation_distance',None),
                         progress=log, on_aggro=getattr(driver, 'on_aggro', None),
@@ -158,6 +171,10 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
                         passive_route_scan=smooth_corridor))
         out = fresh(s)
         if report.stopped_reason == 'complete':
+            return out
+        if preserve_approach and preserved_route_interrupted(report):
+            verify_replan_position(out,world_position,pid,guid,world.map_id)
+            log('Static collision route interrupted; returning measured position for fresh planning')
             return out
         if report_needs_replan(report) or encounter_displaced_route(report.stopped_reason):
             if out.player.in_combat:

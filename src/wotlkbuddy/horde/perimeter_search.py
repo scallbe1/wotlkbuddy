@@ -5,9 +5,11 @@ The existing combat engine verifies damage and clears threats along the way.
 """
 from dataclasses import dataclass, field
 from math import atan2, cos, hypot, pi, sin
+from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.ranged_pull import short_path_clear
+from wotlkbuddy.horde.geometry_firing_route import local_collision_route, static_visibility_hint
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 from wotlkbuddy.navigation.realm_mesh import firing_perch_risky
@@ -22,6 +24,8 @@ class PerimeterSearch:
     blocked: list = field(default_factory=list)
     target: Vec3 | None = None
     exhausted_origin: Vec3 | None = None
+    static_attempt_origin: Vec3 | None = None
+    static_attempt_target: Vec3 | None = None
 
     def route(self, nav, map_id, origin, target, *, check):
         if self.exhausted_origin is not None and origin.distance_to(self.exhausted_origin)<2.:
@@ -65,6 +69,60 @@ class PerimeterSearch:
         return None
 
 
+def choose_perimeter_route(search,nav,where,target,*,check,log):
+    """Try known static wall access before the older radial sector search."""
+    unchanged=(search.static_attempt_origin is not None
+               and search.static_attempt_target is not None
+               and search.static_attempt_origin.distance_to(where.position)<2.
+               and search.static_attempt_target.distance_to(target)<2.)
+    if not unchanged:
+        next_check=0.
+        interrupted=None
+        def cancelled():
+            nonlocal next_check,interrupted
+            if interrupted is not None:
+                return True
+            if monotonic()>=next_check:
+                try:
+                    check()
+                except LiveControlError as exc:
+                    interrupted=exc
+                    return True
+                next_check=monotonic()+.5
+            return False
+        status,path=local_collision_route(nav,where.map_id,where.position,target,
+                                          cancelled=cancelled)
+        if interrupted is not None:
+            raise interrupted
+        if status not in ('unknown','already_clear'):
+            check()
+        if status not in ('unknown','already_clear'):
+            search.static_attempt_origin=where.position
+            search.static_attempt_target=target
+            log(f'Static VMAP firing access: {status}')
+        if path and not any(path[-1].distance_to(p)<3.
+                            for p in (*search.visited,*search.blocked)):
+            log('Static VMAP wall detected; verified a native route to visible firing access')
+            return path,True
+    return search.route(nav,where.map_id,where.position,target,check=check),False
+
+
+def refresh_perimeter_plan(capture,guard,world_position,target_xyz,where,target,guid,entry,path):
+    """Do not execute a static route after the target or player has moved."""
+    current=capture()
+    guard(current)
+    _,actual=world_position(current)
+    if (current.player.in_combat or current.player.target_guid!=guid
+            or not current.combat_target or current.combat_target.dead
+            or current.combat_target.entry_id!=entry or actual.map_id!=where.map_id
+            or actual.position.distance_to(where.position)>.75):
+        return current,False
+    new_target=target_xyz(current)
+    return current,(new_target.distance_to(target)<=2.
+        and 7.<=path[-1].distance_to(new_target)<=30.
+        and static_visibility_hint(actual.map_id,path[-1],new_target) is True)
+
+
 def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
                          world_position,target_xyz,capture,guard,searches,log):
     if state.player.in_combat:
@@ -88,18 +146,27 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
         guard(observed)
         if observed.player.in_combat:
             raise LiveControlError('Combat began during perimeter planning')
-    path=search.route(nav,where.map_id,where.position,target,check=check)
+    path,static_route=choose_perimeter_route(search,nav,where,target,check=check,log=log)
     if not path:
-        log('Perimeter search: no new connected sector; retaining measured approach evidence')
+        if attempt==0 or not search.exhausted_origin:
+            log('Perimeter search: no new connected sector; retaining measured approach evidence')
         return state,False
+    if static_route:
+        state,valid=refresh_perimeter_plan(capture,guard,world_position,target_xyz,
+                                           where,target,guid,entry,path)
+        if not valid:
+            log('Static firing access changed during planning; refreshing live objective')
+            return state,False
     point=path[-1]
     direction='counterclockwise' if search.direction>0 else 'clockwise'
-    log(f'Perimeter search {attempt+1}/{MAX_PERIMETER_STEPS}: {direction}; '
+    mode='Static collision approach' if static_route else f'Perimeter search {attempt+1}/{MAX_PERIMETER_STEPS}: {direction}'
+    log(f'{mode}; '
         f'target {guid}; next XYZ ({point.x:.2f},{point.y:.2f},{point.z:.2f}); '
         f'current range {where.position.distance_to(target):.1f}y; clearing corridor guards')
     from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure
     try:
-        result=navigate(state,point,approach_path=path)
+        result=(navigate(state,point,approach_path=path,preserve_approach=True)
+                if static_route else navigate(state,point,approach_path=path))
     except LiveControlError as exc:
         if not recoverable_hunt_failure(exc):
             raise
@@ -113,7 +180,7 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
     _,actual=world_position(result)
     if actual.map_id!=where.map_id:
         raise LiveControlError('Map changed during perimeter search')
-    reached=actual.position.distance_to(point)<=2.
+    reached=actual.position.distance_to(point)<= (1.5 if static_route else 2.)
     if reached:
         search.visited.append(actual.position)
         del search.visited[:-32]
@@ -134,4 +201,8 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
         from wotlkbuddy.horde.hunt_attack import TargetReassessment
         raise TargetReassessment('Perimeter guard clearing changed target; refreshing live objective')
     del search.blocked[:-32]
-    return result,reached and (t.dead or t.fireball_in_range is True)
+    if t.dead:
+        return result,True
+    if static_route and reached:
+        reached=static_visibility_hint(actual.map_id,actual.position,target_xyz(result)) is True
+    return result,reached and t.fireball_in_range is True

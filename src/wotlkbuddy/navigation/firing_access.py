@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from heapq import heappush, heappop
 from itertools import count
 from math import ceil, hypot
+from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 
@@ -71,16 +72,22 @@ def reconstruct(previous,points,last):
 
 
 def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
-                       radius=48.,min_range=7.,max_range=30.,max_nodes=3500):
+                       radius=48.,min_range=7.,max_range=30.,max_nodes=3500,
+                       max_seconds=None, cancelled=lambda:False,
+                       accept_candidate=None, edge_allowed=None,
+                       should_replan=lambda:False, max_cost=None, edge_cache=None):
     """Search nearby reachable floor cells for a static LOS candidate.
 
     Missing source tiles/models produce an explicit incomplete result.
     No route is ever constructed through unknown cells or collision.
+    Optional edge feedback restricts traversal. A replan request discards
+    the current shortest-path tree rather than reusing its invalid parents.
     """
     if not 1<=step<=3 or not 4<=radius<=80 or not 1<=max_nodes<=10000:
         raise ValueError('Invalid local search bounds')
     if not 0<min_range<max_range<=40:
         raise ValueError('Invalid firing range')
+    deadline=None if max_seconds is None else monotonic()+max_seconds
     floors=surface_points(mesh,map_id,start.x,start.y,start.z,tolerance=1.)
     if not floors:
         return FiringAccess('missing_start_surface' if floors is None else 'start_floor_mismatch',(),0)
@@ -93,7 +100,12 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
     queue=[(0.,next(serial),first)]
     examined=0
     unknown=False
+    rejected=False
     while queue and examined<max_nodes:
+        if cancelled():
+            return FiringAccess('cancelled',(),examined)
+        if deadline is not None and monotonic()>=deadline:
+            return FiringAccess('time_limit',(),examined)
         cost,_,current=heappop(queue)
         if cost!=costs[current]:
             continue
@@ -102,7 +114,12 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
         if min_range<=p.distance_to(target)<=max_range:
             visible=static_firing_clear(collision,map_id,p,target)
             if visible is True:
-                return FiringAccess('candidate',reconstruct(previous,points,current),examined,cost)
+                candidate=reconstruct(previous,points,current)
+                if accept_candidate is None or accept_candidate(candidate):
+                    return FiringAccess('candidate',candidate,examined,cost)
+                rejected=True
+                if should_replan():
+                    return FiringAccess('replan',(),examined)
             unknown|=visible is None
         for dx,dy in ((1,0),(-1,0),(0,1),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1)):
             x,y=p.x+dx*step,p.y+dy*step
@@ -115,16 +132,25 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
             for q in candidates:
                 qkey=key(q)
                 total=cost+p.distance_to(q)
-                if total>=costs.get(qkey,float('inf')):
+                if total>=costs.get(qkey,float('inf')) or (max_cost is not None and total>max_cost):
                     continue
-                clear=walk_edge(mesh,collision,map_id,p,q)
+                edge=(current,qkey)
+                if edge_cache is not None and edge in edge_cache:
+                    clear=edge_cache[edge]
+                else:
+                    clear=walk_edge(mesh,collision,map_id,p,q)
+                    if edge_cache is not None:
+                        edge_cache[edge]=clear
                 if clear is not True:
                     unknown|=clear is None
+                    continue
+                if edge_allowed is not None and not edge_allowed(p,q):
                     continue
                 points[qkey]=q
                 costs[qkey]=total
                 previous[qkey]=current
                 heappush(queue,(total,next(serial),qkey))
     return FiringAccess('incomplete_geometry' if unknown else
-                        'search_limit' if queue else 'no_reachable_firing_position',
+                        'search_limit' if queue else 'native_rejected' if rejected else
+                        'no_reachable_firing_position',
                         (),examined)

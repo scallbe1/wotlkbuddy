@@ -4,8 +4,8 @@ The historical deathknell-geography archive has nine MAPS tiles and nine
 MMAP tiles (grid indices 27–29 on both axes), plus 000.mmap. It contains
 no VMAP data. The Agamand Mills replay region (26,30) is not in that archive.
 
-This draft is deliberately isolated from live input. Do not enable it
-for questing until real realm geometry is replayed and validated.
+Offline replay remains the default. An experimental opt-in for native-validated
+firing recovery is provided below; do not enable it before replay validation.
 
 ## Export from the realm data host
 
@@ -52,3 +52,53 @@ walkable surfaces with collision rays. It does not require fixed target
 circling, or repeated spell attempts as visibility sensors. It is not
 a complete Detour implementation, and grid resolution may miss narrow
 passages. Synthetic doorway and malformed-data tests run in CI.
+
+
+## Experimental live validation (Windows)
+
+Keep the uploaded archive in the local checkout at
+`datadb/realm-source/tirisfal-collision-geography.tar.gz`. It is not a required
+repository asset. First run the offline replay using that archive and observed
+world coordinates. In PowerShell, opt in only for a monitored test:
+
+```powershell
+$env:WOTLKBUDDY_STATIC_COLLISION = "1"
+$env:WOTLKBUDDY_COLLISION_ARCHIVE = "$HOME\wotlkbuddy-v05\datadb\realm-source\tirisfal-collision-geography.tar.gz"
+```
+
+Then use the normal questing command. A known wall vetoes a blind approach.
+For blocked LOS, sampled walkable surfaces and static model collision propose
+a firing position. Prefer a complete native Detour route, but if that
+route is rejected, preserve the sampled path's bends and independently
+validate every leg with native short raycasts and static body clearance. The character must retain the exact target,
+recheck live position and aggro before movement, and confirm live spell
+damage afterward. Unknown geometry keeps the existing native recovery
+behavior. A failed bounded search reports its status and does not guess a
+path through the wall. The experiment can be disabled with
+`Remove-Item Env:WOTLKBUDDY_STATIC_COLLISION`.
+
+This does not implement dynamic door state or terrain spell LOS, or guarantee
+a route through every entrance. The search tries up to six distinct endpoints per search tree, with at most
+18 candidate validations, nine search passes, 9,000 examined nodes and a 12-second
+planning budget. A failed sampled walking edge is remembered locally; the
+next search discards its stale parent tree and checks native clearance on
+nearby edges. The static edge cache is scoped to the current planning session. Real client validation and wider-zone coverage
+remain required. To exercise the exact experimental native planner without
+keyboard input, add `--nav-dll` and `--python32` to the offline replay command.
+The report includes `native_status`, `native_path`, `native_cost`, and timing.
+The complete route must satisfy a 55-yard walking-length limit and a
+45-yard horizontal displacement limit. Per-candidate diagnostics include
+native rejection reasons, sampled-route validation, and the selected
+route source. The deadline is checked between native requests, not a hard
+interrupt of a request already in flight.
+
+`replan_requested` and `learned_edges_before` show whether rejected walking
+segments actually influenced later searches. A learned edge is local to this
+planning session, not a permanent world obstruction.
+
+When the search tree is exhausted, the planner tries alternate grid spacings
+(1.5, 1, 2 and 2.5 yards) within the same overall budget. `native_search`
+reports each pass's resolution, termination status, remaining nodes and
+native edge checks. `native_detail` reports the actual short-ray hit fraction
+or native mesh surface mismatch, including horizontal and vertical gaps.
+Neither failure type is treated as clearance.

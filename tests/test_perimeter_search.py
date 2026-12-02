@@ -82,3 +82,64 @@ def test_perimeter_walk_reacquires_target_after_corridor_guard_clear(monkeypatch
         capture=lambda:state,guard=lambda _:None,searches={},log=lambda _:None)
     assert result is state and moved
     assert calls==['guard-aware travel','reacquire']
+
+
+def test_live_perimeter_prefers_collision_route_and_preserves_guard_clear(monkeypatch):
+    from wotlkbuddy.horde import perimeter_search as perimeter
+    origin=Vec3(0,-24,0)
+    target=Vec3(0,0,0)
+    point=Vec3(12,0,0)
+    route=(origin,Vec3(12,-24,0),point)
+    current=[origin]
+    calls=[]
+    state=NS(player=NS(target_guid='required',in_combat=False),
+             combat_target=NS(entry_id=42,dead=False,fireball_in_range=True))
+    other=NS(player=NS(target_guid='guard',in_combat=False),combat_target=None)
+
+    def plan(*args,cancelled):
+        assert not cancelled()
+        calls.append('collision planner')
+        return 'candidate',route
+    monkeypatch.setattr(perimeter,'local_collision_route',plan)
+    monkeypatch.setattr(perimeter,'static_visibility_hint',lambda *a:True)
+
+    def walk(s,p,*,approach_path,preserve_approach):
+        assert preserve_approach and approach_path==route
+        calls.append('guard-aware verified route')
+        current[0]=p
+        return other
+    def position(_):
+        p=current[0]
+        return 1,NS(map_id=0,position=p,x=p.x,y=p.y,z=p.z)
+    def acquire(s,guid,entry):
+        assert s is other and (guid,entry)==('required',42)
+        calls.append('reacquire')
+        return state
+    result,moved=perimeter_reposition(state,'required',42,0,
+        driver=NS(awareness=NS(acquire=acquire)),nav=HouseMesh(),navigate=walk,
+        world_position=position,target_xyz=lambda _:target,capture=lambda:state,
+        guard=lambda _:None,searches={},log=lambda _:None)
+    assert result is state and moved
+    assert calls==['collision planner','guard-aware verified route','reacquire']
+
+
+def test_exhausted_static_search_is_not_repeated_without_movement(monkeypatch):
+    from wotlkbuddy.horde import perimeter_search as perimeter
+    target=Vec3(0,0,0)
+    origin=Vec3(0,-24,0)
+    where=NS(map_id=0,position=origin)
+    search=PerimeterSearch(target=target)
+    calls=[]
+    def plan(*args,**kwargs):
+        calls.append('static')
+        return 'native_rejected',None
+    monkeypatch.setattr(perimeter,'local_collision_route',plan)
+    monkeypatch.setattr(perimeter.PerimeterSearch,'route',lambda *a,**k:None)
+    for _ in range(3):
+        assert perimeter.choose_perimeter_route(search,HouseMesh(),where,target,
+                    check=lambda:None,log=lambda _:None)==(None,False)
+    assert calls==['static']
+    where.position=Vec3(0,-21,0)
+    perimeter.choose_perimeter_route(search,HouseMesh(),where,target,
+                                    check=lambda:None,log=lambda _:None)
+    assert calls==['static','static']
