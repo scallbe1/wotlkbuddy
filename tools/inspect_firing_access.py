@@ -46,16 +46,19 @@ def native_report(args,mesh,vmap,start,target):
     from wotlkbuddy.horde.geometry_firing_route import plan_collision_route
     from time import monotonic
     before=monotonic()
+    diagnostics=[]
     try:
         with NavigationProxy(args.python32,args.nav_dll) as nav:
             if not nav.ping():
                 raise RuntimeError('Navigation worker did not respond')
-            status,path=plan_collision_route(nav,mesh,vmap,args.map,start,target)
+            status,path=plan_collision_route(nav,mesh,vmap,args.map,start,target,
+                                             diagnostics=diagnostics)
         return dict(native_status=status,native_path=[asdict(p) for p in path or ()],
                     native_cost=sum(a.distance_to(b) for a,b in zip(path,path[1:])) if path else None,
-                    native_seconds=round(monotonic()-before,3))
+                    native_seconds=round(monotonic()-before,3),
+                    native_diagnostics=diagnostics)
     except (RuntimeError,OSError,ValueError,TimeoutError) as exc:
-        return dict(native_status='worker_error',native_error=str(exc))
+        return dict(native_status='worker_error',native_error=str(exc),native_diagnostics=diagnostics)
 
 
 if __name__=='__main__':
