@@ -58,3 +58,25 @@ def test_known_wall_vetoes_ground_projection_hint(monkeypatch):
     from wotlkbuddy.horde import geometry_firing_route
     monkeypatch.setattr(geometry_firing_route,'static_visibility_hint',lambda *a:False)
     assert not ranged_pull.firing_geometry_hint(object(),0,Vec3(0,-16,0),Vec3(0,0,0))
+
+
+def test_native_rejection_reports_endpoint_mismatch():
+    class Partial(HouseNav):
+        def find_path(self,map_id,start,end):
+            return (start,Vec3(0,-12,0))
+    report={}
+    assert native_candidate_route(Partial(),Flat(),Static(house()),0,
+        Vec3(0,-16,0),Vec3(0,0,0),Vec3(12,0,0),report=report) is None
+    assert report['reason']=='native_endpoint_mismatch'
+    assert report['end_gap']>1
+
+
+def test_native_rejection_reports_segment_blocked():
+    class Blocked(HouseNav):
+        def segment_clear(self,map_id,start,end):
+            return False
+    report={}
+    assert native_candidate_route(Blocked(),Flat(),Static(house()),0,
+        Vec3(0,-16,0),Vec3(0,0,0),Vec3(12,0,0),report=report) is None
+    assert report['reason']=='native_segment_blocked'
+    assert report['segment']==0
