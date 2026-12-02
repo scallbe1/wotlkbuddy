@@ -114,6 +114,37 @@ def diagonal_firing_step(nav, where, target, dx, dy, distance, *, attempt=0):
     return None
 
 
+def refresh_collision_route(capture,guard,world_position,target_xyz,
+                            pid,player_pos,target_guid,entry,legs,log):
+    """Revalidate live state after the potentially expensive geometry search."""
+    current=capture()
+    guard(current)
+    current_pid,where=world_position(current)
+    valid=(current_pid==pid and where.map_id==player_pos.map_id
+           and where.position.distance_to(player_pos.position)<=1.5
+           and current.player.target_guid==target_guid and not current.player.in_combat
+           and current.combat_target is not None and not current.combat_target.dead
+           and current.combat_target.entry_id==entry
+           and static_visibility_hint(where.map_id,legs[-1],target_xyz(current)) is True)
+    if not valid:
+        log('Static firing route became stale during planning; refreshing live state')
+    return current,valid
+
+
+def log_firing_route(log,prefer_close,short_route,short_step,attempt,
+                     route_length,legs,target_guid):
+    if prefer_close:
+        log(f'Local firing approach {attempt+1}/2: {route_length:.1f}y of verified mesh; retaining GUID {target_guid}')
+    elif short_route:
+        log(f'Fireball range reports valid but no damage: moving '
+            f'{short_step:.1f}y toward same GUID {target_guid} '
+            f'({attempt+1}/2) with verified short Detour')
+    else:
+        log(f'No verified spell damage: Detour LOS recovery {attempt+1}/2 '
+            f'around cave geometry via {len(legs)-1} legs '
+            f'({route_length:.1f}y); target GUID {target_guid}')
+
+
 def recover_firing_position(
     s: ClientTelemetry, target_guid: str, entry: int, attempt: int, *,
     nav, driver, capture, world_position, target_xyz, pid, quest_id,
@@ -160,30 +191,14 @@ def recover_firing_position(
             'not moving directly through an obstructing wall')
         return s, False
     if old_visibility is False and old_distance>=8:
-        current=capture()
-        guard(current)
-        current_pid,where=world_position(current)
-        if (current_pid!=pid or where.map_id!=player_pos.map_id
-                or where.position.distance_to(player_pos.position)>1.5
-                or current.player.target_guid!=target_guid or current.player.in_combat
-                or current.combat_target is None or current.combat_target.dead
-                or current.combat_target.entry_id!=entry
-                or static_visibility_hint(where.map_id,legs[-1],target_xyz(current)) is not True):
-            log('Static firing route became stale during planning; refreshing live state')
-            return current,False
-        s=current
+        s,valid=refresh_collision_route(capture,guard,world_position,target_xyz,
+            pid,player_pos,target_guid,entry,legs,log)
+        if not valid:
+            return s,False
     route_length = sum(a.distance_to(b)
                        for a,b in zip(legs, legs[1:]))
-    if prefer_close:
-        log(f'Local firing approach {attempt+1}/2: {route_length:.1f}y of verified mesh; retaining GUID {target_guid}')
-    elif short_route:
-        log(f'Fireball range reports valid but no damage: moving '
-            f'{short_step:.1f}y toward same GUID {target_guid} '
-            f'({attempt+1}/2) with verified short Detour')
-    else:
-        log(f'No verified spell damage: Detour LOS recovery {attempt+1}/2 '
-            f'around cave geometry via {len(legs)-1} legs '
-            f'({route_length:.1f}y); target GUID {target_guid}')
+    log_firing_route(log,prefer_close,short_route,short_step,attempt,
+                     route_length,legs,target_guid)
     kb = getattr(driver, 'keyboard', driver)
 
     def sample():
