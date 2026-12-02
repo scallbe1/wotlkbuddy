@@ -283,6 +283,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     who,world=world_position(s)
     if who!=pid:
         raise LiveControlError('WoW PID changed before GameObject navigation')
+    from wotlkbuddy.horde.hearth_travel import consider_hearth
+    s,world=consider_hearth(s,world,destination,capture=capture,driver=driver,
+        nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
+    guard(s)
     map_id=world.map_id
     owner=s.player.guid
     height=HeightRecovery(world.position,destination)
