@@ -167,3 +167,16 @@ def test_export_model_alias_and_missing_neighbor(tmp_path):
     (tmp_path/'vmaps/000_31_31.vmtile').unlink()
     with pytest.raises(FileNotFoundError):
         exporter['export'](tmp_path,output,0,[(100.,100.)],1)
+
+
+def test_rejected_first_firing_candidate_does_not_end_search():
+    start,target=Vec3(0,-16,0),Vec3(0,0,0)
+    attempted=[]
+    def accept(path):
+        attempted.append(path[-1])
+        return len(attempted)==2
+    result=find_firing_access(Flat(),Static(house()),0,start,target,
+                              radius=42,accept_candidate=accept)
+    assert result.status=='candidate'
+    assert len(attempted)==2 and attempted[0]!=attempted[1]
+    assert result.path[-1]==attempted[1]
