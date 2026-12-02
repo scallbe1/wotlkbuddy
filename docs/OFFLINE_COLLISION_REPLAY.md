@@ -102,3 +102,15 @@ reports each pass's resolution, termination status, remaining nodes and
 native edge checks. `native_detail` reports the actual short-ray hit fraction
 or native mesh surface mismatch, including horizontal and vertical gaps.
 Neither failure type is treated as clearance.
+
+## Full local geography library
+
+Extract the realm's maps/, mmaps/ and vmaps/ into datadb/geography/.
+The terrain and mesh readers discover that directory automatically; to use
+another location set WOTLKBUDDY_GEOGRAPHY_ROOT to its absolute path.
+Keep these generated files outside version control. The readers use native
+flat MAP/MMAP names and existing VMAP tile coordinates, with bounded caches.
+Static collision remains opt-in: set WOTLKBUDDY_STATIC_COLLISION=1 and remove
+WOTLKBUDDY_COLLISION_ARCHIVE to prefer the full directory, or set the latter
+to that directory explicitly. Missing or incompatible tiles remain unknown.
+The offline --archive argument also accepts the extracted directory.
