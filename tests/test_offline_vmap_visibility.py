@@ -127,3 +127,41 @@ def test_repository_export_does_not_claim_unavailable_collision():
         names=tar.getnames()
     if not any(n.startswith('vmaps/') for n in names):
         assert atlas.clear(0,Vec3(2760,770,116),Vec3(2767,782,119)) is None
+
+
+def test_model_name_padding():
+    assert read_tile(placement(b'house\x00\x00'),1)[0].name == 'house'
+    with pytest.raises(GeometryUnavailable):
+        read_tile(placement(b'house\x00evil'),1)
+
+
+def test_export_model_alias_and_missing_neighbor(tmp_path):
+    import runpy
+    exporter=runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                                'tools/export_collision_geography.py'))
+    for directory in ('vmaps','maps','mmaps'):
+        (tmp_path/directory).mkdir()
+    (tmp_path/'vmaps/000.vmtree').write_bytes(MAGIC+b'\x01NODE'+bih(1)+b'GOBJ')
+    (tmp_path/'mmaps/000.mmap').write_bytes(b'map')
+    (tmp_path/'vmaps/000_31_31.vmtile').write_bytes(placement(b'House.m2\x00'))
+    (tmp_path/'vmaps/house.m2').write_bytes(MAGIC+b'WMOD'+pack('<II',8,0))
+    for ix in range(30,33):
+        for iy in range(30,33):
+            (tmp_path/f'maps/000{ix:02d}{iy:02d}.map').write_bytes(b'map')
+            (tmp_path/f'mmaps/000{ix:02d}{iy:02d}.mmtile').write_bytes(b'mesh')
+    output=tmp_path/'result.tar.gz'
+    exporter['export'](tmp_path,output,0,[(100.,100.)],1)
+    import json
+    import hashlib
+    with tarfile.open(output) as archive:
+        manifest=json.load(archive.extractfile('collision-manifest.json'))
+        assert len(manifest['missing_files'])==8
+        name='vmaps/House.m2.vmo'
+        assert manifest['filename_aliases'][name]=='house.m2'
+        assert hashlib.sha256(archive.extractfile(name).read()).hexdigest()==manifest['sha256'][name]
+    (tmp_path/'vmaps/house.m2').unlink()
+    with pytest.raises(FileNotFoundError):
+        exporter['export'](tmp_path,output,0,[(100.,100.)],1)
+    (tmp_path/'vmaps/000_31_31.vmtile').unlink()
+    with pytest.raises(FileNotFoundError):
+        exporter['export'](tmp_path,output,0,[(100.,100.)],1)
