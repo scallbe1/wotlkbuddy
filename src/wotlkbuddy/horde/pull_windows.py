@@ -91,7 +91,14 @@ def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
     if not isolated_window(where.position,chosen,enemies,observed,unclassified):
         return current,denied
     from dataclasses import replace
-    actual=replace(chosen,position=target_position(current),health=current.combat_target.health)
+    if (current.player.dead or current.resources is None
+            or current.player.health<.95*current.player.max_health
+            or current.resources.mana<.90*current.resources.max_mana):
+        return current,denied
+    try:
+        actual=replace(chosen,position=target_position(current),health=current.combat_target.health)
+    except (OSError,ValueError,RuntimeError,TimeoutError):
+        return current,denied
     if actual.position.distance_to(chosen.position)>2.:
         return current,denied
     plan=assess_encounter(current.player,current.resources,where.position,actual,(actual,),quest_entries)
