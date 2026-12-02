@@ -73,7 +73,8 @@ def reconstruct(previous,points,last):
 
 def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
                        radius=48.,min_range=7.,max_range=30.,max_nodes=3500,
-                       max_seconds=None, cancelled=lambda:False):
+                       max_seconds=None, cancelled=lambda:False,
+                       accept_candidate=None):
     """Search nearby reachable floor cells for a static LOS candidate.
 
     Missing source tiles/models produce an explicit incomplete result.
@@ -96,6 +97,7 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
     queue=[(0.,next(serial),first)]
     examined=0
     unknown=False
+    rejected=False
     while queue and examined<max_nodes:
         if cancelled():
             return FiringAccess('cancelled',(),examined)
@@ -109,7 +111,10 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
         if min_range<=p.distance_to(target)<=max_range:
             visible=static_firing_clear(collision,map_id,p,target)
             if visible is True:
-                return FiringAccess('candidate',reconstruct(previous,points,current),examined,cost)
+                candidate=reconstruct(previous,points,current)
+                if accept_candidate is None or accept_candidate(candidate):
+                    return FiringAccess('candidate',candidate,examined,cost)
+                rejected=True
             unknown|=visible is None
         for dx,dy in ((1,0),(-1,0),(0,1),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1)):
             x,y=p.x+dx*step,p.y+dy*step
@@ -133,5 +138,6 @@ def find_firing_access(mesh,collision,map_id,start,target,*,step=2.,
                 previous[qkey]=current
                 heappush(queue,(total,next(serial),qkey))
     return FiringAccess('incomplete_geometry' if unknown else
-                        'search_limit' if queue else 'no_reachable_firing_position',
+                        'search_limit' if queue else 'native_rejected' if rejected else
+                        'no_reachable_firing_position',
                         (),examined)
