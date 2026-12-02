@@ -4,8 +4,8 @@ The historical deathknell-geography archive has nine MAPS tiles and nine
 MMAP tiles (grid indices 27–29 on both axes), plus 000.mmap. It contains
 no VMAP data. The Agamand Mills replay region (26,30) is not in that archive.
 
-This draft is deliberately isolated from live input. Do not enable it
-for questing until real realm geometry is replayed and validated.
+Offline replay remains the default. An experimental opt-in for native-validated
+firing recovery is provided below; do not enable it before replay validation.
 
 ## Export from the realm data host
 
@@ -52,3 +52,31 @@ walkable surfaces with collision rays. It does not require fixed target
 circling, or repeated spell attempts as visibility sensors. It is not
 a complete Detour implementation, and grid resolution may miss narrow
 passages. Synthetic doorway and malformed-data tests run in CI.
+
+
+## Experimental live validation (Windows)
+
+Keep the uploaded archive in the local checkout at
+`datadb/realm-source/tirisfal-collision-geography.tar.gz`. It is not a required
+repository asset. First run the offline replay using that archive and observed
+world coordinates. In PowerShell, opt in only for a monitored test:
+
+```powershell
+$env:WOTLKBUDDY_STATIC_COLLISION = "1"
+$env:WOTLKBUDDY_COLLISION_ARCHIVE = "$HOME\wotlkbuddy-v05\datadb\realm-source\tirisfal-collision-geography.tar.gz"
+```
+
+Then use the normal questing command. A known wall vetoes a blind approach.
+For blocked LOS, sampled walkable surfaces and static model collision propose
+a firing position, then native Detour must independently supply a complete,
+short, collision-checked route. The character must retain the exact target,
+recheck live position and aggro before movement, and confirm live spell
+damage afterward. Unknown geometry keeps the existing native recovery
+behavior. A failed bounded search reports its status and does not guess a
+path through the wall. The experiment can be disabled with
+`Remove-Item Env:WOTLKBUDDY_STATIC_COLLISION`.
+
+This does not implement dynamic door state or terrain spell LOS, or guarantee
+a route through every entrance. The current single-candidate search can
+reject a valid alternative if native Detour declines its first candidate.
+Real client validation and wider-zone coverage remain required.
