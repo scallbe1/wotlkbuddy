@@ -164,7 +164,7 @@ def active_delivery_deferrals(args,state,*,now=monotonic):
     if not isinstance(memory,dict):
         return ()
     owner=state.player.guid
-    ready={q.quest_id for q in state.quests if q.complete}
+    ready={q.quest_id for q in state.quests}
     active=[]
     for key,expires in list(memory.items()):
         if key[0]!=owner:
@@ -210,16 +210,19 @@ def deliver_with_deferral(args,deliver,**kwargs):
     except LiveControlError as exc:
         if isinstance(resume,dict) and resume.get(owner)==qid:
             resume.pop(owner,None)
-        if not (isinstance(exc,(TaskInterrupted,EncounterRouteUnavailable,NpcTargetUnavailable))
-                or recoverable_hunt_failure(exc)):
-            raise
+        blocked=(isinstance(exc,(TaskInterrupted,EncounterRouteUnavailable,NpcTargetUnavailable))
+                 or recoverable_hunt_failure(exc))
         driver=kwargs['driver']
         if driver.emergency_stop_requested() or not driver.wow_is_foreground():
             raise
         state=kwargs['capture']()
         qid=kwargs['quest_id']
         if (not state.truncated and state.player.guid==initial.player.guid and
-                not state.player.dead and any(q.quest_id==qid and q.complete for q in state.quests)):
-            memory[(state.player.guid,qid)]=monotonic()+120.
-            kwargs['log'](f'Quest {qid}: receiver route blocked; preserving reward and trying other work for 120s')
+                active_receiver_candidate(kwargs['profile'],state,qid)):
+            if state.player.dead:
+                memory[(owner,qid)]=monotonic()+600.
+                kwargs['log'](f'Quest {qid}: verified death during delivery; preserving reward and trying other work for 600s')
+            elif blocked:
+                memory[(owner,qid)]=monotonic()+120.
+                kwargs['log'](f'Quest {qid}: receiver route blocked; preserving reward and trying other work for 120s')
         raise

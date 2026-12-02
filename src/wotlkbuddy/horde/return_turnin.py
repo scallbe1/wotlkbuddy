@@ -82,7 +82,8 @@ def turnin_destination(profile: HordeProfile, db: CreatureSpawnDatabase,
     """Locate one profile-verified turn-in NPC; avoid ambiguous DB-only guesses."""
     matches = [step for step in profile.steps
                if step.kind == 'turnin' and step.quest_id == quest_id
-               and step.entry > 0 and step.npc_name and step.name and step.supported]
+               and step.entry > 0 and step.npc_name and step.name and step.supported
+               and step.giver_type!='object']
     if len(matches) != 1:
         raise LiveControlError(
             f'Quest {quest_id} requires exactly one verified profile turn-in NPC')

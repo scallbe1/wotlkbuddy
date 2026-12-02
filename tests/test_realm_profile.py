@@ -71,3 +71,23 @@ def test_eligible_above_recommended_level_with_distant_objectives(monkeypatch):
     active=realm_profile.augment_profile(profile,state,world,db)
     assert [s.kind for s in active.steps]==['objective','objective','objective','turnin']
     assert active.steps[-1].world_position==positions[10]
+
+
+def test_gameobject_receiver_is_not_scheduled_as_same_numbered_npc(monkeypatch):
+    from dataclasses import replace
+    from wotlkbuddy.horde.profile import OrderStep
+    catalog=sample_catalog()
+    catalog.records[99].find('Receiver').set('kind','gameobject')
+    monkeypatch.setattr(realm_profile,'metadata_for',lambda db:catalog)
+    step=OrderStep('turnin',99,'Delivery',11,npc_name='Crate',
+                   world_position=Vec3(11,0,0))
+    profile=HordeProfile('zone','test.xml',(),(),(step,),.2,2,())
+    logs=[]
+    result=realm_profile.classify_profile_receivers(profile,NS(),active_ids={99},log=logs.append)
+    assert result.steps[0].giver_type=='object'
+    assert not result.steps[0].supported
+    assert 'gameobject receiver' in logs[0]
+    catalog.records[99].find('Receiver').set('kind','creature')
+    assert realm_profile.classify_profile_receivers(profile,NS()).steps==(step,)
+    explicit=replace(profile,steps=(replace(step,giver_type='object'),))
+    assert not realm_profile.classify_profile_receivers(explicit,NS()).steps[0].supported

@@ -59,6 +59,7 @@ def next_ready_profile_turnin(profile: HordeProfile, state: ClientTelemetry, *, 
     ready = []
     for step in profile.steps:
         if (step.kind != 'turnin' or not step.supported or
+                getattr(step,'giver_type','npc')=='object' or
                 not step.npc_name or step.entry <= 0):
             continue
         quest = journal.get(step.quest_id)

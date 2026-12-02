@@ -214,8 +214,8 @@ def load_horde_profile(path: str | Path) -> HordeProfile:
                                    _xyz(a), conditions, True,
                                    npc_name=a.get('givername' if tag == 'pickup'
                                                   else 'turninname', ''),
-                                   giver_type=('object' if tag == 'pickup'
-                                               and a.get('givertype', '').strip().lower()
+                                   giver_type=('object' if tag in ('pickup','turnin')
+                                               and a.get('givertype' if tag=='pickup' else 'turnintype', '').strip().lower()
                                                == 'object' else 'npc')))
             return
         # UserSettings and Message are passive metadata / display hints. No
