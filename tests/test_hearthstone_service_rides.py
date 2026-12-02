@@ -506,7 +506,8 @@ class BindLocationName(unittest.TestCase):
             capture=scripted([greeting, targeted, targeted, gossip, bound]),
             driver=driver, log=log.append, sleep=lambda _s: None,
             now=FakeClock(0.0, .5))
-        self.assertEqual(memory, {'bind_entry': 5688, 'bind_map': 0})
+        self.assertEqual(memory, {'bind_entry': 5688, 'bind_map': 0,
+                                  'observed_bind_name': 'brill'})
 
     def _ensure(self, frame, *, entry=5688):
         from unittest import mock
@@ -660,3 +661,60 @@ def test_hearth_loading_keeps_escape_and_focus_guards():
             capture=capture,driver=driver,world_position=lambda s:(1,location(-5,-942)),
             log=lambda s:None,sleep=lambda s:None,now=FakeClock())
     assert driver.sent==['/use 0 5']
+
+
+
+def test_strategic_hearth_uses_route_cost_for_any_destination(monkeypatch):
+    from wotlkbuddy.horde import hearth_travel as policy
+    from types import SimpleNamespace as NS
+    initial=state(1,hearth=HearthState(0,0,bind_name="Gallows' End Tavern"))
+    landed=replace(initial,sequence=2,hearth=HearthState(0,1800,bind_name="Gallows' End Tavern"))
+    origin=location(2800,1000)
+    arrival=location(2260,250)
+    # Destination is far beyond the old town-landing radius.
+    dest=Vec3(1800,250,30)
+    driver=FakeDriver()
+    driver.hearth_memory={'bind_entry':'known','bind_map':0}
+    spawns=NS(find=lambda entry,*args:[NS(position=arrival.position)] if entry==5688 else [])
+    nav=NS(find_path=lambda map_id,a,b:[a,b])
+    def ride(**kwargs):
+        assert kwargs['dest']==arrival.position
+        assert kwargs['planned_bind']=="gallows' end tavern"
+        return landed
+    monkeypatch.setattr(policy,'ride_hearthstone',ride)
+    assert policy.consider_hearth(initial,origin,dest,spawns=spawns,
+        capture=scripted([initial,landed]),driver=driver,nav=nav,
+        world_position=lambda s:(1,arrival if s.sequence==2 else origin),
+        pid=1,log=lambda _:None)==(landed,arrival)
+
+
+def test_strategic_hearth_rejects_unknown_bind_and_cooldown(monkeypatch):
+    from wotlkbuddy.horde import hearth_travel as policy
+    from types import SimpleNamespace as NS
+    origin=location(2800,1000)
+    driver=FakeDriver()
+    driver.hearth_memory={'bind_entry':'known','bind_map':0}
+    def unexpected(*args,**kwargs):
+        raise AssertionError('unverified or cooling Hearthstone')
+    monkeypatch.setattr(policy,'ride_hearthstone',unexpected)
+    for bind,cooldown in [('Unknown Inn',0),("Gallows' End Tavern",120)]:
+        initial=state(1,hearth=HearthState(0,cooldown,bind_name=bind))
+        assert policy.consider_hearth(initial,origin,Vec3(1800,250,30),
+            spawns=NS(find=unexpected),capture=unexpected,driver=driver,nav=None,
+            world_position=unexpected,pid=1,log=lambda _:None)==(initial,origin)
+
+
+def test_strategic_hearth_walks_when_cast_overhead_exceeds_saving():
+    from wotlkbuddy.horde.hearth_travel import travel_saving, MIN_SAVING_SECONDS
+    from types import SimpleNamespace as NS
+    nav=NS(find_path=lambda map_id,a,b:[a,b])
+    assert travel_saving(nav,0,Vec3(0,0,0),Vec3(40,0,0),Vec3(80,0,0))<MIN_SAVING_SECONDS
+
+
+def test_strategic_hearth_prefers_actual_route_over_straight_line():
+    from wotlkbuddy.horde.hearth_travel import travel_saving, MIN_SAVING_SECONDS
+    from types import SimpleNamespace as NS
+    origin,anchor,dest=Vec3(0,0,0),Vec3(100,0,0),Vec3(50,0,0)
+    def path(map_id,a,b):
+        return [a,Vec3(0,250,0),Vec3(50,250,0),b] if a==origin else [a,b]
+    assert travel_saving(NS(find_path=path),0,origin,anchor,dest)>MIN_SAVING_SECONDS

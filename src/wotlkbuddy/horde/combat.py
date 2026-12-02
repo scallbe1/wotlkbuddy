@@ -356,5 +356,5 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
             allowed_sources=allowed_sources, driver=driver, nav=nav, now=now,
             rest=rest, fresh=fresh, clear_remaining_aggro=clear_remaining_aggro,
             navigate=navigate, capture=capture, guard=guard, world_position=world_position,
-            pid=pid, drain_travel_corpses=drain_travel_corpses, log=log)
+            pid=pid, drain_travel_corpses=drain_travel_corpses, log=log,spawns=spawns)
     raise LiveControlError('Bounded spawn-search iteration limit reached')

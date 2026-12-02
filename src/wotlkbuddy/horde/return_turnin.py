@@ -216,6 +216,24 @@ def travel_delivery_slice(travel,driver,origin,destination,log,segment,**kwargs)
     return result
 
 
+def verify_delivery_travel(*,world,destination,driver,nav,spawns,step,quest_id,log):
+    """Check the receiver route against bounded, authoritative travel evidence."""
+    direct_distance=distance_world(world.position,destination)
+    show_activity_priority(driver, 'delivery', direct_distance)
+    log(f'Quest {quest_id} delivery destination: {step.npc_name} ({step.entry}), map {world.map_id}, '
+        f'XYZ ({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}), {direct_distance:.1f}y from current position')
+    if direct_distance>MAX_DELIVERY_RADIUS:
+        raise LiveControlError(f'Turn-in destination exceeds bounded {MAX_DELIVERY_RADIUS}y travel radius')
+    if direct_distance>700:
+        anchors=spawns.find(step.entry,world.map_id,limit=100)
+        if not any(distance_world(a.position,destination)<=40 for a in anchors):
+            raise LiveControlError('Remote turn-in destination not corroborated by same-map creature spawn')
+    if not nav.ping():
+        raise LiveControlError('Navmesh worker unavailable for quest delivery')
+    log(f'Quest {quest_id} receiver eligible: returning to {step.npc_name} '
+        f'(NPC {step.entry}) using Detour path')
+
+
 def return_and_turnin(
     *, profile: HordeProfile, quest_id: int, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav,
@@ -246,20 +264,13 @@ def return_and_turnin(
         raise LiveControlError('WoW PID changed before quest delivery')
     step, destination = turnin_destination(
         profile, spawns, quest_id, world.map_id, world.position)
-    direct_distance=distance_world(world.position,destination)
-    show_activity_priority(driver, 'delivery', direct_distance)
-    log(f'Quest {quest_id} delivery destination: {step.npc_name} ({step.entry}), map {world.map_id}, '
-        f'XYZ ({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}), {direct_distance:.1f}y from current position')
-    if direct_distance>MAX_DELIVERY_RADIUS:
-        raise LiveControlError(f'Turn-in destination exceeds bounded {MAX_DELIVERY_RADIUS}y travel radius')
-    if direct_distance>700:
-        anchors=spawns.find(step.entry,world.map_id,limit=100)
-        if not any(distance_world(a.position,destination)<=40 for a in anchors):
-            raise LiveControlError('Remote turn-in destination not corroborated by same-map creature spawn')
-    if not nav.ping():
-        raise LiveControlError('Navmesh worker unavailable for quest delivery')
-    log(f'Quest {quest_id} receiver eligible: returning to {step.npc_name} '
-        f'(NPC {step.entry}) using Detour path')
+    from wotlkbuddy.horde.hearth_travel import consider_hearth
+    initial,world=consider_hearth(initial,world,destination,spawns=spawns,
+        capture=capture,driver=driver,nav=nav,world_position=world_position,pid=pid,log=log)
+    if not active_receiver_candidate(profile,initial,quest_id):
+        raise LiveControlError('Quest receiver no longer eligible after Hearthstone check')
+    verify_delivery_travel(world=world,destination=destination,driver=driver,
+        nav=nav,spawns=spawns,step=step,quest_id=quest_id,log=log)
     start_time = monotonic()
     moving=patrol_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
         capture=capture,driver=driver,nav=nav,spawns=spawns,world=world,

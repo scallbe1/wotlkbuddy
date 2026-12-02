@@ -225,6 +225,17 @@ def run_npc_leg(driver,npc_name,execute_visit,*,patrol_leg):
     return navigate_with_status(driver,'npc',execute_visit,target=npc_name)
 
 
+def prepare_npc_visit_dialog(first,world,*,capture,driver,pid,world_position,sleep,now,log):
+    """Close the previous NPC's panel before planning another visit."""
+    if first.dialog is not None and first.dialog.kind != 'none':
+        first = dismiss_quest_dialog(capture=capture,driver=driver,
+            expected_guid=first.player.guid,sleep=sleep,now=now,log=log)
+        actual_pid,world=world_position(first)
+        if actual_pid!=pid:
+            raise LiveControlError('Active WoW PID changed during UI cleanup')
+    return first,world
+
+
 def visit_npc(
     *, npc_name: str, npc_id: int, pid: int, capture: Callable[[], ClientTelemetry],
     driver, nav, spawns, radius: float = 160,
@@ -250,19 +261,14 @@ def visit_npc(
         raise LiveControlError('Active WoW PID changed')
     if driver.emergency_stop_requested() or not driver.wow_is_foreground():
         raise LiveControlError('Escape pressed or WoW not foregrounded')
-    # A quest/progress panel belongs to the *previous* NPC until closed.
-    # Target changes alone do not change the client UI owner. Never walk to
-    # another quest giver while that dialogue remains in the foreground.
-    if first.dialog is not None and first.dialog.kind != 'none':
-        first = dismiss_quest_dialog(
-            capture=capture, driver=driver, expected_guid=player.guid,
-            sleep=sleep, now=now, log=log)
-        actual_pid, world = world_position(first)
-        if actual_pid != pid:
-            raise LiveControlError('Active WoW PID changed during UI cleanup')
+    first,world=prepare_npc_visit_dialog(first,world,capture=capture,driver=driver,
+        pid=pid,world_position=world_position,sleep=sleep,now=now,log=log)
     dest = _waypoint if _waypoint is not None else resolve_npc_spawn(
         spawns, world, npc_id, npc_name, radius, destination_hint, object_giver=object_giver)
     if _waypoint is None:
+        from wotlkbuddy.horde.hearth_travel import consider_hearth
+        first,world=consider_hearth(first,world,dest,spawns=spawns,capture=capture,
+            driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
         found = visit_known_patrol(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
             driver=driver,nav=nav,spawns=spawns,world=world,owner=player.guid,dest=dest,
             sleep=sleep,now=now,world_position=world_position,travel=travel,log=log)

@@ -5,7 +5,7 @@ from time import monotonic, sleep as real_sleep
 from wotlkbuddy.horde.defense import guard_defense, fresh_defense
 from wotlkbuddy.horde.hearth import (BIND_PROXIMITY_RADIUS, HearthRideUnavailable,
                                      bind_hearth_at_innkeeper, bind_matches_inn,
-                                     ride_hearthstone, town_innkeeper)
+                                     town_innkeeper)
 from wotlkbuddy.horde.hunt_navigation import navigate_hunt
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.horde.npc_catalog import _verified_spawn, nearby_service_npcs
@@ -50,16 +50,11 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
     if dest is None:
         raise EncounterRouteUnavailable(f'No verified service spawn of {npc_name} ({npc_id}) within {SERVICE_RADIUS} yards')
     fresh=partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver)
-    state=first
     memory=getattr(driver,'hearth_memory',None)
-    if memory is not None:
-        try:
-            state=ride_hearthstone(dest=dest,memory=memory,capture=capture,
-                driver=driver,world_position=world_position,log=log,now=now,sleep=sleep)
-            guard(state)
-        except HearthRideUnavailable as exc:
-            state=first
-            log(f'Hearthstone ride skipped: {exc}')
+    from wotlkbuddy.horde.hearth_travel import consider_hearth
+    state,where=consider_hearth(first,where,dest,spawns=spawns,capture=capture,
+        driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
+    guard(state)
     started=now()
     for _ in range(8):
         actual,where=world_position(state)
