@@ -117,12 +117,55 @@ def eligible_giver_ids(profile,state,db,giver,map_id):
                 for expr in step.conditions))
 
 
+def classify_profile_receivers(profile,db,*,active_ids=(),log=lambda _:None):
+    """Do not send an NPC executor to an object with the same numeric entry.
+
+    Prefer realm XML relations, with a local TSV fallback when the XML is absent.
+    Unknown legacy relations retain their prior behavior. Object turn-ins require
+    a separate verified gameobject reward executor and are not supported yet.
+    """
+    from pathlib import Path
+    from wotlkbuddy.horde.quest_relations import load_quest_relations
+    catalog=metadata_for(db)
+    records=getattr(catalog,'records',{})
+    local=None
+    path=getattr(db,'path',None)
+    if isinstance(path,(str,Path)) and not records:
+        directory=Path(path).parent
+        if any((directory/name).is_file() for name in
+               ('QuestRelations.local.tsv','QuestRelations.tsv')):
+            local=load_quest_relations(directory)
+    steps=[]
+    for step in profile.steps:
+        if step.kind!='turnin':
+            steps.append(step)
+            continue
+        node=records.get(step.quest_id)
+        if node is not None:
+            kinds={rel.get('kind') for rel in node.findall('Receiver')
+                   if int(rel.get('entry',0))==step.entry}
+        elif local is not None:
+            kinds={rel.kind for rel in local.for_quest(step.quest_id)
+                   if rel.role=='ender' and rel.entry==step.entry}
+        else:
+            kinds=set()
+        if step.giver_type=='object' or ('gameobject' in kinds and 'creature' not in kinds):
+            step=replace(step,giver_type='object',supported=False,
+                         detail='Gameobject receiver: verified reward interaction not implemented')
+            if step.quest_id in active_ids:
+                log(f'Quest {step.quest_id}: {step.npc_name} is a gameobject receiver; '
+                    'deferred without NPC travel until object reward interaction is supported')
+        steps.append(step)
+    return replace(profile,steps=tuple(steps))
+
+
 def prepare_realm_profile(profile,state,current,db,driver,log):
+    profile=classify_profile_receivers(profile,db,active_ids={q.quest_id for q in state.quests},log=log)
     profile=augment_profile(profile,state,current,db,log)
     driver.awareness.names.update({src.entry:src.name
         for quest in profile.quests for objective in quest.objectives
         for src in objective.sources if src.kind=='mob' and src.name})
     driver.awareness.names.update({step.entry:step.npc_name
-        for step in profile.steps if step.entry and step.npc_name})
+        for step in profile.steps if step.entry and step.npc_name and step.giver_type!='object'})
     log(f'NPC services and quest profile: {profile.name}; source: {profile.source_path}')
     return profile
