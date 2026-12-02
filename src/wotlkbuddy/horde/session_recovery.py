@@ -79,6 +79,9 @@ def record_assault_death(args,state,where):
     if (state.truncated or not state.player.dead or not state.death_state
             or state.death_state.ghost):
         return
+    memory=getattr(args,'_death_hazards',None)
+    if memory is not None and memory.record(state.player.guid,where.map_id,where.position):
+        log_console('Recorded verified death location for temporary geographic backoff')
     terrain=getattr(args,'_hunt_memory',{}).get(state.player.guid,{}).get('hunt_terrain')
     if terrain is not None:
         terrain.record_assault_loss(where,log_console)

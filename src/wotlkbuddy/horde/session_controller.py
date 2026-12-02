@@ -21,6 +21,7 @@ from wotlkbuddy.horde.aggro_recovery import NpcInteractionInterrupted
 from wotlkbuddy.horde.session_activity import Activity, ActivityGate
 from wotlkbuddy.horde.bag_pressure import BagSpaceBlocked
 from wotlkbuddy.horde.hunt_telemetry import HuntSliceExpired
+from wotlkbuddy.horde.death_hazards import DeathHazards
 
 
 @dataclass
@@ -46,12 +47,14 @@ class QuestSession:
     quest_deferrals: dict = field(default_factory=dict)
     delivery_deferrals: dict = field(default_factory=dict)
     delivery_resume: dict = field(default_factory=dict)
+    death_hazards: DeathHazards = field(default_factory=DeathHazards)
     identity: dict = field(default_factory=dict)
 
     def time_expired(self) -> bool:
         return time.monotonic() - self.start >= self.args.auto_minutes * 60
 
     def phase(self, mode: str) -> dict:
+        self.args._death_hazards = self.death_hazards
         self.args._session_identity = self.identity
         self.args._hunt_memory = self.hunt_memory
         self.args._hearth_memory = self.hearth_memory

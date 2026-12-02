@@ -125,10 +125,15 @@ def resume_ready_delivery(args,profile,state,*,log):
 def choose_ready_turnin(args,profile,state,current,*,log):
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
+    from wotlkbuddy.horde.death_hazards import risky_receivers
+    risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)
     resumed=resume_ready_delivery(args,profile,state,log=log)
-    if resumed is not None:
+    if resumed is not None and resumed.quest_id not in risky:
         return resumed
-    ready=nearest_ready(profile,state,current,excluded=active_delivery_deferrals(args,state))
+    excluded=set(active_delivery_deferrals(args,state))|risky
+    if risky:
+        log(f'Geographic death backoff: temporarily avoiding receivers {sorted(risky)}')
+    ready=nearest_ready(profile,state,current,excluded=excluded)
     if ready is not None:
         plan=local_batch_plan(args,profile,state,current,ready=ready)
         if plan is not None:
