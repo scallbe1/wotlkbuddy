@@ -183,3 +183,45 @@ def test_native_feedback_vetoes_neighboring_edges_but_not_unrelated_region():
     assert len(calls)==1
     assert feedback.allows(Vec3(20,20,0),Vec3(21.5,20,0))
     assert len(calls)==1
+
+
+def test_exhausted_search_tries_different_sampling_resolution(monkeypatch):
+    from wotlkbuddy.horde import geometry_firing_route as geometry
+    from wotlkbuddy.navigation.firing_access import FiringAccess
+
+    class NoGlobalPath(HouseNav):
+        def find_path(self,map_id,start,end):
+            return ()
+
+    start,target=Vec3(0,-16,0),Vec3(0,0,0)
+    candidate=(start,Vec3(12,-16,0),Vec3(12,0,0))
+    steps=[]
+    def replay(*args,step,accept_candidate,**kwargs):
+        steps.append(step)
+        if len(steps)==1:
+            return FiringAccess('no_reachable_firing_position',(),100)
+        assert accept_candidate(candidate)
+        return FiringAccess('candidate',candidate,100,28.)
+    monkeypatch.setattr(geometry,'find_firing_access',replay)
+    searches=[]
+    status,path=plan_collision_route(NoGlobalPath(),Flat(),Static(house()),0,
+        start,target,search_diagnostics=searches)
+    assert status=='candidate'
+    assert steps==[1.5,1.]
+    assert path[-1]==candidate[-1]
+    assert searches[0]['status']=='no_reachable_firing_position'
+    assert searches[1]['status']=='candidate'
+
+
+def test_failed_short_ray_reports_actual_subsegment():
+    from wotlkbuddy.horde.geometry_firing_route import inspect_failed_segment
+
+    class DetailedNative:
+        def segment_detail(self,map_id,a,b):
+            return dict(clear=a.x<2.,reason='raycast_hit' if a.x>=2. else 'clear',
+                        fraction=.4 if a.x>=2. else 1.)
+
+    report=inspect_failed_segment(DetailedNative(),0,Vec3(0,0,0),Vec3(4,0,0))
+    assert report['rejected_start']==(2.,0.,0.)
+    assert report['rejected_end']==(4,0,0)
+    assert report['native_detail']['reason']=='raycast_hit'
