@@ -1,6 +1,6 @@
 """Experimental collision-guided firing recovery, never raw keyboard travel."""
 from functools import lru_cache
-from math import hypot
+from math import ceil, hypot
 from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
@@ -14,7 +14,7 @@ from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
 
 MAX_ROUTE_YARDS=55.
 MAX_PLANNING_SECONDS=12.
-MAX_SEARCH_NODES=6000
+MAX_SEARCH_NODES=9000
 MAX_REPLANS=8
 MAX_CANDIDATES=18
 
@@ -43,6 +43,27 @@ def reject(info,reason,**details):
     return None
 
 
+def inspect_failed_segment(nav,map_id,a,b):
+    """Locate the first rejected subsegment using the same short-ray contract."""
+    detail=getattr(nav,'segment_detail',None)
+    if not callable(detail):
+        return {}
+    dx,dy,dz=b.x-a.x,b.y-a.y,b.z-a.z
+    steps=max(1,ceil(hypot(dx,dy)/2.5),ceil(abs(dz)/1.8))
+    start=a
+    try:
+        for j in range(1,steps+1):
+            point=b if j==steps else Vec3(a.x+dx*j/steps,a.y+dy*j/steps,a.z+dz*j/steps)
+            report=detail(map_id,start,point)
+            if not report.get('clear'):
+                return dict(native_detail=report,
+                            rejected_start=(start.x,start.y,start.z),
+                            rejected_end=(point.x,point.y,point.z))
+            start=point
+    except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError,AttributeError) as exc:
+        return dict(native_detail_error=str(exc))
+    return dict(native_detail={'reason':'not_reproduced'})
+
 def validate_candidate_path(nav,mesh,collision,map_id,start,target,point,raw,info,
                             *,cancelled=lambda:False):
     """Every accepted route must independently pass both geometry systems."""
@@ -62,7 +83,8 @@ def validate_candidate_path(nav,mesh,collision,map_id,start,target,point,raw,inf
             return reject(info,'validation_interrupted')
         segment=dict(segment=index,start=(a.x,a.y,a.z),end=(b.x,b.y,b.z))
         if not short_path_clear(nav,map_id,(a,b)):
-            return reject(info,'native_segment_blocked',**segment)
+            return reject(info,'native_segment_blocked',**segment,
+                              **inspect_failed_segment(nav,map_id,a,b))
         if not passes_melee_radius(a,b,target):
             return reject(info,'melee_radius',**segment)
         clear=walk_edge(mesh,collision,map_id,a,b)
@@ -167,7 +189,7 @@ class NativeEdgeFeedback:
         return result
 
 
-def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lambda:False,diagnostics=None):
+def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lambda:False,diagnostics=None,search_diagnostics=None):
     """Rebuild the search tree whenever native validation discovers a bad edge."""
     direct=static_firing_clear(collision,map_id,start,target)
     if direct is not False:
@@ -214,29 +236,40 @@ def plan_collision_route(nav,mesh,collision,map_id,start,target,*,cancelled=lamb
             diagnostics.append(info)
         return path is not None
 
+    spacings=iter((1.5,1.,2.,2.5))
+    spacing=next(spacings)
     for _ in range(MAX_REPLANS+1):
         if interrupted() or nodes_left<=0 or attempts>=MAX_CANDIDATES:
             break
         attempted.clear()
         restart=False
-        result=find_firing_access(mesh,collision,map_id,start,target,step=1.5,
-                                 radius=45.,max_nodes=min(1800,nodes_left),
+        result=find_firing_access(mesh,collision,map_id,start,target,step=spacing,
+                                 radius=45.,max_nodes=min(3000,nodes_left),
                                  max_seconds=max(.001,deadline-monotonic()),
                                  cancelled=cancelled,accept_candidate=accept,
                                  edge_allowed=feedback.allows,should_replan=lambda:restart,
                                  max_cost=MAX_ROUTE_YARDS,edge_cache=static_cache)
         nodes_left-=result.examined
+        if search_diagnostics is not None:
+            search_diagnostics.append(dict(step=spacing,status=result.status,
+                examined=result.examined,nodes_remaining=nodes_left,
+                learned_edges=len(feedback.blocked),native_checks=len(feedback.checked)))
         if cancelled():
             return 'cancelled',None
         if path is not None:
             return 'candidate',path
-        if result.status!='replan':
-            if attempts:
-                return 'native_rejected',None
+        if result.status=='replan':
+            continue
+        if result.status in ('missing_start_surface','start_floor_mismatch','cancelled','time_limit'):
             return result.status,None
+        spacing=next(spacings,None)
+        if spacing is None:
+            return ('native_rejected' if attempts else result.status),None
     if cancelled():
         return 'cancelled',None
-    return ('native_rejected' if attempts else 'search_limit'),None
+    if monotonic()>=deadline:
+        return 'time_limit',None
+    return 'search_limit',None
 
 
 def local_collision_route(nav,map_id,start,target,*,cancelled=lambda:False):
