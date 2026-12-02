@@ -215,3 +215,16 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     state=reactive_control(state,driver=driver,fresh=fresh,log=log)
     return frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
+
+
+def healer_pair(enemies):
+    """Mage doctrine: exactly one healer and one damage opponent."""
+    from wotlkbuddy.combat.crowd_control import is_healer
+    if len(enemies)!=2:
+        return None
+    healers=[enemy for enemy in enemies if is_healer(enemy)]
+    if len(healers)!=1:
+        return None
+    healer=healers[0]
+    damage=next(enemy for enemy in enemies if enemy.guid!=healer.guid)
+    return damage,healer
