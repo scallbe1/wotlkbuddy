@@ -192,5 +192,6 @@ def attach_hunt_memory(driver,guid,memory):
     record.setdefault('retired_corpses',set())
     record.setdefault('linked_combat_memory',{})
     record.setdefault('gear_retry_after',{})
+    record.setdefault('potion_procurement_memory',{})
     for name,value in record.items():
         setattr(driver,name,value)

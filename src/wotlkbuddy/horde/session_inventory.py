@@ -73,12 +73,19 @@ class SessionInventory:
                 or state.loot_open or (state.dialog and state.dialog.kind!='none')
                 or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
             return None
-        if not (estimated_vendor_copper(state,profile) or 0)>0:
-            return None
-        sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
-            capture=cap,driver=driver,nav=nav,spawns=db,min_free_slots=1,
-            force_sale=True,local_only=True,log=log)
+        sale=None
+        if (estimated_vendor_copper(state,profile) or 0)>0:
+            sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
+                capture=cap,driver=driver,nav=nav,spawns=db,min_free_slots=1,
+                force_sale=True,local_only=True,log=log)
+        self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,town=True)
         return self.record_sale(sale)
+
+    def replenish_potions(self,**kwargs):
+        from wotlkbuddy.horde.potion_procurement import replenish_local_potions
+        spent=replenish_local_potions(**kwargs)
+        if spent:
+            self.report['potion_purchase_copper']=self.report.get('potion_purchase_copper',0)+spent
 
     def discover_item_quests(self, *, cap, driver, profile, log):
         from wotlkbuddy.horde.item_quests import accept_item_quests
@@ -139,6 +146,8 @@ class SessionInventory:
             memory=getattr(args,'_repair_route_memory',None))
         if result is not None:
             self.report['equipment_repair']=result
+        self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,
+                              town=bool(result and result.get('status')!='deferred'))
 
 
 def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
