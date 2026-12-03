@@ -132,3 +132,21 @@ def test_passive_clear_route_avoids_redundant_stationary_scan(monkeypatch):
     monkeypatch.setattr(travel_waypoint,'execute_waypoint',lambda *a,**k:pytest.fail('already reached'))
     run_route(session,**args(continuous_forward=True,fast_observe=Mock(),passive_route_scan=True))
     assert session.state.reached==1
+
+
+def test_productive_partial_burst_does_not_fall_back_to_short_pulses(monkeypatch):
+    from wotlkbuddy.live import travel_waypoint
+    session = services()
+    session.state.waypoints=(Vec3(0,0,0),Vec3(20,0,0))
+    session.destination=session.state.waypoints[-1]
+    calls=[]
+    def burst(index):
+        calls.append(index)
+        session.state.world=position(10 if len(calls)==1 else 20)
+        return (1 if len(calls)==1 else 2,0,'')
+    session.ghost_route_burst=burst
+    session.checked=lambda **kwargs:(session.state.current,session.state.world)
+    monkeypatch.setattr(travel_waypoint,'execute_waypoint',lambda *a,**k:pytest.fail('short pulse fallback'))
+    run_route(session,**args(continuous_forward=True,fast_observe=Mock()))
+    assert calls==[1,1]
+    assert session.state.reached==1

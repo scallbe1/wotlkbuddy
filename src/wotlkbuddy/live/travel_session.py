@@ -194,7 +194,7 @@ def run_route(services, *, distance_status, destination_status, on_threat,
         exposed = not ghost_only and terrain_caution(state.world,waypoint)
         if exposed:
             notify('Realm terrain: exposed steep slope or nearby drop; using short measured steps')
-        if ((ghost_only or passive_route_scan) and continuous_forward and fast_observe is not None
+        if ((ghost_only or passive_route_scan or on_threat is None) and continuous_forward and fast_observe is not None
                 and services.ghost_route_burst is not None and not exposed):
             before=state.world
             burst=services.ghost_route_burst(index)
@@ -228,6 +228,10 @@ def run_route(services, *, distance_status, destination_status, on_threat,
                         # Recheck final arrival after releasing movement.
                         index=len(state.waypoints)-1
                         state.reached=max(0,state.reached-1)
+                    continue
+                # A productive bounded burst need not reach the next waypoint.
+                # Resume continuous travel after a fresh checked observation.
+                if not reason and _distance_xy(before.position,waypoint)-_distance_xy(state.world.position,waypoint)>=.8:
                     continue
                 # Sharp corners or a final close approach use the original
                 # precise movement routine, including measured wall recovery.
