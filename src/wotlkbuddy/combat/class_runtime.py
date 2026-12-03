@@ -22,5 +22,8 @@ def apply_tactics(state,*,reactive=False,**kwargs):
 
 
 def finish_exchange(state,**kwargs):
+    from wotlkbuddy.combat.consumables import mark_potion_combat_end
+    if kwargs.get('driver') is not None:
+        mark_potion_combat_end(state,kwargs['driver'])
     runtime=live_class_runtime(getattr(getattr(state,'resources',None),'class_token',None))
     return runtime.finish_exchange(state,**kwargs) if runtime is not None else state

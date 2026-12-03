@@ -1,16 +1,32 @@
-"""Class-independent emergency healing potion policy."""
+"""Class-independent emergency potion policy with one shared combat allowance."""
 from time import monotonic
 
-HEALING_POTIONS=frozenset({118,858,929,1710,3928,13446,22829,33447})
+from wotlkbuddy.live.potion_telemetry import HEALTH_RANKS,MANA_RANKS
+
+HEALING_POTIONS=frozenset(HEALTH_RANKS)
+MANA_POTIONS=frozenset(MANA_RANKS)
+HEALTH_THRESHOLD=.35
+MANA_THRESHOLD=.20
+MANA_HEALTH_FLOOR=.60
+
+
+def safe_for_potion(state):
+    player=state.player
+    return (not getattr(state,'truncated',True) and not player.dead and player.in_combat
+            and player.health>0 and not getattr(state,'merchant_open',False)
+            and not getattr(state,'loot_open',False)
+            and not getattr(state,'trainer_open',False)
+            and not getattr(state,'spell_targeting',False)
+            and not getattr(state,'current_cast_remaining_ms',0)
+            and not getattr(state,'fireball_cast_remaining_ms',0))
 
 
 def ready_healing_potion(state):
+    """Compatibility with the legacy verified healing-slot observation."""
     supplies=getattr(state,'mage_supplies',None)
     player=state.player
-    if (getattr(state,'truncated',True) or player.dead or not player.in_combat or
-            not 0<player.health<=.40*max(1,player.max_health) or
-            getattr(state,'merchant_open',False) or getattr(state,'loot_open',False) or
-            getattr(state,'current_cast_remaining_ms',0) or not supplies):
+    if (not safe_for_potion(state) or player.health>HEALTH_THRESHOLD*max(1,player.max_health)
+            or not supplies):
         return None
     bag,slot,item,qty=(getattr(supplies,'potion_bag',-1),
         getattr(supplies,'potion_slot',0),getattr(supplies,'potion_item_id',0),
@@ -20,22 +36,81 @@ def ready_healing_potion(state):
     return None
 
 
+def potion_choice(state):
+    if not safe_for_potion(state):
+        return None
+    obs=getattr(state,'potion_inventory',None)
+    if obs is None:
+        legacy=ready_healing_potion(state)
+        return ('health',legacy) if legacy else None
+    if not obs.bag_complete:
+        return None
+    player=state.player
+    hp=player.health/max(1,player.max_health)
+    resources=getattr(state,'resources',None)
+    if hp<=HEALTH_THRESHOLD:
+        kind,ranks='health',HEALTH_RANKS
+    elif (hp>=MANA_HEALTH_FLOOR and obs.uses_mana and resources is not None
+          and resources.max_mana>0 and resources.mana<=MANA_THRESHOLD*resources.max_mana):
+        kind,ranks='mana',MANA_RANKS
+    else:
+        return None
+    candidates=[s for s in obs.stacks if s.item in ranks and s.ready and s.quantity>0
+                and s.level<=player.level and 0<=s.bag<=4 and 1<=s.slot<=36]
+    if not candidates:
+        return None
+    best=max(candidates,key=lambda s:(ranks.index(s.item),s.quantity,-s.bag,-s.slot))
+    return kind,(best.bag,best.slot,best.item,best.quantity)
+
+
+def combat_memory(driver):
+    # Normal and supervised recovery drivers share this owner-scoped record.
+    memory=getattr(driver,'linked_combat_memory',None)
+    if isinstance(memory,dict):
+        return memory
+    memory=getattr(driver,'potion_combat_memory',None)
+    if not isinstance(memory,dict):
+        memory={}
+        driver.potion_combat_memory=memory
+    return memory
+
+
+def mark_potion_combat_end(state,driver):
+    if not getattr(state,'truncated',True) and not state.player.in_combat:
+        combat_memory(driver).pop('potion_attempt',None)
+
+
 def emergency_heal(state, *, driver, fresh, log, now=monotonic):
-    """Use one ready potion after exact fresh slot verification, never guess."""
-    selected=ready_healing_potion(state)
-    if selected is None or now()-getattr(driver,'last_healing_potion_attempt',float('-inf'))<120:
+    """Compatibility name: health first, mana only with healthy player.
+
+    The client must report a ready slot. A shared per-combat attempt prevents
+    consuming both types or retrying an ambiguous use. Legacy addons can
+    still provide verified healing only.
+    """
+    if not state.player.in_combat:
+        mark_potion_combat_end(state,driver)
+        return state
+    selected=potion_choice(state)
+    memory=combat_memory(driver)
+    owner=state.player.guid
+    if (not owner or selected is None or memory.get('potion_attempt')==owner
+            or now()-getattr(driver,'last_healing_potion_attempt',float('-inf'))<120):
         return state
     confirmed=fresh(state,.10)
-    if (confirmed.player.guid!=state.player.guid or ready_healing_potion(confirmed)!=selected
+    if (confirmed.player.guid!=owner or potion_choice(confirmed)!=selected
             or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
         return confirmed
-    bag,slot,item,_=selected
+    kind,(bag,slot,item,qty)=selected
+    memory['potion_attempt']=owner
     driver.last_healing_potion_attempt=now()
-    log(f'Emergency potion: using item {item} from bag {bag} slot {slot}; HP {confirmed.player.health}/{confirmed.player.max_health}')
+    before=confirmed.player.health if kind=='health' else confirmed.resources.mana
+    log(f'Emergency {kind} potion: using item {item} from bag {bag} slot {slot}; resource {before}')
     driver.chat(f'/use {bag} {slot}')
     observed=fresh(confirmed,.20)
-    if observed.player.health>confirmed.player.health:
-        log(f'Emergency potion: observed HP {confirmed.player.health}->{observed.player.health}')
+    after=observed.player.health if kind=='health' else observed.resources.mana
+    if after>before:
+        log(f'Emergency {kind} potion: observed resource {before}->{after}')
     else:
-        log('Emergency potion: healing not yet confirmed; no immediate repeat')
+        log(f'Emergency {kind} potion: benefit not yet confirmed; no repeat this encounter')
+    mark_potion_combat_end(observed,driver)
     return observed
