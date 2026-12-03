@@ -28,6 +28,76 @@ Combat and recovery interrupt other activities. Training, maintenance and quest 
 | 9 | Objectives | Kill, collect and interact; defer obstructed objectives. |
 | 10 | Travel | Route between questing areas and services. |
 
+### Priority activities
+
+Session control gates everything; the other activities act only while it
+holds. Descriptions below are shipped behavior. Two routines (in-combat
+bandaging and potion buying) are integrated but still awaiting live
+validation, and the flight pieces exist without automatic scheduling.
+
+**0. Session control.** Verify the client process, character identity,
+telemetry freshness and foreground state before any action. Untrusted
+observations fail closed. Escape or Ctrl+C stops at the next phase boundary;
+recoverable failures are supervised and deferred instead of ending the run.
+
+**1. Combat.** A verified attacker interrupts everything else. Pack
+assessment weighs creature level, health, proximity, own resources, terrain
+and each mob's role (healer or damage-dealer, from compiled realm data), and
+skips unsafe pulls. Fighting uses exact-GUID targeting, a Frostbolt opening
+and slow, Fireball filler, Fire Blast to execute, Polymorph on escorts with
+priority on healers and casters, and Frost Nova plus a short verified retreat
+when crowded. Emergency potions and bandages apply only under strict combat
+conditions and await live validation; deliberate tactical retreat is not yet
+built.
+
+**2. Corpse recovery.** Release spirit, locate the corpse from verified
+coordinates, navigate on the correct floor and reclaim it, avoiding unsafe
+resurrection spots where possible. A repeat death in the same area defers the
+responsible objectives or receivers for the rest of the session.
+
+**3. Readiness.** Eat and drink out of combat on safer ground, maintain
+conjured food and water from verified inventory counts, and restore Frost
+Armor and Arcane Intellect.
+
+**4. Inventory.** Loot quest and defensive corpses from the confirmed corpse;
+defer when bags are full. Equip larger bags and Mage gear under the verified
+stat, quality and level policy, and recover free bag space before reward
+pickups or new pulls.
+
+**5. Character development.** Spend talent points on the Mage build policy,
+train useful spell ranks when a trainer and coin allow (unaffordable ranks
+are remembered and retried), and keep First Aid current: craft the best
+learned bandage tier, keep a stack on hand, protect useful cloth and sell
+verified excess.
+
+**6. Maintenance.** Sell surplus loot while protecting quest items, supplies,
+relevant equipment, the Hearthstone and cloth; repair at the durability
+threshold; keep three usable potions from level 10, refilling below two.
+Potion buying is integrated and awaiting live validation.
+
+**7. Quest discovery.** Accept verified NPC offers, chained follow-ups and
+item-start quests, interact with object quest givers, and pick up reachable
+missed quests that server history shows as uncompleted. Catch-up sweeps use
+bounded travel legs with the usual identity, cooldown and threat guards.
+
+**8. Turn-ins.** Verify the receiver, dialog, chosen reward and the journal
+record before completing anything, and batch nearby reward trips. A chosen
+delivery destination stays pinned through long journeys. Game-object reward
+turn-ins are experimental and opt-in.
+
+**9. Objectives.** Kill, collect and interact with the exact required source:
+the creature entries, catalog-backed creature or object fallbacks (only when
+unambiguous) and the loaded game objects, with journal credit as the only
+proof of completion. Obstructed objectives take a 120-second deferral, or 600
+seconds when capability-blocked or following a death, and reopen when the
+blocker, resources or capability change.
+
+**10. Travel.** Route across the navmesh in segmented legs with live
+re-anchoring and obstacle recovery, ride the Undercity elevator, and use the
+Hearthstone after comparing walking cost. Flightmaster candidates, taxi
+telemetry and a guarded ride executor are implemented; automatic flight
+scheduling is pending.
+
 ### Quest selection
 
 - Retain the current profile while relevant quests remain in the journal; supplement XML profiles with realm data.
@@ -44,7 +114,7 @@ Combat and recovery interrupt other activities. Training, maintenance and quest 
 | Questing | NPC and object offers, item-start and chain quests, kill objectives, mob-drop and game-object collection, NPC turn-ins and reward selection. Limited quest-vendor item acquisition. |
 | Navigation | Live XYZ, Detour navmesh, continuous movement, anticipatory turns, floor/height checks, obstacle detours, entrance staging, optional MAP/MMAP/VMAP collision data and firing-position planning. |
 | Travel | Segmented long-distance routes, Undercity elevator, Hearthstone binding and shortcuts. Flight network, taxi telemetry and guarded ride executor exist; automatic flight scheduling is pending. |
-| Combat | Mage spell and action-bar verification; Frostbolt, Fireball, Fire Blast, Frost Nova and Polymorph; healer-first tactics, pack assessment and exact-GUID targeting. |
+| Combat | Mage spell and action-bar verification; Frostbolt, Fireball, Fire Blast, Frost Nova and Polymorph; healer-first tactics, pack assessment with mob roles from compiled realm data, and exact-GUID targeting. |
 | Recovery | Food and water, emergency potions, controlled-combat bandaging, corpse recovery and temporary geographic death backoff. |
 | Character development | Talent allocation, spell training, First Aid, bandage crafting, gear and bag upgrades. |
 | Economy | Loot sales, quest-item and supply retention, repairs, training budgets, potion procurement from level 10. |
@@ -154,13 +224,13 @@ Offline simulation and tests also run on Linux and macOS with Python 3.11+.
 
 ## Development priorities
 
-1. Validate First Aid during controlled combat, emergency potion buying and use, and the recent recovery changes, in attended live runs.
+1. Validate First Aid bandaging, emergency potion buying and use, and the recent recovery changes in attended live runs.
 2. Add deliberate tactical retreat and safe re-engagement for fights that cannot be won.
 3. Wire automatic flightmaster visits and unlocking, plus verified taxi travel, into normal quest scheduling.
-4. Improve getting to quest objects, re-checking patrols, recovering from encounters on the elevator approach, and fighting multiple enemies.
-5. Keep useful danger and route observations between sessions, and learn real drop rates and the actual time cost of objectives and travel.
-6. Measure sustainable quest XP per hour and use the measurements to choose activities and zones better.
-7. Support more scripted quest mechanics, more zones, and more classes, then validate a complete level 1–80 run.
+4. Extend quest discovery and objective handling beyond profiles: resolve missing givers and sources from the server catalog, synthesize executable objectives, and report unsupported scripted behavior explicitly instead of inventing work.
+5. Keep useful danger and route observations between sessions, and use that evidence for jump recovery and blocked approaches.
+6. Measure sustainable quest XP per hour — including real drop rates and the actual time cost of objectives and travel — and use the measurements to choose activities and zones better.
+7. Support scripted and escort quest mechanics, more zones and more classes, then validate a complete level 1–80 run.
 
 Out of scope for leveling right now: Alchemy, Herbalism, Auction House automation, other gathering professions, dungeons, raids, and PvP.
 
