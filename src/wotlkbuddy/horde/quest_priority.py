@@ -31,6 +31,8 @@ def _zone_anchor(profile):
     The median ignores outliers, so the profile's own zone defines the
     cluster; the one cross-zone quest cannot drag it away.
     """
+    if getattr(profile, 'zone_anchor_hint', None) is not None:
+        return profile.zone_anchor_hint
     xs, ys = [], []
     for step in getattr(profile, 'steps', ()):
         pos = getattr(step, 'world_position', None)
