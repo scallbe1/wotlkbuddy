@@ -14,6 +14,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
 from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
 from wotlkbuddy.combat.class_runtime import apply_tactics
+from wotlkbuddy.horde.attacker_diagnostics import observe_attacker_frames
 
 
 def verified_attacker(snapshot):
@@ -92,7 +93,7 @@ def defend_against_aggro(
     guard = lambda s: guard_defense(s,guid,driver)
 
     from functools import partial
-    fresh=partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver)
+    fresh=observe_attacker_frames(partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver),initial,log)
 
     from wotlkbuddy.combat.class_runtime import finish_exchange
     finish=partial(finish_exchange,driver=driver,fresh=fresh,log=log,

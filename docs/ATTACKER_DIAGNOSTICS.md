@@ -1,0 +1,3 @@
+# Attacker diagnostics
+
+Defensive combat logs each newly verified attacker GUID, including targets acquired during disengagement, from existing telemetry frames. It includes name, entry, level, current/max HP, classification, creature type, realm role, detection radius and listed spells, player resources and the existing strength-gate result. Realm abilities are catalog evidence, not proof of a cast. Unknown roster entries are explicitly unknown; the combat policy's legacy melee default is unchanged. No additional scans or targeting are performed. Unselected adds are not confirmed attackers by this feature until a verified target-of-target observation exists.

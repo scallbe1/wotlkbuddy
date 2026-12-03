@@ -17,8 +17,8 @@ _DEFAULT_DETECTION_YARDS = 20.0
 
 
 @lru_cache(maxsize=1)
-def _roster() -> dict[int, tuple[str, float]]:
-    roster: dict[int, tuple[str, float]] = {}
+def _roster() -> dict[int, tuple[str, float, str]]:
+    roster: dict[int, tuple[str, float, str]] = {}
     try:
         lines = _DATA.read_text(encoding='utf-8').splitlines()
     except OSError:
@@ -30,10 +30,15 @@ def _roster() -> dict[int, tuple[str, float]]:
         if len(parts) < 4:
             continue
         try:
-            roster[int(parts[0])] = (parts[2], float(parts[3]))
+            roster[int(parts[0])] = (parts[2], float(parts[3]), parts[4] if len(parts)>4 else '')
         except ValueError:
             continue
     return roster
+
+
+def known_capabilities(entry: object) -> tuple[str, float, str] | None:
+    """Return roster evidence only; an unlisted creature's role is unknown."""
+    return _roster().get(_as_entry(entry))
 
 
 def role_of(entry: object) -> str:
