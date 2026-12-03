@@ -157,6 +157,10 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         set_native_status=set_native_status,log=log,memory=memory if local else None,
         recovery_memory=recovery_memory)
     report['local_accepted_quests' if local else 'accepted_quests']=offers
+    if local:
+        from wotlkbuddy.horde.flightpath_discovery import discover_local_flightpath
+        discover_local_flightpath(args,location=location,cap=cap,driver=driver,
+            nav=nav,db=db,pid=pid,log=log)
     if (args.only!='quests' or memory is None or any(offers.values())):
         return
     # After the ordinary offer search finds nothing, and no journal work
