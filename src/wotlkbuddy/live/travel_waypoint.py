@@ -62,10 +62,10 @@ def forward_hold_duration(distance, arrival, *, cautious, ghost_only,
     if precise:
         cap = .25
     elif continuous_forward:
-        cap = .85 if has_threat_scan else 1.5
+        cap = .85 if has_threat_scan else 1.2
     else:
         cap = .45
-    fraction = .90 if continuous_forward and not precise and not ghost_only else .75
+    fraction = .90 if continuous_forward and has_threat_scan and not precise and not ghost_only else .75
     return min(cap, max(minimum, fraction*(distance-arrival)/(11. if ghost_only else 8.)))
 
 
