@@ -25,6 +25,7 @@ class HuntRouteState:
     required_waits: int = 0
     structured_attempts: int = 0
     tactical_retreats: int = 0
+    retreat_origins: list[Vec3] = field(default_factory=list)
     terrain: HuntTerrain = field(default_factory=HuntTerrain)
     height_attempts: dict = field(default_factory=dict)
     access_attempts: dict = field(default_factory=dict)
@@ -245,6 +246,14 @@ def follow_local_hunt_bypass(*,routes,world,staging,path,driver,navigate,
     return None,True
 
 
+def retreat_improves_clearance(origin,point,hazards):
+    """A breadcrumb is not an escape if it returns toward the nearest pack."""
+    nearby=[h for h in hazards if abs(h.z-origin.z)<=8 and origin.distance_to(h)<=65]
+    if not nearby:
+        return False
+    return min(point.distance_to(h) for h in nearby) >= min(origin.distance_to(h) for h in nearby)+3
+
+
 def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
                           nav, capture, guard, world_position, pid,
                           clear_remaining_aggro, navigate, log, spawn_key=None):
@@ -320,8 +329,11 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
             supervise()
             if not path_avoids_pack(path,hazards,radius=15):
                 continue
-            if any(point.distance_to(p)<5 for p in routes.staging_visited):
+            if any(point.distance_to(p)<5 for p in (*routes.staging_visited,*routes.retreat_origins)):
                 continue
+            if not retreat_improves_clearance(where.position,point,hazards):
+                continue
+            routes.retreat_origins.append(where.position)
             log(f'Changing approach: retreating {where.position.distance_to(point):.1f}y along a verified route')
             routes.staging_visited.append(point)
             routes.tactical_retreats+=1
