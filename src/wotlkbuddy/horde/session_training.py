@@ -72,6 +72,10 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
     if automatic and memory is not None and memory.get(key,0)>time.monotonic():
         log('Trainer route temporarily deferred; continuing quest objectives')
         return
+    if automatic:
+        from wotlkbuddy.horde.trainer_eligibility import automatic_training_candidate
+        if automatic_training_candidate(args,quest_profile,profiles_root,location,db,nav,driver,training_goal,log) is None:
+            return
     if training_due:
         log(f'Level {budget_state.player.level}: checking training priority and actual trainer spells')
     # Equip verified upgrades before converting spare loot to copper.
@@ -169,6 +173,10 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
         raise EncounterRouteUnavailable(
             'No nearby Mage TrainClass vendor found in local Horde '
             'profile XML and corroborated by CreatureSpawns.db')
+    from wotlkbuddy.horde.trainer_eligibility import eligible_trainers
+    trainers=eligible_trainers(trainers,db,cap(),training_goal,driver)
+    if not trainers:
+        raise EncounterRouteUnavailable('No trainer offering an appropriate Mage spell rank')
     trainer = trainers[0]
     set_native_status('train')
     from wotlkbuddy.horde.activity_priority_hud import show_activity_priority
@@ -218,7 +226,12 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
             for n,r,c in training_goal.pending:
                 if (n+' '+r).strip() not in bought:
                     merged.setdefault((n,r),c)
-        if merged or not getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None)):
+        if not bought and getattr(getattr(s,'trainer_audit',None),'total',None)==0:
+            from wotlkbuddy.horde.trainer_eligibility import remember_empty_trainer
+            remember_empty_trainer(driver,s,trainer)
+            report['training_deferred_reason']='Empty trainer list; no completed training audit'
+            log('Empty trainer catalog: retaining prior training goal; trainer excluded at this level')
+        elif merged or not getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None)):
             record_budget(s,tuple((n,r,c) for (n,r),c in merged.items()))
         else:
             log('Trainer list empty while essential combat spells missing; training budget not marked complete')

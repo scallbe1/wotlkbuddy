@@ -1,0 +1,69 @@
+"""Local training priority and optional authoritative trainer spell eligibility."""
+import csv
+from pathlib import Path
+
+AUTO_TRAIN_ROUTE_YARDS=300.
+
+
+def trainer_levels(db):
+    path=getattr(db,'path',None)
+    if path is None:
+        return None
+    source=Path(path).parent/'MageTrainerSpells.local.tsv'
+    if not source.is_file():
+        return None
+    result={}
+    with source.open(encoding='utf-8-sig',newline='') as stream:
+        for row in csv.DictReader(stream,delimiter='\t'):
+            entry,level=int(row['entry']),int(row['required_level'])
+            if entry<=0 or not 0<=level<=80:
+                raise ValueError('Invalid realm trainer row')
+            result.setdefault(entry,set()).add(level)
+    return result or None
+
+
+def remember_empty_trainer(driver,state,trainer):
+    memory=getattr(driver,'empty_trainer_audits',None)
+    if not isinstance(memory,dict):
+        memory={}
+        driver.empty_trainer_audits=memory
+    memory[(state.player.guid,trainer.entry)]=state.player.level
+
+
+def eligible_trainers(trainers,db,state,goal,driver):
+    """Filter by actual rank coverage where realm catalog exists."""
+    levels=trainer_levels(db)
+    memory=getattr(driver,'empty_trainer_audits',{})
+    level=state.player.level
+    floor=goal.level if goal is not None and not goal.pending and goal.level<level else 0
+    return tuple(t for t in trainers
+        if memory.get((state.player.guid,t.entry))!=level and
+        (levels is None or any(floor<r<=level for r in levels.get(t.entry,()))))
+
+
+def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driver,goal,log):
+    """Routine training is a local errand, never a speculative cross-zone trip."""
+    from wotlkbuddy.horde.service_travel import service_candidates
+    from wotlkbuddy.horde.npc_catalog import nearby_service_npcs
+    from wotlkbuddy.horde.quest_batching import active_delivery_deferrals
+    state,where=location()
+    if active_delivery_deferrals(args,state):
+        log('Training deferred: resolve interrupted quest delivery before optional travel')
+        return None
+    candidates=eligible_trainers(service_candidates(profile=profile,spawns=db,
+        origin=where.position,map_id=where.map_id,role='train',profiles_root=profiles_root,
+        catalog=nearby_service_npcs),db,state,goal,driver)
+    if not candidates:
+        return None
+    candidate=candidates[0]
+    try:
+        path=nav.find_path(where.map_id,where.position,candidate.position)
+        length=sum(a.distance_to(b) for a,b in zip(path,path[1:])) if path else float('inf')
+    except (OSError,ValueError,RuntimeError,TimeoutError):
+        length=float('inf')
+    if length>AUTO_TRAIN_ROUTE_YARDS:
+        log(f'Training deferred: {candidate.name} requires a remote/unverified route; continue questing')
+        return None
+    if path[0].distance_to(where.position)>5 or path[-1].distance_to(candidate.position)>5:
+        return None
+    return candidate
