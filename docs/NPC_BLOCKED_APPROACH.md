@@ -1,0 +1,3 @@
+# Blocked NPC approaches
+
+When a stationary threat scan rejects a route, search up to 18 complete-route detour candidates. If no complete route is verified, test a short 12–20 yard retreat with native route validation and increasing separation from all nearby recorded hazards. The existing live threat/defense checks remain active. A successful retreat defers the NPC visit rather than immediately walking back into the same corridor. If no retreat is possible, refresh patrol observations and allow one smaller eight-candidate search only if positions change materially. Unchanged patrols do not launch another exhaustive route search. No forced movement or attack against an arbitrary selected enemy.
