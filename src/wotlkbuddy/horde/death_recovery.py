@@ -216,12 +216,14 @@ def find_fallback_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     return None
 
 
-def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
-                       read_spawn_hints, scout_surroundings, sleep, now, log,
-                       breadcrumbs, work):
-    """Report stationary planning separately from actual ghost movement."""
-    state, position = observe()
-    work('ghostroute')
+def choose_corpse_approach(nav,corpse_map,position,corpse,*,observe,sleep,log,approaches=()):
+    """Use the actual verified ring route before trying other endpoints."""
+    from wotlkbuddy.horde.resurrection_site import in_reclaim_ring
+    for path in approaches:
+        if (path and path[0].distance_to(position.position)<=2
+                and in_reclaim_ring(path[-1],corpse)):
+            log(f'Reusing verified reclaim-ring route to {path[-1].distance_to(corpse):.1f}y from body')
+            return path if len(path)>1 else ()
     try:
         approach = approach_path(nav,corpse_map,position.position,corpse)
     except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
@@ -244,6 +246,17 @@ def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
                 state, position = observe()
                 log('Corpse route search failed once; re-measuring position and retrying')
                 approach=alternate_approach_path(nav,corpse_map,position.position,corpse,log=log)
+    return approach
+
+
+def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
+                       read_spawn_hints, scout_surroundings, sleep, now, log,
+                       breadcrumbs, work, approaches=()):
+    """Report stationary planning separately from actual ghost movement."""
+    state, position = observe()
+    work('ghostroute')
+    approach=choose_corpse_approach(nav,corpse_map,position,corpse,
+        observe=observe,sleep=sleep,log=log,approaches=approaches)
     work('clear')
     if approach:
         log(f'Running toward corpse as ghost; stopping near reclaim range '
@@ -438,7 +451,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
     chosen,fallback=approach_and_scout(observe=observe,walk=walk,corpse=corpse,
         corpse_map=corpse_map,nav=nav,read_hazards=read_hazards,read_spawn_hints=read_spawn_hints,
         scout_surroundings=scout_surroundings,sleep=sleep,now=now,log=log,
-        breadcrumbs=breadcrumbs,work=work)
+        breadcrumbs=breadcrumbs,work=work,approaches=getattr(known_corpse,'approaches',()))
     if chosen is None:
         raise LiveControlError('Reached corpse vicinity but no safe reclaim site found; remaining a ghost nearby')
     state, position = observe()

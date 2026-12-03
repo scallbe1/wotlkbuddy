@@ -96,15 +96,28 @@ ZONE_SPANS = {
 }
 
 
-def reachable_surface(nav,map_id,origin,point):
+class ResolvedCorpse(tuple):
+    """Four coordinates for existing callers, plus verified approach routes."""
+    def __new__(cls,map_id,x,y,z,*,approaches=()):
+        result=super().__new__(cls,(map_id,x,y,z))
+        result.approaches=tuple(approaches)
+        return result
+
+
+def reachable_surface_path(nav,map_id,origin,point):
     if origin.distance_to(point)<=2:
-        return True
+        return (origin,)
     try:
         raw=nav.find_path(map_id,origin,point)
-        return bool(raw and raw[-1].distance_to(point)<=2 and
-                    validate_nav_path(raw,origin,point,max_step=9))
+        if not raw or raw[0].distance_to(origin)>2 or raw[-1].distance_to(point)>2:
+            return None
+        return validate_nav_path(raw,origin,point,max_step=9)
     except (OSError,RuntimeError,ValueError,TimeoutError):
-        return False
+        return None
+
+
+def reachable_surface(nav,map_id,origin,point):
+    return bool(reachable_surface_path(nav,map_id,origin,point))
 
 
 def projected_surface(nav,map_id,desired):
@@ -115,7 +128,7 @@ def projected_surface(nav,map_id,desired):
     return None
 
 
-def reachable_reclaim_surfaces(nav,map_id,origin,x,y,heights,*,supervise):
+def reachable_reclaim_surfaces(nav,map_id,origin,x,y,heights,*,supervise,paths=None):
     """Find a real route to the outer ring, not a fabricated route to the body."""
     heading=atan2(origin.y-y,origin.x-x)
     surfaces=[]
@@ -130,26 +143,30 @@ def reachable_reclaim_surfaces(nav,map_id,origin,x,y,heights,*,supervise):
                     continue
                 if any(point.distance_to(old)<3 for old in surfaces):
                     continue
-                if reachable_surface(nav,map_id,origin,point):
+                path=reachable_surface_path(nav,map_id,origin,point)
+                if path:
                     surfaces.append(point)
+                    if paths is not None:
+                        paths.append(path)
     return surfaces
 
 
 def fallback_corpse_surface(nav,map_id,position,x,y,exact,*,log,supervise):
     """Retain marker XY; infer Z only from a reachable, unambiguous floor."""
     origin=position.position
+    routes=[]
     if exact:
         reachable=[]
         for candidate in exact:
             points=reachable_reclaim_surfaces(nav,map_id,origin,x,y,[candidate.z],
-                                              supervise=supervise)
+                                              supervise=supervise,paths=routes)
             if points:
                 reachable.append(candidate)
         if len(reachable)>1:
             raise LiveControlError('Lua corpse marker has multiple reachable elevations; corpse floor is ambiguous')
         if reachable:
             log('Corpse itself is not reachable; verified an alternate reclaim-ring route at the marker elevation')
-            return (map_id,x,y,reachable[0].z)
+            return resolved_reclaim(map_id,x,y,reachable[0].z,routes)
         return None
     # No surface at the exact XY: use nearby mesh elevations as evidence,
     # but never substitute the ring point's XY for the corpse marker.
@@ -158,7 +175,7 @@ def fallback_corpse_surface(nav,map_id,position,x,y,exact,*,log,supervise):
         supervise()
         z=position.z+dz
         points=reachable_reclaim_surfaces(nav,map_id,origin,x,y,[z],
-                                          supervise=supervise)
+                                          supervise=supervise,paths=routes)
         for point in points:
             if not any(abs(point.z-old)<4 for old in heights):
                 heights.append(point.z)
@@ -168,7 +185,18 @@ def fallback_corpse_surface(nav,map_id,position,x,y,exact,*,log,supervise):
         raise LiveControlError('Lua corpse marker has multiple reachable elevations; corpse floor is ambiguous')
     elevation=min(heights,key=lambda z:abs(z-position.z))
     log(f'Corpse marker off navmesh; reachable reclaim-ring ground found, estimated corpse Z={elevation:.2f}; live reclaim readiness required')
-    return (map_id,x,y,elevation)
+    return resolved_reclaim(map_id,x,y,elevation,routes)
+
+
+def resolved_reclaim(map_id,x,y,z,routes):
+    """Retain exact body coordinates and only genuinely in-range endpoints."""
+    body=Vec3(x,y,z)
+    valid=[path for path in routes if 18<=path[-1].distance_to(body)<=37
+           and abs(path[-1].z-z)<=8]
+    if not valid:
+        return None
+    valid.sort(key=lambda path:sum(a.distance_to(b) for a,b in zip(path,path[1:])))
+    return ResolvedCorpse(map_id,x,y,z,approaches=valid)
 
 
 class CorpseSurfaceUnavailable(LiveControlError):
