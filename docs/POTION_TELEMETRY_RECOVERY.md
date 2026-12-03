@@ -1,0 +1,3 @@
+# Malformed optional potion telemetry
+
+A valid RGB checksum does not guarantee every optional data extension is semantically valid. Reject the entire potion observation on malformed or incomplete rows, preserving core player and journal validation. Expose an explicitly incomplete potion inventory, not a missing legacy observation, so emergency potion selection and purchasing both fail closed on that frame. The first malformed observation emits a bounded warning with row shape and sample. A later valid potion block restores normal operation. This change requires no addon reinstall; the exact live producer discrepancy remains to be diagnosed using the warning.
