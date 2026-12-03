@@ -252,6 +252,10 @@ def object_retreat_route(driver,nav,map_id,origin,anchors,*,sample,guard,log):
     return None
 
 
+from wotlkbuddy.horde.objective_clearance import objective_clearance_scope, clearance_spacing
+
+
+@objective_clearance_scope
 def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample,
                           goal,map_id,remaining,sleep,now,log):
     # A short path returned by Detour may still end across blocked geometry.
@@ -268,7 +272,7 @@ def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample
         can_traverse=lambda a,b:nav.segment_clear(map_id,a,b),
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
         on_threat=getattr(driver,'scan_hostiles',None),
-        waypoint_spacing=18.,continuous_forward=True,threat_check_yards=14.,
+        waypoint_spacing=clearance_spacing(driver,18.,6.),continuous_forward=True,threat_check_yards=clearance_spacing(driver,14.,5.),
         passive_route_scan=True,
         fast_observe=getattr(driver,'fast_travel_observe',None),
         replan_path=lambda a,b:nav.find_path(map_id,a,b),sleep=sleep,now=now)
