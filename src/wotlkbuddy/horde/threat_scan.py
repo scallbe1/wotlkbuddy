@@ -11,6 +11,8 @@ from typing import Callable, Sequence
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.combat import mob_roles
+from wotlkbuddy.horde.elite_avoidance import (reject_patrol_corridor,
+    reject_selected_threat, hard_pack_rejection, patrol_relevant)
 from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.horde.defense import defend_against_aggro
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -341,7 +343,8 @@ def _reject_corridor_pack(log, driver, plan, player, resources, pack_positions):
     then a clean pair kill on the next pass at full mana)."""
     from wotlkbuddy.horde.hunt_routes import remember_pack
     from time import monotonic
-    if (plan is not None and not plan.allowed and 0 < len(plan.enemies) <= 3
+    if (plan is not None and not plan.allowed and not hard_pack_rejection(plan,player)
+            and 0 < len(plan.enemies) <= 3
             and (player.health < .95 * max(1, player.max_health)
                  or resources is None
                  or resources.mana < .85 * max(1, resources.max_mana))):
@@ -406,6 +409,16 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
         remember_pack(driver,pack_positions,monotonic())
         raise LiveControlError('Possible pack behind cave bend; holding position rather than walking into multiple hostiles')
     return candidates,corridor_count
+
+
+def reject_unsafe_corridor(driver,player,enemies,unknown,origin,path_ahead,log):
+    reject_patrol_corridor(driver,player,enemies,unknown,origin,path_ahead,log)
+    reject_unknown_corridor(driver,unknown,origin,path_ahead)
+
+
+def assess_selected_threat(state,driver,target_position,origin,path_ahead,log):
+    reject_selected_threat(state,driver,target_position,origin,path_ahead,log)
+    tactical_status(driver,'assess')
 
 
 def scan_and_clear_hostiles(
@@ -497,10 +510,10 @@ def scan_and_clear_hostiles(
     if awareness is not None:
         origin=player_position.position
         state,enemies,unknown=awareness.survey(state,player_position,
-            lambda mob:corridor_relevant(mob,origin,path_ahead))
+            lambda mob:corridor_relevant(mob,origin,path_ahead) or patrol_relevant(state.player,mob,origin))
         if state.player.in_combat:
             return defend(state)
-        reject_unknown_corridor(driver,unknown,origin,path_ahead)
+        reject_unsafe_corridor(driver,state.player,enemies,unknown,origin,path_ahead,log)
         if safe_departure(driver,origin,path_ahead,enemies,unknown):
             log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
             return finish(state)
@@ -614,7 +627,7 @@ def scan_and_clear_hostiles(
         return finish(state)
     if state.player.in_combat:
         return defend(state)
-    tactical_status(driver,'assess')
+    assess_selected_threat(state,driver,target_position,player_position.position,path_ahead,log)
     target=state.combat_target
     if state.player.target_guid==chosen_guid and can_close_range(state,origin=player_position.position,
             ahead=path_ahead,target_position=target_position,candidates=candidates,blocked_nearby=blocked_nearby):

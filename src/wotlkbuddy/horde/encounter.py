@@ -67,8 +67,8 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
     pack=tuple(group.values())
     hp=player.health/max(1,player.max_health)
     mana=resources.mana/max(1,resources.max_mana)
-    exceptional=any(m.classification in ('elite','rareelite','worldboss','rare') or
-                    m.level is not None and (m.level<0 or m.level>player.level+1) for m in pack)
+    from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
+    exceptional=any(unwinnable_enemy(player,m) for m in pack)
     unknown=any(m.level is None or m.level<=0 for m in pack)
     offquest=sum(m.entry not in quest_entries for m in pack) if quest_entries else 0
     if exceptional:
@@ -171,6 +171,9 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
     escort = arriving_escort(chosen, enemies)
     if escort is None:
         return state, plan
+    from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
+    if unwinnable_enemy(state.player,escort):
+        return state,PullPlan(False,(*plan.enemies,escort),'rare/elite or stronger enemy arriving as escort')
     primary = plan.enemies[0]
     tactics=combat_tactics(state)
     mandatory_control=bool(tactics is not None and tactics.healer_pair((primary,escort)))
@@ -202,6 +205,9 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
 
 def assess_linked_pull(state, plan, chosen, driver, awareness, quest_entries, log):
     from wotlkbuddy.combat.crowd_control import prepare_linked_pull, exact_hostile, is_caster
+    from wotlkbuddy.horde.elite_avoidance import hard_pack_rejection
+    if hard_pack_rejection(plan,state.player):
+        return state,plan
     if any(is_caster(e) for e in plan.enemies) or (len(plan.enemies)==3 and not plan.allowed):
         return prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                    quest_entries=quest_entries,log=log)
