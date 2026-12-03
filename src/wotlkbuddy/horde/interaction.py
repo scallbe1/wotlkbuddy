@@ -226,7 +226,7 @@ class KeyboardQuestInput:
         if (not allowed_work and not allowed_combat and not allowed_goal and
                 not allowed_npc_travel and not allowed_item_track and
                 not allowed_consumable and not allowed_bandage and
-                command not in ('/run AcceptQuest()', '/run CompleteQuest()', '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()') and
+                command not in ('/run AcceptQuest()', '/run CompleteQuest()', '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()', '/click TaxiFrameCloseButton') and
                 not re.fullmatch(r'/run GetQuestReward\((0|[1-9]|1[0-2])\)', command) and
                 not re.fullmatch(r'/run EquipItemByName\(([1-9][0-9]{0,7}),(1|3|5|6|7|8|9|10|15|16|20|21|22|23)\)', command) and
                 not re.fullmatch(r'/wbtrepair [1-9][0-9]{0,7} [1-9][0-9]{0,6}|/wbtequip [0-4] (?:[1-9]|[12][0-9]|3[0-6]) [1-9][0-9]{0,7} (?:1|3|5|6|7|8|9|10|15|16)|/wbtequipconfirm [1-4] [1-9][0-9]{0,7} (?:1|3|5|6|7|8|9|10|15|16)', command) and
