@@ -31,6 +31,7 @@ class Descent:
     exiting: bool = False
     exit_until: float = 0.
     source_floor: str = 'upper'
+    deck_sign: int | None = None
 
     @property
     def destination(self):
@@ -61,7 +62,7 @@ class Descent:
             return
         delta = progress-self.quiet_y
         gap = now-self.quiet_at
-        if abs(delta) <= .04:
+        if abs(delta) <= .08:
             self.quiet_at = now
         elif (delta >= .12 and self.quiet_at-self.quiet_since >= .30
               and 0 < gap <= .35):
@@ -70,7 +71,7 @@ class Descent:
             # not an independently measured platform clock.
             self.uncertainty_ms = 650+gap*500
             self.clear_probe()
-        elif delta < -.04 or gap > .35 or self.quiet_at-self.quiet_since < .30:
+        elif delta < -.08 or gap > .35 or self.quiet_at-self.quiet_since < .30:
             self.clear_probe()
 
     def source_key(self, pos, now, held):
@@ -102,17 +103,22 @@ class Descent:
         return PhaseEstimate(OPEN_WINDOWS[self.source_floor][0]+age_ms,
                              self.uncertainty_ms+age_ms*.01)
 
+    def classify(self,pos,previous):
+        from wotlkbuddy.live.transport_attachment import attached_region
+        return attached_region(self,pos,previous)
+
     def deck_key(self, pos, now, held):
         """Stay at the center with all keys released until an exit fits."""
+        sign=self.deck_sign or (-1 if self.source_floor=='upper' else 1)
         if self.exiting:
             if now >= self.exit_until:
                 return None, 'exit_window_expired'
             return next_key(pos, 'deck', correcting=held in (LEFT, RIGHT),
-                            source_floor=self.source_floor), None
+                            source_floor='lower' if sign>0 else 'upper'), None
         if abs(pos.y) > (.25 if held in (LEFT, RIGHT) else .5):
-            right = (pos.y < 0) == (self.source_floor == 'upper')
+            right = (pos.y > 0) == (sign>0)
             return (RIGHT if right else LEFT), None
-        ahead = -pos.x if self.source_floor == 'upper' else pos.x
+        ahead = sign*pos.x
         if ahead < -.65:
             return FORWARD, None
         if ahead > .65:
@@ -197,7 +203,7 @@ def traverse_descent(*, keyboard, read_position, grab, guard, owner, emit, secon
                     break
             pos = read_position()
             now = time.monotonic()
-            observed = route_region(pos, source_floor)
+            observed = state.classify(pos,region)
             key, terminal = descent_step(state, pos, region, observed, now, held, emit)
             held = change_key(keyboard, held, key)
             if terminal:
