@@ -30,10 +30,10 @@ def setup(extra=()):
 
 
 def test_critical_health_bandages_without_breaking_sheep():
-    driver,commands=setup()
+    driver,commands=setup((PRIMARY,))  # Nearby potential hostility must not veto First Aid.
     initial=frame()
     assert protected_control_target(initial,driver)
-    frames=iter([frame(seq=2),*[frame(min(149,35+i*19),seq=i+3,
+    frames=iter([frame(seq=2),frame(seq=3),*[frame(min(149,35+i*19),seq=i+4,
                       bandaged=True,qty=19) for i in range(1,17)]])
     result,handled=recover_controlled(initial,driver=driver,
         fresh=lambda *_:next(frames),log=lambda _:None,now=lambda:0)
@@ -52,17 +52,27 @@ def test_recently_bandaged_or_short_window_waits_without_input():
         assert handled and not commands
 
 
-def test_other_hostile_prevents_bandage_and_lost_aura_stops_channel():
+def test_actual_incoming_damage_vetoes_bandage_and_lost_aura_stops_channel():
     driver,commands=setup((PRIMARY,))
-    _,handled=recover_controlled(frame(),driver=driver,
-        fresh=lambda *_:frame(),log=lambda _:None,now=lambda:0)
-    assert not handled and not commands
+    _,handled=recover_controlled(frame(hp=72),driver=driver,
+        fresh=lambda *_:frame(hp=58,seq=2),log=lambda _:None,now=lambda:0)
+    assert not handled and commands==['/stopattack']
+    assert not driver.linked_fight.bandage_attempted
     driver,commands=setup()
-    frames=iter([frame(seq=2),frame(seq=3,aura=False,bandaged=True,qty=19)])
+    frames=iter([frame(seq=2),frame(seq=3),frame(seq=4,aura=False,bandaged=True,qty=19)])
     _,handled=recover_controlled(frame(),driver=driver,
         fresh=lambda *_:next(frames),log=lambda _:None,now=lambda:0)
     assert handled
     assert commands==['/stopattack','/use [target=player] 0 14','/stopcasting']
+
+
+def test_silverpine_72_hp_with_nearby_hostiles_and_missing_bandage_status():
+    driver,commands=setup((PRIMARY,))
+    logs=[]
+    _,held=recover_controlled(frame(hp=72,bandaged=None),driver=driver,
+        fresh=lambda *_:frame(hp=72,seq=2,bandaged=None),log=logs.append,now=lambda:0)
+    assert held and not commands
+    assert any('telemetry missing' in line for line in logs)
 
 
 def test_bandage_status_decoder():

@@ -16,22 +16,25 @@ def controlled_last(state,fight):
                 and fight.rule.aura in state.target_auras)
 
 
-def isolated(state,fight,driver):
-    """Read-only census: other nearby living hostiles or unknowns veto rest."""
-    locate=getattr(driver,'combat_position',None)
-    survey=getattr(getattr(driver,'awareness',None),'survey',None)
-    if not callable(locate) or not callable(survey):
-        return False
-    origin=locate(state)
-    observed,enemies,unknown=survey(state,origin,probe=False)
-    if observed.sequence!=state.sequence or not controlled_last(observed,fight):
-        return False
-    if not any(e.guid==fight.secondary.guid and e.health>0 for e in enemies):
-        return False
-    return not any(e.guid!=fight.secondary.guid and e.health>0
-                   and e.position.distance_to(origin.position)<=30 for e in enemies) and not any(
-                       m.position.distance_to(origin.position)<=30
-                       and (m.health is None or m.health>0) for m in unknown)
+def recovery_note(fight,reason,log):
+    """Report the actual decision once per transition, not every frame."""
+    if getattr(fight,'last_recovery_note',None)!=reason:
+        fight.last_recovery_note=reason
+        log(f'Controlled recovery: {reason}')
+
+
+def wait_without_damage(state,fight,driver,fresh,log,*,owner):
+    """Nearby red names alone do not establish active incoming attacks."""
+    for _ in range(2):
+        observed=fresh(state,.5)
+        if not recovery_valid(observed,fight,driver,owner):
+            recovery_note(fight,'control or player identity changed',log)
+            return observed,False
+        if observed.player.health<state.player.health:
+            recovery_note(fight,'incoming damage detected; reassess active attackers',log)
+            return observed,False
+        state=observed
+    return state,True
 
 
 def bandage_slot(state):
@@ -64,9 +67,8 @@ def observe_bandage(state,fight,driver,fresh,log,*,now):
     for _ in range(16):
         state=fresh(previous,.5)
         if (not recovery_valid(state,fight,driver,before.player.guid)
-                or state.player.health<previous.player.health
-                or not isolated(state,fight,driver)):
-            log('Controlled recovery interrupted: aura, health or nearby threat changed')
+                or state.player.health<previous.player.health):
+            log('Controlled recovery interrupted: aura, identity or health changed')
             # Do not stop a later unrelated cast, or send input on focus loss.
             if (not state.truncated and state.player.guid==before.player.guid
                     and not state.player.dead and driver.wow_is_foreground()
@@ -86,25 +88,37 @@ def recover_controlled(state,*,driver,fresh,log,now=monotonic):
     if (fight is None or not controlled_last(state,fight)
             or state.player.health>=RECOVERY_HEALTH*max(1,state.player.max_health)):
         return state,False
-    if not recovery_valid(state,fight,driver,state.player.guid) or not isolated(state,fight,driver):
+    owner=state.player.guid
+    if not recovery_valid(state,fight,driver,owner):
         return state,False
     # Existing expires includes a 2-second control-expiry grace; subtract
     # that plus margin before starting a full channel.
     chosen=bandage_slot(state)
-    if (chosen is None or getattr(fight,'bandage_attempted',False)
-            or fight.expires-now()<CHANNEL_SECONDS+CONTROL_MARGIN+2):
-        # No food/water in combat. Preserve control, let mana regenerate,
-        # and observe until combat clears or the aura actually expires.
-        return fresh(state,.75),True
-    owner=state.player.guid
+    remaining=fight.expires-now()
+    if chosen is None or getattr(fight,'bandage_attempted',False) or remaining<CHANNEL_SECONDS+CONTROL_MARGIN+2:
+        if getattr(state,'recently_bandaged',None) is None:
+            reason='Recently Bandaged telemetry missing; update addon'
+        elif getattr(state,'recently_bandaged',None) is True:
+            reason='Recently Bandaged active'
+        elif getattr(fight,'bandage_attempted',False):
+            reason='bandage already attempted in this encounter'
+        elif remaining<CHANNEL_SECONDS+CONTROL_MARGIN+2:
+            reason='insufficient remaining Polymorph time for full channel'
+        else:
+            reason='no eligible bandage slot or player is casting'
+        recovery_note(fight,reason,log)
+        # Preserve the sheep during a stable recovery window, but yield to
+        # normal defensive acquisition if another enemy actually damages us.
+        return wait_without_damage(state,fight,driver,fresh,log,owner=owner)
     driver.chat('/stopattack')
-    confirmed=fresh(state,.25)
-    if (not recovery_valid(confirmed,fight,driver,owner)
-            or confirmed.player.health<state.player.health
-            or bandage_slot(confirmed)!=chosen
-            or not isolated(confirmed,fight,driver)
+    confirmed,stable=wait_without_damage(state,fight,driver,fresh,log,owner=owner)
+    if not stable:
+        return confirmed,False
+    if (bandage_slot(confirmed)!=chosen
             or fight.expires-now()<CHANNEL_SECONDS+CONTROL_MARGIN+2):
+        recovery_note(fight,'bandage slot or control time changed before use',log)
         return confirmed,True
+    recovery_note(fight,'health stable for one second; attempting First Aid despite nearby potential hostiles',log)
     bag,slot,item,_=chosen
     fight.bandage_attempted=True
     log(f'Controlled First Aid: self-bandaging with item {item} at HP '
