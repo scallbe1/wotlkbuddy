@@ -137,7 +137,10 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
 def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
                         location, pid, nav, db, hud, set_native_status,
                         serialize_vendor_sale, report, log):
-    """Class training priority first, then the one-shot First Aid visit."""
+    """Class training priority first, unless a nearby object objective is ready."""
+    from wotlkbuddy.horde.local_object_priority import finish_local_object_first
+    if finish_local_object_first(args,quest_profile,location,driver,pid,log):
+        return
     execute_training_phase(args, quest_profile=quest_profile,
         profiles_root=profiles_root, cap=cap, driver=driver,
         location=location, pid=pid, nav=nav, db=db, hud=hud,
