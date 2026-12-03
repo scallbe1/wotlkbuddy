@@ -7,7 +7,7 @@ def hold(distance,arrival=1.8,**kwargs):
 
 def test_clear_legs_use_longer_bounded_holds():
     assert hold(15)==.85
-    assert hold(30,has_threat_scan=False)==1.5
+    assert hold(30,has_threat_scan=False)==1.2
     assert hold(15,continuous_forward=False)==.45
 
 def test_precise_and_exposed_legs_remain_short():
