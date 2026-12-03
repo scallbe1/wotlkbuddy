@@ -23,7 +23,8 @@ def corner_aim(path, index, position, tolerance):
     # Aim a fraction of a yard down the outgoing leg. It stays inside
     # the original waypoint tolerance, so arrival and floor checks are
     # unchanged. No independent chord across an unverified sharp corner.
-    advance = min(.5, tolerance/3, outgoing/4, (6-remaining)*.25)
+    # Leave a tiny margin for world-coordinate floating-point rounding.
+    advance = min(.499, tolerance/3, outgoing/4, (6-remaining)*.25)
     return Vec3(b.x+(c.x-b.x)*advance/outgoing,
                 b.y+(c.y-b.y)*advance/outgoing,
                 b.z+(c.z-b.z)*advance/outgoing)
