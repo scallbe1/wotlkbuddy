@@ -16,8 +16,9 @@ class TravelInput:
     callback returns. Failed key releases remain tracked and fail closed.
     """
 
-    def __init__(self, keyboard) -> None:
+    def __init__(self, keyboard, *, metrics=None) -> None:
         self._keyboard = keyboard
+        self._metrics = metrics
         self._held: set[int] = set()
         self._interrupt: str | None = None
 
@@ -30,10 +31,14 @@ class TravelInput:
             raise LiveControlError('Navigation input attempted during ' + self._interrupt)
         self._keyboard.key_down(scan)
         self._held.add(scan)
+        if self._metrics is not None:
+            self._metrics.key_down(scan)
 
     def key_up(self, scan: int) -> None:
         self._keyboard.key_up(scan)
         self._held.discard(scan)
+        if self._metrics is not None:
+            self._metrics.key_up(scan)
 
     def interrupt(self, activity: str, callback: Callable[..., T], *args) -> T:
         if self._interrupt is not None or self._held:

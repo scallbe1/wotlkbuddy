@@ -1,0 +1,3 @@
+# Navigation performance measurements
+
+Each completed or interrupted world route emits elapsed seconds, sampled XY distance, effective yards/second, forward-key held time, non-forward time, forward starts/releases, and releases per 100 sampled yards. The same data is included in WorldTravelReport.metrics. Sampled distance includes observed repositioning during combat and recovery; implausible discontinuities and other-map observations are excluded. Non-forward time is not necessarily stationary time (turns, backward movement, combat and scans are included). These are diagnostic measurements, not steering input. Compare comparable clear-road runs to quantify reductions in stop/start behavior.

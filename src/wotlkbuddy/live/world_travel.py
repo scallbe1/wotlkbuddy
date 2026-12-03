@@ -196,6 +196,7 @@ class WorldTravelReport:
     recovery_attempts: int = 0
     recovery_strafes: int = 0
     interruption: str | None = None
+    metrics: dict | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -237,7 +238,6 @@ def follow_world_path(
             or not 5 <= waypoint_spacing <= 22):
         raise ValueError('Invalid bounded travel parameters')
     notify = progress or (lambda _: None)
-    travel_input = TravelInput(keyboard)
     first, world0 = sample()
     player = first.player
     guid = player.guid
@@ -265,6 +265,10 @@ def follow_world_path(
     if stop_requested() or not keyboard.wow_is_foreground():
         raise LiveControlError('Escape or WoW foreground focus required before movement')
     start_time = now()
+    from wotlkbuddy.live.route_metrics import RouteMetrics
+    metrics = RouteMetrics(world0, now=now)
+    travel_input = TravelInput(keyboard, metrics=metrics)
+    sample, fast_observe = metrics.wrap(sample, fast_observe)
     from wotlkbuddy.live.travel_session import wire_travel_session, run_route
     services = wire_travel_session(
         first=first, world0=world0, waypoints=waypoints, now=now, notify=notify,
@@ -294,10 +298,11 @@ def follow_world_path(
                                  (world0.x,world0.y,world0.z),
                                  (state.world.x,state.world.y,state.world.z),
                                  str(exc), _distance_xy(state.world.position, state.waypoints[-1]),
-                                 state.recoveries, state.strafes, interruption_kind(exc,keyboard))
+                                 state.recoveries, state.strafes, interruption_kind(exc,keyboard),
+                                 metrics=metrics.finish(notify))
     return WorldTravelReport(player.name, state.world.map_id, len(state.waypoints)-1,
                              state.reached, state.moves, state.turns,
                              (world0.x,world0.y,world0.z),
                              (state.world.x,state.world.y,state.world.z),
                              'complete', _distance_xy(state.world.position, state.waypoints[-1]),
-                             state.recoveries, state.strafes)
+                             state.recoveries, state.strafes, metrics=metrics.finish(notify))
