@@ -535,6 +535,7 @@ class ClientTelemetry:
     bag_candidates: tuple[tuple[int,int,int,int], ...] = ()  # source bag, slot, item ID, capacity
     bag_scan_complete: bool = False
     item_quest_starters: tuple[tuple[int,int,int,int,int,int], ...] = ()  # bag, slot, item, quest, active, locked
+    potion_inventory: object | None = None
     recently_bandaged: bool | None = None
     taxi: object | None = None  # TaxiObservation; absent with older addons
 
@@ -713,6 +714,9 @@ from wotlkbuddy.live.taxi_telemetry import with_taxi_telemetry
 
 from wotlkbuddy.live.bandage_telemetry import with_bandage_status
 
+from wotlkbuddy.live.potion_telemetry import with_potion_status
+
+@with_potion_status
 @with_bandage_status
 @with_taxi_telemetry
 def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:

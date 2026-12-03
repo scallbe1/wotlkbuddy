@@ -757,6 +757,68 @@ local function recentlyBandagedRow()
     return 'BF\t0'
 end
 
+-- BEGIN POTION INVENTORY AND MERCHANT OBSERVATION
+local function potionRows()
+    local kinds={[118]=1,[858]=1,[929]=1,[1710]=1,[3928]=1,[13446]=1,[22829]=1,[33447]=1,
+                 [2455]=2,[3385]=2,[3827]=2,[6149]=2,[13443]=2,[13444]=2,[22832]=2,[33448]=2}
+    if not (GetContainerItemCooldown and GetItemInfo and GetContainerItemQuestInfo
+            and UnitPowerType and GetContainerItemLink and GetContainerItemInfo) then return {} end
+    local rows,bagComplete,shopComplete={},1,0
+    for bag=0,4 do
+        for slot=1,(GetContainerNumSlots(bag) or 0) do
+            local link=GetContainerItemLink(bag,slot)
+            local id=link and tonumber(string.match(link,'item:(%d+)'))
+            if id and kinds[id] then
+                local _,qty,locked=GetContainerItemInfo(bag,slot)
+                local _,_,_,_,required=GetItemInfo(link)
+                local start,duration,enabled=GetContainerItemCooldown(bag,slot)
+                if not (qty and required and start and duration and enabled~=nil) then
+                    bagComplete=0
+                else
+                    local ready=not locked and enabled==1 and (duration==0 or start+duration<=GetTime())
+                    local quest=GetContainerItemQuestInfo(bag,slot)
+                    if not quest then
+                        table.insert(rows,table.concat({'PB',bag,slot,id,qty,required,ready and 1 or 0},'\t'))
+                    end
+                end
+            end
+        end
+    end
+    if MerchantFrame and MerchantFrame:IsShown() and GetMerchantNumItems and GetMerchantItemInfo
+            and GetMerchantItemLink and (not MerchantFrame.selectedTab or MerchantFrame.selectedTab==1) then
+        local n=GetMerchantNumItems()
+        if n and n>=0 and n<=120 then
+            shopComplete=1
+            for i=1,n do
+                local link=GetMerchantItemLink(i)
+                local id=link and tonumber(string.match(link,'item:(%d+)'))
+                if not id then shopComplete=0 end
+                if id and kinds[id] then
+                    local name,_,price,quantity,stock,usable,extended=GetMerchantItemInfo(i)
+                    local _,_,_,_,required=GetItemInfo(link)
+                    if not (name and price and quantity and stock and required) then
+                        shopComplete=0
+                    elseif price>0 and quantity==1 and not extended then
+                        table.insert(rows,table.concat({'PV',i,id,price,stock,required,usable and 1 or 0},'\t'))
+                    end
+                end
+            end
+        end
+    end
+    if #rows>100 then return {} end
+    table.insert(rows,1,table.concat({'PH',bagComplete,shopComplete,UnitPowerType('player')==0 and 1 or 0,#rows},'\t'))
+    return rows
+end
+
+local function appendPotionRows(appendLine,remaining)
+    local rows=potionRows()
+    local bytes=0
+    for _,row in ipairs(rows) do bytes=bytes+string.len(row)+1 end
+    if bytes<=remaining then for _,row in ipairs(rows) do appendLine(row) end end
+end
+
+-- END POTION INVENTORY AND MERCHANT OBSERVATION
+
 local function tickData()
     if GetTime() < completionRefreshUntil then queryCompletions() end
     local lines = {}
@@ -795,6 +857,7 @@ local function tickData()
         safe(UnitName('target'), 50),
     }, '\t')
     appendLine(playerLine)
+    appendPotionRows(appendLine,CAPACITY-20-payloadBytes)
     local bandaged=recentlyBandagedRow()
     if bandaged then appendLine(bandaged) end
     local taxi=taxiRows()
