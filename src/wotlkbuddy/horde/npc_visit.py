@@ -104,9 +104,11 @@ def confirm_stopped_position(sample, sleep, reason):
 
 
 def _wait_for_patrol_route(*, driver, nav, map_id, dest, rejected, guard_retry,
-                           supervise, sleep, log):
-    """Refresh observed patrol positions while searching for a safe detour."""
+                           supervise, sleep, log, previous_hazards=()):
+    """Refresh patrols; do not repeat the expensive search for unchanged threats."""
+    from wotlkbuddy.horde.npc_escape import hazards_changed
     raw=None
+    replanned=False
     awareness=getattr(driver,'awareness',None)
     # Patrols are mobile. Wait briefly and refresh exact live
     # creature positions rather than blindly retry the route.
@@ -125,9 +127,10 @@ def _wait_for_patrol_route(*, driver, nav, map_id, dest, rejected, guard_retry,
                     raw=verified_npc_route(raw,measured.position,dest,map_id=map_id)
                     break
                 raw=None
-            else:
+            elif not replanned and hazards_changed(previous_hazards,live):
+                replanned=True
                 raw=detour_around_encounters(nav,map_id,measured.position,dest,live,
-                    rejected=rejected,guard=guard_retry,log=log)
+                    rejected=rejected,guard=guard_retry,log=log,candidate_limit=8)
                 if raw:
                     break
     return raw
@@ -146,8 +149,12 @@ def plan_npc_detour(driver,nav,map_id,measured,dest,hazards,rejected,guard,log,w
             log('Vendor egress: using measured ingress terrain before continuing to merchant')
             return raw
         raise EncounterRouteUnavailable('Vendor exit blocked; try home or another merchant')
-    return detour_around_encounters(nav,map_id,measured.position,dest,hazards,
-        rejected=rejected,guard=guard,log=log)
+    raw=detour_around_encounters(nav,map_id,measured.position,dest,hazards,
+        rejected=rejected,guard=guard,log=log,candidate_limit=18)
+    if raw is None and walk is not None and supervise is not None:
+        from wotlkbuddy.horde.npc_escape import retreat_from_blocked_visit
+        retreat_from_blocked_visit(driver,nav,measured,hazards,guard,walk,supervise,log)
+    return raw
 
 
 def visit_known_patrol(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
@@ -390,7 +397,7 @@ def visit_npc(
                             raw=_wait_for_patrol_route(
                                 driver=driver,nav=nav,map_id=world.map_id,dest=dest,
                                 rejected=rejected,guard_retry=guard_retry,
-                                supervise=supervise,sleep=sleep,log=log)
+                                supervise=supervise,sleep=sleep,log=log,previous_hazards=hazards)
                             supervise()
                             if raw is None:
                                 raise EncounterRouteUnavailable(f'NPC visit to {npc_name}: no safe detour around observed pack after patrol wait')
