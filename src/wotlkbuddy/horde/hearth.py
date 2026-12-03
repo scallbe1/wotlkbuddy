@@ -13,6 +13,7 @@ from typing import Callable
 
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.capture import TransientFrameUnavailable
+from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.live.control import LiveControlError
 
 HEARTH_ITEM_ID = 6948
@@ -170,7 +171,15 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
         guard(state)
         if state.sequence == first.sequence:
             continue
-        actual, landed = world_position(state)
+        try:
+            actual, landed = world_position(state)
+        except WorldPositionError as exc:
+            # A dual position read can straddle the expected teleport.
+            # Remain stationary and obtain a new complete GUID-matched sample.
+            if str(exc) != 'World coordinates changed implausibly between samples':
+                raise
+            log('Hearthstone: transition crossed position sample; waiting for stable arrival')
+            continue
         if actual != _actual:
             raise LiveControlError('WoW process changed during Hearthstone travel')
         remaining = landed.position.distance_to(dest)
