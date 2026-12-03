@@ -77,6 +77,7 @@ class HordeProfile:
     min_durability: float
     min_free_bag_slots: int
     unsupported_tags: tuple[str, ...]
+    zone_anchor_hint: tuple[float, float] | None = None
 
 
 def _tag(element: ET.Element) -> str:

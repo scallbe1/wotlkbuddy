@@ -163,7 +163,10 @@ def classify_profile_receivers(profile,db,*,active_ids=(),log=lambda _:None):
     return replace(profile,steps=tuple(steps))
 
 
-def prepare_realm_profile(profile,state,current,db,driver,log):
+def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=None):
+    if profiles_root is not None and not state.truncated:
+        from wotlkbuddy.horde.journal_profiles import supplement_active_journal
+        profile=supplement_active_journal(profile,state,current,db,profiles_root,log)
     profile=classify_profile_receivers(profile,db,active_ids={q.quest_id for q in state.quests},log=log)
     profile=augment_profile(profile,state,current,db,log)
     driver.awareness.names.update({src.entry:src.name
