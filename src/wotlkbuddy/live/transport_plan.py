@@ -9,7 +9,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.transport_route import transport_edges
 
 APPROACHES = {
-    'lower': (Vec3(1595.6359863, 310.5578613, -41.424), 4.8004770),
+    'lower': (Vec3(1596.15, 310.5578613, -41.424), 4.712389),
     'upper': (Vec3(1595.5478516, 277.0728455, 55.242), 1.5677791),
 }
 

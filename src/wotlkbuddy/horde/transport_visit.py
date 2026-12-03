@@ -23,14 +23,14 @@ def staging_pulse(pos, floor):
         raise LiveControlError('Outside elevator staging area')
     point, facing = APPROACHES[floor]
     dx, dy = point.x-pos.x, point.y-pos.y
-    if hypot(dx, dy) > (.75 if floor == 'lower' else .10):
+    if hypot(dx, dy) > .10:
         forward = dx*cos(pos.facing_rad)+dy*sin(pos.facing_rad)
         left = -dx*sin(pos.facing_rad)+dy*cos(pos.facing_rad)
         if abs(forward) >= abs(left):
             return (0x11 if forward > 0 else 0x1F, min(.20, max(.008, abs(forward)/7)))
         return (0x10 if left > 0 else 0x12, min(.20, max(.008, abs(left)/7)))
     error = atan2(sin(facing-pos.facing_rad), cos(facing-pos.facing_rad))
-    if abs(error) > (.12 if floor == 'lower' else .035):
+    if abs(error) > .035:
         return (0x1E if error > 0 else 0x20, min(.20, max(.004, abs(error)/4.15)))
     return None
 
