@@ -10,6 +10,7 @@ from wotlkbuddy.horde.hunt_routes import (
     RouteCombatInterrupted, detour_around_encounters)
 from wotlkbuddy.horde.hunt_search import next_unvisited_spawn
 from wotlkbuddy.horde.hunt_terrain import HuntTerrain
+from wotlkbuddy.horde.elite_avoidance import remembered_patrols,patrol_path_clear
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -196,7 +197,8 @@ def search_remote_hunt_alternative(*,routes,world,nearby,hazards,nav,supervise,
     try:
         candidates=[p for p in nearby if routes.recently_visited.get((round(p.x),round(p.y),round(p.z)),0)<2][:6]
         alternatives=alternate_hunt_routes(nav,world.map_id,world.position,candidates,hazards,
-            routes.recently_visited,excluded_staging=routes.staging_visited,guard=supervise,progress=progress)
+            routes.recently_visited,excluded_staging=routes.staging_visited,guard=supervise,progress=progress,
+            patrol_hazards=remembered_patrols(driver,world.map_id))
         supervise()
         if alternatives:
             return alternatives[0],False
@@ -272,7 +274,8 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
         log('Checking local bypass before searching distant spawn staging positions')
         if meaningful_hunt_staging(world.position,staging,routes.staging_visited):
             path=detour_around_encounters(nav,world.map_id,world.position,staging,hazards,
-                guard=supervise,log=log,max_distance=800.,avoid_radius=15.,candidate_limit=12)
+                guard=supervise,log=log,max_distance=800.,avoid_radius=15.,candidate_limit=12,
+                patrol_hazards=remembered_patrols(driver,world.map_id))
             supervise()
             if path:
                 return follow_local_hunt_bypass(routes=routes,world=world,staging=staging,
@@ -327,7 +330,7 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
             path=validate_nav_path(nav.find_path(map_id,where.position,point),
                 where.position,point,max_distance=90,max_step=9)
             supervise()
-            if not path_avoids_pack(path,hazards,radius=15):
+            if not path_avoids_pack(path,hazards,radius=15) or not patrol_path_clear(path,remembered_patrols(driver,map_id)):
                 continue
             if any(point.distance_to(p)<5 for p in (*routes.staging_visited,*routes.retreat_origins)):
                 continue
@@ -406,7 +409,8 @@ def remote_camp_bypass(s,*,routes,world,goal,hazards,driver,nav,navigate,
         point=remote_transit_waypoint(nav,world,goal.position)
         log(f'Distant camp blocked locally: planning a {world.position.distance_to(point):.1f}y route prefix; retaining final camp destination')
         path=detour_around_encounters(nav,world.map_id,world.position,point,hazards,
-            guard=supervise,log=log,max_distance=450.,avoid_radius=15.,candidate_limit=12)
+            guard=supervise,log=log,max_distance=450.,avoid_radius=15.,candidate_limit=12,
+            patrol_hazards=remembered_patrols(driver,world.map_id))
         supervise()
         if not path:
             raise EncounterRouteUnavailable('No verified distant camp transit prefix around local threats')
@@ -463,6 +467,7 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
             map_id=world.map_id,navigate=navigate,now=now,
             clear_remaining_aggro=clear_remaining_aggro,log=log)
     hazards=[p for p,t in getattr(driver,'dangerous_hunt_positions',[]) if now()-t<90]
+    hazards=list(dict.fromkeys((*hazards,*remembered_patrols(driver,world.map_id))))
     if remote_camp and world.position.distance_to(goal.position)>600 and hazards:
         return remote_camp_bypass(s,routes=routes,world=world,goal=goal,hazards=hazards,
             driver=driver,nav=nav,navigate=navigate,capture=capture,guard=guard,

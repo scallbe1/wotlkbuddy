@@ -137,6 +137,9 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             legs=segments[0]
             log(f'Distant camp transit: first of {len(segments)} validated segments; '
                 f'final camp XYZ ({dest.x:.2f},{dest.y:.2f},{dest.z:.2f})')
+        from wotlkbuddy.horde.elite_avoidance import remembered_patrols,patrol_path_clear
+        if not patrol_path_clear(legs,remembered_patrols(driver,world.map_id)):
+            raise LiveControlError('Unsafe encounter: remembered elite patrol near route; detour or defer')
         log(f'Detour approaching target location via {len(legs)-1} longer legs'
             + (f' (height replan {height_replans}; progress-based)' if camp_transit and height_replans
                else f' (height replan {height_replans}/{height_limit})' if height_replans else ''))
