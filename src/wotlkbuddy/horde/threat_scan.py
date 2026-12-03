@@ -424,6 +424,13 @@ def assess_selected_threat(state,driver,target_position,origin,path_ahead,log,*,
     tactical_status(driver,'assess')
 
 
+def validate_scan_budgets(detection_yards,corridor_yards,max_targets,crowd_limit):
+    if not 12 <= detection_yards <= 35 or not 3 <= corridor_yards <= 20:
+        raise ValueError('Invalid nearby hostile proximity bounds')
+    if not 1 <= max_targets <= 10 or not 1 <= crowd_limit <= 3:
+        raise ValueError('Invalid hostile scan budgets')
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -441,10 +448,7 @@ def scan_and_clear_hostiles(
     Only one target is preemptively attacked; active combat after that is
     handled by the separate reactive-defense logic with strict GUID checks.
     """
-    if not 12 <= detection_yards <= 35 or not 3 <= corridor_yards <= 20:
-        raise ValueError('Invalid nearby hostile proximity bounds')
-    if not 1 <= max_targets <= 10 or not 1 <= crowd_limit <= 3:
-        raise ValueError('Invalid hostile scan budgets')
+    validate_scan_budgets(detection_yards,corridor_yards,max_targets,crowd_limit)
     if not path_ahead:
         return initial
     path_ahead,detection_yards,corridor_yards=entrance_scan_scope(driver,path_ahead,detection_yards,corridor_yards)
