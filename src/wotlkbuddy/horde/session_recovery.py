@@ -89,7 +89,7 @@ def record_assault_death(args,state,where):
 
 def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dict:
     from wotlkbuddy.horde.death_recovery import recover_corpse
-    from wotlkbuddy.horde.ghost_staging import resolve_with_ghost_staging
+    from wotlkbuddy.horde.ghost_waypoints import resolve_session_ghost
     from wotlkbuddy.horde.interaction import KeyboardQuestInput
     from wotlkbuddy.live.capture import capture_monitor
     from wotlkbuddy.live.control import LiveControlError
@@ -196,7 +196,7 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
         return recover_corpse(
             sample=sample, driver=driver, nav=nav,
             known_corpse=getattr(args, 'corpse_world', None),
-            read_corpse=lambda state, pos: resolve_with_ghost_staging(state,pos,
+            read_corpse=lambda state, pos: resolve_session_ghost(args,db,state,pos,
                 nav=nav,sample=sample,driver=driver,log=log,
                 supervise=supervise_corpse_search,
                 fast_observe=lambda snap,radius:fast_ghost_position(snap,pid=pid)),
