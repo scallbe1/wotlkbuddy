@@ -22,6 +22,8 @@ def entrance_scan_scope(driver, path_ahead, detection_yards, corridor_yards):
     """Clear the immediate walking corridor, not the entire tower from outside."""
     if isinstance(getattr(driver,'entrance_approach_guid',None),str) and path_ahead:
         return path_ahead[:1], min(detection_yards,15.), min(corridor_yards,8.)
+    if getattr(driver,'objective_clearance_active',False) is True and path_ahead:
+        return path_ahead[:1], min(detection_yards,20.), min(corridor_yards,10.)
     return path_ahead,detection_yards,corridor_yards
 
 
@@ -250,11 +252,14 @@ def verify_turned_target(state,guid,entry):
             f'reaction={getattr(target,"reaction",None)}')
 
 
-def weaker_corridor(state,enemies,unknown,pack_positions):
+def weaker_corridor(state,enemies,unknown,pack_positions,driver=None):
     """Use live levels and HP rather than geometry alone to assess a small pack."""
     from wotlkbuddy.horde.encounter import manageable_corridor_budget
     from wotlkbuddy.combat.crowd_control import is_caster
     pack=tuple(e for e in enemies if e.position in pack_positions)
+    from wotlkbuddy.horde.objective_clearance import objective_pair_budget
+    if getattr(driver,'objective_clearance_active',False) is True:
+        return objective_pair_budget(state,pack,unknown)
     # Do not ignore other observed enemies or unknown units in the corridor.
     return (not unknown and len(pack)==len(enemies) and not any(is_caster(e) for e in pack)
             and manageable_corridor_budget(state.player,state.resources,pack))
@@ -578,7 +583,7 @@ def scan_and_clear_hostiles(
             candidates.append((distance,current_guid,target.entry_id))
             if len(candidates)>max(crowd_limit,3):
                 break
-    weak=awareness is not None and weaker_corridor(state,enemies,unknown,pack_positions)
+    weak=awareness is not None and weaker_corridor(state,enemies,unknown,pack_positions,driver)
     assess=getattr(driver,'assess_pull',None)
     candidates,corridor_count=corridor_pack_gate(candidates,blocked_nearby,
         awareness=awareness,assess=assess,enemies=enemies if awareness is not None else (),

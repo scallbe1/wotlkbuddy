@@ -89,7 +89,8 @@ class ObjectAwareness:
                 return state
             self.log(f'Exact-name acquisition not verified: selected {state.player.target_guid or "<none>"}; expected {guid}')
         stamp=self.now()
-        if stamp-self.last_tab>=12:
+        interval=3. if getattr(self.driver,'objective_clearance_active',False) is True else 12.
+        if stamp-self.last_tab>=interval:
             self.last_tab=stamp
             self.log(f'Target acquisition fallback: Tab cycle for {entry} {guid}')
             # A same-name pack defeats exact-name selection; /targetenemy
