@@ -1,0 +1,3 @@
+# Elite patrol exclusion
+
+A live strength-gated hostile (elite, rare, excessive level or HP) creates a map-scoped remembered 50-yard horizontal exclusion for ten minutes. Fresh observations update the position. Hunt detours and normal hunt replans must respect the same clearance, even when the patrol is temporarily out of visibility. From inside, only routes increasing separation are permitted; the travel scan does not proactively pull ordinary mobs during outward movement. Ordinary defensive combat and verified geometry/focus guards remain active. A blocked route may be deferred. The radius is a conservative policy, not a guarantee against moving or unseen patrols. Memory is in-process per character, not a permanent spawn blacklist.

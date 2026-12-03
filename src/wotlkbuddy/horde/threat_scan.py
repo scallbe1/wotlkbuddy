@@ -411,14 +411,24 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
     return candidates,corridor_count
 
 
-def reject_unsafe_corridor(driver,player,enemies,unknown,origin,path_ahead,log):
-    reject_patrol_corridor(driver,player,enemies,unknown,origin,path_ahead,log)
+def reject_unsafe_corridor(driver,player,enemies,unknown,origin,path_ahead,log,*,map_id=None):
+    escaping=reject_patrol_corridor(driver,player,enemies,unknown,origin,path_ahead,log,map_id=map_id)
     reject_unknown_corridor(driver,unknown,origin,path_ahead)
+    if escaping:
+        log('Elite exclusion: outward movement only; no proactive pull')
+    return escaping
 
 
-def assess_selected_threat(state,driver,target_position,origin,path_ahead,log):
-    reject_selected_threat(state,driver,target_position,origin,path_ahead,log)
+def assess_selected_threat(state,driver,target_position,origin,path_ahead,log,*,map_id=None):
+    reject_selected_threat(state,driver,target_position,origin,path_ahead,log,map_id=map_id)
     tactical_status(driver,'assess')
+
+
+def validate_scan_budgets(detection_yards,corridor_yards,max_targets,crowd_limit):
+    if not 12 <= detection_yards <= 35 or not 3 <= corridor_yards <= 20:
+        raise ValueError('Invalid nearby hostile proximity bounds')
+    if not 1 <= max_targets <= 10 or not 1 <= crowd_limit <= 3:
+        raise ValueError('Invalid hostile scan budgets')
 
 
 def scan_and_clear_hostiles(
@@ -438,10 +448,7 @@ def scan_and_clear_hostiles(
     Only one target is preemptively attacked; active combat after that is
     handled by the separate reactive-defense logic with strict GUID checks.
     """
-    if not 12 <= detection_yards <= 35 or not 3 <= corridor_yards <= 20:
-        raise ValueError('Invalid nearby hostile proximity bounds')
-    if not 1 <= max_targets <= 10 or not 1 <= crowd_limit <= 3:
-        raise ValueError('Invalid hostile scan budgets')
+    validate_scan_budgets(detection_yards,corridor_yards,max_targets,crowd_limit)
     if not path_ahead:
         return initial
     path_ahead,detection_yards,corridor_yards=entrance_scan_scope(driver,path_ahead,detection_yards,corridor_yards)
@@ -513,7 +520,8 @@ def scan_and_clear_hostiles(
             lambda mob:corridor_relevant(mob,origin,path_ahead) or patrol_relevant(state.player,mob,origin))
         if state.player.in_combat:
             return defend(state)
-        reject_unsafe_corridor(driver,state.player,enemies,unknown,origin,path_ahead,log)
+        if reject_unsafe_corridor(driver,state.player,enemies,unknown,origin,path_ahead,log,map_id=map_id):
+            return finish(state)
         if safe_departure(driver,origin,path_ahead,enemies,unknown):
             log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
             return finish(state)
@@ -627,7 +635,7 @@ def scan_and_clear_hostiles(
         return finish(state)
     if state.player.in_combat:
         return defend(state)
-    assess_selected_threat(state,driver,target_position,player_position.position,path_ahead,log)
+    assess_selected_threat(state,driver,target_position,player_position.position,path_ahead,log,map_id=map_id)
     target=state.combat_target
     if state.player.target_guid==chosen_guid and can_close_range(state,origin=player_position.position,
             ahead=path_ahead,target_position=target_position,candidates=candidates,blocked_nearby=blocked_nearby):

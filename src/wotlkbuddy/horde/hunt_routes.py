@@ -80,7 +80,7 @@ def path_avoids_pack(path, hazards, radius=15):
     return True
 
 
-def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,excluded_staging=(),guard=lambda:None,progress=lambda done,total:None):
+def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,excluded_staging=(),guard=lambda:None,progress=lambda done,total:None,patrol_hazards=()):
     """Rank reachable ranged staging positions, not the closest spawn alone."""
     ranked=[]
     checked=0
@@ -114,7 +114,8 @@ def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,ex
                     if not raw or raw[-1].distance_to(point)>3:
                         continue
                     path=validate_nav_path(raw,origin,point,max_step=9)
-                    if not path_avoids_pack(path,hazards):
+                    from wotlkbuddy.horde.elite_avoidance import patrol_path_clear
+                    if not path_avoids_pack(path,hazards) or not patrol_path_clear(path,patrol_hazards):
                         continue
                     length=sum(a.distance_to(b) for a,b in zip(path,path[1:]))
                     clearance=min((point.distance_to(h) for h in hazards),default=60.)
@@ -148,12 +149,13 @@ class EncounterRouteUnavailable(LiveControlError):
 
 def detour_around_encounters(nav,map_id,origin,destination,hazards,*,
                              max_distance=800.,avoid_radius=20.,
-                             rejected=(),guard=lambda:None,log=lambda _:None,candidate_limit=63):
+                             rejected=(),guard=lambda:None,log=lambda _:None,candidate_limit=63,patrol_hazards=()):
     """Find a complete Detour path around recent hostile positions.
 
     A shortest-path retry is insufficient: explicitly search alternative
     waypoints around the blocking pack. No unchecked straight-line shortcuts.
     """
+    from wotlkbuddy.horde.elite_avoidance import patrol_path_clear, PATROL_CLEARANCE
     diagnostics=DetourDiagnostics(log)
     log(f'Navigation planning: detour from {xyz(origin)} to {xyz(destination)}; {len(hazards)} remembered threat positions, {len(rejected)} rejected corridors; movement paused')
     def route(a,b):
@@ -181,6 +183,9 @@ def detour_around_encounters(nav,map_id,origin,destination,hazards,*,
         if not path_avoids_pack(path,hazards,radius=avoid_radius):
             diagnostics.reject('hostile clearance')
             return False
+        if not patrol_path_clear(path,patrol_hazards):
+            diagnostics.reject('elite patrol exclusion')
+            return False
         # Never retry the same failed initial corridor from the same location.
         if any(path[min(1,len(path)-1)].distance_to(p)<3 for p in rejected):
             diagnostics.reject('previously rejected corridor')
@@ -194,12 +199,12 @@ def detour_around_encounters(nav,map_id,origin,destination,hazards,*,
     if acceptable(direct):
         diagnostics.summary(1)
         return direct
-    local=sorted((h for h in hazards if h.distance_to(origin)<=100),
+    local=sorted((h for h in (*hazards,*patrol_hazards) if h.distance_to(origin)<=100),
                  key=lambda h:h.distance_to(origin))[:3]
     ranked=[]
     for h in local:
         heading=atan2(destination.y-h.y,destination.x-h.x)
-        for radius in (28.,40.,55.):
+        for radius in ((PATROL_CLEARANCE+8,75.,90.) if patrol_hazards else (28.,40.,55.)):
             for offset in (pi/2,-pi/2,pi/3,-pi/3,2*pi/3,-2*pi/3,pi):
                 if diagnostics.attempts>=candidate_limit:
                     break

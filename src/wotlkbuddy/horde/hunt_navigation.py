@@ -88,6 +88,19 @@ def preserved_route_interrupted(report):
             or 'height/floor' in report.stopped_reason)
 
 
+def verify_patrol_clearance(legs,driver,map_id):
+    from wotlkbuddy.horde.elite_avoidance import remembered_patrols,patrol_path_clear
+    if not patrol_path_clear(legs,remembered_patrols(driver,map_id)):
+        raise LiveControlError('Unsafe encounter: remembered elite patrol near route; detour or defer')
+
+
+def announce_hunt_route(legs,driver,map_id,log,height_replans,height_limit,camp_transit):
+    verify_patrol_clearance(legs,driver,map_id)
+    log(f'Detour approaching target location via {len(legs)-1} longer legs'
+        + (f' (height replan {height_replans}; progress-based)' if camp_transit and height_replans
+           else f' (height replan {height_replans}/{height_limit})' if height_replans else ''))
+
+
 def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None, preserve_approach=False,
                   pid, guid, quest_id, capture, driver, nav, world_position,
                   guard, fresh, travel, max_seconds, now, started, log) -> ClientTelemetry:
@@ -137,9 +150,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             legs=segments[0]
             log(f'Distant camp transit: first of {len(segments)} validated segments; '
                 f'final camp XYZ ({dest.x:.2f},{dest.y:.2f},{dest.z:.2f})')
-        log(f'Detour approaching target location via {len(legs)-1} longer legs'
-            + (f' (height replan {height_replans}; progress-based)' if camp_transit and height_replans
-               else f' (height replan {height_replans}/{height_limit})' if height_replans else ''))
+        announce_hunt_route(legs,driver,world.map_id,log,height_replans,height_limit,camp_transit)
         # A long prevalidated escape corridor is transit, not a final precision approach.
         smooth_corridor = not preserve_approach and (not precise or (len(legs) >= 4 and remaining_xy >= 15))
         kb = getattr(driver, 'keyboard', driver)
