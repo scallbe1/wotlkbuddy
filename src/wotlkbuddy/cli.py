@@ -1445,6 +1445,8 @@ def main(argv: list[str] | None = None) -> int:
                              metavar=('MAP', 'X', 'Y', 'Z'),
                              help='Optional explicit corpse world override; defaults to Lua corpse marker')
     progression.add_argument('--spawns-db')
+    progression.add_argument('--check-data', action='store_true',
+                             help='Run full data preflight only; no game input')
     progression.add_argument('--interact-key', choices=['f','g'], default='f')
     progression.add_argument('--enable-input', action='store_true')
     progression.add_argument('--countdown', type=float, default=5)
@@ -1633,6 +1635,12 @@ def main(argv: list[str] | None = None) -> int:
 def execute_cli_command(args):
     with elapsed_console(enabled=args.func is _horde_progress):
         try:
+            if args.func is _horde_progress and (args.only == 'continuous' or
+                    getattr(args, 'check_data', False)):
+                from wotlkbuddy.horde.data_preflight import preflight
+                preflight(args, log_console)
+                if getattr(args, 'check_data', False):
+                    return 0
             args.func(args)
         except (OSError, ValueError, RuntimeError, ImportError) as exc:
             log_console(f"Error: {exc}")

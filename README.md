@@ -99,6 +99,8 @@ Start WoW, log in with your test character, and check telemetry before enabling 
 py -3.12 -m wotlkbuddy live-status --countdown 5
 ```
 
+Continuous progression runs a read-only data preflight before the countdown. It resolves the active spawn database and reports every required missing or malformed realm export, navigation dependency, and optional enhancement. Add `--check-data` to the command below (and omit `--enable-input`) to audit without interacting with WoW. See [startup data checks](docs/DATA_PREFLIGHT.md).
+
 Attended continuous Horde progression example (adjust the local paths):
 
 ```powershell
