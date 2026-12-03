@@ -82,6 +82,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     """Execute one eligible objective or record why it cannot be executed."""
     state, current = location()
     from wotlkbuddy.horde.quest_priority import refresh_live_deferrals
+    from wotlkbuddy.horde.journal_deferrals import audit_deferrals
+    audit_deferrals(args,state,report,log)
     refresh_live_deferrals(state,current,driver,getattr(args,'_quest_deferrals',None),log)
     from wotlkbuddy.horde.quest_batching import local_batch_plan
     target_mode, target_quest, kill, collection = (local_batch_plan(args,quest_profile,state,current)
