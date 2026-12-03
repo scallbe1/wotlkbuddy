@@ -214,6 +214,38 @@ SlashCmdList['WOTLKBUDDYBUYTHREAD'] = function(message)
 end
 -- END VERIFIED QUEST VENDOR PURCHASE
 
+-- BEGIN VERIFIED POTION PURCHASE
+SLASH_WOTLKBUDDYBUYPOTION1='/wbtbuypotion'
+SlashCmdList['WOTLKBUDDYBUYPOTION']=function(message)
+    local index,id,price,guid,reserve=string.match(message or '',
+        '^(%d+) (%d+) (%d+) (0[xX]%x+) (%d+)$')
+    index,id,price,reserve=tonumber(index),tonumber(id),tonumber(price),tonumber(reserve)
+    local health={[118]=true,[858]=true,[929]=true,[1710]=true,[3928]=true,[13446]=true,[22829]=true,[33447]=true}
+    local mana={[2455]=true,[3385]=true,[3827]=true,[6149]=true,[13443]=true,[13444]=true,[22832]=true,[33448]=true}
+    if not (index and id and price and reserve and guid and index>=1 and index<=120
+            and price>0 and reserve>=0 and (health[id] or mana[id])
+            and UnitLevel('player')>=10 and not UnitAffectingCombat('player')
+            and not UnitIsDeadOrGhost('player') and not (InCombatLockdown and InCombatLockdown())
+            and MerchantFrame and MerchantFrame:IsShown()
+            and GetMerchantNumItems and GetMerchantItemLink and GetMerchantItemInfo and GetItemInfo
+            and BuyMerchantItem and GetMoney and UnitPowerType) then return end
+    if (mana[id] and UnitPowerType('player')~=0)
+            or (MerchantFrame.selectedTab and MerchantFrame.selectedTab~=1)
+            or string.lower(UnitGUID('target') or '')~=string.lower(guid)
+            or index>(GetMerchantNumItems() or 0) then return end
+    local link=GetMerchantItemLink(index)
+    local actual=link and tonumber(string.match(link,'item:(%d+)'))
+    local name,_,cost,quantity,stock,usable,extended=GetMerchantItemInfo(index)
+    local _,_,_,_,required=GetItemInfo(link or '')
+    if actual==id and name and cost==price and quantity==1 and usable and not extended
+            and required and required<=UnitLevel('player')
+            and (stock==-1 or (stock and stock>=1)) and GetMoney()-cost>=reserve then
+        BuyMerchantItem(index,1)
+    end
+end
+-- END VERIFIED POTION PURCHASE
+
+
 -- BEGIN VERIFIED EQUIPMENT BINDING
 local function equipmentPopup()
     local found=0
