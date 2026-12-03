@@ -176,11 +176,25 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
     return state
 
 
+def crafting_opportunity(supply):
+    """Avoid opening the profession when known materials/skill cannot improve stock."""
+    rank=getattr(supply,'bandage_rank',-1)
+    cloth=getattr(supply,'cloth_totals',())
+    totals=getattr(supply,'bandage_totals',())
+    if not 1<=rank<=len(BANDAGE_IDS) or len(cloth)!=7 or len(totals)!=14:
+        return True  # Preserve the initial recipe-discovery path.
+    if cloth[(rank-1)//2] < (2 if rank%2==0 else 1):
+        return False
+    cap=getattr(supply,'first_aid_cap',0)
+    skill=getattr(supply,'first_aid_skill',0)
+    return not (cap>0 and skill>=cap and totals[rank-1]>=BANDAGE_RESERVE)
+
+
 def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
                     memory_root=None, guid=None, name=None):
     """Open the profession, observe the learned recipe, craft, then close."""
     supply = state.mage_supplies
-    if (getattr(supply, 'first_aid_open', None) is None
+    if (not crafting_opportunity(supply) or getattr(supply, 'first_aid_open', None) is None
             or not (getattr(supply, 'first_aid_skill', 0) > 0
                     or getattr(supply, 'bandage_rank', -1) > 0)
             or not any(getattr(supply, 'cloth_totals', ()))
