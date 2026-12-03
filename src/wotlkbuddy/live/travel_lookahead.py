@@ -13,7 +13,7 @@ def corner_aim(path, index, position, tolerance):
     incoming = hypot(b.x-a.x, b.y-a.y)
     outgoing = hypot(c.x-b.x, c.y-b.y)
     remaining = hypot(b.x-position.x, b.y-position.y)
-    if min(incoming, outgoing) < 3 or not tolerance < remaining < 4:
+    if min(incoming, outgoing) < 3 or not tolerance < remaining < 6:
         return target
     if abs(b.z-a.z) > 2 or abs(c.z-b.z) > 2:
         return target
@@ -23,7 +23,8 @@ def corner_aim(path, index, position, tolerance):
     # Aim a fraction of a yard down the outgoing leg. It stays inside
     # the original waypoint tolerance, so arrival and floor checks are
     # unchanged. No independent chord across an unverified sharp corner.
-    advance = min(.5, tolerance/3, (4-remaining)*.25)
+    # Leave a tiny margin for world-coordinate floating-point rounding.
+    advance = min(.499, tolerance/3, outgoing/4, (6-remaining)*.25)
     return Vec3(b.x+(c.x-b.x)*advance/outgoing,
                 b.y+(c.y-b.y)*advance/outgoing,
                 b.z+(c.z-b.z)*advance/outgoing)
