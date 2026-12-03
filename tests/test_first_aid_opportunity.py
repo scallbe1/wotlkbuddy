@@ -1,0 +1,22 @@
+from types import SimpleNamespace as NS
+
+from wotlkbuddy.horde.first_aid import craft_all_cloth,crafting_opportunity
+
+
+def supply(cloth,stock=20,skill=80,cap=150):
+    return NS(bandage_rank=2,cloth_totals=cloth,bandage_totals=(0,stock,*([0]*12)),
+              first_aid_skill=skill,first_aid_cap=cap,first_aid_open=False)
+
+
+def test_known_recipe_without_usable_cloth_does_not_open_profession():
+    for items in ((0,12,0,0,0,0,0),(1,12,0,0,0,0,0)):
+        s=NS(mage_supplies=supply(items))
+        assert not crafting_opportunity(s.mage_supplies)
+        assert craft_all_cloth(s,driver=None,log=lambda _:None,fresh=lambda *_:None) is s
+
+
+def test_skill_cap_and_full_reserve_skip_but_shortage_or_skill_gain_allow_craft():
+    cloth=(4,0,0,0,0,0,0)
+    assert not crafting_opportunity(supply(cloth,skill=150))
+    assert crafting_opportunity(supply(cloth,stock=19,skill=150))
+    assert crafting_opportunity(supply(cloth,skill=80))
