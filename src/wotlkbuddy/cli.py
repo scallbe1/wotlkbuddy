@@ -1348,6 +1348,45 @@ def _register_world_observation_commands(sub):
     board.set_defaults(func=trial_board)
 
 
+def _add_horde_progress_parser(sub):
+    """Register continuous and one-shot Horde progression options."""
+    progression = sub.add_parser('horde-progress',
+                       help='Attended gear upgrades, Deathknell quest offers and Mage trainer')
+    progression.add_argument('--only', choices=['all','gear','quests','train','vendor',
+                                                'objectives','collect','objects','turnin','continuous','recover'],
+                             default='all')
+    progression.add_argument('--profiles-root',
+                             help='Horde quest profile root (defaults to ~/Questing-profiles)')
+    progression.add_argument('--nav-dll', help='Navigation.dll + adjacent mmaps')
+    progression.add_argument('--python32', help='Python 32-bit for nav worker')
+    progression.add_argument('--corpse-world', nargs=4, type=float,
+                             metavar=('MAP', 'X', 'Y', 'Z'),
+                             help='Optional explicit corpse world override; defaults to Lua corpse marker')
+    progression.add_argument('--spawns-db')
+    progression.add_argument('--check-data', action='store_true',
+                             help='Run full data preflight only; no game input')
+    progression.add_argument('--interact-key', choices=['f','g'], default='f')
+    progression.add_argument('--enable-input', action='store_true')
+    progression.add_argument('--countdown', type=float, default=5)
+    progression.add_argument('--monitor', type=int, default=0)
+    progression.add_argument('--pid', type=int)
+    progression.add_argument('--max-kills', type=int, default=18,
+                             help='Bound the objective hunt kill count')
+    progression.add_argument('--collect-max-kills', type=int, default=40,
+                             help='Bound kills while collecting quest item drops')
+    progression.add_argument('--max-seconds', type=float, default=900,
+                             help='Bound the objective hunt duration')
+    progression.add_argument('--scan-yards', type=float, default=35.,
+                             help='Proactive ranged pull radius (12..35 yd); object awareness scans 50 yd')
+    progression.add_argument('--max-cycles', type=int, default=80,
+                             help='Bound continuous quest/offer stages (1..250)')
+    progression.add_argument('--auto-minutes', type=int, default=180,
+                             help='Bound total continuous questing session (5..720)')
+    progression.add_argument('--no-hud', action='store_true',
+                             help='Disable click-through Goal/Action overlay')
+    progression.set_defaults(func=_horde_progress)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wotlkbuddy")
     sub = register_reference_command(parser.add_subparsers(dest="command", required=True))
@@ -1432,41 +1471,7 @@ def main(argv: list[str] | None = None) -> int:
     return_quest.add_argument('--pid', type=int)
     return_quest.add_argument('--no-hud', action='store_true')
     return_quest.set_defaults(func=_horde_return_turnin)
-    progression = sub.add_parser('horde-progress',
-                       help='Attended gear upgrades, Deathknell quest offers and Mage trainer')
-    progression.add_argument('--only', choices=['all','gear','quests','train','vendor',
-                                                'objectives','collect','objects','turnin','continuous','recover'],
-                             default='all')
-    progression.add_argument('--profiles-root',
-                             help='Horde quest profile root (defaults to ~/Questing-profiles)')
-    progression.add_argument('--nav-dll', help='Navigation.dll + adjacent mmaps')
-    progression.add_argument('--python32', help='Python 32-bit for nav worker')
-    progression.add_argument('--corpse-world', nargs=4, type=float,
-                             metavar=('MAP', 'X', 'Y', 'Z'),
-                             help='Optional explicit corpse world override; defaults to Lua corpse marker')
-    progression.add_argument('--spawns-db')
-    progression.add_argument('--check-data', action='store_true',
-                             help='Run full data preflight only; no game input')
-    progression.add_argument('--interact-key', choices=['f','g'], default='f')
-    progression.add_argument('--enable-input', action='store_true')
-    progression.add_argument('--countdown', type=float, default=5)
-    progression.add_argument('--monitor', type=int, default=0)
-    progression.add_argument('--pid', type=int)
-    progression.add_argument('--max-kills', type=int, default=18,
-                             help='Bound the objective hunt kill count')
-    progression.add_argument('--collect-max-kills', type=int, default=40,
-                             help='Bound kills while collecting quest item drops')
-    progression.add_argument('--max-seconds', type=float, default=900,
-                             help='Bound the objective hunt duration')
-    progression.add_argument('--scan-yards', type=float, default=35.,
-                             help='Proactive ranged pull radius (12..35 yd); object awareness scans 50 yd')
-    progression.add_argument('--max-cycles', type=int, default=80,
-                             help='Bound continuous quest/offer stages (1..250)')
-    progression.add_argument('--auto-minutes', type=int, default=180,
-                             help='Bound total continuous questing session (5..720)')
-    progression.add_argument('--no-hud', action='store_true',
-                             help='Disable click-through Goal/Action overlay')
-    progression.set_defaults(func=_horde_progress)
+    _add_horde_progress_parser(sub)
     deliver = sub.add_parser('horde-quest-363',
                              help='Attended Rude Awakening delivery and verified hand-in')
     deliver.add_argument('--profiles-root', required=True)
