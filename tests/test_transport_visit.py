@@ -221,7 +221,7 @@ def test_staged_ride_uses_same_coordinate_controller_without_camera(monkeypatch,
     assert calls[0]['source_floor'] == floor
 
 
-def test_lower_staging_accepts_coarse_pose_for_recovery_controller():
+def test_lower_staging_realigns_coarse_pose_before_boarding():
     from wotlkbuddy.live.transport_recovery import recoverable_lower
     from wotlkbuddy.live.transport_staging import staging_area, staged
 
@@ -230,7 +230,7 @@ def test_lower_staging_accepts_coarse_pose_for_recovery_controller():
     assert recoverable_lower(pose)
     assert staging_area(pose)
     assert not staged(pose)
-    assert staging_pulse(pose, 'lower') is None
+    assert staging_pulse(pose, 'lower') is not None
 
     # A coarse handoff does not bypass the stationary-ground or heading guards.
     assert staging_pulse(world(point, facing + .5), 'lower')[0] in (0x1E, 0x20)
