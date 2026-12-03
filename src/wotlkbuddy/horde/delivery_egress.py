@@ -1,4 +1,5 @@
 """Use close-object clearance on the way out of a building, not only on entry."""
+from contextlib import contextmanager
 
 
 def object_egress(profile,quest_id,origin):
@@ -27,12 +28,15 @@ def object_egress_legs(profile,quest_id,origin,path):
     return (first,*delivery_legs(remaining))
 
 
-def travel_with_egress(travel,driver,segment,*,close_egress=False,**kwargs):
+@contextmanager
+def egress_scope(driver,kwargs):
+    """Keep the existing HUD-wrapped travel call and restore its policy."""
+    close_egress=kwargs.pop('close_egress',False)
     previous=getattr(driver,'objective_clearance_active',False)
     driver.objective_clearance_active=bool(close_egress)
     try:
         if close_egress:
             kwargs.update(waypoint_spacing=6.,threat_check_yards=5.,max_aggro_fights=5)
-        return travel(segment,**kwargs)
+        yield
     finally:
         driver.objective_clearance_active=previous

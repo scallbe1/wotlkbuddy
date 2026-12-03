@@ -207,13 +207,14 @@ def delivery_timeout(sample,driver,origin,destination,reason,log):
     raise DeliverySliceExpired(reason+'; delivery made verified progress, resume completed quest next cycle')
 
 
-from wotlkbuddy.horde.delivery_egress import object_egress_legs, object_egress, travel_with_egress
+from wotlkbuddy.horde.delivery_egress import object_egress_legs, object_egress, egress_scope
 
 
 def travel_delivery_slice(travel,driver,origin,destination,log,segment,**kwargs):
     """Recognize only the exact world navigation deadline, not arbitrary failures."""
     try:
-        result=travel_with_egress(travel,driver,segment,**kwargs)
+        with egress_scope(driver,kwargs):
+            result=travel(segment,**kwargs)
     except LiveControlError as exc:
         if str(exc)!='World navigation time limit reached':
             raise
