@@ -95,11 +95,13 @@ def switchback_ghost_path(nav,origin,marker,*,supervise,visited=()):
 
 def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                                fast_observe=None,travel=follow_world_path):
-    """Move only as a verified ghost and retry marker resolution after each leg."""
+    """Explore measured ghost terrain when no complete onward route exists."""
+    from wotlkbuddy.horde.ghost_exploration import GhostExplorer, terrain_interruption
     owner=state.player.guid
     map_id=position.map_id
     marker=None
     visited=[]
+    explorer=GhostExplorer()
     def checked():
         supervise()
         snap,where=sample()
@@ -108,35 +110,37 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                 or where.player_guid.lower()!=owner.lower() or where.map_id!=map_id):
             raise LiveControlError('Ghost identity or map changed during staged corpse recovery')
         return snap,where
-    for stage in range(13):
+    for stage in range(25):
         state,position=checked()
         try:
             return resolve_lua_corpse(state,position,nav=nav,log=log,supervise=supervise)
         except (CorpseSurfaceUnavailable, CorpseMarkerDistant) as exc:
-            # A distant projection carries compounding map-scale error; only
-            # demand marker stability once it is close enough to trust.
             trusted=lambda v: not isinstance(v, CorpseMarkerDistant)
             if (marker is not None and trusted(marker) and trusted(exc) and
                     hypot(marker.x-exc.x,marker.y-exc.y)>5):
                 raise LiveControlError('Lua corpse marker changed during staged ghost recovery') from exc
             marker=exc
             distance=remaining(position.position,marker)
-            if distance<=55:
-                raise
-            if stage==12:
-                raise GhostRouteExhausted('Ghost transit stage budget exhausted; reposition the ghost on a reachable road and relaunch') from exc
-            path=staged_ghost_path(nav,position.position,marker,
-                                   supervise=supervise,visited=visited)
-            if path is None:
-                log('Forward ghost route unavailable; searching verified lateral/backward switchbacks and alternate elevations')
+            if stage==24:
+                raise GhostRouteExhausted('Autonomous ghost terrain exploration exhausted 24 stages') from exc
+            path=staged_ghost_path(nav,position.position,marker,supervise=supervise,visited=visited)
+            if path is None and distance>55:
+                log('Forward ghost route unavailable; searching verified switchbacks')
                 path=switchback_ghost_path(nav,position.position,marker,
                     supervise=supervise,visited=visited)
+            exploring=path is None
+            if exploring:
+                path=explorer.local_route(nav,position,marker,supervise=supervise,visited=visited)
                 if path is None:
-                    raise GhostRouteExhausted('No verified ghost route after forward and switchback searches; reposition the ghost on a reachable road and relaunch') from exc
-                log('Verified alternate terrain corridor; temporary movement away from corpse permitted')
+                    log('Ghost off reachable mesh or locally blocked; trying measured keyboard repositioning')
+                    if explorer.probe(checked,driver,log):
+                        visited.append(position.position)
+                        continue
+                    raise GhostRouteExhausted('Autonomous ghost recovery exhausted verified routes and local movement probes') from exc
+                log('Ghost exploration: reachable local ground selected without requiring an onward corpse route')
         visited.extend((position.position,path[-1]))
-        log(f'Ghost transit {stage+1}/12: marker {distance:.1f}y away; '
-            f'walking verified local route to ({path[-1].x:.2f},{path[-1].y:.2f},{path[-1].z:.2f})')
+        log(f'Ghost transit {stage+1}/24: marker {distance:.1f}y away; '
+            f'walking local route to ({path[-1].x:.2f},{path[-1].y:.2f},{path[-1].z:.2f})')
         _,measured=checked()
         if measured.position.distance_to(path[0])>3:
             raise LiveControlError('Ghost moved during staging plan; refreshing required')
@@ -149,8 +153,13 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
             destination_status=getattr(driver,'set_navigation_destination',None),
             distance_status=getattr(driver,'set_navigation_distance',None))
         if result.stopped_reason!='complete':
-            raise LiveControlError('Staged ghost navigation stopped: '+result.stopped_reason)
+            if not terrain_interruption(result.stopped_reason):
+                raise LiveControlError('Staged ghost navigation stopped: '+result.stopped_reason)
+            log('Ghost terrain route interrupted; retaining attempted endpoint and replanning from measured position')
+            continue
         _,where=checked()
-        if distance-remaining(where.position,marker)<10:
-            raise GhostRouteExhausted('Staged ghost route made no measured progress; reposition the ghost on a reachable road and relaunch')
-    raise LiveControlError('Staged ghost recovery budget exhausted')
+        if where.position.distance_to(position.position)<2:
+            log('Ghost route made no measured displacement; selecting different local terrain')
+        elif exploring:
+            log(f'Ghost repositioned {where.position.distance_to(position.position):.1f}y; refreshing corpse route')
+    raise GhostRouteExhausted('Autonomous ghost terrain exploration budget exhausted')
