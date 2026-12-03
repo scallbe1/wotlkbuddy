@@ -271,6 +271,7 @@ def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample
         max_seconds=min(600,remaining),
         can_traverse=lambda a,b:nav.segment_clear(map_id,a,b),
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
+        max_aggro_fights=clearance_spacing(driver,3,5),
         on_threat=getattr(driver,'scan_hostiles',None),
         waypoint_spacing=clearance_spacing(driver,18.,6.),continuous_forward=True,threat_check_yards=clearance_spacing(driver,14.,5.),
         passive_route_scan=True,
