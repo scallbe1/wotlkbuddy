@@ -94,14 +94,16 @@ def switchback_ghost_path(nav,origin,marker,*,supervise,visited=()):
 
 
 def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
-                               fast_observe=None,travel=follow_world_path):
+                               fast_observe=None,travel=follow_world_path,recovery_memory=None,anchors=None):
     """Explore measured ghost terrain when no complete onward route exists."""
     from wotlkbuddy.horde.ghost_exploration import GhostExplorer, terrain_interruption
     owner=state.player.guid
     map_id=position.map_id
     marker=None
-    visited=[]
-    explorer=GhostExplorer()
+    from wotlkbuddy.horde.ghost_waypoints import GhostRecoveryMemory
+    memory=recovery_memory if recovery_memory is not None else GhostRecoveryMemory()
+    visited=memory.visited
+    explorer=memory.explorer
     def checked():
         supervise()
         snap,where=sample()
@@ -110,7 +112,7 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                 or where.player_guid.lower()!=owner.lower() or where.map_id!=map_id):
             raise LiveControlError('Ghost identity or map changed during staged corpse recovery')
         return snap,where
-    for stage in range(25):
+    for stage in range(41):
         state,position=checked()
         try:
             return resolve_lua_corpse(state,position,nav=nav,log=log,supervise=supervise)
@@ -121,9 +123,10 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                 raise LiveControlError('Lua corpse marker changed during staged ghost recovery') from exc
             marker=exc
             distance=remaining(position.position,marker)
-            if stage==24:
-                raise GhostRouteExhausted('Autonomous ghost terrain exploration exhausted 24 stages') from exc
-            path=staged_ghost_path(nav,position.position,marker,supervise=supervise,visited=visited)
+            memory.claim_stage(position.position)
+            path=memory.waypoint_route(nav,position,marker,anchors,supervise=supervise,log=log)
+            if path is None:
+                path=staged_ghost_path(nav,position.position,marker,supervise=supervise,visited=visited)
             if path is None and distance>55:
                 log('Forward ghost route unavailable; searching verified switchbacks')
                 path=switchback_ghost_path(nav,position.position,marker,
@@ -139,7 +142,7 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                     raise GhostRouteExhausted('Autonomous ghost recovery exhausted verified routes and local movement probes') from exc
                 log('Ghost exploration: reachable local ground selected without requiring an onward corpse route')
         visited.extend((position.position,path[-1]))
-        log(f'Ghost transit {stage+1}/24: marker {distance:.1f}y away; '
+        log(f'Ghost transit {memory.stages}/40: marker {distance:.1f}y away; '
             f'walking local route to ({path[-1].x:.2f},{path[-1].y:.2f},{path[-1].z:.2f})')
         _,measured=checked()
         if measured.position.distance_to(path[0])>3:
@@ -155,9 +158,11 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
         if result.stopped_reason!='complete':
             if not terrain_interruption(result.stopped_reason):
                 raise LiveControlError('Staged ghost navigation stopped: '+result.stopped_reason)
+            memory.reject_active()
             log('Ghost terrain route interrupted; retaining attempted endpoint and replanning from measured position')
             continue
         _,where=checked()
+        memory.record_arrival(where.position)
         if where.position.distance_to(position.position)<2:
             log('Ghost route made no measured displacement; selecting different local terrain')
         elif exploring:

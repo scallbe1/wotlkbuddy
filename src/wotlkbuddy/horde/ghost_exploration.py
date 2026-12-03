@@ -32,7 +32,7 @@ class GhostExplorer:
         from wotlkbuddy.horde.ghost_staging import verified_local_path
         origin=where.position
         heading=atan2(marker.y-origin.y,marker.x-origin.x)
-        for radius in (18.,35.,70.,8.):
+        for radius in (70.,35.,18.,8.):
             candidates=[]
             seen=[]
             for offset in (0.,pi/2,-pi/2,pi,pi/4,-pi/4,3*pi/4,-3*pi/4):
@@ -42,7 +42,8 @@ class GhostExplorer:
                                  origin.y+radius*sin(heading+offset),origin.z+dz)
                     point=projected_surface(nav,where.map_id,desired)
                     if (point is None or point.distance_to(origin)<5 or abs(point.z-desired.z)>12
-                            or any(point.distance_to(p)<6 for p in (*visited,*seen))):
+                            or any(point.distance_to(p)<12 for p in visited)
+                            or any(point.distance_to(p)<6 for p in seen)):
                         continue
                     seen.append(point)
                     path=verified_local_path(nav,where.map_id,origin,point)
