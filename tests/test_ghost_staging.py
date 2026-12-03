@@ -110,3 +110,39 @@ def test_switchback_does_not_walk_to_another_dead_end():
     marker=CorpseSurfaceUnavailable(0,700,0)
     nav=NS(nearest_point=lambda m,p:p,find_path=lambda m,a,b:[a,b] if a==origin and abs(b.x)<2 else [])
     assert ghost_staging.switchback_ghost_path(nav,origin,marker,supervise=lambda:None) is None
+
+
+def test_exploration_accepts_local_ground_without_an_onward_path():
+    from wotlkbuddy.horde.ghost_exploration import GhostExplorer
+    origin=Vec3(0,0,100)
+    side=Vec3(0,18,100)
+    marker=CorpseSurfaceUnavailable(0,700,0)
+    nav=NS(nearest_point=lambda m,p:side if p.distance_to(side)<2 else None,
+           find_path=lambda m,a,b:[a,b] if a==origin and b==side else [])
+    explorer=GhostExplorer()
+    assert explorer.local_route(nav,NS(position=origin,map_id=0),marker,
+        supervise=lambda:None,visited=())[-1]==side
+    assert explorer.local_route(nav,NS(position=origin,map_id=0),marker,
+        supervise=lambda:None,visited=(side,)) is None
+
+
+def test_ghost_probe_releases_key_and_returns_measured_motion():
+    from wotlkbuddy.horde.ghost_exploration import GhostExplorer
+    state=NS(player=NS(dead=True),death_state=NS(ghost=True))
+    origin=NS(position=Vec3(0,0,100))
+    after=NS(position=Vec3(-2,0,100))
+    frames=iter([(state,origin),(state,origin),(state,after)])
+    driver=Mock()
+    assert GhostExplorer().probe(lambda:next(frames),driver,lambda _:None,sleep=lambda _:None)
+    driver.keyboard.key_down.assert_called_once_with(0x1f)
+    driver.keyboard.key_up.assert_called_once_with(0x1f)
+
+
+def test_ghost_probe_never_moves_a_living_character():
+    from wotlkbuddy.horde.ghost_exploration import GhostExplorer
+    from wotlkbuddy.live.control import LiveControlError
+    state=NS(player=NS(dead=False),death_state=NS(ghost=False))
+    driver=Mock()
+    with pytest.raises(LiveControlError,match='verified ghost'):
+        GhostExplorer().probe(lambda:(state,NS(position=Vec3(0,0,0))),driver,lambda _:None)
+    driver.keyboard.key_down.assert_not_called()
