@@ -52,6 +52,24 @@ def fresh_defense(before: ClientTelemetry, delay: float=.15, *, guard, sleep, ca
     raise CombatInterrupted('Defensive combat telemetry stalled')
 
 
+def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,target_entry):
+    from wotlkbuddy.combat.controlled_recovery import recover_controlled
+    for attempt in range(max_acquire+1):
+        if not state.player.in_combat:
+            return state,False
+        state,controlled_focus=linked_focus(state,driver=driver,fresh=fresh,log=log)
+        state,held=recover_controlled(state,driver=driver,fresh=fresh,log=log)
+        if held:
+            return state,False
+        if controlled_focus or (not protected_control_target(state,driver) and
+                (verified_attacker(state) or fleeing_target(state,target_guid,target_entry))):
+            return state,True
+        if attempt==max_acquire:
+            raise CombatInterrupted('Aggro persists but no exact living attacker could be verified')
+        driver.chat('/targetenemy')
+        state=fresh(state)
+
+
 def defend_against_aggro(
     *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
     driver, log: Callable[[str], None] = lambda _: None,
@@ -94,18 +112,12 @@ def defend_against_aggro(
         if not state.player.in_combat:
             log('Incoming combat cleared; navigation may resume')
             return finish(state)
-        for _acquire in range(max_acquire + 1):
-            if not state.player.in_combat:
-                return finish(state)
-            state,controlled_focus=linked_focus(state,driver=driver,fresh=fresh,log=log)
-            if controlled_focus or (not protected_control_target(state,driver) and
-                    (verified_attacker(state) or fleeing_target(state,target_guid,target_entry))):
-                break
-            if _acquire == max_acquire:
-                raise CombatInterrupted(
-                    'Aggro persists but no exact living attacker could be verified')
-            driver.chat('/targetenemy')
-            state = fresh(state)
+        state,authorized=acquire_defensive_focus(state,driver=driver,fresh=fresh,log=log,
+            max_acquire=max_acquire,target_guid=target_guid,target_entry=target_entry)
+        if not state.player.in_combat:
+            return finish(state)
+        if not authorized:
+            continue
         if state.player.target_guid != target_guid:
             target_guid = state.player.target_guid
             target_entry = state.combat_target.entry_id

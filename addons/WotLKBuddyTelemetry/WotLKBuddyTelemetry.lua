@@ -747,6 +747,16 @@ local function taxiRows()
     return rows
 end
 
+local function recentlyBandagedRow()
+    if not UnitDebuff then return nil end
+    for i=1,40 do
+        local name=UnitDebuff('player',i)
+        if not name then break end
+        if name=='Recently Bandaged' then return 'BF\t1' end
+    end
+    return 'BF\t0'
+end
+
 local function tickData()
     if GetTime() < completionRefreshUntil then queryCompletions() end
     local lines = {}
@@ -785,6 +795,8 @@ local function tickData()
         safe(UnitName('target'), 50),
     }, '\t')
     appendLine(playerLine)
+    local bandaged=recentlyBandagedRow()
+    if bandaged then appendLine(bandaged) end
     local taxi=taxiRows()
     local taxiBytes=0
     for _,row in ipairs(taxi) do taxiBytes=taxiBytes+string.len(row)+1 end

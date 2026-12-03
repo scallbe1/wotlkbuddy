@@ -25,6 +25,7 @@ class LinkedFight:
     prior_kills: frozenset = frozenset()
     remaining: tuple = ()
     rest_attempted: bool = False
+    bandage_attempted: bool = False
 
 
 # Roles come from mob_roles.tsv, compiled from the realm by
@@ -389,7 +390,7 @@ def linked_focus(state, *, driver, fresh, log):
     fight=getattr(driver,'linked_fight',None)
     if not isinstance(fight,LinkedFight):
         return state,False
-    if monotonic()>=fight.expires:
+    if monotonic()>=fight.expires and not fight.primary_dead:
         state=refresh_expired_control(state,fight,driver=driver,fresh=fresh,log=log)
         return state,linked_target_authorized(state,driver)
     if (state.player.target_guid==fight.primary.guid and state.combat_target
@@ -459,7 +460,9 @@ def linked_target_authorized(state,driver):
 
 def protected_control_target(state, driver):
     fight=getattr(driver,'linked_fight',None)
-    return (isinstance(fight,LinkedFight) and not fight.primary_dead and
+    return (isinstance(fight,LinkedFight) and (not fight.primary_dead or
+            getattr(state.player,'health',100)>=0 and
+            getattr(state.player,'health',100)<.35*max(1,getattr(state.player,'max_health',100))) and
             state.player.target_guid==fight.secondary.guid and
             fight.rule.aura in state.target_auras)
 
