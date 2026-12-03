@@ -132,8 +132,8 @@ def corridor_driver(mana, plan):
 
     def capture():
         state = original_capture()
-        return replace(state, resources=replace(state.resources,
-                                                mana=mana, max_mana=100))
+        return replace(state, player=replace(state.player,level=12,health=222,max_health=222),
+                       resources=replace(state.resources,mana=mana,max_mana=100))
 
     game.capture = capture
     game.active_quest_entries = (1753,)
