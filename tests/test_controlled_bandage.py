@@ -1,0 +1,82 @@
+from types import SimpleNamespace as NS
+
+from wotlkbuddy.combat.controlled_recovery import recover_controlled
+from wotlkbuddy.combat.crowd_control import LinkedFight,protected_control_target
+from wotlkbuddy.combat.mage_profile import POLYMORPH_RULE
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.horde.encounter import Enemy
+
+
+BEAR=Enemy('bear',1778,'Bear',Vec3(8,0,0),13,'normal',267)
+PRIMARY=Enemy('primary',1769,'Whitescalp',Vec3(2,0,0),12,'normal',180)
+
+
+def frame(hp=35,*,seq=1,aura=True,bandaged=False,qty=20):
+    return NS(sequence=seq,truncated=False,player=NS(guid='tras',target_guid='bear',
+        in_combat=True,dead=False,health=hp,max_health=222),
+        combat_target=NS(entry_id=1778,attackable=True,dead=False,health=267,reaction=2),
+        target_auras=('Polymorph',) if aura else (),recently_bandaged=bandaged,
+        mage_supplies=NS(bandage_bag=0,bandage_slot=14,bandage_item_id=2581,bandage_quantity=qty))
+
+
+def setup(extra=()):
+    commands=[]
+    fight=LinkedFight(PRIMARY,BEAR,POLYMORPH_RULE,22,primary_dead=True)
+    driver=NS(linked_fight=fight,chat=commands.append,
+        combat_position=lambda _:NS(map_id=0,position=Vec3(0,0,0)),
+        awareness=NS(survey=lambda s,*a,**k:(s,(BEAR,*extra),())),
+        emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
+    return driver,commands
+
+
+def test_critical_health_bandages_without_breaking_sheep():
+    driver,commands=setup()
+    initial=frame()
+    assert protected_control_target(initial,driver)
+    frames=iter([frame(seq=2),*[frame(min(149,35+i*19),seq=i+3,
+                      bandaged=True,qty=19) for i in range(1,17)]])
+    result,handled=recover_controlled(initial,driver=driver,
+        fresh=lambda *_:next(frames),log=lambda _:None,now=lambda:0)
+    assert handled and result.player.health==149
+    assert commands==['/stopattack','/use [target=player] 0 14']
+    assert driver.linked_fight.bandage_attempted
+    assert not protected_control_target(result,driver)
+
+
+def test_recently_bandaged_or_short_window_waits_without_input():
+    for blocked,expires in [(True,22),(False,5),(None,22)]:
+        driver,commands=setup()
+        driver.linked_fight.expires=expires
+        result,handled=recover_controlled(frame(bandaged=blocked),driver=driver,
+            fresh=lambda *_:frame(seq=2),log=lambda _:None,now=lambda:0)
+        assert handled and not commands
+
+
+def test_other_hostile_prevents_bandage_and_lost_aura_stops_channel():
+    driver,commands=setup((PRIMARY,))
+    _,handled=recover_controlled(frame(),driver=driver,
+        fresh=lambda *_:frame(),log=lambda _:None,now=lambda:0)
+    assert not handled and not commands
+    driver,commands=setup()
+    frames=iter([frame(seq=2),frame(seq=3,aura=False,bandaged=True,qty=19)])
+    _,handled=recover_controlled(frame(),driver=driver,
+        fresh=lambda *_:next(frames),log=lambda _:None,now=lambda:0)
+    assert handled
+    assert commands==['/stopattack','/use [target=player] 0 14','/stopcasting']
+
+
+def test_bandage_status_decoder():
+    from dataclasses import dataclass
+    import pytest
+    from wotlkbuddy.live.bandage_telemetry import with_bandage_status
+    from wotlkbuddy.live.codec import TelemetryError
+    @dataclass
+    class Frame:
+        payload: bytes
+        recently_bandaged: bool | None=None
+    decode=with_bandage_status(lambda data,sequence:Frame(data))
+    assert decode(b'P\tdata\nBF\t0\n',1)==Frame(b'P\tdata\n',False)
+    assert decode(b'BF\t1\n',1).recently_bandaged is True
+    assert decode(b'P\tdata\n',1).recently_bandaged is None
+    with pytest.raises(TelemetryError):
+        decode(b'BF\t0\nBF\t1\n',1)
