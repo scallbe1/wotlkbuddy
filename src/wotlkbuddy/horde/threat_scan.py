@@ -13,6 +13,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.horde.elite_avoidance import (reject_patrol_corridor,
     reject_selected_threat, hard_pack_rejection, patrol_relevant)
+from wotlkbuddy.horde.elite_evacuation import patrol_scan_gate
 from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.horde.defense import defend_against_aggro
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -520,7 +521,7 @@ def scan_and_clear_hostiles(
             lambda mob:corridor_relevant(mob,origin,path_ahead) or patrol_relevant(state.player,mob,origin))
         if state.player.in_combat:
             return defend(state)
-        if reject_unsafe_corridor(driver,state.player,enemies,unknown,origin,path_ahead,log,map_id=map_id):
+        if patrol_scan_gate(driver,state.player,enemies,unknown,origin,path_ahead,log,map_id=map_id):
             return finish(state)
         if safe_departure(driver,origin,path_ahead,enemies,unknown):
             log('Verified retreat corridor increases hostile separation; continuing with reactive defense')

@@ -75,12 +75,17 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
     from wotlkbuddy.horde.hunt_navigation import navigate_hunt
 
     def navigate(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None, preserve_approach=False) -> ClientTelemetry:
-        result = navigate_hunt(
-            s, dest, camp_transit=camp_transit, approach_path=approach_path, preserve_approach=preserve_approach,
-            pid=pid, guid=guid, quest_id=quest_id,
-            capture=capture, driver=driver, nav=nav, world_position=world_position,
-            guard=guard, fresh=fresh, travel=travel, max_seconds=max_seconds,
-            now=now, started=started, log=log)
+        def run(current,point,**options):
+            return navigate_hunt(current,point,pid=pid,guid=guid,quest_id=quest_id,
+                capture=capture,driver=driver,nav=nav,world_position=world_position,
+                guard=guard,fresh=fresh,travel=travel,max_seconds=max_seconds,
+                now=now,started=started,log=log,**options)
+        from wotlkbuddy.horde.elite_evacuation import hunt_move_with_evacuation
+        result=hunt_move_with_evacuation(s,driver=driver,nav=nav,capture=capture,
+            guard=guard,world_position=world_position,log=log,anchors=routes.terrain.anchors,
+            move=lambda current:run(current,dest,camp_transit=camp_transit,
+                approach_path=approach_path,preserve_approach=preserve_approach),
+            escape_move=lambda current,path:run(current,path[-1],approach_path=path))
         if (getattr(driver,'awareness',None) is not None and not result.player.in_combat
                 and not result.player.dead and routes.terrain.failures==0):
             routes.terrain.remember(world_position(result)[1])
