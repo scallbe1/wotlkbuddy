@@ -54,6 +54,21 @@ def corner_arrival_yards(path,index,default,*,ghost_only=False,log=lambda _:None
     return .8
 
 
+def forward_hold_duration(distance, arrival, *, cautious, ghost_only,
+                          continuous_forward, has_threat_scan):
+    """Keep exact approaches conservative; use longer holds on clear legs."""
+    precise = cautious or arrival < 1.0
+    minimum = .10 if ghost_only else (.08 if arrival < 1.0 else .18)
+    if precise:
+        cap = .25
+    elif continuous_forward:
+        cap = .85 if has_threat_scan else 1.2
+    else:
+        cap = .45
+    fraction = .90 if continuous_forward and has_threat_scan and not precise and not ghost_only else .75
+    return min(cap, max(minimum, fraction*(distance-arrival)/(11. if ghost_only else 8.)))
+
+
 def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
                      guard, turn_rate, right_sign, pulse, sample, checked, cautious,
                      on_threat, continuous_forward, ghost_only, fast_observe,
@@ -107,10 +122,9 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
             # Use a conservative observed walking speed budget of
             # 8 yards/s and stop with a safety margin; this does NOT
             # assume the player will move exactly that far.
-            forward_duration = min(
-                0.25 if cautious else ((0.60 if on_threat is not None else 1.20) if continuous_forward else 0.45),
-                max(0.10 if ghost_only else (0.08 if arrival_yards<1.0 else 0.18),
-                     0.75*(dxy-arrival_yards)/(11.0 if ghost_only else 8.0)))
+            forward_duration = forward_hold_duration(
+                dxy,arrival_yards,cautious=cautious,ghost_only=ghost_only,
+                continuous_forward=continuous_forward,has_threat_scan=on_threat is not None)
             burst=None
             if (continuous_forward and not cautious and not ghost_only and
                     fast_observe is not None and dxy>5 and abs(delta)<=.24):
