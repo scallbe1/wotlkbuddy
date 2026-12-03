@@ -130,3 +130,44 @@ def test_projection_beyond_bound_reports_distant_marker():
         resolve_lua_corpse(far, pos, nav=Mock())
     assert caught.value.map_id == 0
     assert hypot(caught.value.x - pos.x, caught.value.y - pos.y) > 800
+
+
+def test_resolver_retains_exact_reclaim_route_for_navigation():
+    from wotlkbuddy.horde.death_recovery import choose_corpse_approach
+    from wotlkbuddy.live.lua_corpse_position import ResolvedCorpse
+    from math import atan2,cos,sin
+    state,pos,body=setup_marker()
+    angle=atan2(pos.y-body.y,pos.x-body.x)
+    ring=Vec3(body.x+28*cos(angle),body.y+28*sin(angle),body.z+5)
+    nav=Mock()
+    def nearest(m,q):
+        if Vec3(q.x,q.y,body.z).distance_to(body)<3:
+            return body
+        if ring.distance_to(q)<=6:
+            return ring
+        return None
+    nav.nearest_point.side_effect=nearest
+    nav.find_path.side_effect=lambda m,a,b: [a,ring] if b==ring else []
+    resolved=resolve_lua_corpse(state,pos,nav=nav)
+    assert isinstance(resolved,ResolvedCorpse)
+    assert tuple(resolved)==pytest.approx((0,body.x,body.y,body.z))
+    assert resolved.approaches[0][-1].distance_to(ring)<.001
+    nav.reset_mock()
+    # This is the only reachable endpoint; the old 33-yard search cannot
+    # reproduce it. Retain the verified path, not just the inferred body Z.
+    chosen=choose_corpse_approach(nav,0,pos,body,observe=lambda:(state,pos),
+        sleep=lambda _:None,log=lambda _:None,approaches=resolved.approaches)
+    assert chosen==resolved.approaches[0]
+    nav.find_path.assert_not_called()
+
+
+def test_reclaim_route_from_stale_start_is_not_reused():
+    from wotlkbuddy.horde.death_recovery import choose_corpse_approach
+    state,pos,body=setup_marker()
+    old=Vec3(pos.x+20,pos.y,pos.z)
+    nav=Mock()
+    nav.find_path.return_value=[pos.position,body]
+    chosen=choose_corpse_approach(nav,0,pos,body,observe=lambda:(state,pos),
+        sleep=lambda _:None,log=lambda _:None,approaches=((old,body),))
+    assert chosen[0]==pos.position
+    nav.find_path.assert_called()
