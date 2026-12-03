@@ -1,0 +1,3 @@
+# Ghost recovery in steep terrain
+
+The first local stage can reach a ledge even though no onward route reduces distance to the corpse. After the original forward search fails, search a bounded set of lateral, backward and alternate-elevation mesh destinations. Require complete validated routes and, for non-progress staging, a verified second route with net progress toward the corpse. No direct cliff drops or speculative straight-line movement are authorized. Each traversed route still uses existing ghost movement guards. An exhausted search raises a typed terminal recovery error instead of repeating identical recovery queries every cycle. Manual repositioning may still be necessary if navmesh data is missing or no verified route exists.

@@ -7,6 +7,10 @@ from wotlkbuddy.live.lua_corpse_position import (
 from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
 
 
+class GhostRouteExhausted(LiveControlError):
+    """No verified onward route within the bounded terrain search."""
+
+
 def remaining(point,marker):
     return hypot(point.x-marker.x,point.y-marker.y)
 
@@ -43,6 +47,52 @@ def staged_ghost_path(nav,origin,marker,*,supervise,visited=()):
     return None
 
 
+def verified_local_path(nav,map_id,origin,point):
+    """Require complete local geometry, never walk a partial route."""
+    raw=nav.find_path(map_id,origin,point)
+    if not raw or raw[0].distance_to(origin)>2 or raw[-1].distance_to(point)>2:
+        return None
+    try:
+        return validate_nav_path(raw,origin,point,max_distance=300,max_step=9)
+    except LiveControlError:
+        return None
+
+
+def switchback_ghost_path(nav,origin,marker,*,supervise,visited=()):
+    """Find a verified two-leg bypass, allowing the first leg to go away.
+
+    Look ahead before moving: a lateral or backward destination must have
+    a separately validated continuation making net progress toward the body.
+    """
+    distance=remaining(origin,marker)
+    heading=atan2(marker.y-origin.y,marker.x-origin.x)
+    for radius in (25.,60.,110.):
+        for offset in (pi/2,-pi/2,3*pi/4,-3*pi/4,pi,0.,pi/4,-pi/4):
+            angle=heading+offset
+            for dz in (0.,-25.,25.,-60.,60.):
+                supervise()
+                desired=Vec3(origin.x+radius*cos(angle),origin.y+radius*sin(angle),origin.z+dz)
+                point=projected_surface(nav,marker.map_id,desired)
+                if (point is None or abs(point.z-desired.z)>12 or point.distance_to(origin)<12
+                        or any(point.distance_to(p)<10 for p in visited)):
+                    continue
+                first=verified_local_path(nav,marker.map_id,origin,point)
+                if first is None:
+                    continue
+                if distance-remaining(point,marker)>=15:
+                    return first
+                # Search the other side of this staging point without walking
+                # there yet. Cap the nested search to 75 projected positions.
+                second=staged_ghost_path(nav,point,marker,supervise=supervise,
+                                         visited=(*visited,origin,point))
+                if second is None or distance-remaining(second[-1],marker)<15:
+                    continue
+                if any(p.distance_to(origin)<5 for p in second[1:]):
+                    continue
+                return first+second[1:]
+    return None
+
+
 def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                                fast_observe=None,travel=follow_world_path):
     """Move only as a verified ghost and retry marker resolution after each leg."""
@@ -71,14 +121,20 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                 raise LiveControlError('Lua corpse marker changed during staged ghost recovery') from exc
             marker=exc
             distance=remaining(position.position,marker)
-            if stage==12 or distance<=55:
+            if distance<=55:
                 raise
+            if stage==12:
+                raise GhostRouteExhausted('Ghost transit stage budget exhausted; reposition the ghost on a reachable road and relaunch') from exc
             path=staged_ghost_path(nav,position.position,marker,
                                    supervise=supervise,visited=visited)
             if path is None:
-                log('No complete local ghost route toward marker; no movement authorized')
-                raise
-        visited.append(path[-1])
+                log('Forward ghost route unavailable; searching verified lateral/backward switchbacks and alternate elevations')
+                path=switchback_ghost_path(nav,position.position,marker,
+                    supervise=supervise,visited=visited)
+                if path is None:
+                    raise GhostRouteExhausted('No verified ghost route after forward and switchback searches; reposition the ghost on a reachable road and relaunch') from exc
+                log('Verified alternate terrain corridor; temporary movement away from corpse permitted')
+        visited.extend((position.position,path[-1]))
         log(f'Ghost transit {stage+1}/12: marker {distance:.1f}y away; '
             f'walking verified local route to ({path[-1].x:.2f},{path[-1].y:.2f},{path[-1].z:.2f})')
         _,measured=checked()
@@ -96,5 +152,5 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
             raise LiveControlError('Staged ghost navigation stopped: '+result.stopped_reason)
         _,where=checked()
         if distance-remaining(where.position,marker)<10:
-            raise LiveControlError('Staged ghost route did not make measured progress toward corpse')
+            raise GhostRouteExhausted('Staged ghost route made no measured progress; reposition the ghost on a reachable road and relaunch')
     raise LiveControlError('Staged ghost recovery budget exhausted')

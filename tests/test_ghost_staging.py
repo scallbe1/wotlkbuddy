@@ -75,3 +75,38 @@ def test_distant_marker_walks_the_ghost_closer_instead_of_aborting(monkeypatch):
         supervise=lambda:None,travel=walk)
     assert result==(0,marker.x,marker.y,30.0)
     assert len(walks)>=2
+
+
+def test_switchback_can_go_sideways_before_approaching_corpse():
+    origin=Vec3(0,0,100)
+    marker=CorpseSurfaceUnavailable(0,700,0)
+    side=Vec3(0,25,100)
+    end=Vec3(140,20,85)
+    def nearest(m,p):
+        if p.distance_to(side)<3:
+            return side
+        if p.distance_to(end)<10:
+            return end
+        return None
+    def route(m,a,b):
+        if a.distance_to(origin)<1 and b==side:
+            return [a,b]
+        if a==side and b==end:
+            return [a,b]
+        return []
+    nav=NS(nearest_point=nearest,find_path=route)
+    assert ghost_staging.staged_ghost_path(nav,origin,marker,supervise=lambda:None) is None
+    path=ghost_staging.switchback_ghost_path(nav,origin,marker,supervise=lambda:None)
+    assert path is not None and side in path and path[-1]==end
+
+
+def test_exhausted_ghost_search_is_not_replayed_by_supervisor():
+    from wotlkbuddy.horde.session_supervisor import explicit_stop
+    assert explicit_stop(ghost_staging.GhostRouteExhausted('No verified ghost route'))
+
+
+def test_switchback_does_not_walk_to_another_dead_end():
+    origin=Vec3(0,0,100)
+    marker=CorpseSurfaceUnavailable(0,700,0)
+    nav=NS(nearest_point=lambda m,p:p,find_path=lambda m,a,b:[a,b] if a==origin and abs(b.x)<2 else [])
+    assert ghost_staging.switchback_ghost_path(nav,origin,marker,supervise=lambda:None) is None

@@ -73,9 +73,10 @@ def observe_owner(*,identity,capture,keyboard,expired,sleep,attempts=20,stop_on_
 
 def explicit_stop(exc):
     """Legacy input guards can report Escape after the physical key is released."""
+    from wotlkbuddy.horde.ghost_staging import GhostRouteExhausted
     message=str(exc).lower()
     return ('escape pressed' in message and 'or ' not in message
-            or isinstance(exc,(SessionIdentityChanged,SessionFocusLost)))
+            or isinstance(exc,(SessionIdentityChanged,SessionFocusLost,GhostRouteExhausted)))
 
 
 def supervise_interruption(session,exc,cycle,*,capture,keyboard,sleep):
