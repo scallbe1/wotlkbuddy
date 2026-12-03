@@ -207,10 +207,13 @@ def delivery_timeout(sample,driver,origin,destination,reason,log):
     raise DeliverySliceExpired(reason+'; delivery made verified progress, resume completed quest next cycle')
 
 
+from wotlkbuddy.horde.delivery_egress import object_egress_legs, object_egress, travel_with_egress
+
+
 def travel_delivery_slice(travel,driver,origin,destination,log,segment,**kwargs):
     """Recognize only the exact world navigation deadline, not arbitrary failures."""
     try:
-        result=travel(segment,**kwargs)
+        result=travel_with_egress(travel,driver,segment,**kwargs)
     except LiveControlError as exc:
         if str(exc)!='World navigation time limit reached':
             raise
@@ -298,7 +301,7 @@ def return_and_turnin(
             path, world.position, destination, max_step=18.0,
             max_distance=MAX_DELIVERY_PATH)
         route_length=sum(a.distance_to(b) for a,b in zip(waypoints,waypoints[1:]))
-        legs=delivery_legs(waypoints)
+        legs=object_egress_legs(profile,quest_id,world.position,waypoints)
         log(f'NPC return path verified: {len(waypoints)-1} short legs, '
             f'{route_length:.1f}y over {len(legs)} travel segment(s)')
         kb = getattr(driver, 'keyboard', driver)
@@ -341,7 +344,7 @@ def return_and_turnin(
                     f'({leg[-1].x:.2f},{leg[-1].y:.2f},{leg[-1].z:.2f}); '
                     f'final NPC {step.npc_name}')
                 result=travel_delivery_slice(travel,driver,world.position,destination,log,
-                    segment,sample=sample,keyboard=kb,
+                    segment,close_egress=object_egress(profile,quest_id,measured.position),sample=sample,keyboard=kb,
                     stop_requested=driver.emergency_stop_requested,
                     expected_quest_id=quest_id,expected_map_id=world.map_id,
                     max_seconds=min(600,remaining),
@@ -397,7 +400,7 @@ def return_and_turnin(
                         raise
                     except (RuntimeError,OSError,ValueError,TimeoutError) as exc:
                         raise LiveControlError(f'Cannot re-anchor delivery on measured floor: {exc}') from exc
-                    pending=list(delivery_legs(rebuilt))
+                    pending=list(object_egress_legs(profile,quest_id,measured.position,rebuilt))
                     if not pending:
                         raise LiveControlError('No verified remaining delivery route')
                     index=0
