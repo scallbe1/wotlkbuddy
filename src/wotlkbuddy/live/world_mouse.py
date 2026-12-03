@@ -95,6 +95,24 @@ class WorldObjectMouse:
         if not self._user32.SetCursorPos(px,py):
             raise LiveControlError('Could not move cursor to game world')
 
+    def steer_relative(self, pixels: int, *, guard) -> None:
+        """Experimental bounded right-drag; never issue forward movement."""
+        if type(pixels) is not int or not 4 <= abs(pixels) <= 32:
+            raise ValueError('Mouse steering probe requires 4..32 horizontal pixels')
+        guard()
+        self.move(.5, .5)
+        guard()
+        self._client()
+        u = self._user32
+        u.mouse_event(0x0008,0,0,0,0)
+        try:
+            guard()
+            u.mouse_event(0x0001,pixels,0,0,0)
+            real_sleep(.06)
+            guard()
+        finally:
+            u.mouse_event(0x0010,0,0,0,0)
+
     def right_click(self) -> None:
         """Click at last probed position; caller already verified GO hover."""
         self._click(left=False)
