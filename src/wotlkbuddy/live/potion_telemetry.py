@@ -47,7 +47,7 @@ def parse_potion_rows(rows):
                 raise ValueError('Invalid potion header')
             header=tuple(map(int,parts[1:]))
         elif header is None or len(parts)!=7 or parts[-1] not in ('0','1'):
-            raise ValueError('Invalid potion observation')
+            raise ValueError(f'Invalid potion observation: {parts[0]!r}, header seen={header is not None}, fields={len(parts)}, flag={parts[-1][:24]!r}')
         elif parts[0]=='PB':
             bag,slot,item,qty,level,ready=map(int,parts[1:])
             if (not 0<=bag<=4 or not 1<=slot<=36 or item not in IDS or not 1<=qty<=200
@@ -65,9 +65,18 @@ def parse_potion_rows(rows):
     return PotionObservation(*(bool(v) for v in header[:3]),tuple(stacks.values()),tuple(offers.values()))
 
 
+def report_invalid_potions(reason, sample):
+    from wotlkbuddy.live.console_log import log_console
+    # repr escapes control characters; keep diagnostic output bounded.
+    log_console('Warning: potion telemetry rejected; potion use and procurement disabled for this frame: '
+                +repr(reason[:180])+'; sample='+repr(sample)[:320])
+
+
 def with_potion_status(decode):
+    warned=False
     @wraps(decode)
     def wrapped(data,sequence):
+        nonlocal warned
         prefixes=(b'PH\t',b'PB\t',b'PV\t')
         lines=data.splitlines(keepends=True)
         rows=[line for line in lines if line.startswith(prefixes)]
@@ -76,8 +85,12 @@ def with_potion_status(decode):
         try:
             observation=parse_potion_rows([row.decode('utf-8').rstrip('\r\n') for row in rows])
         except (ValueError,UnicodeError) as exc:
-            from wotlkbuddy.live.codec import TelemetryError
-            raise TelemetryError(str(exc)) from exc
+            # This optional extension is atomic. Never trust its partial rows
+            # or fall back to a legacy slot after a malformed modern block.
+            if not warned:
+                report_invalid_potions(str(exc), tuple(rows[:3]))
+                warned=True
+            observation=PotionObservation(False,False,False,(),())
         core=b''.join(line for line in lines if not line.startswith(prefixes))
         return replace(decode(core,sequence),potion_inventory=observation)
     return wrapped
