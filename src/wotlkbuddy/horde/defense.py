@@ -63,7 +63,9 @@ def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,tar
             return state,False
         if controlled_focus or (not protected_control_target(state,driver) and
                 (verified_attacker(state) or fleeing_target(state,target_guid,target_entry))):
-            return state,True
+            from wotlkbuddy.horde.emergency_disengage import disengage_if_overmatched
+            state,escaping=disengage_if_overmatched(state,driver=driver,fresh=fresh,log=log)
+            return state,not escaping
         if attempt==max_acquire:
             raise CombatInterrupted('Aggro persists but no exact living attacker could be verified')
         driver.chat('/targetenemy')
