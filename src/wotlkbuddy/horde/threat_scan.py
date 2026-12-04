@@ -255,13 +255,17 @@ def verify_turned_target(state,guid,entry):
             f'reaction={getattr(target,"reaction",None)}')
 
 
+def corridor_pack(enemies,pack_positions,origin):
+    return tuple(e for e in enemies if e.position in pack_positions or
+                 (origin is not None and e.position.distance_to(origin)<=24.))
+
+
 def weaker_corridor(state,enemies,unknown,pack_positions,driver=None,*,origin=None):
     """Use live levels and HP rather than geometry alone to assess a small pack."""
     from wotlkbuddy.horde.encounter import manageable_corridor_budget
     from wotlkbuddy.combat.crowd_control import is_caster
     # Count nearby possible arrivals even when they are outside the walking corridor.
-    pack=tuple(e for e in enemies if e.position in pack_positions or
-               (origin is not None and e.position.distance_to(origin)<=24.))
+    pack=corridor_pack(enemies,pack_positions,origin)
     from wotlkbuddy.horde.objective_clearance import objective_pair_budget
     if (getattr(driver,'objective_clearance_active',False) is True
             and objective_pair_budget(state,pack,unknown)):
@@ -473,6 +477,67 @@ def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
     return candidates,blocked_nearby,pack_positions
 
 
+def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fresh,
+                               blocked,detection_yards,corridor_yards,direct_path_clear,log):
+    """Keep the current route while recovering or observing a patrol at a bend."""
+    from wotlkbuddy.horde.encounter import weak_approach_strength
+    from wotlkbuddy.combat.crowd_control import is_caster
+    origin=position.position
+    relevant=lambda mob:corridor_relevant(mob,origin,path_ahead) or patrol_relevant(state.player,mob,origin)
+    previous={}
+    rested=False
+    watching=False
+    for sample in range(6):
+        state,enemies,unknown=(awareness.survey(state,position,relevant) if sample==0
+                               else awareness.survey(state,position,relevant,probe=False))
+        if state.player.in_combat or patrol_scan_gate(driver,state.player,enemies,unknown,
+                origin,path_ahead,log,map_id=position.map_id):
+            return state,enemies,unknown,[],[],[],True
+        if safe_departure(driver,origin,path_ahead,enemies,unknown):
+            log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
+            return state,enemies,unknown,[],[],[],True
+        candidates,behind,points=spatial_corridor_candidates(enemies,origin,path_ahead,
+            blocked=blocked,detection_yards=detection_yards,corridor_yards=corridor_yards,
+            direct_path_clear=direct_path_clear,log=log)
+        pack=corridor_pack(enemies,points,origin)
+        manageable=(not unknown and not any(is_caster(e) for e in pack)
+                     and weak_approach_strength(state.player,pack))
+        recover=getattr(driver,'recover_corridor_resources',None)
+        if manageable and (candidates or behind) and callable(recover) and not weaker_corridor(
+                state,enemies,unknown,points,driver,origin=origin):
+            if rested or sample>=5:
+                raise LiveControlError('Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective')
+            log('Manageable guards at current route: restoring health and mana here before advancing')
+            state=recover(state)
+            rested=True
+            previous={}
+            if state.player.in_combat:
+                return state,enemies,unknown,[],[],[],True
+            state=fresh(state)
+            continue
+        # Only watch when the actual route is blocked by geometry and the
+        # player is pursuing an objective. No indefinite wait for static mobs.
+        if (candidates or not behind or not manageable or
+                not getattr(driver,'active_quest_entries',()) or sample>=5):
+            break
+        measured=getattr(driver,'combat_position',None)
+        if not callable(measured):
+            break
+        current={e.guid:e.position for e in pack}
+        moving=any(g in previous and p.distance_to(previous[g])>.75 for g,p in current.items())
+        if previous and not moving and not watching:
+            break
+        if moving and not watching:
+            log('Live guard patrol moving at bend; watching for a ranged pull before advancing')
+            watching=True
+        previous=current
+        state=fresh(state,.65)
+        where=measured(state)
+        if where.map_id!=position.map_id or where.position.distance_to(origin)>.75:
+            raise LiveControlError('Unsafe encounter: independent pull window changed; reobserve')
+    return state,enemies,unknown,candidates,behind,points,False
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -558,18 +623,12 @@ def scan_and_clear_hostiles(
     awareness=getattr(driver,'awareness',None)
     if awareness is not None:
         origin=player_position.position
-        state,enemies,unknown=awareness.survey(state,player_position,
-            lambda mob:corridor_relevant(mob,origin,path_ahead) or patrol_relevant(state.player,mob,origin))
-        if state.player.in_combat:
-            return defend(state)
-        if patrol_scan_gate(driver,state.player,enemies,unknown,origin,path_ahead,log,map_id=map_id):
+        state,enemies,unknown,candidates,blocked_nearby,pack_positions,stop=local_corridor_observation(
+            state,player_position,path_ahead,driver=driver,awareness=awareness,fresh=fresh,
+            blocked=blocked,detection_yards=detection_yards,corridor_yards=corridor_yards,
+            direct_path_clear=direct_path_clear,log=log)
+        if stop:
             return finish(state)
-        if safe_departure(driver,origin,path_ahead,enemies,unknown):
-            log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
-            return finish(state)
-        candidates,blocked_nearby,pack_positions=spatial_corridor_candidates(
-            enemies,origin,path_ahead,blocked=blocked,detection_yards=detection_yards,
-            corridor_yards=corridor_yards,direct_path_clear=direct_path_clear,log=log)
     else:
         for _ in range(max_targets):
             if state.player.in_combat:

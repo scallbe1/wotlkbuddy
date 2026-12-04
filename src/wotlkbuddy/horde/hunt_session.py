@@ -53,6 +53,7 @@ def wire_hunt_navigation(telemetry, routes, *, pid, nav, world_position, travel)
     from wotlkbuddy.horde.hunt_navigation import navigate_hunt
     from wotlkbuddy.horde.elite_evacuation import hunt_move_with_evacuation
     driver=telemetry.driver
+    driver.recover_corridor_resources=lambda state:telemetry.rest(state,full=True)
 
     def run(current,dest,**options):
         return navigate_hunt(current,dest,pid=pid,guid=telemetry.guid,quest_id=telemetry.quest_id,
