@@ -385,6 +385,43 @@ def approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,
     return PullPlan(True,pack,'trivial full-census combat budget')
 
 
+def direct_pull_neighbors(chosen,enemies,origin):
+    """Estimate direct arrivals, not recursively linked neighbors of neighbors."""
+    return (chosen,*(m for m in enemies if m.guid!=chosen.guid and
+        (m.position.distance_to(origin)<=15 or
+         (abs(m.position.z-chosen.position.z)<=6 and
+          hypot(m.position.x-chosen.position.x,m.position.y-chosen.position.y)<=13))))
+
+
+def approved_direct_weak_corridor(state,chosen,enemies,unknown,driver,position,log):
+    """Bound a weak corridor pull by direct exposure; handle actual adds reactively."""
+    from wotlkbuddy.combat.crowd_control import exact_hostile
+    from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
+    player,resources=state.player,state.resources
+    if (getattr(driver,'assessing_travel_corridor',False) is not True
+            or unknown or len(enemies)<4 or resources is None
+            or player.dead or player.in_combat or getattr(state,'current_cast_remaining_ms',0)
+            or not exact_hostile(state,chosen) or chosen.classification!='normal'
+            or chosen.level is None or chosen.level>player.level-6
+            or not any(e.guid==chosen.guid for e in enemies)
+            or player.health<.95*player.max_health or resources.mana<.80*resources.max_mana):
+        return None
+    # Only narrow the estimate when every observed hostile is substantially
+    # weaker. Preserve conservative handling of strong or exceptional chains.
+    census=tuple(chosen if e.guid==chosen.guid else e for e in enemies)
+    if not all(m.classification in ('normal','unknown') and m.level is not None
+               and 0<m.level<=player.level-5 and 0<m.health<=.85*player.max_health
+               and not unwinnable_enemy(player,m) for m in census):
+        return None
+    pack=direct_pull_neighbors(chosen,census,position.position)
+    if len(pack)>4 or sum(m.health for m in pack)>2.5*player.max_health:
+        return None
+    log(f'Encounter: PULL exact weak corridor target {chosen.entry} {chosen.guid}; '
+        f'{len(pack)} direct potential attackers, {len(census)} observed hostiles; '
+        'not treating proximity chains as confirmed linked aggro')
+    return PullPlan(True,pack,'bounded direct weak corridor exposure')
+
+
 def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                         player_position,target_position,quest_entries,log,sleep):
     """Assess exact spatial targets and independent pull windows."""
@@ -419,6 +456,9 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
     trivial=approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,log)
     if trivial is not None:
         return state,trivial
+    direct=approved_direct_weak_corridor(state,chosen,enemies,unknown,driver,position,log)
+    if direct is not None:
+        return state,direct
     # An actual quest target is worth engaging when even all nearby adds
     # fit the combat budget. Keep patrol-first timing for corridor guards.
     if chosen.entry in quest_entries:
