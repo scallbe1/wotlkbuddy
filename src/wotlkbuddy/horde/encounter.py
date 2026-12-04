@@ -300,17 +300,15 @@ def approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log
     """Authorize a manageable full census without requiring isolation."""
     from wotlkbuddy.combat.crowd_control import exact_hostile
     objective=chosen.entry in quest_entries
-    if (not pull_is_required(driver,chosen,quest_entries)
-            or unknown or state.player.in_combat or state.player.dead
-            or chosen.classification!='normal'
-            or getattr(state,'current_cast_remaining_ms',0)
-            or not pull_is_required(driver,chosen,quest_entries)
+    if (len(enemies)!=3 or unknown
+            or not any(e.guid==chosen.guid for e in enemies)
             or not exact_hostile(state,chosen)
-            or not any(e.guid==chosen.guid for e in enemies)):
+            or not pull_is_required(driver,chosen,quest_entries)
+            or state.player.in_combat or state.player.dead
+            or chosen.classification!='normal'
+            or getattr(state,'current_cast_remaining_ms',0)):
         return None
     pack=tuple(chosen if e.guid==chosen.guid else e for e in enemies)
-    if len(pack)!=3:
-        return None
     plan=PullPlan(True,pack,'three substantially weaker ordinary enemies')
     if not (manageable_melee_trio(state.player,state.resources,pack)
             or (objective and decisive_weaker_pull(state,plan,chosen,driver,quest_entries))):
