@@ -33,6 +33,29 @@ def target_height_reachable(nav, where, target):
         return False
 
 
+def lower_floor_approach_prefix(nav,where,target):
+    """Walk toward a connected target floor, not toward a projected ranged circle."""
+    origin=where.position
+    if nav is None or abs(origin.z-target.z)<=8:
+        return None
+    try:
+        raw=nav.find_path(where.map_id,origin,target)
+        if (not raw or raw[0].distance_to(origin)>2.5
+                or raw[-1].distance_to(target)>2.5):
+            return None
+        path=validate_nav_path(raw,origin,target,max_distance=100,max_step=5)
+        prefix=[path[0]]
+        length=0.
+        for point in path[1:]:
+            length+=prefix[-1].distance_to(point)
+            prefix.append(point)
+            if length>=10:
+                break
+        return tuple(prefix) if prefix[-1].distance_to(origin)>3 else None
+    except (OSError,ValueError,RuntimeError,TimeoutError,TypeError,AttributeError):
+        return None
+
+
 def alternate_floor_points(nav,where,center,visited,hazards,check):
     """Sample alternate ranged approaches on both measured and spawn floors.
 
