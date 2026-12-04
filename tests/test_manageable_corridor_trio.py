@@ -287,3 +287,59 @@ def test_camera_probe_requires_exact_live_hover_before_click():
     assert hover_acquire_guard(aware,state,guard.guid,guard.entry).player.target_guid==guard.guid
     mouse.orbit_view.assert_called_once_with(80)
     mouse.left_click.assert_called_once()
+
+
+def trivial_bonecaster_scenario():
+    state,enemies=scenario()
+    pack=tuple(replace(enemies[i%3],guid=f'bonecaster{i}',entry=1522,
+                       name='Darkeye Bonecaster',level=7,health=126,
+                       position=Vec3(24,i*2,0),
+                       classification='normal' if i==0 else 'unknown')
+               for i in range(4))
+    chosen=pack[0]
+    state.player.target_guid=chosen.guid
+    state.player.target_name=chosen.name
+    state.combat_target.entry_id=chosen.entry
+    state.combat_target.level=chosen.level
+    state.combat_target.health=chosen.health
+    state.resources.mana=673
+    return state,pack
+
+
+def test_trivial_corridor_casters_engage_without_patrol_wait(monkeypatch):
+    from wotlkbuddy.horde import pull_windows
+    state,pack=trivial_bonecaster_scenario()
+    def unexpected(*a,**kw):
+        pytest.fail('Trivial census must not enter patrol isolation loop')
+    monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)
+    where=NS(map_id=0,position=Vec3(0,0,0))
+    awareness=NS(survey=lambda *a,**kw:(state,pack,()),acquire=lambda *a:state)
+    _,plan=survey_spatial_pull(initial=state,driver=NS(assessing_travel_corridor=True),
+        awareness=awareness,position=where,chosen_guid=pack[0].guid,
+        player_position=lambda s:where,target_position=lambda s:pack[0].position,
+        quest_entries=(1658,),log=lambda _:None,sleep=unexpected)
+    assert plan.allowed and plan.enemies==pack
+
+
+@pytest.mark.parametrize('changes',[{'classification':'elite'},{'level':12},
+                                    {'level':None},{'health':500}])
+def test_trivial_corridor_budget_rejects_dangerous_add(changes):
+    from wotlkbuddy.horde.encounter import approved_trivial_corridor
+    state,pack=trivial_bonecaster_scenario()
+    pack=(*pack[:-1],replace(pack[-1],**changes))
+    assert approved_trivial_corridor(state,pack[0],pack,(),
+        NS(assessing_travel_corridor=True),(),lambda _:None) is None
+
+
+def test_trivial_corridor_budget_rejects_low_resources_unknowns_and_extra_adds():
+    from wotlkbuddy.horde.encounter import approved_trivial_corridor
+    state,pack=trivial_bonecaster_scenario()
+    def approve(enemies=pack,unknown=()):
+        return approved_trivial_corridor(state,pack[0],enemies,unknown,
+            NS(assessing_travel_corridor=True),(),lambda _:None)
+    assert approve() is not None
+    assert approve(unknown=(object(),)) is None
+    assert approve((*pack,replace(pack[-1],guid='fifth'))) is None
+    assert approve(tuple(replace(e,health=180) if i else e for i,e in enumerate(pack))) is None
+    state.resources.mana=400
+    assert approve() is None
