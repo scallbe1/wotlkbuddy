@@ -50,15 +50,16 @@ class HuntServices:
 
 def wire_hunt_navigation(telemetry, routes, *, pid, nav, world_position, travel):
     """Bind navigation, patrol evacuation and measured terrain history."""
-    from functools import partial
     from wotlkbuddy.horde.hunt_navigation import navigate_hunt
     from wotlkbuddy.horde.elite_evacuation import hunt_move_with_evacuation
     driver=telemetry.driver
-    run=partial(navigate_hunt,pid=pid,guid=telemetry.guid,quest_id=telemetry.quest_id,
-        capture=telemetry.capture,driver=driver,nav=nav,world_position=world_position,
-        guard=telemetry.guard,fresh=telemetry.fresh,travel=travel,
-        max_seconds=telemetry.max_seconds,now=telemetry.now,started=telemetry.started,
-        log=telemetry.log)
+
+    def run(current,dest,**options):
+        return navigate_hunt(current,dest,pid=pid,guid=telemetry.guid,quest_id=telemetry.quest_id,
+            capture=telemetry.capture,driver=driver,nav=nav,world_position=world_position,
+            guard=telemetry.guard,fresh=telemetry.fresh,travel=travel,
+            max_seconds=telemetry.max_seconds,now=telemetry.now,started=telemetry.started,
+            log=telemetry.log,**options)
 
     def navigate(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None, preserve_approach=False) -> ClientTelemetry:
         result=hunt_move_with_evacuation(s,driver=driver,nav=nav,capture=telemetry.capture,
