@@ -95,10 +95,8 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
     from wotlkbuddy.live.control import LiveControlError
     from wotlkbuddy.live.world_position import verified_live_position, verified_nearby_creatures, fast_ghost_position
     from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase, resolve_creature_spawns
-    from wotlkbuddy.horde.sustain import maintain_mage_supplies
-    from wotlkbuddy.horde.resurrection_site import nearby_threats, plan_rest_site
+    from wotlkbuddy.horde.resurrection_site import plan_rest_site
     from wotlkbuddy.horde.ghost_scout import GhostScout
-    from wotlkbuddy.live.world_travel import follow_world_path
     from wotlkbuddy.horde.ranged_pull import face_target_in_place
     from wotlkbuddy.live.world_position import verified_target_position
     from wotlkbuddy.navigation.proxy import NavigationProxy
@@ -135,6 +133,8 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
             return {'status':'combat_cleared','character_guid':first.player.guid}
     from wotlkbuddy.horde.combat_awareness import clear_dead_encounter
     clear_dead_encounter(args,first)
+    if first.death_state is not None and not first.death_state.ghost:
+        args._ghost_waypoint_recovery=None
     log_console('Verified death; starting corpse recovery')
     if not args.nav_dll or not args.python32:
         raise ValueError('Corpse recovery needs --nav-dll and --python32')
@@ -166,6 +166,7 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
             log('No pre-reclaim retreat confirmed; will reassess immediately after resurrection')
 
     def restore(state):
+        args._ghost_waypoint_recovery=None
         driver.face_combat_target = lambda s: face_target_in_place(
             s,capture=cap,driver=driver,
             player_position=lambda s: verified_live_position(s,pid=pid)[1],

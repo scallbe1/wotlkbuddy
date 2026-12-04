@@ -74,7 +74,7 @@ def test_distant_marker_walks_the_ghost_closer_instead_of_aborting(monkeypatch):
         sample=lambda:(state,current[0]),driver=Mock(),log=lambda _:None,
         supervise=lambda:None,travel=walk)
     assert result==(0,marker.x,marker.y,30.0)
-    assert len(walks)>=2
+    assert walks and walks[0].x>origin.x
 
 
 def test_switchback_can_go_sideways_before_approaching_corpse():
@@ -171,3 +171,26 @@ def test_captured_death_uses_existing_staging_when_initial_route_unavailable(mon
     assert tuple(result)==(0,200.,0.,30.)
     assert current[0].position==midway
     assert result.approaches and result.approaches[0][0]==midway
+
+
+def test_distant_corpse_prefix_wins_over_unrelated_npc(monkeypatch):
+    from wotlkbuddy.live.lua_corpse_position import CorpseMarkerDistant
+    state,pos,_=setup_marker()
+    origin=replace(pos,x=0.,y=0.,z=30.)
+    current=[origin]
+    marker=CorpseMarkerDistant(0,1259,0,1259)
+    def resolve(s,p,**kwargs):
+        if p.position==origin.position:
+            raise marker
+        return (0,1259.,0.,30.)
+    monkeypatch.setattr(ghost_staging,'resolve_lua_corpse',resolve)
+    nav=NS(nearest_point=lambda m,p:p,find_path=lambda m,a,b:[a,b])
+    anchors=Mock(side_effect=AssertionError('direct path must precede NPC fallback'))
+    def walk(path,**kwargs):
+        assert 190<=path[-1].x<=210 and path[-1].y==0
+        current[0]=replace(origin,x=path[-1].x)
+        return NS(stopped_reason='complete')
+    assert ghost_staging.resolve_with_ghost_staging(state,origin,nav=nav,
+        sample=lambda:(state,current[0]),driver=Mock(),log=lambda _:None,
+        supervise=lambda:None,travel=walk,anchors=anchors)==(0,1259.,0.,30.)
+    anchors.assert_not_called()
