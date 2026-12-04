@@ -332,6 +332,13 @@ def weak_bend_step(state,enemies,unknown,points,origin,path_ahead,candidates,beh
     return strength_only or (p.health>=.90*p.max_health and r.mana>=.75*r.max_mana)
 
 
+def corridor_advance_allowed(state,enemies,unknown,points,origin,path,candidates,behind,driver,log):
+    if weak_bend_step(state,enemies,unknown,points,origin,path,candidates,behind,driver):
+        log('Patrol bend: one checked forward leg, then rescan; no blocked-corridor memory')
+        return True
+    return weaker_corridor(state,enemies,unknown,points,driver,origin=origin)
+
+
 def safe_departure(driver, origin, path_ahead, enemies, unknown):
     """A retreat must increase clearance, not force a pull past a bend."""
     if getattr(driver,'hunt_travel_kind',None)!='retreat' or not path_ahead or unknown:
@@ -685,8 +692,6 @@ def scan_and_clear_hostiles(
     candidates: list[tuple[float,str,int]]=[]
     blocked_nearby = []
     pack_positions = []
-    from wotlkbuddy.horde.hunt_routes import remember_pack
-    from time import monotonic
     awareness=getattr(driver,'awareness',None)
     if awareness is not None:
         origin=player_position.position
@@ -750,11 +755,8 @@ def scan_and_clear_hostiles(
             candidates.append((distance,current_guid,target.entry_id))
             if len(candidates)>max(crowd_limit,3):
                 break
-    weak=awareness is not None and weaker_corridor(state,enemies,unknown,pack_positions,driver,origin=player_position.position)
-    if awareness is not None and weak_bend_step(state,enemies,unknown,pack_positions,player_position.position,
-            path_ahead,candidates,blocked_nearby,driver):
-        weak=True
-        log('Patrol bend: one checked forward leg, then rescan; no blocked-corridor memory')
+    weak=awareness is not None and corridor_advance_allowed(state,enemies,unknown,pack_positions,
+        player_position.position,path_ahead,candidates,blocked_nearby,driver,log)
     assess=getattr(driver,'assess_pull',None)
     candidates,corridor_count=corridor_pack_gate(candidates,blocked_nearby,
         awareness=awareness,assess=assess,enemies=enemies if awareness is not None else (),
