@@ -205,8 +205,9 @@ def test_cave_gate_retains_actual_danger_rejection(change):
             crowd_limit=2,weak=weak,driver=driver,pack_positions=positions,detection_yards=35)
 
 
-def test_logged_tomb_bend_recovers_here_and_preserves_forward_route():
-    from wotlkbuddy.horde.threat_scan import local_corridor_observation,weaker_corridor
+@pytest.mark.parametrize('step,blocked_count',[(4,1),(6,2)])
+def test_logged_tomb_bend_recovers_here_and_preserves_forward_route(step,blocked_count):
+    from wotlkbuddy.horde.threat_scan import local_corridor_observation,weaker_corridor,corridor_pack
     from unittest.mock import Mock
     state,enemies=ancestor_scenario()
     state.player.health=191
@@ -222,11 +223,14 @@ def test_logged_tomb_bend_recovers_here_and_preserves_forward_route():
     driver=NS(recover_corridor_resources=Mock(side_effect=recover))
     awareness=NS(survey=lambda *a,**k:(state,pack,()))
     result,observed,unknown,candidates,behind,points,stop=local_corridor_observation(
-        state,where,[Vec3(4,0,0)],driver=driver,awareness=awareness,
+        state,where,[Vec3(step,0,0)],driver=driver,awareness=awareness,
         fresh=lambda s,*a:s,blocked=set(),detection_yards=35,corridor_yards=12,
         direct_path_clear=lambda a,b:False,log=lambda _:None)
     driver.recover_corridor_resources.assert_called_once()
-    assert not stop and not candidates and len(behind)==2
+    # A guard outside the immediate 12y corridor still counts toward
+    # encounter strength when it is within 24y of the player.
+    assert not stop and not candidates and len(behind)==blocked_count
+    assert corridor_pack(observed,points,where.position)==pack
     assert weaker_corridor(result,observed,unknown,points,driver,origin=where.position)
     assert not getattr(driver,'dangerous_hunt_positions',[])
 
