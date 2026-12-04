@@ -165,7 +165,7 @@ def fallback_corpse_surface(nav,map_id,position,x,y,exact,*,log,supervise):
             if points:
                 reachable.append(candidate)
         if len(reachable)>1:
-            raise LiveControlError('Lua corpse marker has multiple reachable elevations; corpse floor is ambiguous')
+            raise CorpseFloorAmbiguous(map_id,x,y)
         if reachable:
             log('Corpse itself is not reachable; verified an alternate reclaim-ring route at the marker elevation')
             return resolved_reclaim(map_id,x,y,reachable[0].z,routes)
@@ -184,7 +184,7 @@ def fallback_corpse_surface(nav,map_id,position,x,y,exact,*,log,supervise):
     if not heights:
         return None
     if max(heights)-min(heights)>8:
-        raise LiveControlError('Lua corpse marker has multiple reachable elevations; corpse floor is ambiguous')
+        raise CorpseFloorAmbiguous(map_id,x,y)
     elevation=min(heights,key=lambda z:abs(z-position.z))
     log(f'Corpse marker off navmesh; reachable reclaim-ring ground found, estimated corpse Z={elevation:.2f}; live reclaim readiness required')
     return resolved_reclaim(map_id,x,y,elevation,routes)
@@ -206,6 +206,13 @@ class CorpseSurfaceUnavailable(LiveControlError):
     def __init__(self,map_id,x,y):
         super().__init__('No reachable navmesh surface at Lua corpse marker or surrounding reclaim ring')
         self.map_id,self.x,self.y=map_id,x,y
+
+
+class CorpseFloorAmbiguous(CorpseSurfaceUnavailable):
+    """Known horizontal marker, multiple reachable candidate floors."""
+    def __init__(self,map_id,x,y):
+        super().__init__(map_id,x,y)
+        self.args=('Lua corpse marker has multiple reachable elevations; corpse floor is ambiguous',)
 
 
 class CorpseMarkerDistant(LiveControlError):
@@ -259,8 +266,7 @@ def resolve_lua_corpse(state, position, *, nav, log=lambda _:None, supervise=lam
         if path:
             candidates.append((point,path))
     if len(candidates)>1:
-        raise LiveControlError('Lua corpse marker has multiple reachable elevations; '
-                               'corpse floor is ambiguous')
+        raise CorpseFloorAmbiguous(map_id,x,y)
     if candidates:
         point,path=candidates[0]
         from wotlkbuddy.horde.resurrection_site import in_reclaim_ring

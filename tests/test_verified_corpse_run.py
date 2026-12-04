@@ -254,3 +254,38 @@ def test_ghost_rejected_collision_route_uses_alternate_reclaim_approach():
 def test_ghost_recovery_does_not_retry_nonterrain_safety_failures(reason):
     from wotlkbuddy.horde.death_recovery import _ghost_terrain_failure
     assert _ghost_terrain_failure(reason) == (False,False)
+
+
+def test_long_ghost_route_is_walked_in_contiguous_bounded_segments(monkeypatch):
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde import death_recovery
+    from wotlkbuddy.live.world_travel import validate_nav_path
+    path=tuple(Vec3(i*5.,0,30.) for i in range(301))
+    walked=[]
+    def travel(segment,**kwargs):
+        validate_nav_path(segment,segment[0],segment[-1])
+        if walked:
+            assert walked[-1][-1]==segment[0]
+        walked.append(segment)
+        return NS(stopped_reason='complete')
+    monkeypatch.setattr(death_recovery,'follow_world_path',travel)
+    assert death_recovery.follow_corpse_path(path,now=lambda:0,max_seconds=600,
+                                            ghost_only=True).stopped_reason=='complete'
+    assert walked[0][0]==path[0] and walked[-1][-1]==path[-1]
+    assert tuple(p for seg in walked[:-1] for p in seg[:-1])+tuple(walked[-1])==path
+
+
+def test_ghost_route_returns_failed_slice_without_replaying_suffix(monkeypatch):
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde import death_recovery
+    from unittest.mock import Mock
+    path=tuple(Vec3(i*5.,0,30.) for i in range(301))
+    result=NS(stopped_reason='complete')
+    failure=NS(stopped_reason='height/floor mismatch')
+    travel=Mock(side_effect=[result,failure])
+    monkeypatch.setattr(death_recovery,'follow_world_path',travel)
+    assert death_recovery.follow_corpse_path(path,now=lambda:0,max_seconds=600,
+                                            ghost_only=True) is failure
+    assert travel.call_count==2

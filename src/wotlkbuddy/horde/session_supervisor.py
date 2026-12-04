@@ -94,6 +94,8 @@ def supervise_interruption(session,exc,cycle,*,capture,keyboard,sleep):
                 raise
             # Recovery itself may fail. Observe again next cycle, never
             # assume combat cleared or a resurrection succeeded.
+            from wotlkbuddy.live.console_log import log_console
+            log_console(f'Recovery failed ({type(nested).__name__}): {nested}')
             session.steps.append({'cycle':cycle,'action':'recovery_retry','reason':str(nested)})
             sleep(1.)
     else:

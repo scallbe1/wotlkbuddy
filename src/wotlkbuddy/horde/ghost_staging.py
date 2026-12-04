@@ -3,7 +3,7 @@ from math import atan2, cos, sin, pi, hypot
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.lua_corpse_position import (
-    CorpseMarkerDistant, CorpseSurfaceUnavailable, resolve_lua_corpse, projected_surface)
+    CorpseMarkerDistant, CorpseSurfaceUnavailable, CorpseFloorAmbiguous, resolve_lua_corpse, projected_surface)
 from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
 
 
@@ -172,6 +172,11 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                 raise LiveControlError('Lua corpse marker changed during staged ghost recovery') from exc
             marker=exc
             distance=remaining(position.position,marker)
+            if isinstance(exc,CorpseFloorAmbiguous):
+                if distance<=55:
+                    raise GhostRouteExhausted(
+                        'Corpse floor is ambiguous near the marker; use recorded --corpse-world MAP X Y Z') from exc
+                log('Corpse floor ambiguous at a distance; approaching marker on verified ghost terrain before reassessing')
             memory.claim_stage(position.position)
             path=corpse_direct_transit(nav,position,marker,known_corpse,
                 supervise=supervise,visited=visited)

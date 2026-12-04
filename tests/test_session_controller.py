@@ -245,3 +245,18 @@ def test_supervisor_never_switches_character():
     with pytest.raises(SessionIdentityChanged):
         observe_owner(identity={'guid':'player'},capture=lambda:NS(truncated=False,
             player=NS(guid='other')),keyboard=keyboard,expired=lambda:False,sleep=lambda _:None)
+
+
+def test_supervisor_logs_actual_nested_recovery_exception(monkeypatch):
+    from wotlkbuddy.horde.session_supervisor import supervise_interruption
+    import wotlkbuddy.live.console_log as console
+    log=Mock()
+    monkeypatch.setattr(console,'log_console',log)
+    state=NS(truncated=False,player=NS(guid='player',dead=True,in_combat=False))
+    owner=NS(identity={'guid':'player'},steps=[],
+             recover_phase=Mock(side_effect=LiveControlError('actual nav failure')))
+    keyboard=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
+    supervise_interruption(owner,LiveControlError('corpse'),1,capture=lambda:state,
+                            keyboard=keyboard,sleep=lambda _:None)
+    assert owner.steps[-1]['reason']=='actual nav failure'
+    log.assert_called_once_with('Recovery failed (LiveControlError): actual nav failure')
