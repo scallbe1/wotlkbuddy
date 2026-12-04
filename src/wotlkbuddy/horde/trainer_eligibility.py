@@ -49,13 +49,13 @@ def eligible_trainers(trainers,db,state,goal,driver):
         (levels is None or any(floor<r<=level for r in levels.get(t.entry,()))))
 
 
-def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driver,goal,log):
-    """Routine training is a local errand, never a speculative cross-zone trip."""
+def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driver,goal,log,*,essential=False):
+    """Keep routine training local, but allow verified essential service travel."""
     from wotlkbuddy.horde.service_travel import service_candidates
     from wotlkbuddy.horde.npc_catalog import nearby_service_npcs
     from wotlkbuddy.horde.quest_batching import active_delivery_deferrals
     state,where=location()
-    if active_delivery_deferrals(args,state):
+    if not essential and active_delivery_deferrals(args,state):
         log('Training deferred: resolve interrupted quest delivery before optional travel')
         return None
     candidates=eligible_trainers(service_candidates(profile=profile,spawns=db,
@@ -69,9 +69,18 @@ def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driv
         length=sum(a.distance_to(b) for a,b in zip(path,path[1:])) if path else float('inf')
     except (OSError,ValueError,RuntimeError,TimeoutError):
         length=float('inf')
-    if length>AUTO_TRAIN_ROUTE_YARDS:
+    if not training_route_acceptable(path if length!=float('inf') else None,where.position,candidate.position,essential=essential):
         log(f'Training deferred: {candidate.name} requires a remote/unverified route; continue questing')
         return None
-    if path[0].distance_to(where.position)>5 or path[-1].distance_to(candidate.position)>5:
-        return None
+    if essential and length>AUTO_TRAIN_ROUTE_YARDS:
+        log(f'Essential training: verified {length:.0f}y route to {candidate.name}; prioritizing spell readiness')
     return candidate
+
+
+def training_route_acceptable(path,origin,destination,*,essential=False):
+    """Require a connected route with corroborated endpoints, regardless of priority."""
+    from math import isfinite
+    if not path or path[0].distance_to(origin)>5 or path[-1].distance_to(destination)>5:
+        return False
+    length=sum(a.distance_to(b) for a,b in zip(path,path[1:]))
+    return isfinite(length) and (essential or length<=AUTO_TRAIN_ROUTE_YARDS)
