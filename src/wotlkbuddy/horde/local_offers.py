@@ -141,6 +141,8 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
 
 def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
                     hud, set_native_status, report, log):
+    if getattr(args,'quest_id',None):
+        return
     memory=getattr(args,'_local_offer_memory',None)
     local=args.only=='objectives'
     recovery_memory=None
