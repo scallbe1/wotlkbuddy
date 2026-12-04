@@ -249,3 +249,41 @@ def test_patrol_opens_firing_line_before_walking_round_corner():
         fresh=lambda s,*a:s,blocked=set(),detection_yards=35,corridor_yards=12,
         direct_path_clear=lambda a,b:b.x>=21,log=lambda _:None)
     assert not stop and candidates==[(21.,guard.guid,guard.entry)] and not behind
+
+
+def test_recently_bandaged_waits_for_live_aura_and_yields_to_aggro():
+    from wotlkbuddy.combat.controlled_recovery import wait_first_aid_ready
+    from unittest.mock import Mock
+    state,_=ancestor_scenario()
+    state.recently_bandaged=True
+    cleared=NS(player=NS(in_combat=False,dead=False),recently_bandaged=False)
+    fresh=Mock(side_effect=[state,cleared])
+    assert wait_first_aid_ready(state,fresh=fresh,log=lambda _:None) is cleared
+    assert fresh.call_count==2
+    aggro=NS(player=NS(in_combat=True,dead=False),recently_bandaged=True)
+    fresh=Mock(return_value=aggro)
+    assert wait_first_aid_ready(state,fresh=fresh,log=lambda _:None) is aggro
+    fresh.assert_called_once()
+
+
+def test_camera_probe_requires_exact_live_hover_before_click():
+    from wotlkbuddy.horde.awareness import hover_acquire_guard
+    from unittest.mock import Mock
+    state,pack=ancestor_scenario()
+    guard=pack[0]
+    state.player.target_guid='wrong'
+    state.mouse_world_dead=False
+    state.mouse_world_guid='wrong'
+    where=NS(map_id=0,position=Vec3(0,0,0),facing_rad=0.)
+    mouse=NS(move=Mock(),orbit_view=Mock(),left_click=Mock())
+    driver=NS(corpse_mouse=lambda:mouse,combat_position=lambda _:where)
+    def fresh(s):
+        if mouse.left_click.call_count:
+            s.player.target_guid=guard.guid
+        elif mouse.orbit_view.call_count:
+            s.mouse_world_guid=guard.guid
+        return s
+    aware=NS(driver=driver,_guard=Mock(),_fresh=fresh,log=Mock())
+    assert hover_acquire_guard(aware,state,guard.guid,guard.entry).player.target_guid==guard.guid
+    mouse.orbit_view.assert_called_once_with(80)
+    mouse.left_click.assert_called_once()
