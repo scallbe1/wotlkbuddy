@@ -185,3 +185,12 @@ def test_nearby_transient_pull_cooldown_keeps_current_quest():
     assert active_deferrals(state,memory,now=lambda:101.)=={3901:115.}
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==3901
     assert not active_deferrals(state,memory,now=lambda:115.)
+
+
+def test_explicit_quest_lock_overrides_geography_and_does_not_substitute():
+    base,state,where=geographic_fixture()
+    where.position=Vec3(2921,0,0)
+    args=Namespace(only='objectives',quest_id=3901)
+    assert select_objective(args,base,state,where)[1].quest_id==3901
+    args.quest_id=999999
+    assert select_objective(args,base,state,where)[1] is None
