@@ -173,7 +173,7 @@ def test_weak_crypt_guards_at_bend_allow_pull_or_checked_advance(count,visible):
     off_route=replace(pack[0],guid='off-route',position=Vec3(-32,0,0))
     positions=[m.position for m in pack]
     driver=NS()
-    weak=weaker_corridor(state,(*pack,off_route),(),positions,driver)
+    weak=weaker_corridor(state,(*pack,off_route),(),positions,driver,origin=Vec3(0,0,0))
     assert weak
     candidates=[(16.,pack[0].guid,pack[0].entry)] if visible else []
     blocked=[(17.,m.guid) for m in (pack[1:] if visible else pack)]

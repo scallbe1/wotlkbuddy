@@ -82,6 +82,13 @@ def test_weaker_pack_behind_geometry_can_advance_only_with_accounted_units():
     assert weaker_corridor(state,enemies,(),positions)
     assert not weaker_corridor(state,enemies,(object(),),positions)
     assert not weaker_corridor(state,enemies,(),positions[:1])
+    # With measured geometry, a nearby omitted unit must still count.
+    origin=Vec3(0,0,0)
+    assert weaker_corridor(state,enemies,(),positions[:1],origin=origin)
+    assert not weaker_corridor(state,(enemies[0],mob('b',22,kind='elite')),(),
+                              positions[:1],origin=origin)
+    assert weaker_corridor(state,(enemies[0],mob('far',-32)),(),
+                           positions[:1],origin=origin)
 
 
 def test_neutral_duskbat_is_authorized_only_for_active_quest_source():
