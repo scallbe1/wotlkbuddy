@@ -193,13 +193,15 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
             if driver.emergency_stop_requested() or not driver.wow_is_foreground():
                 raise LiveControlError('Corpse marker search interrupted by Escape or focus loss')
 
+        def stage(state,pos,known=None):
+            return resolve_session_ghost(args,db,state,pos,known_corpse=known,
+                nav=nav,sample=sample,driver=driver,log=log,
+                supervise=supervise_corpse_search,
+                fast_observe=lambda snap,radius:fast_ghost_position(snap,pid=pid))
         return recover_corpse(
             sample=sample, driver=driver, nav=nav,
             known_corpse=getattr(args, 'corpse_world', None),
-            read_corpse=lambda state, pos: resolve_session_ghost(args,db,state,pos,
-                nav=nav,sample=sample,driver=driver,log=log,
-                supervise=supervise_corpse_search,
-                fast_observe=lambda snap,radius:fast_ghost_position(snap,pid=pid)),
+            read_corpse=stage, stage_captured_corpse=stage,
             read_hazards=hazards, read_spawn_hints=spawn_hints, restore=restore,
             scout_surroundings=scout.passive_survey, prepare_retreat=prepare_retreat,
             fast_observe=lambda state,radius: fast_ghost_position(state,pid=pid), log=log)

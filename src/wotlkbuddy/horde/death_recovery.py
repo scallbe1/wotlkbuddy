@@ -282,7 +282,7 @@ def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
 
 
 def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
-                   read_hazards=None, read_spawn_hints=None, restore=None,
+                   read_hazards=None, read_spawn_hints=None, restore=None, stage_captured_corpse=None,
                    scout_surroundings=None, prepare_retreat=None, fast_observe=None,
                    sleep=real_sleep, now=monotonic, log=lambda _: None):
     first, origin = sample()
@@ -313,6 +313,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
         return wait_death_transition(observe=observe,guard=guard,predicate=predicate,
                                      seconds=seconds,now=now,sleep=sleep,log=log)
 
+    captured=not first.death_state.ghost or known_corpse is not None
     if first.death_state.ghost:
         if known_corpse is None:
             if read_corpse is None:
@@ -342,6 +343,8 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
         raise LiveControlError('Graveyard and verified corpse are on different world maps')
     if read_hazards is None:
         raise LiveControlError('Resurrection-site creature observations unavailable; staying a ghost')
+    if captured and stage_captured_corpse is not None:
+        known_corpse=stage_captured_corpse(first,origin,(corpse_map,corpse.x,corpse.y,corpse.z))
     log(f'Ghost verified; approaching corpse vicinity on map {corpse_map}: '
         f'({corpse.x:.2f},{corpse.y:.2f},{corpse.z:.2f})')
     set_status = getattr(driver, 'set_navigation_status', None)

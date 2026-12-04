@@ -146,3 +146,28 @@ def test_ghost_probe_never_moves_a_living_character():
     with pytest.raises(LiveControlError,match='verified ghost'):
         GhostExplorer().probe(lambda:(state,NS(position=Vec3(0,0,0))),driver,lambda _:None)
     driver.keyboard.key_down.assert_not_called()
+
+
+def test_captured_death_uses_existing_staging_when_initial_route_unavailable(monkeypatch):
+    state,pos,_=setup_marker()
+    origin=replace(pos,x=0.,y=0.,z=30.)
+    current=[origin]
+    body=Vec3(200,0,30)
+    midway=Vec3(100,0,30)
+    def find_path(map_id,a,b):
+        if a==origin.position:
+            return [a,b] if b==midway else []
+        return [a,b]
+    nav=NS(nearest_point=lambda m,p:p,find_path=find_path)
+    monkeypatch.setattr(ghost_staging,'staged_ghost_path',lambda *a,**kw:[origin.position,midway])
+    def walk(path,**kwargs):
+        assert kwargs['ghost_only']
+        end=path[-1]
+        current[0]=replace(origin,x=end.x,y=end.y,z=end.z)
+        return NS(stopped_reason='complete')
+    result=ghost_staging.resolve_with_ghost_staging(state,origin,nav=nav,
+        sample=lambda:(state,current[0]),driver=Mock(),log=lambda _:None,
+        supervise=lambda:None,travel=walk,known_corpse=(0,body.x,body.y,body.z))
+    assert tuple(result)==(0,200.,0.,30.)
+    assert current[0].position==midway
+    assert result.approaches and result.approaches[0][0]==midway
