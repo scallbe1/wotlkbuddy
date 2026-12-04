@@ -194,3 +194,37 @@ def test_distant_corpse_prefix_wins_over_unrelated_npc(monkeypatch):
         sample=lambda:(state,current[0]),driver=Mock(),log=lambda _:None,
         supervise=lambda:None,travel=walk,anchors=anchors)==(0,1259.,0.,30.)
     anchors.assert_not_called()
+
+
+def test_distant_ambiguous_floor_approaches_marker_instead_of_restarting(monkeypatch):
+    from wotlkbuddy.live.lua_corpse_position import CorpseFloorAmbiguous
+    state,pos,_=setup_marker()
+    origin=replace(pos,x=0.,y=0.,z=30.)
+    current=[origin]
+    marker=CorpseFloorAmbiguous(0,700.,0.)
+    def resolve(s,p,**kwargs):
+        if p.position==origin.position:
+            raise marker
+        return (0,700.,0.,79.535)
+    monkeypatch.setattr(ghost_staging,'resolve_lua_corpse',resolve)
+    nav=NS(nearest_point=lambda m,p:p,find_path=lambda m,a,b:[a,b])
+    def walk(path,**kwargs):
+        assert kwargs['ghost_only']
+        current[0]=replace(origin,x=path[-1].x,y=path[-1].y,z=path[-1].z)
+        return NS(stopped_reason='complete')
+    assert ghost_staging.resolve_with_ghost_staging(state,origin,nav=nav,
+        sample=lambda:(state,current[0]),driver=Mock(),log=lambda _:None,
+        supervise=lambda:None,travel=walk)==(0,700.,0.,79.535)
+    assert current[0].x>origin.x
+
+
+def test_near_ambiguous_floor_reports_checkpoint_override_without_loop(monkeypatch):
+    from wotlkbuddy.live.lua_corpse_position import CorpseFloorAmbiguous
+    state,pos,_=setup_marker()
+    marker=CorpseFloorAmbiguous(0,pos.x+20,pos.y)
+    monkeypatch.setattr(ghost_staging,'resolve_lua_corpse',Mock(side_effect=marker))
+    travel=Mock()
+    with pytest.raises(ghost_staging.GhostRouteExhausted,match='--corpse-world'):
+        ghost_staging.resolve_with_ghost_staging(state,pos,nav=Mock(),sample=lambda:(state,pos),
+            driver=Mock(),log=lambda _:None,supervise=lambda:None,travel=travel)
+    travel.assert_not_called()

@@ -19,6 +19,37 @@ from wotlkbuddy.horde.resurrection_site import (
     watch_reclaim_window, reclaim_window_ok, reclaim_escape_path)
 
 
+def ghost_route_segments(path):
+    """Keep one verified route; bound only the individual movement operations."""
+    start=0
+    length=0.
+    for i,(a,b) in enumerate(zip(path,path[1:]),1):
+        length+=a.distance_to(b)
+        if i<len(path)-1 and (length>=300 or i-start>=120):
+            yield path[start:i+1]
+            start=i
+            length=0.
+    if start<len(path)-1:
+        yield path[start:]
+
+
+def follow_corpse_path(path,*,now,max_seconds,**kwargs):
+    """Execute a complete corpse approach in contiguous validated slices.
+
+    A failed slice is returned to the existing measured-position replanner.
+    Never restart the entire route simply because it exceeds a normal walk.
+    """
+    deadline=now()+max_seconds
+    for segment in ghost_route_segments(path):
+        remaining=deadline-now()
+        if remaining<15:
+            raise LiveControlError('Corpse navigation time budget exhausted during route execution')
+        result=follow_world_path(segment,max_seconds=min(600,remaining),**kwargs)
+        if result.stopped_reason!='complete':
+            return result
+    return result
+
+
 def _ghost_terrain_failure(reason,report=None):
     partial_replan = ('Backtracked but fresh Detour route unavailable:' in reason and
         any(marker in reason for marker in ('partial path', 'no usable bounded waypoint path',
@@ -389,8 +420,8 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                 if remaining_time < 15:
                     raise LiveControlError(label+' navigation time budget exhausted')
                 work('clear')
-                travel = follow_world_path(
-                    path, sample=observe, keyboard=driver.keyboard,
+                travel = follow_corpse_path(
+                    path, now=now, sample=observe, keyboard=driver.keyboard,
                     stop_requested=driver.emergency_stop_requested,
                     expected_quest_id=None, expected_map_id=corpse_map,
                     max_seconds=min(600,remaining_time), progress=log, ghost_only=True,
