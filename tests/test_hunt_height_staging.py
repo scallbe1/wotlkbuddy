@@ -41,3 +41,37 @@ def test_exhausted_height_search_is_retryable_not_fatal():
         select_spawn_goal(object(),routes=routes,nearby=[],spec=NS(entry=1656),
             allowed_sources=(1656,),expected=1656,collect_items=True,
             rest=Mock(),sleep=Mock(),unhittable_guids=set(),unhittable_positions=[],log=Mock())
+
+
+def test_connected_floor_approach_precedes_encounter_assessment():
+    from wotlkbuddy.horde.hunt_engagement import prepare_engagement
+    origin=Vec3(0,0,84)
+    target=Vec3(24,0,60)
+    path=[origin,Vec3(8,0,80),Vec3(16,0,70),target]
+    where=NS(position=origin,z=84,map_id=0)
+    state=NS(player=NS(in_combat=False,target_guid='boss'),
+        combat_target=NS(entry_id=1658,attackable=True,dead=False,fireball_in_range=True))
+    moved=NS(player=NS(in_combat=False,target_guid='boss'))
+    driver=NS(awareness=NS(),assess_pull=Mock(),chat=Mock())
+    nav=NS(find_path=lambda *_:path)
+    navigate=Mock(return_value=moved)
+    out,entry,point,action=prepare_engagement(state,1658,
+        routes=NS(force_spawn_search=False),allowed_sources=(1658,),
+        unhittable_guids=set(),unhittable_positions=[],target_xyz=lambda _:target,
+        world_position=lambda s:(42,where if s is state else NS(position=Vec3(12,0,75))),
+        driver=driver,navigate=navigate,capture=lambda:state,guard=lambda _:None,
+        clear_remaining_aggro=Mock(),fresh=lambda s:s,now=lambda:0,log=Mock(),nav=nav)
+    assert out is moved and entry==1658 and point==target and action=='retry'
+    driver.assess_pull.assert_not_called()
+    prefix=navigate.call_args.kwargs['approach_path']
+    assert prefix[0]==origin and prefix[-1]!=target
+    assert navigate.call_args.args[1]==prefix[-1]
+
+
+def test_floor_prefix_rejects_incomplete_or_disconnected_routes():
+    from wotlkbuddy.horde.hunt_height_staging import lower_floor_approach_prefix
+    origin=Vec3(0,0,84)
+    target=Vec3(24,0,60)
+    where=NS(position=origin,map_id=0)
+    for path in ([origin,Vec3(8,0,80)],[origin,Vec3(0,0,60),target]):
+        assert lower_floor_approach_prefix(NS(find_path=lambda *_:path),where,target) is None
