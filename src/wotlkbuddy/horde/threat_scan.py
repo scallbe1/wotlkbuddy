@@ -261,8 +261,9 @@ def weaker_corridor(state,enemies,unknown,pack_positions,driver=None):
     from wotlkbuddy.combat.crowd_control import is_caster
     pack=tuple(e for e in enemies if e.position in pack_positions)
     from wotlkbuddy.horde.objective_clearance import objective_pair_budget
-    if getattr(driver,'objective_clearance_active',False) is True:
-        return objective_pair_budget(state,pack,unknown)
+    if (getattr(driver,'objective_clearance_active',False) is True
+            and objective_pair_budget(state,pack,unknown)):
+        return True
     # Do not ignore other observed enemies or unknown units in the corridor.
     return (not unknown and len(pack)==len(enemies) and not any(is_caster(e) for e in pack)
             and manageable_corridor_budget(state.player,state.resources,pack))
@@ -633,6 +634,10 @@ def scan_and_clear_hostiles(
         # Only require combat mana if there is a detected red mob ahead.
         raise LiveControlError('Mage lacks minimum mana to clear hostile travel path')
     candidates=entrance_guard_order(driver,candidates,enemies,player_position.position,path_ahead) if awareness is not None else candidates
+    if awareness is not None:
+        log(f'Corridor pull assessment: closer acquisition allowed={weak}; '
+            f'hostiles {[(e.entry,e.level,e.health,e.classification) for e in enemies]}; '
+            f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}')
     state,chosen_guid,chosen_entry=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,
         fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak)
     if chosen_guid is None:

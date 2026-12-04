@@ -312,3 +312,24 @@ def test_frostwolf_emissaries_do_not_block_horde_delivery():
         capture=lambda: state[0], driver=driver, target_position=lambda s: Vec3(0, 0, 0),
         sleep=lambda _: None, detection_yards=35, corridor_yards=18)
     assert result == state[0] and not commands
+
+
+def test_live_awareness_uses_realm_name_for_first_scarlet_guard_acquisition():
+    from wotlkbuddy.horde.combat_awareness import bind_combat_awareness
+    guid='0xF1300006040C8D1D'
+    state,commands,_,_,driver=setup((NearbyCreature(guid,1540,Vec3(24,0,0),180,10),))
+    def select(name):
+        assert name=='Scarlet Vanguard'
+        commands.append('/targetexact '+name)
+        old=state[0]
+        state[0]=replace(old,sequence=old.sequence+1,
+            player=replace(old.player,target_guid=guid,target_name=name),
+            combat_target=replace(old.combat_target,entry_id=1540,health=180,
+                                  reaction=2,attackable=True,dead=False))
+        return True
+    driver.target_objective_name=select
+    bind_combat_awareness(driver,pid=42,cap=lambda:state[0],log=lambda _:None)
+    driver.awareness.sleep=lambda _:None
+    out=driver.awareness.acquire(state[0],guid,1540)
+    assert out.player.target_guid==guid
+    assert commands==['/targetexact Scarlet Vanguard']
