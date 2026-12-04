@@ -63,7 +63,7 @@ class ObjectAwareness:
         enemy=None
         if t.attackable and not t.dead and t.health>0 and 1<=t.reaction<=3:
             enemy=Enemy(guid,mob.entry,state.player.target_name,mob.position,
-                        t.level,t.classification,t.health)
+                        t.level,t.classification,t.health,getattr(t,'creature_type',''))
         stamp=self.now()
         self.classified[guid]=(stamp,mob.entry,mob.faction,enemy)
         # A matching entry AND known faction may indicate a potential add.

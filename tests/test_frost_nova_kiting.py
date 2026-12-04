@@ -183,3 +183,36 @@ def test_rooted_bandage_requires_space_control_and_no_recently_bandaged():
     for a in (recent,no_root,blocked):
         a.run()
         assert not a.used
+
+
+def test_two_close_enemies_trigger_nova_at_full_health_without_target_switch(monkeypatch):
+    from wotlkbuddy.combat import mage_tactics
+    a=Arena()
+    original=a.state
+    def state():
+        s=original()
+        s.player.health=100
+        return s
+    a.state=state
+    primary=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
+    add=NS(guid='other',entry=1505,position=Vec3(5,1,0))
+    a.driver.awareness.survey=lambda s,w,probe=False:(s,(primary,add),())
+    def no_sheep(*args,**kwargs):
+        raise AssertionError('Nova must take precedence over target cycling')
+    monkeypatch.setattr(mage_tactics,'reactive_control',no_sheep)
+    mage_tactics.reactive_control_and_kite(state(),driver=a.driver,
+        fresh=lambda s,*args:state(),log=lambda _:None,sleep=lambda _:None)
+    assert a.commands==['nova','down','up']
+    assert a.x==-2
+
+
+def test_single_enemy_at_full_health_does_not_waste_nova():
+    a=Arena()
+    original=a.state
+    def state():
+        s=original()
+        s.player.health=100
+        return s
+    a.state=state
+    a.run()
+    assert not a.commands
