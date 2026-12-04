@@ -69,7 +69,7 @@ def wait_for_deferred_objective(args,state,target,report,log):
     if target.quest_id not in active_deferrals(state,getattr(args,'_quest_deferrals',None)):
         return False
     report['active_objective']={'status':'temporarily_deferred','quest_id':target.quest_id}
-    log(f'Quest {target.quest_id}: locally preferred objective temporarily deferred; seeking other work without starting this blocked objective')
+    log(f'Quest {target.quest_id}: temporarily deferred; '+('retaining locked quest and waiting' if getattr(args,'quest_id',None) else 'seeking other work without starting this blocked objective'))
     return True
 
 
