@@ -24,6 +24,10 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None)
     if memory is not None and rank is not None:
         base_rank=rank
         rank=lambda candidate:(objective_risky(memory,quest_profile,state,current,candidate),*base_rank(candidate))
+    locked=getattr(args,'quest_id',None)
+    if locked:
+        base_rank=rank or (lambda candidate:(candidate.profile_step,))
+        rank=lambda candidate:(candidate.quest_id!=locked,*base_rank(candidate))
     priority={'rank':rank} if rank is not None else {}
     kill = (next_active_kill_quest(
         quest_profile, state, map_id=current.map_id, **priority)
@@ -46,7 +50,7 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None)
             ('kill', kill),
             ('collect', collection),
             ('gameobject', gameobject))
-        if entry is not None]
+        if entry is not None and (not locked or entry.quest_id==locked)]
     options.sort(key=lambda val:(
         rank(val[2]) if rank is not None else (val[0],),
         0 if val[1]=='gameobject' else 1))
@@ -65,7 +69,7 @@ def wait_for_deferred_objective(args,state,target,report,log):
     if target.quest_id not in active_deferrals(state,getattr(args,'_quest_deferrals',None)):
         return False
     report['active_objective']={'status':'temporarily_deferred','quest_id':target.quest_id}
-    log(f'Quest {target.quest_id}: locally preferred objective temporarily deferred; seeking other work without starting this blocked objective')
+    log(f'Quest {target.quest_id}: temporarily deferred; '+('retaining locked quest and waiting' if getattr(args,'quest_id',None) else 'seeking other work without starting this blocked objective'))
     return True
 
 
@@ -89,6 +93,10 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     target_mode, target_quest, kill, collection = (local_batch_plan(args,quest_profile,state,current)
         or select_objective(args, quest_profile, state, current))
     collecting = target_mode == 'collect'
+    if getattr(args,'quest_id',None) and target_quest is None:
+        report['active_objective']={'status':'locked_quest_unavailable','quest_id':args.quest_id}
+        log(f'Quest lock {args.quest_id}: no verified executable objective; no substitute quest selected')
+        return
     if wait_for_deferred_objective(args,state,target_quest,report,log):
         return
     report_active_journal(quest_profile,state,target_quest,report,log,db=db,current=current)
@@ -101,7 +109,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
             log(f'Quest priority: temporarily deprioritized quest IDs {sorted(deferred)}; '
                 + ('retrying blocked quest because no unblocked eligible objective ranks ahead'
                    if target_quest.quest_id in deferred else 'choosing unblocked objective'))
-    if target_quest is not None and args.only in ('all','objectives'):
+    if target_quest is not None and args.only in ('all','objectives') and not getattr(args,'quest_id',None):
         from wotlkbuddy.horde.level_milestones import next_milestone, quest_needs_milestone
         from wotlkbuddy.horde.milestone_grind import run_milestone
         milestone=(next_milestone(quest_profile,state,map_id=current.map_id,
