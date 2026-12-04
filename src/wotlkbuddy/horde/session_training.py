@@ -83,7 +83,7 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
         return
     if automatic:
         from wotlkbuddy.horde.trainer_eligibility import automatic_training_candidate
-        if automatic_training_candidate(args,quest_profile,profiles_root,location,db,nav,driver,training_goal,log) is None:
+        if automatic_training_candidate(args,quest_profile,profiles_root,location,db,nav,driver,training_goal,log,essential=rank_recheck or frost_recheck) is None:
             return
     if training_due:
         log(f'Level {budget_state.player.level}: checking training priority and actual trainer spells')
