@@ -38,7 +38,7 @@ def training_context(monkeypatch, *, unsafe=False, explicit=False):
     memory={}
     args=NS(only='train' if explicit else 'objectives',_training_route_memory=memory)
     monkeypatch.setattr(session_training,'training_priority',lambda *a,**kw:(state,None,True))
-    monkeypatch.setattr('wotlkbuddy.horde.trainer_eligibility.automatic_training_candidate',lambda *a: NS())
+    monkeypatch.setattr('wotlkbuddy.horde.trainer_eligibility.automatic_training_candidate',lambda *a,essential=False: NS())
     monkeypatch.setattr(session_training,'estimated_vendor_copper',lambda *a:0)
     monkeypatch.setattr(session_training,'should_vendor_before_training',lambda *a,**kw:False)
     visit=Mock(side_effect=EncounterRouteUnavailable('trainer route blocked'))
