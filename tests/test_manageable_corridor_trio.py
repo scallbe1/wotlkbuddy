@@ -343,3 +343,63 @@ def test_trivial_corridor_budget_rejects_low_resources_unknowns_and_extra_adds()
     assert approve(tuple(replace(e,health=180) if i else e for i,e in enumerate(pack))) is None
     state.resources.mana=400
     assert approve() is None
+
+
+def weak_chain_scenario():
+    state,pack=trivial_bonecaster_scenario()
+    chosen=replace(pack[0],position=Vec3(17.5,0,0))
+    # Each successive enemy is near its predecessor, but not necessarily
+    # near the selected target or player. This is not proof of social aggro.
+    enemies=(chosen,*(replace(pack[i%4],guid=f'chain{i}',
+        position=Vec3(17.5+i*10,0,0),level=8 if i%2 else 9,
+        classification='normal' if i%2 else 'unknown',health=148 if i%2 else 166)
+        for i in range(1,7)))
+    where=NS(map_id=0,position=Vec3(0,0,0))
+    state.resources.mana=561
+    return state,enemies,where
+
+
+def test_weak_chain_does_not_block_exact_corridor_pull(monkeypatch):
+    from wotlkbuddy.horde import pull_windows
+    from wotlkbuddy.horde.encounter import assess_encounter
+    state,enemies,where=weak_chain_scenario()
+    baseline=assess_encounter(state.player,state.resources,where.position,enemies[0],enemies)
+    assert not baseline.allowed and len(baseline.enemies)==7
+    def unexpected(*a,**kw):
+        pytest.fail('Bounded direct weak pull must not enter patrol wait')
+    monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)
+    awareness=NS(survey=lambda *a,**kw:(state,enemies,()),acquire=lambda *a:state)
+    _,plan=survey_spatial_pull(initial=state,driver=NS(assessing_travel_corridor=True),
+        awareness=awareness,position=where,chosen_guid=enemies[0].guid,
+        player_position=lambda s:where,target_position=lambda s:enemies[0].position,
+        quest_entries=(1658,),log=lambda _:None,sleep=unexpected)
+    assert plan.allowed and plan.enemies==enemies[:2]
+
+
+def test_four_direct_weak_enemies_at_logged_mana_are_manageable():
+    from wotlkbuddy.horde.encounter import approved_direct_weak_corridor
+    state,pack=trivial_bonecaster_scenario()
+    pack=tuple(replace(e,classification='normal',level=7 if i%2==0 else 8,
+                       health=(126,143,126,148)[i]) for i,e in enumerate(pack))
+    state.resources.mana=561
+    where=NS(position=Vec3(0,0,0))
+    plan=approved_direct_weak_corridor(state,pack[0],pack,(),
+        NS(assessing_travel_corridor=True),where,lambda _:None)
+    assert plan.allowed and plan.enemies==pack
+
+
+def test_direct_weak_policy_preserves_danger_and_resource_limits():
+    from wotlkbuddy.horde.encounter import approved_direct_weak_corridor
+    state,enemies,where=weak_chain_scenario()
+    driver=NS(assessing_travel_corridor=True)
+    def approve(pack=enemies,unknown=(),actor=driver):
+        return approved_direct_weak_corridor(state,pack[0],pack,unknown,actor,where,lambda _:None)
+    assert approve()
+    assert approve((*enemies[:-1],replace(enemies[-1],classification='elite'))) is None
+    assert approve((*enemies[:-1],replace(enemies[-1],level=14))) is None
+    assert approve(unknown=(object(),)) is None
+    assert approve(actor=NS()) is None
+    crowded=tuple(replace(e,position=Vec3(17.5,i,0)) for i,e in enumerate(enemies))
+    assert approve(crowded) is None
+    state.resources.mana=400
+    assert approve() is None
