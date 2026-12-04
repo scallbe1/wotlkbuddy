@@ -90,3 +90,39 @@ def test_bandage_status_decoder():
     assert decode(b'P\tdata\n',1).recently_bandaged is None
     with pytest.raises(TelemetryError):
         decode(b'BF\t0\nBF\t1\n',1)
+
+
+def test_controlled_bandage_commands_pass_real_keyboard_filter():
+    from wotlkbuddy.horde.interaction import KeyboardQuestInput
+    from unittest.mock import Mock
+    import pytest
+    keyboard=KeyboardQuestInput.__new__(KeyboardQuestInput)
+    keyboard._tap=Mock()
+    for command in ('/use [target=player] 0 14','/use [target=player] 4 36',
+                    '/use 0 14','/stopcasting'):
+        keyboard._tap.reset_mock()
+        keyboard.chat(command)
+        assert keyboard._tap.call_count==len(command)+2
+    for command in ('/use [target=target] 0 14','/use [target=player] 5 14',
+                    '/use [target=player] 0 37','/use [target=player] 0 0',
+                    '/use [target=player] 0 14; /cast Fireball',
+                    '/stopcasting extra'):
+        keyboard._tap.reset_mock()
+        with pytest.raises(ValueError,match='Only verified'):
+            keyboard.chat(command)
+        keyboard._tap.assert_not_called()
+
+
+def test_controlled_recovery_reaches_keyboard_for_bandage_and_channel_cancel():
+    from wotlkbuddy.horde.interaction import KeyboardQuestInput
+    from unittest.mock import Mock
+    keyboard=KeyboardQuestInput.__new__(KeyboardQuestInput)
+    keyboard._tap=Mock()
+    driver,_=setup()
+    driver.chat=keyboard.chat
+    frames=iter([frame(seq=2),frame(seq=3),frame(seq=4,aura=False,bandaged=True,qty=19)])
+    result,handled=recover_controlled(frame(),driver=driver,
+        fresh=lambda *_:next(frames),log=lambda _:None,now=lambda:0)
+    assert handled and result.sequence==4 and driver.linked_fight.bandage_attempted
+    assert keyboard._tap.call_count==sum(len(command)+2 for command in
+        ('/stopattack','/use [target=player] 0 14','/stopcasting'))

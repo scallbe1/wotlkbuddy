@@ -219,7 +219,7 @@ class KeyboardQuestInput:
             '/run RepopMe()', '/run RetrieveCorpse()',
             '/cast Arcane Intellect', '/cast [target=player] Arcane Intellect',
             '/cast Frost Armor', '/cast Fireball', '/cast Frostbolt', '/startattack', '/stopattack', '/cast Polymorph',
-            '/cast Conjure Food', '/cast Conjure Water',
+            '/cast Conjure Food', '/cast Conjure Water', '/stopcasting',
         ) or re.fullmatch(r'/run LootSlot\(([1-9]|1[0-6])\)', command) is not None
         allowed_npc_travel = (
             command.startswith('/wbttravel npc ') and
@@ -228,7 +228,7 @@ class KeyboardQuestInput:
         allowed_goal = re.fullmatch(
             r'/(?:wbtgoal|wbtstatus (?:idle|hunt|turnin|quests|train|gear|vendor)) (0|[1-9][0-9]{0,5})', command) is not None
         allowed_consumable = re.fullmatch(
-            r'/use [0-4] ([1-9]|[12][0-9]|3[0-6])', command) is not None
+            r'/use (?:\[target=player\] )?[0-4] ([1-9]|[12][0-9]|3[0-6])', command) is not None
         # Explicit native First Aid commands; no arbitrary Lua or spell names.
         allowed_bandage = re.fullmatch(
             r'/wbtcraft (?:open|close|[1-9]|1[0-4])', command) is not None
