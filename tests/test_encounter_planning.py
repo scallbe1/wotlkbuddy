@@ -168,7 +168,7 @@ def test_single_potential_hostile_can_be_approached_with_defense_armed():
     assert not weaker_corridor(state,(replace(a,health=500),),(),[a.position])
 
 
-def test_manageable_target_acquisition_failure_does_not_remember_pack():
+def test_target_acquisition_failure_alone_does_not_remember_pack():
     from wotlkbuddy.horde.threat_scan import acquire_travel_target
     state=SimpleNamespace(player=SimpleNamespace(target_guid='',in_combat=False))
     driver=SimpleNamespace(dangerous_hunt_positions=[])
@@ -181,4 +181,6 @@ def test_manageable_target_acquisition_failure_does_not_remember_pack():
     from wotlkbuddy.live.control import LiveControlError
     with pytest.raises(LiveControlError,match='could not acquire'):
         acquire_travel_target(state,[(20,'a',1533)],weak=False,**args)
-    assert driver.dangerous_hunt_positions
+    # Stronger/unassessed groups still interrupt travel; failed acquisition
+    # alone is not evidence that this geographic corridor is unsafe.
+    assert not driver.dangerous_hunt_positions
