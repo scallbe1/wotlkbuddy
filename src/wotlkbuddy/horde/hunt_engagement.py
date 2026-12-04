@@ -160,7 +160,8 @@ def advance_to_target_floor(s,where,target,*,nav,navigate,driver,world_position,
     try:
         out=navigate(s,prefix[-1],approach_path=prefix)
     except LiveControlError as exc:
-        if not recoverable_hunt_failure(exc):
+        from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
+        if isinstance(exc,EliteEvacuation) or not recoverable_hunt_failure(exc):
             raise
         out=capture()
         guard(out)
