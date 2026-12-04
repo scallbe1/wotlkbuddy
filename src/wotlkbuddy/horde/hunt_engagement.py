@@ -96,6 +96,43 @@ def controlled_quest_escort(state,driver,plan,selected_guid,fresh,defend,blocked
         blocked=blocked,log=log)
 
 
+def reject_quest_pull(s,plan,selected_guid,corpse_xyz,*,routes,allowed_sources,
+                      unhittable_guids,unhittable_positions,world_position,driver,now,log,fresh):
+    """Record actual encounter rejection only after local recovery is exhausted."""
+    if len(allowed_sources)>1:
+        unhittable_guids.add(selected_guid)
+        if corpse_xyz is not None:
+            unhittable_positions.append(corpse_xyz)
+    else:
+        routes.route_replans+=1
+        _,measured=world_position(s)
+        routes.staging_visited.append(measured.position)
+    if plan is not None:
+        remember_pack(driver,[m.position for m in plan.enemies],now())
+        from wotlkbuddy.horde.rejected_encounters import remember_rejection
+        remember_rejection(driver,world_position(s)[1],plan,now())
+    routes.force_spawn_search=True
+    log('Quest pull rejected: '+(plan.reason if plan is not None else 'no assessment')+'; selecting another quest hunting location')
+    if s.player.target_guid:
+        driver.chat('/cleartarget')
+        s=fresh(s)
+    return s
+
+
+def pull_requires_rest(state,plan):
+    """Resource shortages are readiness failures, never geographic obstacles."""
+    if plan is None:
+        return False
+    if 'health or mana too low' in plan.reason:
+        return True
+    resources=getattr(state,'resources',None)
+    return bool(plan.reason in ('prefer isolated enemy; nearby linked group',
+                                'healer pack requires verified control',
+                                'three-enemy pack requires verified control')
+        and resources is not None and (state.player.health<.95*state.player.max_health
+                                      or resources.mana<.90*resources.max_mana))
+
+
 def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids,
                        unhittable_positions, target_xyz, world_position, driver,
                        navigate, capture, guard, clear_remaining_aggro, fresh, now, log,
@@ -128,7 +165,6 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                 d = hypot(dx,dy)
                 if d < 0.1:
                     raise LiveControlError('Target location equals player; range UI inconsistent')
-                # Stand at ranged opening distance rather than melee aggro range.
                 stand_off=min(32., max(12., d-3.)) if getattr(driver,'awareness',None) else 12.
                 staging = Vec3(corpse_xyz.x+dx/d*stand_off,
                                corpse_xyz.y+dy/d*stand_off, corpse_xyz.z)
@@ -156,7 +192,6 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
             else:
                 log('No live NPC XYZ; will use nearby profile-filtered spawn below')
         if (s.combat_target and
-                s.combat_target.entry_id in allowed_sources and
                 s.combat_target.entry_id == expected and
                 s.combat_target.attackable and not s.combat_target.dead and
                 s.combat_target.fireball_in_range is True):
@@ -168,32 +203,21 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     s=clear_remaining_aggro(s)
                     return s, expected, corpse_xyz, 'retry'
                 if plan is None or not plan.allowed:
+                    if pull_requires_rest(s,plan):
+                        return s, expected, corpse_xyz, 'rest'
                     if len(allowed_sources)==1:
                         s,retry=retry_local_pair(s,plan,selected_guid,expected,routes=routes,
                             driver=driver,guard=guard,reposition=reposition,world_position=world_position,
                             clear_remaining_aggro=clear_remaining_aggro,capture=capture,log=log)
                         if retry:
                             return s, expected, corpse_xyz, 'retry'
-                    if plan is not None and transient_pull_interruption(plan.reason):
-                        raise EncounterRouteUnavailable(plan.reason)
-                    # Preserve a unique quest target for a different firing position.
-                    if len(allowed_sources)>1:
-                        unhittable_guids.add(selected_guid)
-                        if corpse_xyz is not None:
-                            unhittable_positions.append(corpse_xyz)
-                    else:
-                        routes.route_replans+=1
-                        _,measured=world_position(s)
-                        routes.staging_visited.append(measured.position)
-                    if plan is not None:
-                        remember_pack(driver,[m.position for m in plan.enemies],now())
-                        from wotlkbuddy.horde.rejected_encounters import remember_rejection
-                        remember_rejection(driver,world_position(s)[1],plan,now())
-                    routes.force_spawn_search=True
-                    log('Quest pull rejected: '+(plan.reason if plan is not None else 'no assessment')+'; selecting another quest hunting location')
-                    if s.player.target_guid:
-                        driver.chat('/cleartarget')
-                        s=fresh(s)
+                    if plan is not None and (transient_pull_interruption(plan.reason)
+                            or plan.reason=='prefer isolated enemy; nearby linked group'):
+                        raise EncounterRouteUnavailable('independent pull window changed; reobserve')
+                    s=reject_quest_pull(s,plan,selected_guid,corpse_xyz,routes=routes,
+                        allowed_sources=allowed_sources,unhittable_guids=unhittable_guids,
+                        unhittable_positions=unhittable_positions,world_position=world_position,
+                        driver=driver,now=now,log=log,fresh=fresh)
                     return s, expected, corpse_xyz, 'retry'
                 primary=controlled_quest_escort(s,driver,plan,selected_guid,fresh,clear_remaining_aggro,unhittable_guids,log)
                 if primary is not None:

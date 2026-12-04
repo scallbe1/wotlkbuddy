@@ -319,6 +319,10 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
             navigate=navigate, capture=capture, guard=guard,
             clear_remaining_aggro=clear_remaining_aggro, fresh=fresh, now=now, log=log,
             nav=nav, reposition=services.approach_unhittable_target)
+        if decision == 'rest':
+            log('Pull resource-gated; restoring resources here and retaining the objective')
+            rest(s,full=True)
+            continue
         if decision == 'retry':
             continue
         if decision == 'attack':

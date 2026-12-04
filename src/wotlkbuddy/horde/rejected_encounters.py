@@ -12,7 +12,8 @@ def remember_rejection(driver,where,plan,stamp):
     if plan.allowed or len(plan.enemies)<2 or getattr(where,'map_id',None) is None:
         return
     from wotlkbuddy.horde.hunt_routes import transient_pull_interruption
-    if 'health or mana too low' in plan.reason.lower() or transient_pull_interruption(plan.reason):
+    if ('health or mana too low' in plan.reason.lower() or transient_pull_interruption(plan.reason)
+            or plan.reason=='prefer isolated enemy; nearby linked group'):
         return
     memo=getattr(driver,'rejected_encounters',None)
     if not isinstance(memo,dict):
