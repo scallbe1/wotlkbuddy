@@ -57,3 +57,57 @@ def test_low_resources_and_unknown_adds_do_not_authorize_group():
     assert approved_corridor_trio(state,enemies[0],enemies,(object(),),driver,(),lambda _:None) is None
     state.resources.mana=300
     assert approved_corridor_trio(state,enemies[0],enemies,(),driver,(),lambda _:None) is None
+
+
+def ancestor_scenario():
+    state,enemies=scenario()
+    enemies=tuple(replace(e,entry=1534,name='Wailing Ancestor',level=10,
+                          health=198,position=Vec3(30,i*4,-8),
+                          classification='normal' if i==0 else 'unknown')
+                  for i,e in enumerate(enemies))
+    target=state.combat_target
+    target.entry_id=1534
+    target.level=10
+    target.health=198
+    state.resources.mana=673
+    return state,enemies
+
+
+def test_required_ancestor_trio_does_not_wait_for_perfect_isolation(monkeypatch):
+    from wotlkbuddy.horde import pull_windows
+    state,enemies=ancestor_scenario()
+    def unexpected(*a,**kw):
+        pytest.fail('Manageable quest trio should engage before patrol observation')
+    monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)
+    where=NS(map_id=0,position=Vec3(0,0,0))
+    awareness=NS(survey=lambda *a,**k:(state,enemies,()),acquire=lambda *a:state)
+    logs=[]
+    _,plan=survey_spatial_pull(initial=state,driver=NS(),
+        awareness=awareness,position=where,chosen_guid=enemies[0].guid,
+        player_position=lambda s:where,target_position=lambda s:enemies[0].position,
+        quest_entries=(1534,),log=logs.append,sleep=unexpected)
+    assert plan.allowed and plan.enemies==enemies
+    assert 'no isolated pull window required' in logs[0]
+
+
+@pytest.mark.parametrize('changes',[
+    {'classification':'elite'}, {'level':11}, {'level':None},
+    {'entry':1538}, {'entry':999999}, {'health':400},
+])
+def test_descriptor_trio_quest_budget_retains_combat_limits(changes):
+    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    state,enemies=ancestor_scenario()
+    pack=(*enemies[:2],replace(enemies[2],**changes))
+    assert approved_corridor_trio(state,pack[0],pack,(),NS(),(1534,),lambda _:None) is None
+
+
+def test_objective_trio_does_not_ignore_extra_enemies_or_low_resources():
+    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    state,enemies=ancestor_scenario()
+    def approve(pack=enemies,unknown=()):
+        return approved_corridor_trio(state,pack[0],pack,unknown,NS(),(1534,),lambda _:None)
+    assert approve() is not None
+    assert approve((*enemies,replace(enemies[2],guid='fourth'))) is None
+    assert approve(unknown=(object(),)) is None
+    state.resources.mana=350
+    assert approve() is None
