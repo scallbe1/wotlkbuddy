@@ -403,3 +403,69 @@ def test_direct_weak_policy_preserves_danger_and_resource_limits():
     assert approve(crowded) is None
     state.resources.mana=400
     assert approve() is None
+
+
+def test_wailing_ancestor_corridor_uses_direct_budget_before_patrol_wait(monkeypatch):
+    from wotlkbuddy.horde import pull_windows
+    state,pack=ancestor_scenario()
+    chosen=replace(pack[0],level=9,health=176,position=Vec3(24.4,0,0))
+    state.combat_target.level=9
+    state.combat_target.health=176
+    state.resources.max_mana=748
+    state.resources.mana=748
+    add=replace(pack[1],level=10,health=198,position=Vec3(30,0,0))
+    distant=replace(pack[2],position=Vec3(44,0,0))
+    fourth=replace(distant,guid='fourth',position=Vec3(40,15,0))
+    census=(chosen,add,distant,fourth)
+    def unexpected(*a,**kw):
+        pytest.fail('Approved ordinary weak pair must not wait for patrol isolation')
+    monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)
+    where=NS(map_id=0,position=Vec3(0,0,0))
+    awareness=NS(survey=lambda *a,**kw:(state,census,()),acquire=lambda *a:state)
+    _,plan=survey_spatial_pull(initial=state,driver=NS(assessing_travel_corridor=True),
+        awareness=awareness,position=where,chosen_guid=chosen.guid,
+        player_position=lambda _:where,target_position=lambda _:chosen.position,
+        quest_entries=(1658,),log=lambda _:None,sleep=unexpected)
+    assert plan.allowed and plan.enemies==(chosen,add)
+
+
+@pytest.mark.parametrize('mana',[502,534,577,592,606])
+def test_rejected_weak_pair_restores_resources_and_reassesses_in_place(mana):
+    from wotlkbuddy.horde.encounter import PullPlan
+    from wotlkbuddy.horde.threat_scan import recover_rejected_corridor
+    from unittest.mock import Mock
+    state,pack=ancestor_scenario()
+    pair=tuple(replace(e,classification='normal',level=10 if i else 9)
+               for i,e in enumerate(pack[:2]))
+    state.resources.max_mana=748
+    state.resources.mana=mana
+    denied=PullPlan(False,pair,'linked group exceeds conservative Mage combat budget')
+    allowed=PullPlan(True,pair,'approved')
+    def rest(s):
+        s.resources.mana=748
+        return s
+    driver=NS(recover_corridor_resources=Mock(side_effect=rest))
+    assess=Mock(return_value=(state,allowed))
+    result,plan,recovered=recover_rejected_corridor(state,denied,driver=driver,
+        assess=assess,guard=lambda _:None,log=lambda _:None)
+    assert result.resources.mana==748 and plan.allowed and recovered
+    driver.recover_corridor_resources.assert_called_once_with(state)
+    assess.assert_called_once()
+
+
+def test_recovery_never_reassesses_during_new_aggro():
+    from wotlkbuddy.horde.encounter import PullPlan
+    from wotlkbuddy.horde.threat_scan import recover_rejected_corridor
+    from unittest.mock import Mock
+    state,pack=ancestor_scenario()
+    state.resources.mana=500
+    denied=PullPlan(False,pack[:2],'linked group exceeds conservative Mage combat budget')
+    def rest(s):
+        s.player.in_combat=True
+        return s
+    assess=Mock()
+    driver=NS(recover_corridor_resources=Mock(side_effect=rest))
+    result,_,recovered=recover_rejected_corridor(state,denied,driver=driver,
+        assess=assess,guard=lambda _:None,log=lambda _:None)
+    assert result.player.in_combat and recovered
+    assess.assert_not_called()
