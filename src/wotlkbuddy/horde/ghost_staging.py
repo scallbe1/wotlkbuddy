@@ -93,10 +93,39 @@ def switchback_ghost_path(nav,origin,marker,*,supervise,visited=()):
     return None
 
 
+def resolve_captured_corpse(state,position,*,known_corpse,nav,log,supervise):
+    """Use the measured body floor; no Lua elevation inference needed."""
+    from wotlkbuddy.live.lua_corpse_position import (
+        ResolvedCorpse,reachable_surface_path,reachable_reclaim_surfaces,resolved_reclaim)
+    from wotlkbuddy.horde.resurrection_site import in_reclaim_ring
+    mid,x,y,z=known_corpse
+    if mid!=position.map_id:
+        raise LiveControlError('Captured corpse and ghost are on different maps')
+    body=Vec3(x,y,z)
+    origin=position.position
+    if in_reclaim_ring(origin,body) or origin.distance_to(body)<=2:
+        return ResolvedCorpse(mid,x,y,z)
+    supervise()
+    direct=reachable_surface_path(nav,mid,origin,body)
+    if direct:
+        for i,point in enumerate(direct[1:],1):
+            if in_reclaim_ring(point,body):
+                return ResolvedCorpse(mid,x,y,z,approaches=(direct[:i+1],))
+        return ResolvedCorpse(mid,x,y,z)
+    routes=[]
+    reachable_reclaim_surfaces(nav,mid,origin,x,y,[z],supervise=supervise,paths=routes)
+    resolved=resolved_reclaim(mid,x,y,z,routes)
+    if resolved is not None:
+        return resolved
+    log('Captured corpse route unavailable; using strategic ghost recovery')
+    raise CorpseSurfaceUnavailable(mid,x,y)
+
+
 def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
-                               fast_observe=None,travel=follow_world_path,recovery_memory=None,anchors=None):
+                               fast_observe=None,travel=follow_world_path,recovery_memory=None,anchors=None,known_corpse=None):
     """Explore measured ghost terrain when no complete onward route exists."""
-    from wotlkbuddy.horde.ghost_exploration import GhostExplorer, terrain_interruption
+    from functools import partial
+    from wotlkbuddy.horde.ghost_exploration import terrain_interruption
     owner=state.player.guid
     map_id=position.map_id
     marker=None
@@ -112,10 +141,11 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                 or where.player_guid.lower()!=owner.lower() or where.map_id!=map_id):
             raise LiveControlError('Ghost identity or map changed during staged corpse recovery')
         return snap,where
+    resolver=resolve_lua_corpse if known_corpse is None else partial(resolve_captured_corpse,known_corpse=known_corpse)
     for stage in range(41):
         state,position=checked()
         try:
-            return resolve_lua_corpse(state,position,nav=nav,log=log,supervise=supervise)
+            return resolver(state,position,nav=nav,log=log,supervise=supervise)
         except (CorpseSurfaceUnavailable, CorpseMarkerDistant) as exc:
             trusted=lambda v: not isinstance(v, CorpseMarkerDistant)
             if (marker is not None and trusted(marker) and trusted(exc) and

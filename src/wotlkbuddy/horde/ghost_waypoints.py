@@ -125,15 +125,15 @@ class GhostRecoveryMemory:
         return path
 
 
-def resolve_session_ghost(args,db,state,position,**kwargs):
+def resolve_session_ghost(args,db,state,position,*,known_corpse=None,**kwargs):
     """Retain visited points and active destination across recovery restarts."""
     from wotlkbuddy.horde.ghost_staging import resolve_with_ghost_staging
     death=state.death_state
-    key=(state.player.guid,position.map_id,death.corpse_map_name,
-         round(death.corpse_map_x or 0,4),round(death.corpse_map_y or 0,4))
+    key=(state.player.guid,position.map_id,tuple(known_corpse) if known_corpse is not None else
+         (death.corpse_map_name,round(death.corpse_map_x or 0,4),round(death.corpse_map_y or 0,4)))
     record=getattr(args,'_ghost_waypoint_recovery',None)
     if record is None or record[0]!=key:
         record=(key,GhostRecoveryMemory())
         args._ghost_waypoint_recovery=record
     return resolve_with_ghost_staging(state,position,recovery_memory=record[1],
-        anchors=lambda where:realm_waypoints(db,where),**kwargs)
+        anchors=lambda where:realm_waypoints(db,where),known_corpse=known_corpse,**kwargs)
