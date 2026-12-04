@@ -49,3 +49,18 @@ def test_rejects_unusable_client_cache(settings):
         with pytest.raises(WorldPositionError):
             verified_client_corpse(state, pos, pid=10, reader_factory=factory,
                                    sleep=lambda _: None)
+
+
+def test_client_cache_uses_live_marker_to_reject_stale_world_coordinates():
+    from test_lua_corpse_position import setup_marker
+    from wotlkbuddy.live.corpse_position import corroborated_client_corpse
+    state,pos,target=setup_marker()
+    exact=(0,target.x,target.y,target.z)
+    for candidate,expected in ((exact,exact),((0,target.x+4,target.y,target.z),None),
+                                ((1,*exact[1:]),None)):
+        with patch('wotlkbuddy.live.corpse_position.verified_client_corpse',
+                   return_value=candidate):
+            assert corroborated_client_corpse(state,pos,pid=10,log=lambda _:None)==expected
+    with patch('wotlkbuddy.live.corpse_position.verified_client_corpse',
+               side_effect=WorldPositionError('cache unavailable')):
+        assert corroborated_client_corpse(state,pos,pid=10,log=lambda _:None) is None

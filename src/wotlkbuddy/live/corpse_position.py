@@ -64,3 +64,22 @@ def verified_client_corpse(snapshot, position, *, pid, reader_factory=None,
     if before[0] != after[0] or dist(before[1:], after[1:]) > .25:
         raise WorldPositionError('Client corpse cache changed between observations')
     return after
+
+
+def corroborated_client_corpse(snapshot,position,*,pid,log):
+    """Use cached XYZ only if the live Lua marker independently agrees in XY."""
+    from wotlkbuddy.live.lua_corpse_position import corpse_marker_world
+    from wotlkbuddy.live.control import LiveControlError
+    from math import hypot
+    try:
+        mid,x,y=corpse_marker_world(snapshot,position)
+        corpse=verified_client_corpse(snapshot,position,pid=pid)
+        if corpse[0]!=mid or hypot(corpse[1]-x,corpse[2]-y)>3:
+            log('Client corpse cache disagrees with live marker; ignoring cached XYZ')
+            return None
+    except (WorldPositionError,LiveControlError,OSError,ValueError,TypeError) as exc:
+        log(f'Client corpse XYZ unavailable: {exc}; trying saved death position or mesh')
+        return None
+    log(f'Live client corpse XYZ corroborated by Lua marker: map {mid}, '
+        f'({corpse[1]:.2f},{corpse[2]:.2f},{corpse[3]:.2f})')
+    return corpse
