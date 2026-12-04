@@ -281,6 +281,16 @@ def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     return chosen,fallback
 
 
+def validate_corpse_coordinates(known_corpse):
+    """Validate the world map and coordinates before corpse navigation."""
+    map_value, x, y, z = known_corpse
+    if (not all(isfinite(v) for v in known_corpse) or
+            not 0 <= map_value <= 9999 or int(map_value) != map_value or
+            any(abs(v) > 100000 for v in (x, y, z))):
+        raise ValueError('Invalid corpse world coordinates')
+    return int(map_value), Vec3(x, y, z)
+
+
 def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                    read_hazards=None, read_spawn_hints=None, restore=None, stage_captured_corpse=None,
                    scout_surroundings=None, prepare_retreat=None, fast_observe=None,
@@ -320,13 +330,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                 raise LiveControlError('Already a ghost; client corpse reader unavailable')
             known_corpse = read_corpse(first, origin)
             log('Own corpse destination resolved from Lua map marker and navigation mesh')
-        map_value, x, y, z = known_corpse
-        if (not all(isfinite(v) for v in known_corpse) or
-                not 0 <= map_value <= 9999 or int(map_value) != map_value or
-                any(abs(v) > 100000 for v in (x, y, z))):
-            raise ValueError('Invalid corpse world coordinates')
-        corpse_map = int(map_value)
-        corpse = Vec3(x, y, z)
+        corpse_map, corpse = validate_corpse_coordinates(known_corpse)
     else:
         if not first.death_state.release_ready:
             raise LiveControlError('Release Spirit button is not verified and enabled')
