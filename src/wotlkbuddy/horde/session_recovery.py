@@ -95,10 +95,8 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
     from wotlkbuddy.live.control import LiveControlError
     from wotlkbuddy.live.world_position import verified_live_position, verified_nearby_creatures, fast_ghost_position
     from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase, resolve_creature_spawns
-    from wotlkbuddy.horde.sustain import maintain_mage_supplies
-    from wotlkbuddy.horde.resurrection_site import nearby_threats, plan_rest_site
+    from wotlkbuddy.horde.resurrection_site import plan_rest_site
     from wotlkbuddy.horde.ghost_scout import GhostScout
-    from wotlkbuddy.live.world_travel import follow_world_path
     from wotlkbuddy.horde.ranged_pull import face_target_in_place
     from wotlkbuddy.live.world_position import verified_target_position
     from wotlkbuddy.navigation.proxy import NavigationProxy
