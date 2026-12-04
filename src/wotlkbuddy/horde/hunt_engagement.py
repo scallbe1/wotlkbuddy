@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from math import hypot
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure, remember_pack
+from wotlkbuddy.horde.hunt_routes import (
+    recoverable_hunt_failure, remember_pack, transient_pull_interruption, EncounterRouteUnavailable)
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -34,10 +35,10 @@ def control_approach_budget(s, plan, driver):
 def retry_local_pair(s, plan, selected_guid, expected, *, routes, driver, guard,
                      reposition, world_position, clear_remaining_aggro, capture, log):
     """Spend two local firing-position attempts on a required, manageable group."""
-    if (not callable(reposition) or plan is None or len(plan.enemies) not in (2,3)
-            or plan.reason not in ('prefer isolated enemy; nearby linked group',
-                                   'healer pack requires verified control',
-                                   'three-enemy pack requires verified control')):
+    if (not callable(reposition) or plan is None or not 1<=len(plan.enemies)<=3
+            or not (transient_pull_interruption(plan.reason) or plan.reason in (
+                'prefer isolated enemy; nearby linked group',
+                'healer pack requires verified control','three-enemy pack requires verified control'))):
         return s,False
     attempt=routes.local_pull_attempts.get(selected_guid,0)
     if attempt>=2 or s.player.in_combat or getattr(s,'resources',None) is None:
@@ -173,8 +174,9 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                             clear_remaining_aggro=clear_remaining_aggro,capture=capture,log=log)
                         if retry:
                             return s, expected, corpse_xyz, 'retry'
-                    # A unique quest mob is not interchangeable with its escorts.
-                    # Preserve its spawn for a different firing position.
+                    if plan is not None and transient_pull_interruption(plan.reason):
+                        raise EncounterRouteUnavailable(plan.reason)
+                    # Preserve a unique quest target for a different firing position.
                     if len(allowed_sources)>1:
                         unhittable_guids.add(selected_guid)
                         if corpse_xyz is not None:

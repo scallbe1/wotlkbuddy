@@ -171,3 +171,48 @@ def test_required_melee_trio_can_try_local_approach_before_geographic_rejection(
     assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,False)
     assert all(call.kwargs=={'prefer_close':True} for call in reposition.call_args_list)
     assert not routes.force_spawn_search
+
+
+def test_changed_pull_window_retries_locally_without_geographic_exclusion():
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde.encounter import Enemy,PullPlan
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    s=state()
+    s.player.health=s.player.max_health=237
+    s.player.level=14
+    s.player.dead=False
+    s.resources=NS(mana=673,max_mana=673)
+    s.combat_target.health=198
+    s.combat_target.reaction=2
+    s.combat_target.classification='normal'
+    chosen=Enemy('mob',123,'Wailing Ancestor',Vec3(31,0,0),10,'normal',198)
+    add=Enemy('add',124,'Ancestor',Vec3(40,2,0),10,'normal',198)
+    plan=PullPlan(False,(chosen,add),'independent pull window changed; reobserve')
+    driver=NS(assess_pull=Mock(return_value=(s,plan)),chat=Mock())
+    reposition=Mock(return_value=(s,True))
+    args=prepare_args(driver=driver,reposition=reposition,
+        world_position=lambda _:(42,NS(map_id=0,position=Vec3(0,0,0))))
+    for _ in range(2):
+        assert prepare_engagement(s,123,**args)==(s,123,None,'retry')
+    with pytest.raises(EncounterRouteUnavailable,match='pull window changed'):
+        prepare_engagement(s,123,**args)
+    assert reposition.call_count==2
+    assert not args['routes'].force_spawn_search
+    assert not args['unhittable_guids'] and not args['unhittable_positions']
+    assert not hasattr(driver,'rejected_encounters')
+    assert not hasattr(driver,'dangerous_hunt_positions')
+
+
+def test_rejection_memory_ignores_transient_pull_window():
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde.encounter import Enemy,PullPlan
+    from wotlkbuddy.horde.rejected_encounters import remember_rejection
+    pack=(Enemy('a',1534,'Ancestor',Vec3(31,0,0),10,'normal',198),
+          Enemy('b',1534,'Ancestor',Vec3(40,0,0),10,'normal',198))
+    driver=NS()
+    where=NS(map_id=0)
+    remember_rejection(driver,where,PullPlan(False,pack,
+        'independent pull window changed; reobserve'),100.)
+    assert not hasattr(driver,'rejected_encounters')
+    remember_rejection(driver,where,PullPlan(False,pack,'actual unsafe group'),100.)
+    assert len(driver.rejected_encounters)==2

@@ -171,3 +171,17 @@ def test_short_local_deferral_does_not_trigger_long_trip():
     from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
     remember_quest_deferral(state,3901,memory,EliteEvacuation('elite'),now=lambda:100.)
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:601.)).quest_id==5001
+
+
+def test_nearby_transient_pull_cooldown_keeps_current_quest():
+    from wotlkbuddy.horde.quest_priority import remember_quest_deferral,rank_with_deferrals,active_deferrals
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    base,state,where=geographic_fixture()
+    rank=quest_ranker(base,state,where)
+    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
+    memory={}
+    remember_quest_deferral(state,3901,memory,
+        EncounterRouteUnavailable('independent pull window changed; reobserve'),now=lambda:100.)
+    assert active_deferrals(state,memory,now=lambda:101.)=={3901:115.}
+    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==3901
+    assert not active_deferrals(state,memory,now=lambda:115.)
