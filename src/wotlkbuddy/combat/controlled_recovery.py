@@ -156,3 +156,23 @@ def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic):
         f'{confirmed.player.health}/{confirmed.player.max_health}')
     driver.chat(f'/use [target=player] {bag} {slot}')
     return observe_bandage(confirmed,None,driver,fresh,log,now=now,valid=valid,max_ticks=8)
+
+
+def wait_first_aid_ready(state,*,fresh,log):
+    """Use the live Recently Bandaged aura, not a guessed elapsed timer.
+
+    Only hold out of combat; fresh's existing identity/focus guards remain
+    active. An incoming attacker immediately takes precedence.
+    """
+    if state.player.in_combat or getattr(state,'recently_bandaged',None) is not True:
+        return state
+    log('First Aid cooldown: holding current position until Recently Bandaged expires')
+    for _ in range(65):
+        state=fresh(state,1.)
+        if state.player.in_combat or state.player.dead:
+            return state
+        if getattr(state,'recently_bandaged',None) is False:
+            log('First Aid ready; resuming current objective')
+            return state
+    from wotlkbuddy.live.control import SupplyInterrupted
+    raise SupplyInterrupted('Recently Bandaged still active or telemetry unavailable; holding before next pull')

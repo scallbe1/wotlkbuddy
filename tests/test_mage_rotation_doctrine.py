@@ -69,3 +69,13 @@ class MageDoctrineTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_rank_aware_execute_and_fast_cleanup():
+    from wotlkbuddy.combat.runtime import finishing_action
+    rank2=Ability(2137,'Fire Blast','3',in_range=True)
+    slow=Ability(2136,'Fire Blast','3',cooldown_ms=5000,in_range=True)
+    assert finishing_action((FROST,FIREBALL,rank2),context(target_health=.26),57)==rank2
+    assert finishing_action(FULL_BAR,context(target_health=.12),24)==FIREBLAST
+    assert finishing_action((FROST,FIREBALL,slow),context(target_health=.03),6)==FROST
+    assert finishing_action((FROST,FIREBALL,rank2),context(target_health=.8),180) is None

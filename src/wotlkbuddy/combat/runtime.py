@@ -49,7 +49,30 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
         target_debuffs=frozenset(snapshot.target_auras))
     if opening:
         rotation=class_profile(cls).opening
+    if cls=='MAGE' and not opening:
+        finish=finishing_action(observed,ctx,target.health)
+        if finish is not None:
+            return finish
     return choose_ability(rotation,observed,ctx)
+
+
+# WotLK 3.3.5a base damage, excluding scaling/crit and resistance.
+# These are prioritization hints, never proof of a kill.
+def finishing_action(abilities,ctx,health):
+    if (not ctx.player_alive or ctx.is_casting or not ctx.target_alive
+            or not ctx.target_is_hostile or health<=0):
+        return None
+    ready={a.name:a for a in sorted(abilities,key=lambda a:a.spell_id)
+           if a.available and a.in_range is True and a.mana_cost<=ctx.mana}
+    blast=ready.get('Fire Blast')
+    if blast and health<={2136:24,2137:57}.get(blast.spell_id,0):
+        return blast
+    # When Blast is unavailable, use the quick Frostbolt for a tiny
+    # remaining health pool rather than starting a long Fireball.
+    frost=ready.get('Frostbolt')
+    if frost and health<={116:18,205:31,837:51}.get(frost.spell_id,0):
+        return frost
+    return None
 
 
 def provision_rotation_hotbar(

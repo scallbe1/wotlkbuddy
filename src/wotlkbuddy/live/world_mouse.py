@@ -95,6 +95,21 @@ class WorldObjectMouse:
         if not self._user32.SetCursorPos(px,py):
             raise LiveControlError('Could not move cursor to game world')
 
+    def orbit_view(self, pixels: int) -> None:
+        """Small left-button camera drag, never right-button character steering."""
+        if type(pixels) is not int or not 20<=abs(pixels)<=160:
+            raise ValueError('Camera orbit must be a bounded horizontal drag')
+        self.move(.5,.45)
+        u=self._user32
+        u.mouse_event(0x0002,0,0,0,0)
+        try:
+            real_sleep(.05)
+            self._client()
+            u.mouse_event(0x0001,pixels & 0xffffffff,0,0,0)
+            real_sleep(.10)
+        finally:
+            u.mouse_event(0x0004,0,0,0,0)
+
     def right_click(self) -> None:
         """Click at last probed position; caller already verified GO hover."""
         self._click(left=False)

@@ -89,6 +89,12 @@ class ObjectAwareness:
                 return state
             self.log(f'Exact-name acquisition not verified: selected {state.player.target_guid or "<none>"}; expected {guid}')
         stamp=self.now()
+        if (isinstance(getattr(self.driver,'entrance_approach_guid',None),str)
+                and stamp-getattr(self,'last_view_probe',float('-inf'))>=12):
+            self.last_view_probe=stamp
+            state=hover_acquire_guard(self,state,guid,entry)
+            if state.player.in_combat or state.player.target_guid==guid:
+                return state
         interval=3. if getattr(self.driver,'objective_clearance_active',False) is True else 12.
         if stamp-self.last_tab>=interval:
             self.last_tab=stamp
@@ -187,3 +193,57 @@ class ObjectAwareness:
                      f'{inferred} potential faction/template hostile, {passive} passive ignored, '
                      f'{len(unknown)} unclassified; 0 scan Tabs')
         return state,tuple(enemies),tuple(unknown)
+
+
+def hover_acquire_guard(awareness,state,guid,entry):
+    """Probe a few camera views for an exact living WorldFrame GUID.
+
+    No blind click, no character steering and no attack authorization.
+    Recheck measured player facing/location after every view change.
+    """
+    from math import pi
+    from wotlkbuddy.live.control import TargetInterrupted
+    driver=awareness.driver
+    factory=getattr(driver,'corpse_mouse',None)
+    locate=getattr(driver,'combat_position',None)
+    if (not callable(factory) or not callable(locate)
+            or getattr(state,'mouse_world_dead',None) is None
+            or getattr(state,'spell_targeting',False)):
+        return state
+    mouse=factory()
+    orbit=getattr(mouse,'orbit_view',None)
+    if not callable(orbit):
+        return state
+    first=locate(state)
+    for delta in (0,80,-160,80):
+        awareness._guard(state,state.player.guid)
+        if state.player.in_combat or getattr(state,'spell_targeting',False):
+            return state
+        if delta:
+            orbit(delta)
+            state=awareness._fresh(state)
+            where=locate(state)
+            turn=abs((where.facing_rad-first.facing_rad+pi)%(2*pi)-pi)
+            if (where.map_id!=first.map_id or where.position.distance_to(first.position)>.5
+                    or turn>.10):
+                raise TargetInterrupted('Camera view change displaced character; fresh Detour replan required')
+            if state.player.in_combat:
+                return state
+        for x,y in ((.50,.56),(.43,.61),(.57,.61),(.34,.50),(.66,.50)):
+            mouse.move(x,y)
+            state=awareness._fresh(state)
+            if state.player.in_combat or getattr(state,'spell_targeting',False):
+                return state
+            if state.mouse_world_guid!=guid or state.mouse_world_dead is not False:
+                continue
+            state=awareness._fresh(state)
+            if state.player.in_combat or getattr(state,'spell_targeting',False):
+                return state
+            if state.mouse_world_guid!=guid or state.mouse_world_dead is not False:
+                continue
+            mouse.left_click()
+            state=awareness._fresh(state)
+            if state.player.target_guid==guid and state.combat_target and state.combat_target.entry_id==entry:
+                awareness.log(f'Camera sweep: exact living guard {guid} selected through WorldFrame')
+                return state
+    return state

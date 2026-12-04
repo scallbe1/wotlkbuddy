@@ -273,3 +273,50 @@ def healer_pair(enemies):
     healer=healers[0]
     damage=next(enemy for enemy in enemies if enemy.guid!=healer.guid)
     return damage,healer
+
+
+def isolate_opening_pull(state,*,driver,fresh,log,guid,entry,sleep=real_sleep):
+    """One measured backward step after an isolated melee opener lands."""
+    from wotlkbuddy.combat.crowd_control import is_caster
+    locate=getattr(driver,'combat_position',None)
+    awareness=getattr(driver,'awareness',None)
+    clear=getattr(driver,'direct_path_clear',None)
+    t=state.combat_target
+    if (not state.player.in_combat or state.player.dead or state.player.target_guid!=guid
+            or not t or t.entry_id!=entry or t.dead or not t.attackable
+            or t.attacks_player is not True or state.current_cast_remaining_ms
+            or state.fireball_cast_remaining_ms or not callable(locate)
+            or awareness is None or not callable(clear)):
+        return state
+    where=locate(state)
+    origin=where.position
+    _,enemies,unknown=awareness.survey(state,where,probe=False)
+    chosen=next((e for e in enemies if e.guid==guid and e.entry==entry),None)
+    if chosen is None or is_caster(chosen) or not isfinite(where.facing_rad):
+        return state
+    dx,dy=chosen.position.x-origin.x,chosen.position.y-origin.y
+    fx,fy=cos(where.facing_rad),sin(where.facing_rad)
+    if (not 7<=origin.distance_to(chosen.position)<=30
+            or abs(chosen.position.z-origin.z)>2 or dx*fx+dy*fy<.80*hypot(dx,dy)):
+        return state
+    dest=Vec3(origin.x-4*fx,origin.y-4*fy,origin.z)
+    if unknown or not retreat_separates_group(state,driver,origin,dest,enemies,unknown):
+        return state
+    # Do not move toward a different potential aggro source on our floor.
+    if any(e.guid!=guid and abs(e.position.z-origin.z)<=6
+           and e.position.distance_to(dest)<24
+           and e.position.distance_to(dest)<e.position.distance_to(origin)
+           for e in enemies):
+        return state
+    if not clear(origin,dest):
+        return state
+    backward_pulse(driver,sleep,.8)
+    state=fresh(state,.12)
+    actual=locate(state)
+    if (actual.map_id==where.map_id and abs(actual.z-where.z)<=1
+            and .3<=actual.position.distance_to(origin)<=5
+            and actual.position.distance_to(chosen.position)>origin.distance_to(chosen.position)+.25):
+        log('Isolated ranged pull: verified short retreat away from additional guards')
+    else:
+        log('Isolated ranged pull: retreat not confirmed; defending from measured position')
+    return state

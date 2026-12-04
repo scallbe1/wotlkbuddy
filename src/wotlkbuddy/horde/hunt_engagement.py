@@ -133,6 +133,21 @@ def pull_requires_rest(state,plan):
                                       or resources.mana<.90*resources.max_mana))
 
 
+def first_aid_gate(prepare):
+    from functools import wraps
+    @wraps(prepare)
+    def ready(s,expected,**kwargs):
+        if getattr(s,'recently_bandaged',None) is True and not s.player.in_combat:
+            from wotlkbuddy.combat.controlled_recovery import wait_first_aid_ready
+            s=wait_first_aid_ready(s,fresh=kwargs['fresh'],log=kwargs['log'])
+            if s.player.in_combat:
+                s=kwargs['clear_remaining_aggro'](s)
+            return s,expected,None,'retry'
+        return prepare(s,expected,**kwargs)
+    return ready
+
+
+@first_aid_gate
 def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids,
                        unhittable_positions, target_xyz, world_position, driver,
                        navigate, capture, guard, clear_remaining_aggro, fresh, now, log,

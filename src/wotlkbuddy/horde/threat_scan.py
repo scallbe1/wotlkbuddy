@@ -515,6 +515,15 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
                 return state,enemies,unknown,[],[],[],True
             state=fresh(state)
             continue
+        if getattr(state,'recently_bandaged',None) is True and getattr(driver,'active_quest_entries',()):
+            from wotlkbuddy.combat.controlled_recovery import wait_first_aid_ready
+            state=wait_first_aid_ready(state,fresh=fresh,log=log)
+            if state.player.in_combat:
+                return state,enemies,unknown,[],[],[],True
+            if sample>=5:
+                raise LiveControlError('Unsafe encounter: independent pull window changed; reobserve')
+            previous={}
+            continue
         # Only watch when the actual route is blocked by geometry and the
         # player is pursuing an objective. No indefinite wait for static mobs.
         if (candidates or not behind or not manageable or
@@ -785,7 +794,7 @@ def scan_and_clear_hostiles(
         if state.player.target_guid!=chosen_guid or not verified_ranged_target(target,chosen_entry):
             raise LiveControlError('Unsafe encounter: target moved during assessment')
     return execute_preemptive_pull(state,chosen_guid,chosen_entry,driver=driver,
-        fresh=fresh,defend=defend,finish=finish,blocked=blocked,log=log)
+        fresh=fresh,defend=defend,finish=finish,blocked=blocked,log=log,isolate=awareness is not None and callable(assess) and len(plan.enemies)==1 and len(enemies)>1)
 
 
 def assessed_damage_target(state,driver,plan,guid,entry,log):
@@ -797,7 +806,7 @@ def assessed_damage_target(state,driver,plan,guid,entry,log):
     return guid,entry
 
 
-def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend,finish,blocked,log):
+def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend,finish,blocked,log,isolate=False):
     """Shared verified opener and combat handoff for a selected damage target."""
     target=state.combat_target
     if state.player.target_guid!=chosen_guid or not verified_ranged_target(target,chosen_entry):
@@ -826,6 +835,10 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
     cast_delay=(min(2.5,max(.10,cast_ms/1000.+.02))
                 if cast_ms is not None else 2.1)
     state=fresh(mid,cast_delay)
+    if isolate and state.player.in_combat:
+        from wotlkbuddy.combat.mage_tactics import isolate_opening_pull
+        state=isolate_opening_pull(state,driver=driver,fresh=fresh,log=log,
+                                   guid=chosen_guid,entry=chosen_entry)
     lost_target = False
     for _ in range(4):
         if state.player.in_combat:
