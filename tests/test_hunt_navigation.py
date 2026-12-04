@@ -121,6 +121,8 @@ def test_long_prevalidated_corridor_uses_continuous_motion_with_precise_arrival(
 @pytest.mark.parametrize('reason',[
     'Target changed while turning for ranged pull',
     'Unsafe encounter: target changed while turning for ranged pull; fireball_in_range=False',
+    'Unsafe encounter: could not acquire exact discovered hostile GUID',
+    'Unsafe encounter: independent pull window changed; reobserve',
 ])
 def test_target_loss_replans_same_destination_and_scans_again(reason):
     initial,args=context(Vec3(0,0,0))
@@ -246,3 +248,28 @@ def test_typed_report_preserves_failure_category_and_invalidates_turn_cache():
     assert key not in _TURN_CALIBRATIONS
     assert report_needs_replan(NS(interruption=kind))
     assert not report_needs_replan(NS(interruption=interruption_kind(LiveControlError('focus lost'))))
+
+
+def test_changed_pull_window_does_not_record_geographic_hazard():
+    from wotlkbuddy.horde.threat_scan import _reject_corridor_pack
+    from wotlkbuddy.horde.encounter import PullPlan
+    driver=NS(dangerous_hunt_positions=[])
+    player=NS(health=237,max_health=237)
+    resources=NS(mana=673,max_mana=673)
+    point=Vec3(10,0,0)
+    plan=PullPlan(False,(NS(position=point),),'independent pull window changed; reobserve')
+    with pytest.raises(LiveControlError,match='independent pull window changed'):
+        _reject_corridor_pack(lambda _:None,driver,plan,player,resources,[point])
+    assert driver.dangerous_hunt_positions==[]
+
+
+def test_target_acquisition_failure_does_not_record_geographic_hazard():
+    from wotlkbuddy.horde.threat_scan import acquire_travel_target
+    driver=NS(dangerous_hunt_positions=[])
+    state=NS(player=NS(target_guid='',in_combat=False))
+    awareness=NS(acquire=lambda s,g,e:s)
+    with pytest.raises(LiveControlError,match='could not acquire exact discovered hostile GUID'):
+        acquire_travel_target(state,[(24.,'mob-guid',1554)],awareness=awareness,
+            driver=driver,fresh=lambda s:s,max_targets=7,pack_positions=[Vec3(10,0,0)],
+            log=lambda _:None,weak=False)
+    assert driver.dangerous_hunt_positions==[]

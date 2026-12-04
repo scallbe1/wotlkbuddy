@@ -325,7 +325,7 @@ def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,
     try:
         return acquire_corridor_target(state,guid,entry,awareness=awareness,candidates=candidates,
             driver=driver,fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,
-            remember_failure=not weak)
+            remember_failure=False)
     except LiveControlError as exc:
         if not weak or str(exc)!='Unsafe encounter: could not acquire exact discovered hostile GUID':
             raise
@@ -344,6 +344,9 @@ def _reject_corridor_pack(log, driver, plan, player, resources, pack_positions):
     then a clean pair kill on the next pass at full mana)."""
     from wotlkbuddy.horde.hunt_routes import remember_pack
     from time import monotonic
+    if plan is not None and not plan.allowed and plan.reason=='independent pull window changed; reobserve':
+        log('Pull window changed; keeping the same destination and reassessing live hostiles without recording a blocked corridor')
+        raise LiveControlError('Unsafe encounter: '+plan.reason)
     if (plan is not None and not plan.allowed and not hard_pack_rejection(plan,player)
             and 0 < len(plan.enemies) <= 3
             and (player.health < .95 * max(1, player.max_health)
