@@ -126,7 +126,10 @@ def resume_ready_delivery(args,profile,state,*,log):
 def choose_ready_turnin(args,profile,state,current,*,log):
     locked=getattr(args,'quest_id',None)
     if locked:
-        excluded=tuple(q.quest_id for q in state.quests if q.quest_id!=locked)
+        from wotlkbuddy.horde.death_hazards import risky_receivers
+        excluded={q.quest_id for q in state.quests if q.quest_id!=locked}
+        excluded.update(active_delivery_deferrals(args,state))
+        excluded.update(risky_receivers(getattr(args,'_death_hazards',None),profile,state,current))
         return next_ready_profile_turnin(profile,state,excluded=excluded)
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
