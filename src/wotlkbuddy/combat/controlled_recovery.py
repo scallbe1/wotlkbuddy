@@ -3,7 +3,7 @@ from time import monotonic
 
 from wotlkbuddy.horde.first_aid import BANDAGE_IDS
 
-RECOVERY_HEALTH=.35
+RECOVERY_HEALTH=.40
 CHANNEL_SECONDS=8
 CONTROL_MARGIN=3.
 
@@ -59,14 +59,15 @@ def recovery_valid(state,fight,driver,owner):
             and controlled_last(state,fight))
 
 
-def observe_bandage(state,fight,driver,fresh,log,*,now):
+def observe_bandage(state,fight,driver,fresh,log,*,now,valid=None,max_ticks=16):
     """No attacks or target changes during the channel; inspect each fresh frame."""
     before=state
     previous=state
     deadline=now()+CHANNEL_SECONDS
-    for _ in range(16):
+    valid=valid or (lambda s:recovery_valid(s,fight,driver,before.player.guid))
+    for _ in range(max_ticks):
         state=fresh(previous,.5)
-        if (not recovery_valid(state,fight,driver,before.player.guid)
+        if (not valid(state)
                 or state.player.health<previous.player.health):
             log('Controlled recovery interrupted: aura, identity or health changed')
             # Do not stop a later unrelated cast, or send input on focus loss.
@@ -78,6 +79,8 @@ def observe_bandage(state,fight,driver,fresh,log,*,now):
         previous=state
         if now()>=deadline or state.player.health>=state.player.max_health:
             break
+    if max_ticks<16 and valid(state):
+        driver.chat('/stopcasting')
     log(f'Controlled First Aid: observed HP {before.player.health}->{state.player.health}')
     return state
 
@@ -125,3 +128,31 @@ def recover_controlled(state,*,driver,fresh,log,now=monotonic):
         f'{confirmed.player.health}/{confirmed.player.max_health}')
     driver.chat(f'/use [target=player] {bag} {slot}')
     return observe_bandage(confirmed,fight,driver,fresh,log,now=now),True
+
+
+def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic):
+    """Take a short First Aid window after verified root and separation.
+
+    Nova is not an eight-second guaranteed channel. Cancel on damage,
+    control loss, or after four seconds even if the root is still visible.
+    """
+    if state.player.health>=RECOVERY_HEALTH*max(1,state.player.max_health):
+        return state
+    chosen=bandage_slot(state)
+    if chosen is None or not valid(state):
+        return state
+    stamp=getattr(driver,'last_frost_kite',None)
+    if stamp is None or getattr(driver,'last_root_bandage',None)==stamp:
+        return state
+    driver.chat('/stopattack')
+    confirmed=fresh(state,.35)
+    if (not valid(confirmed) or confirmed.player.health<state.player.health
+            or bandage_slot(confirmed)!=chosen):
+        log('Rooted First Aid: unsafe or bandage readiness changed; continuing defense')
+        return confirmed
+    driver.last_root_bandage=stamp
+    bag,slot,item,_=chosen
+    log(f'Rooted First Aid: self-bandaging with item {item} at HP '
+        f'{confirmed.player.health}/{confirmed.player.max_health}')
+    driver.chat(f'/use [target=player] {bag} {slot}')
+    return observe_bandage(confirmed,None,driver,fresh,log,now=now,valid=valid,max_ticks=8)

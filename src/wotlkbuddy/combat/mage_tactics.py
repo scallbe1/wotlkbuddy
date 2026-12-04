@@ -8,7 +8,12 @@ from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
+from wotlkbuddy.combat.controlled_recovery import RECOVERY_HEALTH, recover_rooted
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
+
+
+def needs_first_aid(state):
+    return state.player.health<RECOVERY_HEALTH*max(1,state.player.max_health)
 
 
 def nova_ready(state, driver):
@@ -18,7 +23,7 @@ def nova_ready(state, driver):
             state.resources is None or state.resources.class_token.upper()!='MAGE'
             or not t or t.dead or not t.attackable or t.attacks_player is not True
             or t.max_health<=0 or p.max_health<=0
-            or t.reaction not in (1,2,3) or t.health<=.25*t.max_health
+            or t.reaction not in (1,2,3) or (t.health<=.25*t.max_health and not needs_first_aid(state))
             or (p.health>.85*p.max_health and not isinstance(getattr(driver,'linked_fight',None),LinkedFight)) or 'Frost Nova' in state.target_auras
             or 'Polymorph' in state.target_auras
             or state.current_cast_remaining_ms or state.fireball_cast_remaining_ms):
@@ -36,11 +41,12 @@ def nova_ready(state, driver):
 # for damage. Six yards is a conservative ordinary melee spacing hint,
 # not a guarantee about the combat reach of every creature.
 KITE_SPACING = 6.
+RECOVERY_SPACING = 9.
 BACKPEDAL_SPEED = 4.5
 
 
-def retreat_duration(distance):
-    return max(.35,min(1.,(KITE_SPACING-distance+.4)/BACKPEDAL_SPEED))
+def retreat_duration(distance,spacing=KITE_SPACING):
+    return max(.35,min(1.,(spacing-distance+.4)/BACKPEDAL_SPEED))
 
 
 def retreat_geometry(state,driver,*,initial=False):
@@ -67,7 +73,8 @@ def retreat_geometry(state,driver,*,initial=False):
         dx,dy=target.x-origin.x,target.y-origin.y
         if dx*fx+dy*fy<.80*hypot(dx,dy):
             return None
-        step=BACKPEDAL_SPEED*retreat_duration(origin.distance_to(target))+.4
+        spacing=RECOVERY_SPACING if needs_first_aid(state) else KITE_SPACING
+        step=BACKPEDAL_SPEED*retreat_duration(origin.distance_to(target),spacing)+.4
         dest=Vec3(origin.x-step*fx,origin.y-step*fy,origin.z)
         if not retreat_separates_group(state,driver,origin,dest,enemies,unknown):
             return None
@@ -91,7 +98,8 @@ def retreat_separates_group(state,driver,origin,dest,enemies,unknown):
         before,after=mob.position.distance_to(origin),mob.position.distance_to(dest)
         if min(before,after)>16:
             continue
-        if mob.guid not in allowed or after<=before+.25:
+        emergency=needs_first_aid(state) and mob in enemies
+        if (mob.guid not in allowed and not emergency) or after<=before+.25:
             return False
     return True
 
@@ -148,7 +156,9 @@ def backward_pulse(driver,sleep,duration=.45):
 
 
 def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
-    """Cast once, confirm root, backpedal once and resume damage."""
+    """Cast once, confirm root, and use the opening for recovery or damage."""
+    if needs_first_aid(state) and 'Frost Nova' in state.target_auras:
+        return finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
     cast=getattr(driver,'cast_frost_nova',None)
     if not callable(cast):
         return state
@@ -186,33 +196,59 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
         log('Linked fight: Frost Nova confirmed; preserving sheep and checking retreat geometry')
     if not same_rooted_target(state,owner,target_guid,entry,driver):
         return state
-    geometry=retreat_geometry(state,driver)
-    if geometry is None:
-        log('Frost retreat skipped: no verified reverse corridor')
+    return finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
+
+
+def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
+    """Increase separation using measured pulses, then recover if critical."""
+    owner,target_guid=state.player.guid,state.player.target_guid
+    if state.combat_target is None:
         return state
-    where,target=geometry
-    distance=where.position.distance_to(target)
-    if distance>=KITE_SPACING:
-        log(f'Frost retreat unnecessary: already {distance:.1f}y apart; resuming damage')
-        return state
-    duration=retreat_duration(distance)
-    backward_pulse(driver,sleep,duration)
-    state=fresh(state,.12)
-    if not same_rooted_target(state,owner,target_guid,entry,driver):
-        return state
-    after=driver.combat_position(state)
-    separation=after.position.distance_to(target)
-    if (after.map_id!=where.map_id or abs(after.z-where.z)>1
-            or not .3<=after.position.distance_to(where.position)<=BACKPEDAL_SPEED*duration+1.
-            or separation<=distance+.25):
-        log('Frost retreat stopped: movement or separation not confirmed')
-        return state
-    log(f'Frost retreat: single {duration:.2f}s pulse; verified separation '
-        f'{distance:.1f}->{separation:.1f}y; resuming damage')
+    entry=state.combat_target.entry_id
+    recovering=needs_first_aid(state)
+    spacing=RECOVERY_SPACING if recovering else KITE_SPACING
+    for _ in range(2 if recovering else 1):
+        if not same_rooted_target(state,owner,target_guid,entry,driver):
+            return state
+        geometry=retreat_geometry(state,driver)
+        if geometry is None:
+            log('Frost retreat skipped: no verified reverse corridor')
+            return state
+        where,target=geometry
+        distance=where.position.distance_to(target)
+        if distance>=spacing:
+            break
+        duration=retreat_duration(distance,spacing)
+        backward_pulse(driver,sleep,duration)
+        state=fresh(state,.12)
+        if not same_rooted_target(state,owner,target_guid,entry,driver):
+            return state
+        after=driver.combat_position(state)
+        separation=after.position.distance_to(target)
+        if (after.map_id!=where.map_id or abs(after.z-where.z)>1
+                or not .3<=after.position.distance_to(where.position)<=BACKPEDAL_SPEED*duration+1.
+                or separation<=distance+.25):
+            log('Frost retreat stopped: movement or separation not confirmed')
+            return state
+        log(f'Frost retreat: verified separation {distance:.1f}->{separation:.1f}y')
+    if recovering:
+        def valid(s):
+            if (not same_rooted_target(s,owner,target_guid,entry,driver)
+                    or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+                return False
+            where=driver.combat_position(s)
+            _,enemies,unknown=driver.awareness.survey(s,where,probe=False)
+            selected=next((e for e in enemies if e.guid==target_guid and e.entry==entry),None)
+            return bool(selected is not None and where.position.distance_to(selected.position)>=7.
+                and all(e.guid==target_guid or where.position.distance_to(e.position)>8.
+                        for e in (*enemies,*unknown)))
+        state=recover_rooted(state,driver=driver,fresh=fresh,log=log,valid=valid,now=now)
     return state
 
 
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
+    if needs_first_aid(state):
+        return frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
     state=reactive_control(state,driver=driver,fresh=fresh,log=log)
     return frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
 

@@ -68,3 +68,8 @@ def test_zero_value_conjured_supplies_not_sent_to_vendor():
     state=NS(truncated=False,merchant_open=True,merchant_scan_complete=True,
              resources=NS(),inventory_sale_scan=False,merchant_items=items)
     assert not safe_sale_candidates(state,protected_item_ids=frozenset())
+
+
+def test_emergency_potion_eligible_before_health_collapses_below_thirty_five():
+    assert ready_healing_potion(snapshot(hp=39))==(0,5,118,2)
+    assert ready_healing_potion(snapshot(hp=41)) is None
