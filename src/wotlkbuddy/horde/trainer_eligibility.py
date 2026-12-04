@@ -5,7 +5,7 @@ from pathlib import Path
 AUTO_TRAIN_ROUTE_YARDS=300.
 
 
-def trainer_levels(db):
+def trainer_levels(db,*,spell_ids=()):
     path=getattr(db,'path',None)
     if path is None:
         return None
@@ -18,8 +18,9 @@ def trainer_levels(db):
             entry,level=int(row['entry']),int(row['required_level'])
             if entry<=0 or not 0<=level<=80:
                 raise ValueError('Invalid realm trainer row')
-            result.setdefault(entry,set()).add(level)
-    return result or None
+            if not spell_ids or int(row['spell']) in spell_ids:
+                result.setdefault(entry,set()).add(level)
+    return result if spell_ids else result or None
 
 
 def remember_empty_trainer(driver,state,trainer):
@@ -35,7 +36,14 @@ def eligible_trainers(trainers,db,state,goal,driver):
     levels=trainer_levels(db)
     memory=getattr(driver,'empty_trainer_audits',{})
     level=state.player.level
-    floor=goal.level if goal is not None and not goal.pending and goal.level<level else 0
+    from wotlkbuddy.combat.mage_hotbar import outdated_damage_ranks
+    gaps=outdated_damage_ranks(state)
+    floor=goal.level if goal is not None and not goal.pending and goal.level<level and not gaps else 0
+    needed=trainer_levels(db,spell_ids=tuple(sid for _,sid in gaps.values())) if gaps else None
+    # Incomplete realm exports must not exclude all trainers. When exact
+    # coverage exists, prefer trainers offering the actual missing rank.
+    if needed:
+        trainers=tuple(t for t in trainers if any(r<=level for r in needed.get(t.entry,())))
     return tuple(t for t in trainers
         if memory.get((state.player.guid,t.entry))!=level and
         (levels is None or any(floor<r<=level for r in levels.get(t.entry,()))))

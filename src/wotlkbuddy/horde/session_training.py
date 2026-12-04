@@ -14,7 +14,7 @@ from wotlkbuddy.horde.npc_visit import visit_npc, NpcTargetUnavailable
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.horde.npc_service_turnin import turnin_ready_quests_at_npc
 from wotlkbuddy.horde.training import train_available_mage_spells
-from wotlkbuddy.combat.mage_hotbar import reconcile_mage_hotbar
+from wotlkbuddy.combat.mage_hotbar import reconcile_mage_hotbar, outdated_damage_ranks
 from wotlkbuddy.horde.sustain import maintain_mage_supplies
 from wotlkbuddy.live.control import LiveControlError
 
@@ -66,6 +66,10 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
     budget_state, training_goal, training_due = training_priority(
         args, cap=cap, quest_profile=quest_profile, log=log)
     frost_recheck=missing_frost_requires_check(args,driver,training_goal)
+    rank_recheck=rank_training_due(args,budget_state,training_goal)
+    if rank_recheck:
+        training_due=True
+        log('Training priority: outdated live damage ranks override saved trainer audit')
     if frost_recheck:
         training_due=True
         log('Training priority: live missing essential combat spells override previous empty trainer check')
@@ -101,7 +105,7 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
         serialize_vendor_sale(sale)
         log(f'Training cash raised: {sale.copper_received}c; balance {cap().resources.money_copper}c')
     state, current = location()
-    if (training_due and training_goal is not None and training_goal.pending and
+    if (training_due and not rank_recheck and training_goal is not None and training_goal.pending and
             state.player.level==training_goal.level and
             state.resources.money_copper<training_goal.next_cost):
         # Refresh the saved baseline after selling. No pointless
@@ -123,9 +127,9 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
                 current=current, training_goal=training_goal, cap=cap, driver=driver,
                 pid=pid, nav=nav, db=db, hud=hud, set_native_status=set_native_status,
                 report=report, log=log)
-            if frost_recheck and memory is not None and getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None)):
+            if memory is not None and ((frost_recheck and getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None))) or (rank_recheck and outdated_damage_ranks(cap()))):
                 memory[key]=time.monotonic()+300
-                log('Essential combat spells still missing after trainer visit; retry deferred for five minutes')
+                log('Combat spell or rank still unresolved after trainer visit; retry deferred for five minutes')
         except (EncounterRouteUnavailable,NpcTargetUnavailable) as exc:
             if not automatic:
                 raise
@@ -223,6 +227,8 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
     report['trained_spells'] = train_available_mage_spells(
         npc_name=trainer.name, npc_id=trainer.entry,
         capture=cap, driver=driver, log=log,on_budget=capture_budget)
+    report['hotbar_changes']=reconcile_mage_hotbar(capture=cap,driver=driver,log=log)
+    remaining_ranks=outdated_damage_ranks(cap())
     if budget_after:
         s,pending=budget_after[-1]
         bought=set(report['trained_spells'])
@@ -236,12 +242,11 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
             remember_empty_trainer(driver,s,trainer)
             report['training_deferred_reason']='Empty trainer list; no completed training audit'
             log('Empty trainer catalog: retaining prior training goal; trainer excluded at this level')
-        elif merged or not getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None)):
+        elif merged or (not remaining_ranks and not getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None))):
             record_budget(s,tuple((n,r,c) for (n,r),c in merged.items()))
         else:
-            log('Trainer list empty while essential combat spells missing; training budget not marked complete')
+            log('Trainer list empty while required combat ranks remain unresolved; training budget not marked complete')
     report['training_checked_level']=cap().player.level
-    report['hotbar_changes']=reconcile_mage_hotbar(capture=cap,driver=driver,log=log)
     maintain_mage_supplies(capture=cap,driver=driver,log=log)
     verify_trainer_quests(
         quest_profile=quest_profile, trainer=trainer, handed_in=handed_in,
@@ -277,3 +282,15 @@ def verify_trainer_quests(*, quest_profile, trainer, handed_in, cap, hud, report
             raise LiveControlError(
                 f'Quest hand-in contradicted by post-training '
                 f'journal/history: {confirmations!r}')
+
+
+def rank_training_due(args,state,goal):
+    if state is None or not getattr(args,'_continuous_training_check',False):
+        return False
+    gaps=outdated_damage_ranks(state)
+    pending=getattr(goal,'pending',())
+    for name,(rank,_) in gaps.items():
+        known=[cost for n,r,cost in pending if n==name and r==f'Rank {rank}']
+        if not known or state.resources.money_copper>=min(known):
+            return True
+    return False

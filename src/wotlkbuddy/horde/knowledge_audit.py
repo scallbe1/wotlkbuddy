@@ -43,7 +43,12 @@ def _first_aid_line(state, memory_root) -> str:
 def _trainer_line(state, memory_root) -> str:
     goal = training_goals.load_goal(state.player.guid, state.player.name,
                                     memory_root)
-    if goal is None:
+    from wotlkbuddy.combat.mage_hotbar import outdated_damage_ranks
+    gaps=outdated_damage_ranks(state)
+    if gaps:
+        detail='outdated bound damage ranks; verify learned spellbook and train: '+', '.join(
+            f'{name} Rank {rank} (spell {sid})' for name,(rank,sid) in gaps.items())
+    elif goal is None:
         detail = 'no trainer audit recorded; even-level sync will run'
     elif not goal.pending:
         detail = f'no ranks outstanding per level {goal.level} audit'

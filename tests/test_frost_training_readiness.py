@@ -38,3 +38,22 @@ def test_fire_blast_and_polymorph_override_stale_trainer_audit():
     options=[NS(name='Arcane Missiles',cost=10,index=1),
              NS(name='Fire Blast',cost=100,index=2)]
     assert sorted(options,key=trainer_purchase_priority)[0].name=='Fire Blast'
+
+
+def test_level_14_old_damage_ranks_override_completed_training():
+    from wotlkbuddy.combat.mage_hotbar import outdated_damage_ranks
+    from wotlkbuddy.horde.session_training import rank_training_due
+    state=NS(player=NS(level=14),resources=NS(money_copper=1000),
+             action_spells=(NS(name='Fire Blast',spell_id=2136),
+                            NS(name='Frostbolt',spell_id=205),
+                            NS(name='Fireball',spell_id=145)))
+    assert outdated_damage_ranks(state)=={'Fire Blast':(2,2137),'Frostbolt':(3,837)}
+    args=Namespace(_continuous_training_check=True)
+    assert rank_training_due(args,state,NS(pending=(),level=14))
+    assert not rank_training_due(args,state,NS(pending=(('Fire Blast','Rank 2',2000),
+                                                        ('Frostbolt','Rank 3',2000))))
+    state.action_spells=(NS(name='Fire Blast',spell_id=2137),NS(name='Frostbolt',spell_id=837))
+    assert not outdated_damage_ranks(state)
+    assert not rank_training_due(args,state,NS(pending=()))
+    state.player.level=20
+    assert outdated_damage_ranks(state)=={'Frostbolt':(4,7322)}
