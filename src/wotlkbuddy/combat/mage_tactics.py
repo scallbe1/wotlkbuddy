@@ -23,8 +23,7 @@ def nova_ready(state, driver):
             state.resources is None or state.resources.class_token.upper()!='MAGE'
             or not t or t.dead or not t.attackable or t.attacks_player is not True
             or t.max_health<=0 or p.max_health<=0
-            or t.reaction not in (1,2,3) or (t.health<=.25*t.max_health and not needs_first_aid(state))
-            or (p.health>.85*p.max_health and not isinstance(getattr(driver,'linked_fight',None),LinkedFight)) or 'Frost Nova' in state.target_auras
+            or t.reaction not in (1,2,3) or 'Frost Nova' in state.target_auras
             or 'Polymorph' in state.target_auras
             or state.current_cast_remaining_ms or state.fireball_cast_remaining_ms):
         return None
@@ -67,6 +66,12 @@ def retreat_geometry(state,driver,*,initial=False):
         if len(selected)!=1:
             return None
         target=selected[0].position
+        if initial and not needs_first_aid(state):
+            group=sum(abs(e.position.z-origin.z)<=2 and
+                      e.position.distance_to(origin)<=7 for e in enemies)>=2
+            if not group and (state.player.health>.85*state.player.max_health
+                    or state.combat_target.health<=.25*state.combat_target.max_health):
+                return None
         if abs(target.z-origin.z)>2 or not .5<=origin.distance_to(target)<= (7 if initial else 18):
             return None
         fx,fy=cos(where.facing_rad),sin(where.facing_rad)
@@ -98,8 +103,10 @@ def retreat_separates_group(state,driver,origin,dest,enemies,unknown):
         before,after=mob.position.distance_to(origin),mob.position.distance_to(dest)
         if min(before,after)>16:
             continue
+        # Unplanned melee adds need not belong to a sheep encounter.
+        reactive=not isinstance(fight,LinkedFight) and mob in enemies
         emergency=needs_first_aid(state) and mob in enemies
-        if (mob.guid not in allowed and not emergency) or after<=before+.25:
+        if (mob.guid not in allowed and not (reactive or emergency)) or after<=before+.25:
             return False
     return True
 
@@ -247,10 +254,12 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
 
 
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
-    if needs_first_aid(state):
-        return frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
-    state=reactive_control(state,driver=driver,fresh=fresh,log=log)
-    return frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
+    before=getattr(driver,'last_frost_kite',None)
+    state=frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
+    if (needs_first_aid(state) or getattr(driver,'last_frost_kite',None)!=before
+            or 'Frost Nova' in state.target_auras):
+        return state
+    return reactive_control(state,driver=driver,fresh=fresh,log=log)
 
 
 def healer_pair(enemies):

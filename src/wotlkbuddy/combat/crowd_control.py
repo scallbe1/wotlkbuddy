@@ -93,6 +93,15 @@ def exact_hostile(state, enemy):
                 t.health>0 and t.reaction is not None and 1<=t.reaction<=3)
 
 
+def control_candidate(state,enemy,rules):
+    """Skip known immune creature types before touching the current target."""
+    kind=getattr(enemy,'creature_type','')
+    target=state.combat_target
+    if target is not None and target.entry_id==enemy.entry:
+        kind=getattr(target,'creature_type','') or kind
+    return not kind or any(kind in rule.creature_types for rule in rules)
+
+
 def control_action(state, enemy, rule, driver=None):
     if (not exact_hostile(state,enemy) or
             getattr(state.combat_target,'creature_type','') not in rule.creature_types or
@@ -272,6 +281,8 @@ def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries
         log(f'Linked pull deferred: HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}; enemies {[(e.entry,e.level,e.classification) for e in plan.enemies]}')
         return state,denied
     escort=next(e for e in plan.enemies if e.guid!=chosen.guid)
+    if not control_candidate(state,escort,rules):
+        return state,plan if plan.allowed else denied
     log(f'Linked pull: evaluating {escort.name or escort.entry} {escort.guid} for control before damage; primary {chosen.entry}; corridor={on_corridor}')
     fresh=awareness._fresh
     state=select_exact(state,escort,driver=driver,fresh=fresh)
@@ -540,6 +551,13 @@ def reactive_control(state, *, driver, fresh, log):
     candidates=sorted((e for e in enemies if e.guid!=primary.guid and
                         e.position.distance_to(origin)<=25),
                        key=lambda e:e.position.distance_to(origin))
+    # Don't probe unknown melee adds for sheep while fighting an immune
+    # target. Known eligible adds and caster threats still qualify.
+    immune=not control_candidate(state,primary,rules)
+    candidates=[e for e in candidates if control_candidate(state,e,rules)
+                and (not immune or getattr(e,'creature_type','') or is_caster(e))]
+    if not candidates:
+        return state
     if is_caster(primary) or any(is_caster(e) for e in candidates):
         return reactive_healer_pull(state,primary,candidates,rules,driver=driver,fresh=fresh,log=log)
     for escort in candidates[:2]:

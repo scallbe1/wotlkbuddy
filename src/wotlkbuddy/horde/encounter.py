@@ -15,6 +15,7 @@ class Enemy:
     level:int|None
     classification:str
     health:int
+    creature_type:str=''
 
 @dataclass(frozen=True)
 class PullPlan:
@@ -210,7 +211,7 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
     A healer-linked pair must not fall back to an uncontrolled damage pull.
     """
     from wotlkbuddy.combat.crowd_control import (
-        prepare_linked_pull, select_exact, exact_hostile)
+        prepare_linked_pull, select_exact, exact_hostile, control_candidate, control_rules)
     from wotlkbuddy.combat.class_runtime import combat_tactics
     resources = state.resources
     escort = arriving_escort(chosen, enemies)
@@ -222,6 +223,8 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
     primary = plan.enemies[0]
     tactics=combat_tactics(state)
     mandatory_control=bool(tactics is not None and tactics.healer_pair((primary,escort)))
+    if not mandatory_control and not control_candidate(state,escort,control_rules(state,driver)):
+        return state,plan
     if not mandatory_control and (resources is None or
             state.player.health < .95 * state.player.max_health or
             resources.mana < .85 * resources.max_mana):

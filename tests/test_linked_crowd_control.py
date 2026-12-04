@@ -463,3 +463,31 @@ def test_decisive_melee_trio_requires_strength_role_identity_and_resources():
     opening.combat_target.classification='normal'
     opening.resources.mana=300
     assert not approved()
+
+
+def test_undead_same_template_escort_does_not_trigger_sheep_first():
+    from wotlkbuddy.horde.encounter import sheep_first_pull
+    primary,escort=travel_pair()
+    escort.entry=primary.entry
+    opening=full_state(primary,creature='Undead')
+    def unexpected(*_):
+        raise AssertionError('Immune escort must not be selected')
+    plan=PullPlan(True,(primary,),'isolated target')
+    driver=NS(assessing_travel_corridor=True,chat=unexpected,
+              target_objective_name=unexpected)
+    result,approved=sheep_first_pull(opening,plan,primary,(primary,escort),
+        driver,NS(_fresh=unexpected),(),lambda _:None)
+    assert result is opening and approved is plan
+
+
+def test_reactive_undead_melee_does_not_cycle_for_polymorph():
+    from wotlkbuddy.combat.crowd_control import reactive_control
+    primary,escort=travel_pair()
+    escort.entry=primary.entry
+    opening=state(primary,creature='Undead',combat=True,attacks=True)
+    def unexpected(*_):
+        raise AssertionError('No Polymorph target cycling on undead')
+    driver=NS(chat=unexpected,target_objective_name=unexpected,
+        awareness=NS(survey=lambda *a,**k:(opening,(primary,escort),())),
+        combat_position=lambda _:NS(position=primary.position))
+    assert reactive_control(opening,driver=driver,fresh=unexpected,log=lambda _:None) is opening

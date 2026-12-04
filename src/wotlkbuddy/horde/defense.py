@@ -73,6 +73,13 @@ def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,tar
         state=fresh(state)
 
 
+def readiness_delay(state):
+    """Poll near-ready actions on their observed cooldown rather than a fixed wait."""
+    cooldowns=[a.cooldown_ms for a in state.action_spells
+               if a.usable and 0<a.cooldown_ms<=650]
+    return max(.06,min(cooldowns)/1000) if cooldowns else .65
+
+
 def defend_against_aggro(
     *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
     driver, log: Callable[[str], None] = lambda _: None,
@@ -167,7 +174,7 @@ def defend_against_aggro(
                         driver.chat('/startattack')
                         melee_target=target_guid
                         log('No ready damage spell; enabling staff autoattack against verified aggressor')
-                state=fresh(state,.65)
+                state=fresh(state,readiness_delay(state))
                 continue
             readiness_waits=0
             cast_action(state,ability.spell_id)
@@ -186,7 +193,7 @@ def defend_against_aggro(
                  if ability is not None and mid.current_cast_name==ability.name
                  else mid.fireball_cast_remaining_ms)
         wait=(min(2.6,max(.10,cast_ms/1000+.02))
-              if cast_ms is not None else 2.1)
+              if cast_ms is not None else (.10 if ability is not None and ability.name=='Fire Blast' else 2.1))
         state=fresh(mid,wait)
         for _pending in range(12):
             remaining = state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0
