@@ -203,3 +203,45 @@ def test_cave_gate_retains_actual_danger_rejection(change):
         corridor_pack_gate([],[(17.,m.guid) for m in pack],awareness=NS(),
             assess=lambda *_:None,enemies=pack,unknown=(),origin=Vec3(0,0,0),
             crowd_limit=2,weak=weak,driver=driver,pack_positions=positions,detection_yards=35)
+
+
+def test_logged_tomb_bend_recovers_here_and_preserves_forward_route():
+    from wotlkbuddy.horde.threat_scan import local_corridor_observation,weaker_corridor
+    from unittest.mock import Mock
+    state,enemies=ancestor_scenario()
+    state.player.health=191
+    state.resources.mana=392
+    pack=tuple(replace(e,entry=1530,classification='normal',level=11-i,
+                      health=222 if i==0 else 198,position=Vec3(14+i*3,0,0))
+               for i,e in enumerate(enemies[:2]))
+    where=NS(map_id=0,position=Vec3(0,0,0))
+    def recover(s):
+        s.player.health=237
+        s.resources.mana=673
+        return s
+    driver=NS(recover_corridor_resources=Mock(side_effect=recover))
+    awareness=NS(survey=lambda *a,**k:(state,pack,()))
+    result,observed,unknown,candidates,behind,points,stop=local_corridor_observation(
+        state,where,[Vec3(4,0,0)],driver=driver,awareness=awareness,
+        fresh=lambda s,*a:s,blocked=set(),detection_yards=35,corridor_yards=12,
+        direct_path_clear=lambda a,b:False,log=lambda _:None)
+    driver.recover_corridor_resources.assert_called_once()
+    assert not stop and not candidates and len(behind)==2
+    assert weaker_corridor(result,observed,unknown,points,driver,origin=where.position)
+    assert not getattr(driver,'dangerous_hunt_positions',[])
+
+
+def test_patrol_opens_firing_line_before_walking_round_corner():
+    from wotlkbuddy.horde.threat_scan import local_corridor_observation
+    state,enemies=ancestor_scenario()
+    where=NS(map_id=0,position=Vec3(0,0,0))
+    guard=replace(enemies[0],position=Vec3(16,0,0))
+    frames=iter([(guard,), (replace(guard,position=Vec3(18,0,0)),),
+                 (replace(guard,position=Vec3(21,0,0)),)])
+    awareness=NS(survey=lambda *a,**k:(state,next(frames),()))
+    driver=NS(active_quest_entries=(1658,),combat_position=lambda _:where)
+    _,_,_,candidates,behind,_,stop=local_corridor_observation(
+        state,where,[Vec3(6,0,0)],driver=driver,awareness=awareness,
+        fresh=lambda s,*a:s,blocked=set(),detection_yards=35,corridor_yards=12,
+        direct_path_clear=lambda a,b:b.x>=21,log=lambda _:None)
+    assert not stop and candidates==[(21.,guard.guid,guard.entry)] and not behind

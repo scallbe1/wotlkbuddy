@@ -50,6 +50,15 @@ def manageable_melee_trio(player,resources,enemies,*,mana_floor=.85):
         and sum(m.health for m in enemies)<=3.5*player.max_health)
 
 
+def weak_approach_strength(player,enemies):
+    """Strength assessment independent of temporary health and mana shortages."""
+    return (1<=len(enemies)<=4 and not getattr(player,'dead',False)
+            and all(m.classification in ('normal','unknown')
+                    and m.level is not None and 0<m.level<=player.level-3
+                    and 0<m.health<=player.max_health for m in enemies)
+            and sum(m.health for m in enemies)<=3.5*player.max_health)
+
+
 def manageable_corridor_budget(player,resources,enemies,*,approach=False):
     """Allow closer acquisition with defense armed, never unverified casts."""
     if (weaker_pack_budget(player,resources,enemies) or manageable_pair(player,resources,enemies)
@@ -58,14 +67,9 @@ def manageable_corridor_budget(player,resources,enemies,*,approach=False):
     # A few weak possible arrivals are not a confirmed linked encounter.
     # Authorize checked movement only; deliberate casts still use live
     # identity, geometry and the separate encounter assessment.
-    if (approach and resources is not None and 1<=len(enemies)<=4
-            and not getattr(player,'dead',False)
+    if (approach and resources is not None and weak_approach_strength(player,enemies)
             and player.health>=.90*player.max_health
-            and resources.mana>=.65*resources.max_mana
-            and all(m.classification in ('normal','unknown')
-                    and m.level is not None and 0<m.level<=player.level-3
-                    and 0<m.health<=player.max_health for m in enemies)
-            and sum(m.health for m in enemies)<=3.5*player.max_health):
+            and resources.mana>=.65*resources.max_mana):
         return True
     if resources is None or len(enemies)!=1:
         return False
