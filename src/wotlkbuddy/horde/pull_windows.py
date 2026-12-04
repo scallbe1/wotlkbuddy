@@ -56,6 +56,46 @@ def isolated_window(origin,chosen,before,after,unknown):
     return True
 
 
+def observe_patrol_window(state,chosen,enemies,first,*,awareness,fresh,player_position,sleep,log):
+    """Reuse the same firing position while a nearby moving add clears it."""
+    from wotlkbuddy.combat.crowd_control import exact_hostile
+    from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
+    previous=tuple(enemies)
+    watching=False
+    for _ in range(12):
+        sleep(SAMPLE_SECONDS)
+        state=fresh(state)
+        where=player_position(state)
+        if (state.player.in_combat or state.player.dead or where.map_id!=first.map_id
+                or where.position.distance_to(first.position)>.75):
+            return state,None,False
+        state,observed,unknown=awareness.survey(state,where,probe=False)
+        if state.player.in_combat or not exact_hostile(state,chosen) or unknown:
+            return state,None,False
+        old={e.guid:e for e in previous}
+        if ({e.guid for e in observed}!=old.keys()
+                or any(unwinnable_enemy(state.player,e) for e in observed)):
+            return state,None,False
+        if isolated_window(where.position,chosen,previous,observed,unknown):
+            return state,observed,True
+        primary=next(e for e in observed if e.guid==chosen.guid)
+        if primary.position.distance_to(chosen.position)>2:
+            return state,None,False
+        moving=any(e.guid!=chosen.guid and e.position.distance_to(old[e.guid].position)>.75
+                   for e in observed)
+        if not moving and not watching:
+            # No observed patrol movement: ordinary group assessment can proceed.
+            unchanged=all(e.position.distance_to(old[e.guid].position)<=.75
+                          and e.health==old[e.guid].health and e.level==old[e.guid].level
+                          and e.classification==old[e.guid].classification for e in observed)
+            return state,observed if unchanged else None,False
+        if not watching:
+            log('Patrol moving near selected guard; watching from current firing position for an isolated pull')
+        watching=True
+        previous=tuple(observed)
+    return state,None,False
+
+
 def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
                           player_position,target_position,quest_entries,sleep,log):
     """Observe a single safe ranged opportunity before widening to an escort."""
@@ -72,24 +112,17 @@ def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
             or not exact_hostile(state,chosen) or unknown or len(enemies)<2):
         return state,None
     first=player_position(state)
-    if not isolated_window(first.position,chosen,enemies,enemies,unknown):
+    initially_open=isolated_window(first.position,chosen,enemies,enemies,unknown)
+    if not initially_open and len(enemies)>6:
         return state,None
-    # Do not interpret a failed second sample as permission to cast from stale geometry.
     denied=PullPlan(False,tuple(enemies),'independent pull window changed; reobserve')
-    sleep(SAMPLE_SECONDS)
-    current=fresh(state)
+    current,observed,opened=observe_patrol_window(state,chosen,enemies,first,
+        awareness=awareness,fresh=fresh,player_position=player_position,sleep=sleep,log=log)
     if current.player.in_combat:
         return current,None
+    if not opened:
+        return current,None if observed is not None and not initially_open else denied
     where=player_position(current)
-    if where.map_id!=first.map_id or where.position.distance_to(first.position)>.75:
-        return current,denied
-    current,observed,unclassified=awareness.survey(current,where,probe=False)
-    if current.player.in_combat:
-        return current,None
-    if not exact_hostile(current,chosen):
-        return current,denied
-    if not isolated_window(where.position,chosen,enemies,observed,unclassified):
-        return current,denied
     from dataclasses import replace
     if (current.player.dead or current.resources is None
             or current.player.health<.95*current.player.max_health

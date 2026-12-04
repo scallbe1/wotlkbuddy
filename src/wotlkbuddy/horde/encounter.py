@@ -331,15 +331,15 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                      t.level,t.classification,t.health)
     except (OSError,ValueError,RuntimeError):
         return state,PullPlan(False,(),'target position unavailable after spatial survey')
-    trio=approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log)
-    if trio is not None:
-        return state,trio
     from wotlkbuddy.horde.pull_windows import observe_isolated_pull
     state,window=observe_isolated_pull(state,chosen,enemies,unknown,driver=driver,
         awareness=awareness,player_position=player_position,target_position=target_position,
         quest_entries=quest_entries,sleep=sleep,log=log)
     if state.player.in_combat or window is not None:
         return state,window
+    trio=approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log)
+    if trio is not None:
+        return state,trio
     plan=assess_encounter(state.player,state.resources,position.position,chosen,enemies,quest_entries)
     uncertain=uncertain_near_pull(unknown,chosen_guid,position,plan)
     if uncertain:
