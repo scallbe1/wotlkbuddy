@@ -271,7 +271,7 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
         remaining=max(0.,expires-stamp)
         # Only short ordinary obstructions may compete with distant work.
         record=memory.get((state.player.guid,candidate.quest_id),())
-        short=len(record)>5 and record[5]==120.
+        short=len(record)>5 and 0<record[5]<=120.
         if short and remaining<=120 and distance<=800:
             return (locality_band(distance+7.*remaining),True,expires,*base[1:])
         return (5,True,expires,*base[1:])
@@ -287,7 +287,9 @@ def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=mo
         return
     from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter,capability_signature
     from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
-    duration=600. if isinstance(exc,(CapabilityBlockedEncounter,EliteEvacuation)) else 120.
+    from wotlkbuddy.horde.hunt_routes import transient_pull_interruption
+    duration=600. if isinstance(exc,(CapabilityBlockedEncounter,EliteEvacuation)) else (
+        15. if transient_pull_interruption(exc) else 120.)
     memory[(state.player.guid,quest_id)]=(now()+duration,state.player.level,
         quest_progress(quest),capability_signature(state),deferral_evidence(state,exc),duration)
     log(f'Quest {quest_id}: temporary obstruction; deprioritized for {duration:.0f}s while other objectives are available')
