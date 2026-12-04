@@ -469,3 +469,49 @@ def test_recovery_never_reassesses_during_new_aggro():
         assess=assess,guard=lambda _:None,log=lambda _:None)
     assert result.player.in_combat and recovered
     assess.assert_not_called()
+
+
+def logged_bend_scenario():
+    state,pack=ancestor_scenario()
+    state.resources.max_mana=748
+    state.resources.mana=748
+    enemies=tuple(replace(pack[i%3],guid=f'bend{i}',entry=1530 if i!=1 else 1534,
+        position=Vec3(x,0,0),level=11 if i!=1 else 10,
+        health=222 if i!=1 else 198) for i,x in enumerate((13.8,22.5,15.5,23.2)))
+    return state,enemies
+
+
+def test_crypt_bend_observe_then_advance_without_geographic_rejection():
+    from wotlkbuddy.horde.threat_scan import corridor_advance_allowed,corridor_pack_gate
+    state,enemies=logged_bend_scenario()
+    origin=Vec3(0,0,0)
+    path=(Vec3(4,0,0),)
+    driver=NS(active_quest_entries=(1658,))
+    behind=[(e.position.distance_to(origin),e.guid) for e in enemies]
+    points=[e.position for e in enemies]
+    logs=[]
+    assert corridor_advance_allowed(state,enemies,(),points,origin,path,[],behind,driver,logs.append)
+    candidates,_=corridor_pack_gate([],behind,awareness=NS(),assess=lambda *_:None,
+        enemies=enemies,unknown=(),origin=origin,crowd_limit=2,weak=True,
+        driver=driver,pack_positions=points,detection_yards=35)
+    assert not candidates and not hasattr(driver,'dangerous_hunt_positions')
+    assert any('one checked forward leg' in msg for msg in logs)
+
+
+def test_bend_step_is_not_permission_to_walk_into_strong_or_crowded_threats():
+    from wotlkbuddy.horde.threat_scan import weak_bend_step
+    state,enemies=logged_bend_scenario()
+    origin=Vec3(0,0,0)
+    driver=NS(active_quest_entries=(1658,))
+    def allowed(pack=enemies,path=(Vec3(4,0,0),),unknown=(),candidates=()):
+        return weak_bend_step(state,pack,unknown,[m.position for m in pack],origin,path,
+            candidates,[(m.position.distance_to(origin),m.guid) for m in pack],driver)
+    assert allowed()
+    assert not allowed((*enemies[:-1],replace(enemies[-1],classification='elite')))
+    assert not allowed((*enemies[:-1],replace(enemies[-1],entry=1538)))
+    assert not allowed(tuple(replace(m,position=Vec3(8,i,0)) for i,m in enumerate(enemies)))
+    assert not allowed(path=(Vec3(15,0,0),))
+    assert not allowed(unknown=(object(),))
+    assert not allowed(candidates=((14,enemies[0].guid,enemies[0].entry),))
+    state.resources.mana=400
+    assert not allowed()

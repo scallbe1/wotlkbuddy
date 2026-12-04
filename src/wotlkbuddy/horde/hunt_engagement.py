@@ -147,6 +147,33 @@ def first_aid_gate(prepare):
     return ready
 
 
+def advance_to_target_floor(s,where,target,*,nav,navigate,driver,world_position,
+                            capture,guard,clear_remaining_aggro,fresh,log):
+    """Make measured progress on the connected floor route before combat assessment."""
+    from wotlkbuddy.horde.hunt_height_staging import lower_floor_approach_prefix
+    prefix=lower_floor_approach_prefix(nav,where,target)
+    if prefix is None:
+        log('Target on a different floor; no verified local approach, searching geometry rather than assessing a pull')
+        driver.chat('/cleartarget')
+        return fresh(s),'search'
+    log(f'Target {target.z-where.z:+.1f}y on another floor; advancing a short mesh prefix and rescanning guards')
+    try:
+        out=navigate(s,prefix[-1],approach_path=prefix)
+    except LiveControlError as exc:
+        from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
+        if isinstance(exc,EliteEvacuation) or not recoverable_hunt_failure(exc):
+            raise
+        out=capture()
+        guard(out)
+        log('Connected floor approach interrupted: '+str(exc))
+    if out.player.in_combat:
+        return clear_remaining_aggro(out),'retry'
+    if world_position(out)[1].position.distance_to(where.position)>2:
+        return out,'retry'
+    driver.chat('/cleartarget')
+    return fresh(out),'search'
+
+
 @first_aid_gate
 def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids,
                        unhittable_positions, target_xyz, world_position, driver,
@@ -167,6 +194,11 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
         if getattr(driver,'awareness',None) is not None and corpse_xyz is not None:
             _,where=world_position(s)
             dz=corpse_xyz.z-where.z
+            if not s.player.in_combat and abs(dz)>8:
+                s,action=advance_to_target_floor(s,where,corpse_xyz,nav=nav,navigate=navigate,
+                    driver=driver,world_position=world_position,capture=capture,guard=guard,
+                    clear_remaining_aggro=clear_remaining_aggro,fresh=fresh,log=log)
+                return s,expected,corpse_xyz,action
             if not s.player.in_combat and not target_height_reachable(nav,where,corpse_xyz):
                 log(f'Target approach blocked: {s.player.target_guid}; height {dz:+.1f}y, no connected route')
                 driver.chat('/cleartarget')

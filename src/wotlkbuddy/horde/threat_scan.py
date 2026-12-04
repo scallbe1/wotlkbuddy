@@ -304,6 +304,41 @@ def weaker_corridor(state,enemies,unknown,pack_positions,driver=None,*,origin=No
             and manageable_corridor_budget(state.player,state.resources,pack,approach=True))
 
 
+def weak_bend_step(state,enemies,unknown,points,origin,path_ahead,candidates,behind,driver,*,strength_only=False):
+    """Observe a weak obstructed bend, then allow one short checked walking leg.
+
+    Distant bodies behind the wall are not simultaneous attackers. This is
+    movement permission only, never cast permission or a group pull.
+    """
+    from wotlkbuddy.combat.crowd_control import is_caster
+    from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
+    from wotlkbuddy.horde.encounter import weak_approach_strength
+    p,r=state.player,state.resources
+    if (unknown or candidates or not behind or not path_ahead
+            or not getattr(driver,'active_quest_entries',())
+            or getattr(driver,'hunt_travel_kind',None)=='retreat'
+            or p.dead or p.in_combat or r is None
+            or origin.distance_to(path_ahead[0])>8):
+        return False
+    pack=corridor_pack(enemies,points,origin)
+    if not pack or any(not weak_approach_strength(p,(m,)) or is_caster(m)
+                       or unwinnable_enemy(p,m) for m in pack):
+        return False
+    # Bound the immediate exposure, not the number visible down the corridor.
+    immediate=tuple(m for m in pack if min(m.position.distance_to(origin),
+                                          m.position.distance_to(path_ahead[0]))<=12)
+    if len(immediate)>2 or sum(m.health for m in immediate)>2*p.max_health:
+        return False
+    return strength_only or (p.health>=.90*p.max_health and r.mana>=.75*r.max_mana)
+
+
+def corridor_advance_allowed(state,enemies,unknown,points,origin,path,candidates,behind,driver,log):
+    if weak_bend_step(state,enemies,unknown,points,origin,path,candidates,behind,driver):
+        log('Patrol bend: one checked forward leg, then rescan; no blocked-corridor memory')
+        return True
+    return weaker_corridor(state,enemies,unknown,points,driver,origin=origin)
+
+
 def safe_departure(driver, origin, path_ahead, enemies, unknown):
     """A retreat must increase clearance, not force a pull past a bend."""
     if getattr(driver,'hunt_travel_kind',None)!='retreat' or not path_ahead or unknown:
@@ -530,9 +565,11 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
         pack=corridor_pack(enemies,points,origin)
         manageable=(not unknown and not any(is_caster(e) for e in pack)
                      and weak_approach_strength(state.player,pack))
+        bend=weak_bend_step(state,enemies,unknown,points,origin,path_ahead,candidates,behind,driver,strength_only=True)
+        bend_ready=bend and weak_bend_step(state,enemies,unknown,points,origin,path_ahead,candidates,behind,driver)
         recover=getattr(driver,'recover_corridor_resources',None)
-        if manageable and (candidates or behind) and callable(recover) and not weaker_corridor(
-                state,enemies,unknown,points,driver,origin=origin):
+        if (manageable or bend) and (candidates or behind) and callable(recover) and not (bend_ready or weaker_corridor(
+                state,enemies,unknown,points,driver,origin=origin)):
             if rested or sample>=5:
                 raise LiveControlError('Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective')
             log('Manageable guards at current route: restoring health and mana here before advancing')
@@ -554,7 +591,7 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
             continue
         # Only watch when the actual route is blocked by geometry and the
         # player is pursuing an objective. No indefinite wait for static mobs.
-        if (candidates or not behind or not manageable or
+        if (candidates or not behind or not (manageable or bend) or
                 not getattr(driver,'active_quest_entries',()) or sample>=5):
             break
         measured=getattr(driver,'combat_position',None)
@@ -655,8 +692,6 @@ def scan_and_clear_hostiles(
     candidates: list[tuple[float,str,int]]=[]
     blocked_nearby = []
     pack_positions = []
-    from wotlkbuddy.horde.hunt_routes import remember_pack
-    from time import monotonic
     awareness=getattr(driver,'awareness',None)
     if awareness is not None:
         origin=player_position.position
@@ -720,7 +755,8 @@ def scan_and_clear_hostiles(
             candidates.append((distance,current_guid,target.entry_id))
             if len(candidates)>max(crowd_limit,3):
                 break
-    weak=awareness is not None and weaker_corridor(state,enemies,unknown,pack_positions,driver,origin=player_position.position)
+    weak=awareness is not None and corridor_advance_allowed(state,enemies,unknown,pack_positions,
+        player_position.position,path_ahead,candidates,blocked_nearby,driver,log)
     assess=getattr(driver,'assess_pull',None)
     candidates,corridor_count=corridor_pack_gate(candidates,blocked_nearby,
         awareness=awareness,assess=assess,enemies=enemies if awareness is not None else (),
