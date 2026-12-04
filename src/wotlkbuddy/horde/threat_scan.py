@@ -794,6 +794,19 @@ def scan_and_clear_hostiles(
     log(f'Preemptive hostile {chosen_entry}, GUID {chosen_guid}, '
         f'{measured:.1f}y from player in Detour corridor; '
         'engaging before walking into aggro range')
+    return assess_and_execute_corridor_pull(state,chosen_guid,chosen_entry,driver=driver,
+        guard=guard,fresh=fresh,defend=defend,finish=finish,log=log,blocked=blocked,
+        awareness=awareness,enemies=enemies if awareness is not None else (),
+        candidates=candidates,blocked_nearby=blocked_nearby,pack_positions=pack_positions,
+        corridor_count=corridor_count,crowd_limit=crowd_limit,player_position=player_position,
+        path_ahead=path_ahead,target_position=target_position)
+
+
+def assess_and_execute_corridor_pull(state,chosen_guid,chosen_entry,*,driver,guard,
+                                     fresh,defend,finish,log,blocked,awareness,enemies,
+                                     candidates,blocked_nearby,pack_positions,corridor_count,
+                                     crowd_limit,player_position,path_ahead,target_position):
+    """Face, assess, recover if needed, and execute a verified corridor pull."""
     face = getattr(driver, 'face_combat_target', None)
     if callable(face):
         state = face(state)
