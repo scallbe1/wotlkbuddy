@@ -143,7 +143,7 @@ def approach_path(nav, map_id, origin, corpse):
     if origin.distance_to(corpse) <= APPROACH_DISTANCE:
         return ()
     raw = nav.find_path(map_id,origin,corpse)
-    path = validate_nav_path(raw,origin,corpse,max_step=9)
+    path = validate_nav_path(raw,origin,corpse,max_distance=2400,max_step=9)
     for i, point in enumerate(path[1:],1):
         if point.distance_to(corpse) <= APPROACH_DISTANCE:
             return path[:i+1]
@@ -171,7 +171,7 @@ def alternate_approach_path(nav, map_id, origin, corpse, *, failed_points=(), ex
             raw=nav.find_path(map_id,start,end)
             if not raw or raw[0].distance_to(start)>2.5 or raw[-1].distance_to(end)>2:
                 return None
-            return validate_nav_path(raw,start,end,max_step=9)
+            return validate_nav_path(raw,start,end,max_distance=2400,max_step=9)
         except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError,TypeError):
             return None
     def avoids_failed(path):

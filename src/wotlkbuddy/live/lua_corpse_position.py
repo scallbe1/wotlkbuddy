@@ -105,13 +105,15 @@ class ResolvedCorpse(tuple):
 
 
 def reachable_surface_path(nav,map_id,origin,point):
+    # A nearby marker can require a long walk around hills or fences.
+    # The corpse recovery walker already supports a 600-second route budget.
     if origin.distance_to(point)<=2:
         return (origin,)
     try:
         raw=nav.find_path(map_id,origin,point)
         if not raw or raw[0].distance_to(origin)>2 or raw[-1].distance_to(point)>2:
             return None
-        return validate_nav_path(raw,origin,point,max_step=9)
+        return validate_nav_path(raw,origin,point,max_distance=2400,max_step=9)
     except (OSError,RuntimeError,ValueError,TimeoutError):
         return None
 
@@ -253,14 +255,19 @@ def resolve_lua_corpse(state, position, *, nav, log=lambda _:None, supervise=lam
         if point is None or any(abs(point.z-p.z)<4 for p in exact):
             continue
         exact.append(point)
-        if reachable_surface(nav,map_id,position.position,point):
-            candidates.append(point)
+        path=reachable_surface_path(nav,map_id,position.position,point)
+        if path:
+            candidates.append((point,path))
     if len(candidates)>1:
         raise LiveControlError('Lua corpse marker has multiple reachable elevations; '
                                'corpse floor is ambiguous')
     if candidates:
-        point=candidates[0]
-        return (map_id,point.x,point.y,point.z)
+        point,path=candidates[0]
+        from wotlkbuddy.horde.resurrection_site import in_reclaim_ring
+        for i,step in enumerate(path):
+            if in_reclaim_ring(step,point):
+                return ResolvedCorpse(map_id,point.x,point.y,point.z,approaches=(path[:i+1],))
+        return ResolvedCorpse(map_id,point.x,point.y,point.z)
     log('No complete route to the exact corpse marker; searching reachable reclaim-ring positions')
     alternate=fallback_corpse_surface(nav,map_id,position,x,y,exact,
                                      log=log,supervise=supervise)

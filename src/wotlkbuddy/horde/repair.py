@@ -12,7 +12,7 @@ from wotlkbuddy.live.control import LiveControlError
 
 
 def repair_threshold(profile):
-    """Repair proactively at 50%, or sooner if the profile requires it."""
+    """At 50% repair only opportunistically; respect profile minimums."""
     return max(50,round(100*profile.min_durability))
 
 
@@ -81,6 +81,10 @@ def maintain_equipment(*,profile,profiles_root,location,cap,driver,pid,nav,db,
         return deferred_repair(critical,'no copper available for repairs',log)
     options=service_candidates(profile=profile,profiles_root=profiles_root,
         spawns=db,origin=current.position,map_id=current.map_id,role='repair',catalog=nearby_service_npcs)
+    if not critical:
+        options=tuple(npc for npc in options if npc.position.distance_to(current.position)<=40)
+        if not options:
+            return None
     reason='no verified repair vendor within 1800 yards'
     for npc in options[:3]:
         set_native_status('vendor')
