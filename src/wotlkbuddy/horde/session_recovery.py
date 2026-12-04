@@ -200,7 +200,7 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
                 raise LiveControlError('Corpse marker search interrupted by Escape or focus loss')
 
         def stage(state,pos,known=None):
-            return resolve_session_ghost(args,db,state,pos,known_corpse=known,
+            return resolve_session_ghost(args,db,state,pos,known_corpse=known,pid=pid,
                 nav=nav,sample=sample,driver=driver,log=log,
                 supervise=supervise_corpse_search,
                 fast_observe=lambda snap,radius:fast_ghost_position(snap,pid=pid))

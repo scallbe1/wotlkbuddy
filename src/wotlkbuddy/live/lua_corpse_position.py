@@ -227,7 +227,8 @@ class CorpseMarkerDistant(LiveControlError):
         self.map_id,self.x,self.y=map_id,x,y
 
 
-def resolve_lua_corpse(state, position, *, nav, log=lambda _:None, supervise=lambda:None):
+def corpse_marker_world(state,position):
+    """Convert the verified live ghost marker to world XY, without inferring Z."""
     death = state.death_state
     if (state.truncated or not state.player.dead or death is None or not death.ghost or
             death.corpse_map_name is None or death.corpse_map_x is None or
@@ -247,6 +248,11 @@ def resolve_lua_corpse(state, position, *, nav, log=lambda _:None, supervise=lam
         raise LiveControlError('Invalid Lua player/corpse map marker')
     x = position.x - (cy - py) * height
     y = position.y - (cx - px) * width
+    return map_id,x,y
+
+
+def resolve_lua_corpse(state, position, *, nav, log=lambda _:None, supervise=lambda:None):
+    map_id,x,y=corpse_marker_world(state,position)
     marker_distance=hypot(x-position.x,y-position.y)
     if marker_distance>800:
         raise CorpseMarkerDistant(map_id,x,y,marker_distance)

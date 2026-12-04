@@ -51,3 +51,57 @@ def test_recovery_memory_survives_a_failed_session_invocation(monkeypatch):
         with pytest.raises(ghost_staging.GhostRouteExhausted):
             ghost_waypoints.resolve_session_ghost(args,Mock(),state,where)
     assert args._ghost_waypoint_recovery[1].stages==2
+
+
+def test_unattended_ghost_prefers_live_xyz_and_retains_exact_floor(monkeypatch):
+    from test_lua_corpse_position import setup_marker
+    from wotlkbuddy.horde import ghost_staging,ghost_waypoints,session_checkpoint
+    from wotlkbuddy.live import corpse_position
+    state,where,body=setup_marker()
+    exact=(0,body.x,body.y,body.z)
+    reader=Mock(return_value=exact)
+    monkeypatch.setattr(corpse_position,'verified_client_corpse',reader)
+    saved=Mock(side_effect=AssertionError('live corpse must take priority'))
+    monkeypatch.setattr(session_checkpoint,'restore_death_checkpoint',saved)
+    resolve=Mock(return_value=exact)
+    monkeypatch.setattr(ghost_staging,'resolve_with_ghost_staging',resolve)
+    args=NS()
+    for _ in range(2):
+        assert ghost_waypoints.resolve_session_ghost(args,Mock(),state,where,pid=42,
+            log=lambda _:None)==exact
+        assert resolve.call_args.kwargs['known_corpse']==exact
+    reader.assert_called_once_with(state,where,pid=42)
+    saved.assert_not_called()
+
+
+def test_unattended_ghost_rejects_wrong_cache_and_uses_checkpoint_or_mesh(monkeypatch):
+    from test_lua_corpse_position import setup_marker
+    from wotlkbuddy.horde import ghost_staging,ghost_waypoints,session_checkpoint
+    from wotlkbuddy.live import corpse_position
+    state,where,body=setup_marker()
+    exact=(0,body.x,body.y,body.z)
+    reader=Mock(return_value=(0,body.x+100,body.y,body.z))
+    monkeypatch.setattr(corpse_position,'verified_client_corpse',reader)
+    saved=Mock(side_effect=[exact,None])
+    monkeypatch.setattr(session_checkpoint,'restore_death_checkpoint',saved)
+    resolve=Mock(return_value=exact)
+    monkeypatch.setattr(ghost_staging,'resolve_with_ghost_staging',resolve)
+    for expected in (exact,None):
+        ghost_waypoints.resolve_session_ghost(NS(),Mock(),state,where,pid=42,
+            log=lambda _:None)
+        assert resolve.call_args.kwargs['known_corpse']==expected
+
+
+def test_captured_body_bypasses_client_cache(monkeypatch):
+    from test_lua_corpse_position import setup_marker
+    from wotlkbuddy.horde import ghost_staging,ghost_waypoints
+    from wotlkbuddy.live import corpse_position
+    state,where,body=setup_marker()
+    exact=(0,body.x,body.y,body.z)
+    reader=Mock(side_effect=AssertionError('captured body must win'))
+    monkeypatch.setattr(corpse_position,'verified_client_corpse',reader)
+    resolve=Mock(return_value=exact)
+    monkeypatch.setattr(ghost_staging,'resolve_with_ghost_staging',resolve)
+    ghost_waypoints.resolve_session_ghost(NS(),Mock(),state,where,pid=42,known_corpse=exact)
+    assert resolve.call_args.kwargs['known_corpse']==exact
+    reader.assert_not_called()

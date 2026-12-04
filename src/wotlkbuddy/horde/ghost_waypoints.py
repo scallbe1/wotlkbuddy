@@ -125,7 +125,7 @@ class GhostRecoveryMemory:
         return path
 
 
-def resolve_session_ghost(args,db,state,position,*,known_corpse=None,**kwargs):
+def resolve_session_ghost(args,db,state,position,*,known_corpse=None,pid=None,**kwargs):
     """Retain visited points and active destination across recovery restarts."""
     from wotlkbuddy.horde.ghost_staging import resolve_with_ghost_staging
     # The session clears this record on verified fresh death/resurrection.
@@ -139,7 +139,12 @@ def resolve_session_ghost(args,db,state,position,*,known_corpse=None,**kwargs):
     if known_corpse is not None:
         memory.known_corpse=tuple(known_corpse)
     elif memory.known_corpse is None:
+        from wotlkbuddy.live.corpse_position import corroborated_client_corpse
         from wotlkbuddy.horde.session_checkpoint import restore_death_checkpoint
-        memory.known_corpse=restore_death_checkpoint(args,state,position,kwargs.get('log',lambda _:None))
+        log=kwargs.get('log',lambda _:None)
+        if pid:
+            memory.known_corpse=corroborated_client_corpse(state,position,pid=pid,log=log)
+        if memory.known_corpse is None:
+            memory.known_corpse=restore_death_checkpoint(args,state,position,log)
     return resolve_with_ghost_staging(state,position,recovery_memory=memory,
         anchors=lambda where:realm_waypoints(db,where),known_corpse=memory.known_corpse,**kwargs)
