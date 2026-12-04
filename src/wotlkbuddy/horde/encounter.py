@@ -23,25 +23,25 @@ class PullPlan:
     reason:str
 
 
-def manageable_pair(player,resources,enemies):
+def manageable_pair(player,resources,enemies,*,mana_floor=.80):
     """A healthy Mage can fight two ordinary opponents, not just trivial mobs."""
     return bool(resources is not None and len(enemies)==2
         and player.health>=.90*player.max_health
-        and resources.mana>=.80*resources.max_mana
+        and resources.mana>=mana_floor*resources.max_mana
         and all(m.classification=='normal' and m.level is not None
                 and 0<m.level<=player.level and 0<m.health<=1.15*player.max_health
                 for m in enemies)
         and sum(m.health for m in enemies)<=2.0*player.max_health)
 
 
-def manageable_melee_trio(player,resources,enemies):
+def manageable_melee_trio(player,resources,enemies,*,mana_floor=.85):
     """Three substantially weaker ordinary enemies can be cleared in place."""
     from wotlkbuddy.combat.crowd_control import is_caster
     from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
     return bool(resources is not None and len(enemies)==3
         and not getattr(player,'dead',False)
         and player.health>=.90*player.max_health
-        and resources.mana>=.85*resources.max_mana
+        and resources.mana>=mana_floor*resources.max_mana
         and all(m.classification=='normal' and m.level is not None
                 and 0<m.level<=player.level-3 and m.health>0
                 and not is_caster(m) and not unwinnable_enemy(player,m)
@@ -49,11 +49,17 @@ def manageable_melee_trio(player,resources,enemies):
         and sum(m.health for m in enemies)<=3.5*player.max_health)
 
 
-def manageable_corridor_budget(player,resources,enemies):
+def manageable_corridor_budget(player,resources,enemies,*,approach=False):
     """Allow closer acquisition with defense armed, never unverified casts."""
     if (weaker_pack_budget(player,resources,enemies) or manageable_pair(player,resources,enemies)
             or manageable_melee_trio(player,resources,enemies)):
         return True
+    # Closing on substantially weaker known opponents is not permission
+    # to cast into a pack. Retain the full deliberate-pull mana budget.
+    if approach and all(m.level is not None and m.level<=player.level-3 for m in enemies):
+        if (manageable_pair(player,resources,enemies,mana_floor=.65)
+                or manageable_melee_trio(player,resources,enemies,mana_floor=.65)):
+            return True
     if resources is None or len(enemies)!=1:
         return False
     m=enemies[0]

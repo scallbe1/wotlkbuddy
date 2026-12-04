@@ -22,10 +22,15 @@ from wotlkbuddy.live.control import LiveControlError
 def training_priority(args, *, cap, quest_profile, log):
     """Read the saved goal and determine whether an automatic check is due."""
     budget_state=cap()
+    training_goal=load_goal(budget_state.player.guid,budget_state.player.name)
+    automatic=getattr(args,'_continuous_training_check',False)
+    if getattr(args,'only',None) not in ('all','train'):
+        if not automatic or (training_goal is not None and not training_goal.pending
+                and training_goal.level==budget_state.player.level):
+            return budget_state,training_goal,False
     resale=estimated_vendor_copper(budget_state,quest_profile)
     if resale is not None:
         log(f'Verified spare vendor loot estimate: {resale}c; cash {budget_state.resources.money_copper}c')
-    training_goal=load_goal(budget_state.player.guid,budget_state.player.name)
     if training_goal is not None:
         log(training_goal.describe(budget_state.resources.money_copper))
     training_due = (getattr(args,'_continuous_training_check',False) and

@@ -95,9 +95,7 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         raise LiveControlError('Aggro unresolved before starting quest phase')
     # CopilotBuddy-style character management runs before quest actions:
     # refresh learned spells and populate only verified empty bound bar slots.
-    first=runtime.prepare_character(cap=cap,driver=driver,log=log)
-    from wotlkbuddy.horde.knowledge_audit import startup_audit
-    startup_audit(first, log=log)
+    first=prepare_character_if_changed(args,first,runtime,cap=cap,driver=driver,log=log)
     from wotlkbuddy.horde.rejected_encounters import refresh_encounter_capabilities
     refresh_encounter_capabilities(driver,first)
     if args.only in ('all', 'objectives', 'collect', 'continuous'):
@@ -130,3 +128,28 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
             (first.resources.class_token if first.resources else '') or 'class',
             first.player.level)
     return PhaseStartup(first, driver, pid, world, needs_recovery)
+
+
+def character_setup_signature(state):
+    """Only stable spell bindings and level, never cooldown or current mana."""
+    return (state.player.guid,state.player.level,
+            tuple(sorted((s.spell_id,s.key,s.name) for s in state.action_spells)))
+
+
+def prepare_character_if_changed(args,state,runtime,*,cap,driver,log):
+    """Reinspect the spellbook only when the character or bindings change."""
+    identity=getattr(args,'_session_identity',None)
+    signature=character_setup_signature(state)
+    saved=identity.get('character_setup') if isinstance(identity,dict) else None
+    if signature[2] and saved is not None and saved[0]==signature:
+        driver.missing_essential_spells=set(saved[1])
+        driver.missing_frost_spells=set(saved[2])
+        return state
+    state=runtime.prepare_character(cap=cap,driver=driver,log=log)
+    from wotlkbuddy.horde.knowledge_audit import startup_audit
+    startup_audit(state,log=log)
+    if isinstance(identity,dict) and not state.truncated and not state.player.dead:
+        identity['character_setup']=(character_setup_signature(state),
+            tuple(getattr(driver,'missing_essential_spells',())),
+            tuple(getattr(driver,'missing_frost_spells',())))
+    return state
