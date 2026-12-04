@@ -135,6 +135,8 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
             return {'status':'combat_cleared','character_guid':first.player.guid}
     from wotlkbuddy.horde.combat_awareness import clear_dead_encounter
     clear_dead_encounter(args,first)
+    if first.death_state is not None and not first.death_state.ghost:
+        args._ghost_waypoint_recovery=None
     log_console('Verified death; starting corpse recovery')
     if not args.nav_dll or not args.python32:
         raise ValueError('Corpse recovery needs --nav-dll and --python32')
@@ -166,6 +168,7 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
             log('No pre-reclaim retreat confirmed; will reassess immediately after resurrection')
 
     def restore(state):
+        args._ghost_waypoint_recovery=None
         driver.face_combat_target = lambda s: face_target_in_place(
             s,capture=cap,driver=driver,
             player_position=lambda s: verified_live_position(s,pid=pid)[1],

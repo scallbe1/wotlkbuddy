@@ -1,4 +1,4 @@
-"""Strategic ghost recovery using realm taxi nodes and quest NPC spawn references."""
+"""Fallback ghost recovery using realm taxi nodes and verified route prefixes."""
 from dataclasses import dataclass,field
 from math import hypot
 from wotlkbuddy.game.types import Vec3
@@ -16,21 +16,11 @@ class RecoveryWaypoint:
 
 def realm_waypoints(db,where):
     from wotlkbuddy.navigation.taxi_network import TaxiNetwork
-    from wotlkbuddy.horde.quest_relations import load_quest_relations
-    data=db.path.parent
-    network=TaxiNetwork.load(data/'realm-source'/'dbc.tar.gz')
-    nodes=[RecoveryWaypoint(n.name,n.position,'taxi node')
-           for n in network.nearby(where.map_id,where.position,'horde',radius=1600)]
-    relations=load_quest_relations(data)
-    entries={r.entry for r in relations.rows if r.kind=='creature'}
-    spawns=db.recovery_waypoints(where.map_id,where.position,entries)
-    # Spatial diversity prevents one settlement's clustered NPCs consuming
-    # every search slot. These are reference destinations, not safe areas.
-    points=list(nodes)
-    for spawn in spawns:
-        if all(spawn.position.distance_to(p.position)>45 for p in points):
-            points.append(RecoveryWaypoint(f'NPC {spawn.entry}',spawn.position,'quest NPC'))
-    return tuple(points)
+    network=TaxiNetwork.load(db.path.parent/'realm-source'/'dbc.tar.gz')
+    # Quest NPCs may be deep inside buildings. Outdoor transport references
+    # are only a fallback after corpse-directed routes fail.
+    return tuple(RecoveryWaypoint(n.name,n.position,'taxi node')
+                 for n in network.nearby(where.map_id,where.position,'horde',radius=1600))
 
 
 def route_to_waypoint(nav,map_id,origin,target,supervise):
@@ -73,6 +63,7 @@ class GhostRecoveryMemory:
     rejected: set=field(default_factory=set)
     catalog: tuple|None=None
     catalog_origin: Vec3|None=None
+    known_corpse: tuple|None=None
 
     def claim_stage(self,origin):
         from wotlkbuddy.horde.ghost_staging import GhostRouteExhausted
@@ -100,7 +91,7 @@ class GhostRecoveryMemory:
         origin=where.position
         options=[p for p in self.catalog if p not in self.rejected
                  and 20<origin.distance_to(p.position)<=1800]
-        options.sort(key=lambda p:(p.kind!='taxi node',origin.distance_to(p.position)))
+        options.sort(key=lambda p:hypot(p.position.x-marker.x,p.position.y-marker.y))
         if self.active is not None:
             options=[self.active,*[p for p in options if p!=self.active]]
         ranked=[]
@@ -112,9 +103,18 @@ class GhostRecoveryMemory:
                 if candidate==self.active:
                     self.active=None
                 continue
-            if candidate==self.active:
-                log(f'Ghost strategic waypoint: continuing toward {candidate.name}')
-                return path
+            from wotlkbuddy.horde.ghost_staging import remaining,staged_ghost_path
+            gain=remaining(origin,marker)-remaining(path[-1],marker)
+            if gain<15:
+                # A backward detour must prove an onward escape, not merely
+                # reach an unrelated destination.
+                onward=staged_ghost_path(nav,path[-1],marker,supervise=supervise,
+                    visited=(*self.visited,origin))
+                if not onward or remaining(origin,marker)-remaining(onward[-1],marker)<15:
+                    self.rejected.add(candidate)
+                    if candidate==self.active:
+                        self.active=None
+                    continue
             ranked.append((not complete,route_cost(path,origin,marker),candidate,path))
         if not ranked:
             return None
@@ -128,12 +128,15 @@ class GhostRecoveryMemory:
 def resolve_session_ghost(args,db,state,position,*,known_corpse=None,**kwargs):
     """Retain visited points and active destination across recovery restarts."""
     from wotlkbuddy.horde.ghost_staging import resolve_with_ghost_staging
-    death=state.death_state
-    key=(state.player.guid,position.map_id,tuple(known_corpse) if known_corpse is not None else
-         (death.corpse_map_name,round(death.corpse_map_x or 0,4),round(death.corpse_map_y or 0,4)))
+    # The session clears this record on verified fresh death/resurrection.
+    # Zone-map marker rounding must not restart the same death run.
+    key=(state.player.guid,position.map_id)
     record=getattr(args,'_ghost_waypoint_recovery',None)
     if record is None or record[0]!=key:
         record=(key,GhostRecoveryMemory())
         args._ghost_waypoint_recovery=record
-    return resolve_with_ghost_staging(state,position,recovery_memory=record[1],
-        anchors=lambda where:realm_waypoints(db,where),known_corpse=known_corpse,**kwargs)
+    memory=record[1]
+    if known_corpse is not None:
+        memory.known_corpse=tuple(known_corpse)
+    return resolve_with_ghost_staging(state,position,recovery_memory=memory,
+        anchors=lambda where:realm_waypoints(db,where),known_corpse=memory.known_corpse,**kwargs)

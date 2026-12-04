@@ -121,6 +121,25 @@ def resolve_captured_corpse(state,position,*,known_corpse,nav,log,supervise):
     raise CorpseSurfaceUnavailable(mid,x,y)
 
 
+def corpse_direct_transit(nav,where,marker,known_corpse,*,supervise,visited):
+    """Try a verified bounded prefix of the actual corpse route first."""
+    from wotlkbuddy.horde.ghost_waypoints import route_to_waypoint
+    origin=where.position
+    distance=remaining(origin,marker)
+    if distance<=55:
+        return None
+    heights=(known_corpse[3],) if known_corpse is not None else (
+        origin.z,origin.z+40,origin.z-40,origin.z+80,origin.z-80)
+    for z in heights:
+        goal=Vec3(marker.x,marker.y,z)
+        path,complete=route_to_waypoint(nav,where.map_id,origin,goal,supervise)
+        if (path and path[-1].distance_to(origin)>=15
+                and not any(path[-1].distance_to(p)<15 for p in visited)
+                and (complete or distance-remaining(path[-1],marker)>=15)):
+            return path
+    return None
+
+
 def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
                                fast_observe=None,travel=follow_world_path,recovery_memory=None,anchors=None,known_corpse=None):
     """Explore measured ghost terrain when no complete onward route exists."""
@@ -154,13 +173,17 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
             marker=exc
             distance=remaining(position.position,marker)
             memory.claim_stage(position.position)
-            path=memory.waypoint_route(nav,position,marker,anchors,supervise=supervise,log=log)
+            path=corpse_direct_transit(nav,position,marker,known_corpse,
+                supervise=supervise,visited=visited)
+            if path is not None:
+                log('Ghost transit: using a verified prefix of the corpse-directed route')
             if path is None:
                 path=staged_ghost_path(nav,position.position,marker,supervise=supervise,visited=visited)
             if path is None and distance>55:
-                log('Forward ghost route unavailable; searching verified switchbacks')
                 path=switchback_ghost_path(nav,position.position,marker,
                     supervise=supervise,visited=visited)
+            if path is None:
+                path=memory.waypoint_route(nav,position,marker,anchors,supervise=supervise,log=log)
             exploring=path is None
             if exploring:
                 path=explorer.local_route(nav,position,marker,supervise=supervise,visited=visited)
