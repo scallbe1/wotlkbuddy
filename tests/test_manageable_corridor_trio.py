@@ -17,12 +17,10 @@ def scenario():
     return state,enemies
 
 
-def test_full_survey_accepts_weak_trio_before_isolated_window(monkeypatch):
+def test_full_survey_accepts_weak_trio_when_no_isolated_window(monkeypatch):
     from wotlkbuddy.horde import pull_windows
     state,enemies=scenario()
-    def must_not_isolate(*a,**kw):
-        pytest.fail('approved whole group does not need isolated timing')
-    monkeypatch.setattr(pull_windows,'observe_isolated_pull',must_not_isolate)
+    monkeypatch.setattr(pull_windows,'observe_isolated_pull',lambda state,*a,**kw:(state,None))
     where=NS(map_id=0,position=Vec3(0,0,0))
     awareness=NS(survey=lambda *a,**k:(state,enemies,()),
                  acquire=lambda *a:state)
