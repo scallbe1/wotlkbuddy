@@ -124,3 +124,36 @@ def test_larger_census_does_not_turn_distant_enemies_into_linked_pack():
     close=replace(distant,position=Vec3(31,2,-8))
     assert approved_corridor_trio(state,pack[0],(*enemies,close),(),NS(),
                                   (1534,),lambda _:None,where) is None
+
+
+@pytest.mark.parametrize('mana,count',[(491,2),(502,2),(563,3)])
+def test_crypt_ordinary_guard_acquisition_failure_does_not_block_movement(mana,count):
+    from wotlkbuddy.horde.threat_scan import weaker_corridor,acquire_travel_target
+    from unittest.mock import Mock
+    state,enemies=ancestor_scenario()
+    enemies=tuple(replace(e,classification='normal',level=9 if i==0 else 10,
+                          health=176 if i==0 else 198) for i,e in enumerate(enemies[:count]))
+    state.resources.mana=mana
+    assert weaker_corridor(state,enemies,(),[e.position for e in enemies])
+    missed=replace(enemies[0],guid='different')
+    state.player.target_guid=missed.guid
+    awareness=NS(acquire=lambda *a:state)
+    driver=NS()
+    candidates=[(30,e.guid,e.entry) for e in enemies]
+    result=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,
+        fresh=lambda s:s,max_targets=7,pack_positions=[e.position for e in enemies],
+        log=lambda _:None,weak=True)
+    assert result==(state,None,None)
+    assert not hasattr(driver,'dangerous_hunt_positions')
+
+
+def test_closer_acquisition_budget_does_not_relax_actual_pull_limits():
+    state,enemies=ancestor_scenario()
+    enemies=tuple(replace(e,classification='normal') for e in enemies[:2])
+    state.resources.mana=491
+    assert not manageable_corridor_budget(state.player,state.resources,enemies)
+    assert manageable_corridor_budget(state.player,state.resources,enemies,approach=True)
+    for changed in (replace(enemies[1],classification='elite'),replace(enemies[1],level=14)):
+        assert not manageable_corridor_budget(state.player,state.resources,(enemies[0],changed),approach=True)
+    state.resources.mana=300
+    assert not manageable_corridor_budget(state.player,state.resources,enemies,approach=True)

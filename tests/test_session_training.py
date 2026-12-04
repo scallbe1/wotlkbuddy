@@ -74,3 +74,16 @@ def test_training_phases_always_reach_the_hearth_bind(monkeypatch):
         nav=None, db=None, hud=Mock(), set_native_status=Mock(),
         serialize_vendor_sale=Mock(), report={}, log=lambda _m: None)
     assert calls == ['class', 'first_aid', 'bind']
+
+
+def test_completed_same_level_training_skips_vendor_valuation(monkeypatch):
+    snapshot=NS(player=NS(guid='guid',name='Tras',level=14),
+                resources=NS(money_copper=13751,free_bag_slots=20))
+    goal=NS(level=14,pending=())
+    monkeypatch.setattr(training,'load_goal',Mock(return_value=goal))
+    estimate=Mock(side_effect=AssertionError('no vendor valuation needed'))
+    monkeypatch.setattr(training,'estimated_vendor_copper',estimate)
+    for mode in ('objectives','quests'):
+        assert training.training_priority(Namespace(only=mode,_continuous_training_check=mode=='objectives'),
+            cap=lambda:snapshot,quest_profile=object(),log=Mock())==(snapshot,goal,False)
+    estimate.assert_not_called()

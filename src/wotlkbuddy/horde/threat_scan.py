@@ -266,7 +266,7 @@ def weaker_corridor(state,enemies,unknown,pack_positions,driver=None):
         return True
     # Do not ignore other observed enemies or unknown units in the corridor.
     return (not unknown and len(pack)==len(enemies) and not any(is_caster(e) for e in pack)
-            and manageable_corridor_budget(state.player,state.resources,pack))
+            and manageable_corridor_budget(state.player,state.resources,pack,approach=True))
 
 
 def safe_departure(driver, origin, path_ahead, enemies, unknown):
