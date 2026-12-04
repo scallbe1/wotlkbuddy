@@ -216,3 +216,31 @@ def test_rejection_memory_ignores_transient_pull_window():
     assert not hasattr(driver,'rejected_encounters')
     remember_rejection(driver,where,PullPlan(False,pack,'actual unsafe group'),100.)
     assert len(driver.rejected_encounters)==2
+
+
+@pytest.mark.parametrize('reason,mana',[
+    ('health or mana too low for a fresh pull',356),
+    ('prefer isolated enemy; nearby linked group',494),
+])
+def test_resource_gate_retains_target_and_never_creates_route_hazard(reason,mana):
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde.encounter import Enemy,PullPlan
+    s=state()
+    s.player.health=s.player.max_health=237
+    s.player.level=14
+    s.player.dead=False
+    s.resources=NS(mana=mana,max_mana=673)
+    chosen=Enemy('mob',123,'Ancestor',Vec3(30,0,0),10,'normal',198)
+    plan=PullPlan(False,(chosen,),reason)
+    driver=NS(assess_pull=Mock(return_value=(s,plan)),chat=Mock())
+    args=prepare_args(driver=driver,world_position=Mock(),reposition=Mock())
+    assert prepare_engagement(s,123,**args)==(s,123,None,'rest')
+    assert not args['routes'].force_spawn_search
+    assert not args['routes'].staging_visited
+    assert not args['unhittable_guids'] and not args['unhittable_positions']
+    driver.chat.assert_not_called()
+    args['reposition'].assert_not_called()
+    assert not hasattr(driver,'dangerous_hunt_positions')
+    s.resources.mana=673
+    driver.assess_pull.return_value=(s,PullPlan(True,(chosen,),'isolated target'))
+    assert prepare_engagement(s,123,**args)==(s,123,None,'attack')

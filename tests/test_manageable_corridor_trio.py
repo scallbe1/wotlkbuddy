@@ -111,3 +111,16 @@ def test_objective_trio_does_not_ignore_extra_enemies_or_low_resources():
     assert approve(unknown=(object(),)) is None
     state.resources.mana=350
     assert approve() is None
+
+
+def test_larger_census_does_not_turn_distant_enemies_into_linked_pack():
+    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    state,enemies=ancestor_scenario()
+    where=NS(map_id=0,position=Vec3(0,0,0))
+    distant=replace(enemies[2],guid='far',position=Vec3(-36,0,0))
+    pack=(*enemies,distant)
+    plan=approved_corridor_trio(state,pack[0],pack,(),NS(),(1534,),lambda _:None,where)
+    assert plan.allowed and plan.enemies==enemies
+    close=replace(distant,position=Vec3(31,2,-8))
+    assert approved_corridor_trio(state,pack[0],(*enemies,close),(),NS(),
+                                  (1534,),lambda _:None,where) is None
