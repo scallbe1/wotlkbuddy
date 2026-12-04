@@ -100,26 +100,53 @@ def quest_hotspots(profile, quest_id):
     return points
 
 
-def quest_ranker(profile,state,current):
-    """Known lower levels first; then completion, XML hotspot distance, order.
+def objective_travel_distance(profile,state,current,candidate):
+    """Only objective coordinates, never pickup or reward locations."""
+    origin=getattr(current,'position',None)
+    if origin is None:
+        return inf
+    steps=getattr(profile,'steps',())
+    index=candidate.profile_step
+    step=steps[index-1] if 0<index<=len(steps) else None
+    if (step is not None and getattr(step,'kind',None)=='objective'
+            and step.quest_id==candidate.quest_id):
+        from wotlkbuddy.horde.quest_batching import objective_distance
+        if hasattr(candidate,'sources') and candidate.sources:
+            return objective_distance(profile,candidate,current,state)
+        points=[p for q in profile.quests if q.quest_id==candidate.quest_id
+                for spec in q.objectives
+                if spec.kind==step.objective_type and spec.entry==step.entry
+                for p in spec.hotspots]
+        return min((origin.distance_to(p) for p in points),default=inf)
+    # Lightweight diagnostic candidates may omit a concrete objective step.
+    points=[p for q in getattr(profile,'quests',()) if q.quest_id==candidate.quest_id
+            for spec in q.objectives for p in getattr(spec,'hotspots',())]
+    return min((origin.distance_to(p) for p in points),default=inf)
 
-    Distance is an estimate from declared hotspots, not a promise of a route.
-    Use the same quest-wide rank for all its steps, preserving their order.
-    Missing levels sort after known ones; missing hotspots sort last on ties.
-    """
+
+def locality_band(distance):
+    """Measured-distance buckets avoid oscillations among nearby quests."""
+    if distance<=250:
+        return 0
+    if distance<=800:
+        return 1
+    if distance<=1500:
+        return 2
+    if distance<inf:
+        return 3
+    return 4
+
+
+def quest_ranker(profile,state,current):
+    """Current objective proximity first; within a band prefer easier quests."""
     if not hasattr(state,'quests'):
         return None
-    origin=getattr(current,'position',None)
-    keys={}
-    for quest in state.quests:
-        level=getattr(quest,'level',0)
-        points=quest_hotspots(profile,quest.quest_id)
-        distance=min((origin.distance_to(p) for p in points),default=inf) if origin is not None else inf
-        keys[quest.quest_id]=(zone_flag(profile,points),
-                              level if isinstance(level,int) and level>0 else inf,
-                              -quest_progress(quest),distance)
+    keys={q.quest_id:(q.level if isinstance(getattr(q,'level',None),int)
+                     and q.level>0 else inf,-quest_progress(q)) for q in state.quests}
     def rank(candidate):
-        return (*keys.get(candidate.quest_id,(1,inf,0.,inf)),candidate.profile_step)
+        distance=objective_travel_distance(profile,state,current,candidate)
+        level,progress=keys.get(candidate.quest_id,(inf,0.))
+        return (locality_band(distance),level,progress,distance,candidate.profile_step)
     return rank
 
 
@@ -127,17 +154,16 @@ def describe_priority(profile,state,current,selected):
     rank=quest_ranker(profile,state,current)
     if rank is None:
         return f'Quest priority: {selected.title}'
-    zone,level,progress,distance,step=rank(selected)
-    points=quest_hotspots(profile,selected.quest_id)
-    zone_text=('zone work' if zone==0 else
-               f'cross-zone work ({zone_farthest(profile,points):.0f}y from profile zone anchor)')
+    band,level,progress,distance,step=rank(selected)
+    locality=('nearby work','local work','regional work','distant / cross-zone work',
+              'objective location unknown')[band]
     return (f'Quest priority: {selected.title!r} ({selected.quest_id}); '
-            f'{zone_text}, '
-            f'level {level if level!=inf else "unknown"}, '
+            f'{locality}, level {level if level!=inf else "unknown"}, '
             f'journal progress {-progress:.0%}, '
-            f'nearest XML hotspot {f"{distance:.1f}y" if distance!=inf else "unknown"}, '
-            f'profile step {step}; finish the zone before cross-zone quests, then lower level first')
-
+            f'objective distance {f"{distance:.1f}y" if distance!=inf else "unknown"}, '
+            f'profile step {step}; finish nearby work before distant travel '
+            '(finish the zone based on current location, not loaded profile)')
+ 
 
 def combat_resources_ready(state):
     player=state.player
@@ -233,12 +259,22 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
     deferred=active_deferrals(state,memory,now=now)
     if not deferred:
         return rank
-    # All unblocked objectives outrank deferred ones. If all eligible
-    # quests are deferred, retry the oldest cooldown under the existing
-    # continuous route-wait and session budgets; never abandon the quest.
+    # A short wait near a destination can cost less than a journey to
+    # another zone. The executor still refuses to execute deferred work.
+    stamp=now()
     def ranked(candidate):
         expires=deferred.get(candidate.quest_id)
-        return (expires is not None,expires or 0.,*rank(candidate))
+        base=rank(candidate)
+        distance=base[3]
+        if expires is None:
+            return (base[0],False,0.,*base[1:])
+        remaining=max(0.,expires-stamp)
+        # Only short ordinary obstructions may compete with distant work.
+        record=memory.get((state.player.guid,candidate.quest_id),())
+        short=len(record)>5 and record[5]==120.
+        if short and remaining<=120 and distance<=800:
+            return (locality_band(distance+7.*remaining),True,expires,*base[1:])
+        return (5,True,expires,*base[1:])
     return ranked
 
 
@@ -253,7 +289,7 @@ def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=mo
     from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
     duration=600. if isinstance(exc,(CapabilityBlockedEncounter,EliteEvacuation)) else 120.
     memory[(state.player.guid,quest_id)]=(now()+duration,state.player.level,
-        quest_progress(quest),capability_signature(state),deferral_evidence(state,exc))
+        quest_progress(quest),capability_signature(state),deferral_evidence(state,exc),duration)
     log(f'Quest {quest_id}: temporary obstruction; deprioritized for {duration:.0f}s while other objectives are available')
 
 
