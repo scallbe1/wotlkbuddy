@@ -71,3 +71,30 @@ def test_healthy_and_unaffordable_equipment_policy():
     with pytest.raises(LiveControlError,match='Critical equipment durability'):
         maintain_equipment(**kwargs)
     assert not m.commands
+
+
+def test_half_durability_does_not_trigger_distant_repair_trip(monkeypatch):
+    from unittest.mock import Mock
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde import repair
+    m=Merchant()
+    m.durability=50
+    where=NS(position=Vec3(0,0,0),map_id=0)
+    vendor=NS(name='Constance Brisboise',entry=3522,position=Vec3(860,0,0))
+    monkeypatch.setattr(repair,'service_candidates',lambda **kw:(vendor,))
+    visit=Mock()
+    monkeypatch.setattr(repair,'visit_service_npc',visit)
+    kwargs=dict(profile=NS(min_durability=.2),profiles_root='',location=lambda:(m.capture(),where),
+                cap=m.capture,driver=m,pid=1,nav=None,db=None,hud=Mock(),
+                set_native_status=lambda _:None,log=lambda _:None)
+    assert maintain_equipment(**kwargs) is None
+    visit.assert_not_called()
+    m.durability=20
+    monkeypatch.setattr(repair,'repair_at_merchant',lambda **kw:dict(status='repaired'))
+    assert maintain_equipment(**kwargs)['status']=='repaired'
+    visit.assert_called_once()
+    visit.reset_mock()
+    m.durability=50
+    vendor.position=Vec3(25,0,0)
+    assert maintain_equipment(**kwargs)['status']=='repaired'
+    visit.assert_called_once()

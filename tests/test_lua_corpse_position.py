@@ -171,3 +171,23 @@ def test_reclaim_route_from_stale_start_is_not_reused():
         sleep=lambda _:None,log=lambda _:None,approaches=((old,body),))
     assert chosen[0]==pos.position
     nav.find_path.assert_called()
+
+
+def test_long_connected_corpse_route_is_retained_instead_of_ghost_exploration():
+    from wotlkbuddy.horde.death_recovery import choose_corpse_approach
+    state,pos,body=setup_marker()
+    # Marker is close in XY, but the connected mesh makes a long detour.
+    corner=Vec3(pos.x+450,pos.y,pos.z)
+    far_corner=Vec3(pos.x+450,body.y,body.z)
+    nav=Mock()
+    nav.nearest_point.return_value=body
+    nav.find_path.return_value=[pos.position,corner,far_corner,body]
+    resolved=resolve_lua_corpse(state,pos,nav=nav)
+    assert tuple(resolved)==(0,body.x,body.y,body.z)
+    assert resolved.approaches
+    path=resolved.approaches[0]
+    assert sum(a.distance_to(b) for a,b in zip(path,path[1:]))>800
+    nav.reset_mock()
+    assert choose_corpse_approach(nav,0,pos,body,observe=lambda:(state,pos),
+        sleep=lambda _:None,log=lambda _:None,approaches=resolved.approaches)==path
+    nav.find_path.assert_not_called()
