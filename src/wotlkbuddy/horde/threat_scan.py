@@ -135,6 +135,34 @@ def assess_corridor_pull(driver,assess,state):
         driver.assessing_travel_corridor=prior
 
 
+def recover_rejected_corridor(state,plan,*,driver,assess,guard,log):
+    """Resolve a weak resource-gated pull at its firing position, once."""
+    from wotlkbuddy.horde.encounter import weak_approach_strength
+    recover=getattr(driver,'recover_corridor_resources',None)
+    resources=state.resources
+    if (not callable(recover) or plan is None or plan.allowed or
+            state.player.in_combat or resources is None or
+            not weak_approach_strength(state.player,plan.enemies) or
+            hard_pack_rejection(plan,state.player) or
+            not (state.player.health<.95*state.player.max_health
+                 or resources.mana<.85*resources.max_mana)):
+        return state,plan,False
+    if not (plan.reason in ('linked group exceeds conservative Mage combat budget',
+                            'health or mana too low for a fresh pull',
+                            'independent pull window changed; reobserve')
+            or plan.reason.startswith('three-enemy budget:')):
+        return state,plan,False
+    log('Actual pull assessment needs resources: restoring here before reassessing the same target')
+    guid=state.player.target_guid
+    state=recover(state)
+    guard(state)
+    if state.player.in_combat or state.player.target_guid!=guid:
+        return state,plan,True
+    state,plan=assess_corridor_pull(driver,assess,state)
+    guard(state)
+    return state,plan,True
+
+
 def tactical_status(driver,kind):
     update=getattr(driver,'set_activity_status',None)
     if callable(update):
@@ -777,8 +805,12 @@ def scan_and_clear_hostiles(
     assess=getattr(driver,'assess_pull',None)
     if callable(assess):
         state,plan=assess_corridor_pull(driver,assess,state)
+        state,plan,recovered=recover_rejected_corridor(state,plan,driver=driver,assess=assess,guard=guard,log=log)
         if state.player.in_combat:
             return defend(state)
+        if recovered and state.player.target_guid!=chosen_guid:
+            log('Target changed during resource recovery; refreshing corridor on next checked step')
+            return finish(state)
         corridor_guids={g for _,g,_ in candidates}|{g for d,g in blocked_nearby if d<=18}
         if plan is None or not plan.allowed or (awareness is None and corridor_count>crowd_limit and not corridor_guids.issubset({m.guid for m in plan.enemies})):
             _reject_corridor_pack(log, driver, plan, state.player, state.resources, pack_positions)
