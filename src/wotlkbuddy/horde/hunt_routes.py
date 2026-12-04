@@ -14,11 +14,20 @@ def turn_feedback_failed(reason):
     ))
 
 
+def transient_pull_interruption(reason):
+    """A failed cast authorization is not proof that terrain is blocked."""
+    message=str(reason).lower()
+    return any(marker in message for marker in (
+        'could not acquire exact discovered hostile guid',
+        'independent pull window changed; reobserve',
+    ))
+
+
 def encounter_displaced_route(reason):
     message=str(reason).lower()
     return ('fresh detour replan' in message or 'fresh detour route required' in message
             or 'target changed while turning for ranged pull' in message
-            or turn_feedback_failed(reason))
+            or turn_feedback_failed(reason) or transient_pull_interruption(reason))
 
 
 def recoverable_hunt_failure(reason):
