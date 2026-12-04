@@ -130,3 +130,44 @@ def test_capability_deferral_wakes_on_exact_blocker_death_or_movement():
     defer()
     rows=[NS(guid='escort',health=90,position=Vec3(30,0,0))]
     assert active_deferrals(state,memory,now=lambda:103.,where=NS(map_id=0),rows=rows)=={}
+
+
+def geographic_fixture():
+    base=profile()
+    specs=list(base.quests)
+    for index,distance in ((1,60),(2,2921)):
+        specs[index]=replace(specs[index],objectives=(replace(specs[index].objectives[0],
+            hotspots=(Vec3(distance,0,0),)),))
+    # A nearby pickup must not make the distant unfinished objective local.
+    steps=list(base.steps)+[replace(base.steps[0],quest_id=5001,
+        world_position=Vec3(5,0,0))]
+    base=replace(base,quests=tuple(specs),steps=tuple(steps),zone_anchor_hint=(2921,0))
+    a=replace(active(3901,'Nearby Scarlet quest'),level=12)
+    b=replace(active(5001,'Distant collection'),level=12)
+    a=replace(a,objectives=(replace(a.objectives[0],description='2/8'),))
+    b=replace(b,objectives=(replace(b.objectives[0],description='4/8'),))
+    state=snap(quests=(a,b))
+    return base,state,NS(map_id=0,position=Vec3(0,0,0))
+
+
+def test_actual_local_objective_beats_remote_progress_and_loaded_profile():
+    base,state,where=geographic_fixture()
+    _,chosen,_,_=select_objective(Namespace(only='objectives'),base,state,where)
+    assert chosen.quest_id==3901
+    where.position=Vec3(2921,0,0)
+    _,chosen,_,_=select_objective(Namespace(only='objectives'),base,state,where)
+    assert chosen.quest_id==5001
+
+
+def test_short_local_deferral_does_not_trigger_long_trip():
+    from wotlkbuddy.horde.quest_priority import remember_quest_deferral,rank_with_deferrals
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    base,state,where=geographic_fixture()
+    rank=quest_ranker(base,state,where)
+    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
+    memory={}
+    remember_quest_deferral(state,3901,memory,EncounterRouteUnavailable('blocked'),now=lambda:100.)
+    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==3901
+    from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
+    remember_quest_deferral(state,3901,memory,EliteEvacuation('elite'),now=lambda:100.)
+    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:601.)).quest_id==5001
