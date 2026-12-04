@@ -359,6 +359,32 @@ def approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log
     return plan
 
 
+def approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,log):
+    """When the entire census is trivial, do not demand a stationary patrol window."""
+    from wotlkbuddy.combat.crowd_control import exact_hostile
+    from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
+    player,resources=state.player,state.resources
+    if (unknown or not 2<=len(enemies)<=4 or resources is None
+            or player.dead or player.in_combat or getattr(state,'current_cast_remaining_ms',0)
+            or not pull_is_required(driver,chosen,quest_entries)
+            or not any(e.guid==chosen.guid for e in enemies)
+            or not exact_hostile(state,chosen) or chosen.classification!='normal'
+            or player.health<.95*player.max_health or resources.mana<.90*resources.max_mana):
+        return None
+    pack=tuple(chosen if e.guid==chosen.guid else e for e in enemies)
+    if not all(m.classification in ('normal','unknown') and m.level is not None
+               and 0<m.level<=player.level-(7 if m.classification=='unknown' else 6)
+               and 0<m.health<=.80*player.max_health and not unwinnable_enemy(player,m)
+               for m in pack):
+        return None
+    if sum(m.health for m in pack)>2.5*player.max_health:
+        return None
+    log(f'Encounter: PULL {len(pack)} trivial enemies within whole-group budget; '
+        f'level {player.level}, enemies {[(m.entry,m.level,m.health,m.classification) for m in pack]}; '
+        'no isolated patrol window required')
+    return PullPlan(True,pack,'trivial full-census combat budget')
+
+
 def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                         player_position,target_position,quest_entries,log,sleep):
     """Assess exact spatial targets and independent pull windows."""
@@ -390,6 +416,9 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                      t.level,t.classification,t.health)
     except (OSError,ValueError,RuntimeError):
         return state,PullPlan(False,(),'target position unavailable after spatial survey')
+    trivial=approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,log)
+    if trivial is not None:
+        return state,trivial
     # An actual quest target is worth engaging when even all nearby adds
     # fit the combat budget. Keep patrol-first timing for corridor guards.
     if chosen.entry in quest_entries:
