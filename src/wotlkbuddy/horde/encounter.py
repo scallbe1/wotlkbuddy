@@ -126,19 +126,36 @@ def weaker_pack_budget(player,resources,enemies):
 
 
 def decisive_weaker_pull(state, plan, chosen, driver, quest_entries):
-    """Skip control for a clearly weaker, required pair with an exact normal primary."""
+    """Control is optional for a required, independently approved weaker group."""
     from wotlkbuddy.combat.crowd_control import exact_hostile
     player, resources = state.player, state.resources
-    required = pull_is_required(driver, chosen, quest_entries)
-    return bool(required and plan.allowed and len(plan.enemies)==2
-        and not player.dead and not player.in_combat and resources is not None
-        and exact_hostile(state,chosen)
-        and not getattr(state,'current_cast_remaining_ms',0)
-        and player.health>=.95*player.max_health
-        and resources.mana>=.90*resources.max_mana
-        and chosen.classification=='normal'
-        and state.combat_target.classification=='normal'
-        and weaker_pack_budget(player,resources,plan.enemies))
+    if not (pull_is_required(driver,chosen,quest_entries) and plan.allowed
+            and not player.dead and not player.in_combat and resources is not None
+            and exact_hostile(state,chosen)
+            and not getattr(state,'current_cast_remaining_ms',0)
+            and player.health>=.95*player.max_health
+            and resources.mana>=.90*resources.max_mana
+            and chosen.classification=='normal'
+            and state.combat_target.classification=='normal'):
+        return False
+    if len(plan.enemies)==2:
+        return weaker_pack_budget(player,resources,plan.enemies)
+    if len(plan.enemies)!=3:
+        return False
+    # Require realm-confirmed melee roles; a descriptor-only add must have
+    # a larger level disadvantage. Descriptors never authorize a spell cast.
+    from wotlkbuddy.combat import mob_roles
+    target=state.combat_target
+    return bool(any(e.guid==chosen.guid for e in plan.enemies)
+        and target.level is not None and 0<target.level<=player.level-2
+        and all(mob_roles.known_capabilities(m.entry) is not None
+                and mob_roles.role_of(m.entry)=='melee'
+                and m.classification in ('normal','unknown')
+                and m.level is not None
+                and 0<m.level<=player.level-(4 if m.classification=='unknown' else 2)
+                and m.health>0 for m in plan.enemies)
+        and sum(max(m.health,target.health) if m.guid==chosen.guid else m.health
+                for m in plan.enemies)<=2.5*player.max_health)
 
 
 SHEEP_FIRST_ESCORT_YARDS = 22.
@@ -230,7 +247,7 @@ def assess_linked_pull(state, plan, chosen, driver, awareness, quest_entries, lo
     # Prefer crowd control, but do not discard an independently approved
     # weaker pack solely because the escort cannot be sheeped.
     if decisive_weaker_pull(state,plan,chosen,driver,quest_entries):
-        log('Linked encounter: PULL: clearly weaker pair within combat budget; no crowd control needed')
+        log(f'Linked encounter: PULL: clearly weaker group of {len(plan.enemies)} within combat budget; control optional, reactive defense armed')
         return state,plan
     if (getattr(driver,'assessing_travel_corridor',False) is True
             and len(plan.enemies)==3 and plan.allowed
