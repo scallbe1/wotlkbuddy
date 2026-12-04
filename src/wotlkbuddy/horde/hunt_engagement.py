@@ -33,10 +33,11 @@ def control_approach_budget(s, plan, driver):
 
 def retry_local_pair(s, plan, selected_guid, expected, *, routes, driver, guard,
                      reposition, world_position, clear_remaining_aggro, capture, log):
-    """Spend two local firing-position attempts on a required, manageable pair."""
+    """Spend two local firing-position attempts on a required, manageable group."""
     if (not callable(reposition) or plan is None or len(plan.enemies) not in (2,3)
             or plan.reason not in ('prefer isolated enemy; nearby linked group',
-                                   'healer pack requires verified control')):
+                                   'healer pack requires verified control',
+                                   'three-enemy pack requires verified control')):
         return s,False
     attempt=routes.local_pull_attempts.get(selected_guid,0)
     if attempt>=2 or s.player.in_combat or getattr(s,'resources',None) is None:

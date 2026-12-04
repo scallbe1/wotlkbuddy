@@ -407,3 +407,59 @@ def test_quest_healer_uses_shared_dps_opener_without_assuming_credit(monkeypatch
     assert controlled_quest_escort(opening,driver,plan,friar.guid,Mock(),Mock(),set(),
                                    lambda _:None) is opening
     assert execute.call_count==1
+
+
+def melrache_strength_fixture():
+    """Exact primary plus descriptor-only bodyguards from run 20261204-050329."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde.encounter import Enemy, assess_encounter
+    primary=Enemy('captain',1665,'Captain Melrache',Vec3(25.3,0,0),12,'normal',247)
+    guards=(Enemy('guard1',1660,'Scarlet Bodyguard',Vec3(26,2,0),8,'unknown',156),
+            Enemy('guard2',1660,'Scarlet Bodyguard',Vec3(26,-2,0),8,'unknown',156))
+    opening=state(primary,hp=247)
+    opening.player.level=14
+    opening.player.health=opening.player.max_health=237
+    opening.resources=NS(class_token='MAGE',mana=673,max_mana=673)
+    opening.combat_target.level=12
+    opening.combat_target.max_health=247
+    plan=assess_encounter(opening.player,opening.resources,Vec3(0,0,0),
+                         primary,(primary,*guards),(1665,))
+    return opening,primary,plan
+
+
+def test_required_weaker_melee_trio_engages_without_mandatory_sheep():
+    from wotlkbuddy.horde.encounter import assess_linked_pull
+    opening,primary,plan=melrache_strength_fixture()
+    assert plan.allowed
+    def unexpected(*_):
+        raise AssertionError('Approved weaker melee trio must not require target cycling or sheep')
+    driver=NS(chat=unexpected,target_objective_name=unexpected)
+    logs=[]
+    result,approved=assess_linked_pull(opening,plan,primary,driver,
+        NS(_fresh=unexpected),(1665,),logs.append)
+    assert result is opening and approved is plan
+    assert any('control optional' in line for line in logs)
+
+
+def test_decisive_melee_trio_requires_strength_role_identity_and_resources():
+    from dataclasses import replace
+    from wotlkbuddy.horde.encounter import decisive_weaker_pull
+    opening,primary,plan=melrache_strength_fixture()
+    driver=NS()
+    def approved(candidate=plan,entries=(1665,)):
+        return decisive_weaker_pull(opening,candidate,primary,driver,entries)
+    assert approved()
+    assert not approved(entries=())
+    assert not approved(replace(plan,allowed=False))
+    for changes in ({'classification':'elite'}, {'level':11}, {'level':None},
+                    {'health':500}, {'entry':1538}, {'entry':999999}):
+        changed=replace(plan.enemies[2],**changes)
+        assert not approved(replace(plan,enemies=(*plan.enemies[:2],changed)))
+    opening.player.target_guid='guard1'
+    assert not approved()
+    opening.player.target_guid=primary.guid
+    opening.combat_target.classification='elite'
+    assert not approved()
+    opening.combat_target.classification='normal'
+    opening.resources.mana=300
+    assert not approved()

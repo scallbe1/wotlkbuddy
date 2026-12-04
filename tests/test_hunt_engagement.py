@@ -143,3 +143,31 @@ def test_required_healer_pack_gets_local_approach_before_deferral(monkeypatch):
     routes.local_pull_attempts.clear()
     s.resources.mana=100
     assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,False)
+
+
+def test_required_melee_trio_can_try_local_approach_before_geographic_rejection():
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde.encounter import Enemy, PullPlan
+    from wotlkbuddy.horde.hunt_engagement import retry_local_pair
+    s=state()
+    s.player.health=s.player.max_health=237
+    s.player.level=14
+    s.player.dead=False
+    s.resources=NS(mana=673,max_mana=673)
+    s.combat_target.health=247
+    s.combat_target.reaction=2
+    s.combat_target.classification='normal'
+    chosen=Enemy('mob',123,'Captain',Vec3(25.3,0,0),12,'normal',247)
+    guards=(Enemy('g1',1660,'Guard',Vec3(26,2,0),8,'unknown',156),
+            Enemy('g2',1660,'Guard',Vec3(26,-2,0),8,'unknown',156))
+    plan=PullPlan(False,(chosen,*guards),'three-enemy pack requires verified control')
+    routes=HuntRouteState()
+    reposition=Mock(return_value=(s,True))
+    kwargs=dict(routes=routes,driver=NS(awareness=None),guard=Mock(),
+        reposition=reposition,world_position=lambda _:(42,NS(position=Vec3(0,0,0))),
+        clear_remaining_aggro=Mock(),capture=Mock(),log=Mock())
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,True)
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,True)
+    assert retry_local_pair(s,plan,'mob',123,**kwargs)==(s,False)
+    assert all(call.kwargs=={'prefer_close':True} for call in reposition.call_args_list)
+    assert not routes.force_spawn_search

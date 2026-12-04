@@ -36,7 +36,7 @@ def test_level_eleven_approves_observed_five_seven_seven_pack():
     b=Enemy('b',1934,'b',Vec3(24,0,0),7,'unknown',137)
     c=Enemy('c',1934,'c',Vec3(27,0,0),7,'unknown',137)
     state=NS(player=p,resources=r,combat_target=NS(entry_id=a.entry,attackable=True,
-        dead=False,health=102,reaction=2))
+        dead=False,health=102,reaction=2,classification=a.classification,level=a.level))
     plan=assess_encounter(p,r,Vec3(0,0,0),a,(a,b,c))
     assert plan.allowed and weaker_pack_budget(p,r,(a,b,c))
     result,approved=assess_linked_pull(state,plan,a,NS(assessing_travel_corridor=True),
