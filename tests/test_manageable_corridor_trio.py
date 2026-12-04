@@ -1,0 +1,61 @@
+from dataclasses import replace
+from types import SimpleNamespace as NS
+import pytest
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.horde.encounter import Enemy,manageable_corridor_budget,survey_spatial_pull
+
+
+def scenario():
+    enemies=tuple(Enemy(f'guard{i}',1540,f'Guard {i}',Vec3(24,i*2,0),9,'normal',210)
+                  for i in range(3))
+    chosen=enemies[0]
+    state=NS(player=NS(guid='mage',target_guid=chosen.guid,target_name=chosen.name,
+        dead=False,in_combat=False,health=237,max_health=237,level=14),
+        resources=NS(mana=643,max_mana=673),
+        combat_target=NS(entry_id=chosen.entry,attackable=True,dead=False,
+            health=chosen.health,reaction=2,level=chosen.level,classification='normal'))
+    return state,enemies
+
+
+def test_full_survey_accepts_weak_trio_before_isolated_window(monkeypatch):
+    from wotlkbuddy.horde import pull_windows
+    state,enemies=scenario()
+    def must_not_isolate(*a,**kw):
+        pytest.fail('approved whole group does not need isolated timing')
+    monkeypatch.setattr(pull_windows,'observe_isolated_pull',must_not_isolate)
+    where=NS(map_id=0,position=Vec3(0,0,0))
+    awareness=NS(survey=lambda *a,**k:(state,enemies,()),
+                 acquire=lambda *a:state)
+    logs=[]
+    _,plan=survey_spatial_pull(initial=state,driver=NS(assessing_travel_corridor=True),
+        awareness=awareness,position=where,chosen_guid=enemies[0].guid,
+        player_position=lambda s:where,target_position=lambda s:enemies[0].position,
+        quest_entries=(1665,),log=logs.append,sleep=lambda _:None)
+    assert plan.allowed and plan.enemies==enemies
+    assert 'whole-group combat budget approved' in logs[0]
+    assert manageable_corridor_budget(state.player,state.resources,enemies)
+
+
+@pytest.mark.parametrize('changes',[
+    {'classification':'elite'},
+    {'level':13},
+    {'level':None},
+    {'entry':1538},
+    {'health':1000},
+    {'classification':'unknown'},
+])
+def test_trio_fast_path_does_not_override_danger_or_control_requirements(changes):
+    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    state,enemies=scenario()
+    pack=(*enemies[:2],replace(enemies[2],**changes))
+    assert approved_corridor_trio(state,pack[0],pack,(),NS(assessing_travel_corridor=True),
+                                  (),lambda _:None) is None
+
+
+def test_low_resources_and_unknown_adds_do_not_authorize_group():
+    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    state,enemies=scenario()
+    driver=NS(assessing_travel_corridor=True)
+    assert approved_corridor_trio(state,enemies[0],enemies,(object(),),driver,(),lambda _:None) is None
+    state.resources.mana=300
+    assert approved_corridor_trio(state,enemies[0],enemies,(),driver,(),lambda _:None) is None
