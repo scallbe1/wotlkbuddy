@@ -34,9 +34,25 @@ def manageable_pair(player,resources,enemies):
         and sum(m.health for m in enemies)<=2.0*player.max_health)
 
 
+def manageable_melee_trio(player,resources,enemies):
+    """Three substantially weaker ordinary enemies can be cleared in place."""
+    from wotlkbuddy.combat.crowd_control import is_caster
+    from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
+    return bool(resources is not None and len(enemies)==3
+        and not getattr(player,'dead',False)
+        and player.health>=.90*player.max_health
+        and resources.mana>=.85*resources.max_mana
+        and all(m.classification=='normal' and m.level is not None
+                and 0<m.level<=player.level-3 and m.health>0
+                and not is_caster(m) and not unwinnable_enemy(player,m)
+                for m in enemies)
+        and sum(m.health for m in enemies)<=3.5*player.max_health)
+
+
 def manageable_corridor_budget(player,resources,enemies):
     """Allow closer acquisition with defense armed, never unverified casts."""
-    if weaker_pack_budget(player,resources,enemies) or manageable_pair(player,resources,enemies):
+    if (weaker_pack_budget(player,resources,enemies) or manageable_pair(player,resources,enemies)
+            or manageable_melee_trio(player,resources,enemies)):
         return True
     if resources is None or len(enemies)!=1:
         return False
@@ -263,6 +279,27 @@ def uncertain_near_pull(unknown,chosen_guid,position,plan):
              any(m.position.distance_to(e.position) <= 16 for e in plan.enemies))]
 
 
+def approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log):
+    """Assess the full known group before requiring an isolated pull window."""
+    from wotlkbuddy.combat.crowd_control import exact_hostile
+    if (getattr(driver,'assessing_travel_corridor',False) is not True
+            or unknown or state.player.in_combat
+            or getattr(state,'current_cast_remaining_ms',0)
+            or not pull_is_required(driver,chosen,quest_entries)
+            or not exact_hostile(state,chosen)
+            or not any(e.guid==chosen.guid for e in enemies)):
+        return None
+    pack=tuple(chosen if e.guid==chosen.guid else e for e in enemies)
+    if not manageable_melee_trio(state.player,state.resources,pack):
+        return None
+    log(f'Corridor encounter: PULL three weaker ordinary enemies '
+        f'{[(e.entry,e.level,e.health,e.classification) for e in pack]}; '
+        f'player L{state.player.level}, HP {state.player.health}/{state.player.max_health}, '
+        f'mana {state.resources.mana}/{state.resources.max_mana}; '
+        'whole-group combat budget approved; no isolated pull window required')
+    return PullPlan(True,pack,'three substantially weaker ordinary corridor enemies')
+
+
 def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                         player_position,target_position,quest_entries,log,sleep):
     """Assess exact spatial targets and independent pull windows."""
@@ -294,6 +331,9 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                      t.level,t.classification,t.health)
     except (OSError,ValueError,RuntimeError):
         return state,PullPlan(False,(),'target position unavailable after spatial survey')
+    trio=approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log)
+    if trio is not None:
+        return state,trio
     from wotlkbuddy.horde.pull_windows import observe_isolated_pull
     state,window=observe_isolated_pull(state,chosen,enemies,unknown,driver=driver,
         awareness=awareness,player_position=player_position,target_position=target_position,
