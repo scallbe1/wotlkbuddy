@@ -68,7 +68,8 @@ def objective_distance(profile,candidate,current,state):
 
 
 def batching_allowed(args,state):
-    return (getattr(args,'_continuous_training_check',False)
+    return (not getattr(args,'quest_id',None)
+            and getattr(args,'_continuous_training_check',False)
             and args.only=='objectives' and len(state.quests)<23
             and sum(q.complete for q in state.quests)<MAX_PENDING_REWARDS
             and state.resources is not None and state.resources.free_bag_slots>2)
@@ -123,6 +124,10 @@ def resume_ready_delivery(args,profile,state,*,log):
 
 
 def choose_ready_turnin(args,profile,state,current,*,log):
+    locked=getattr(args,'quest_id',None)
+    if locked:
+        excluded=tuple(q.quest_id for q in state.quests if q.quest_id!=locked)
+        return next_ready_profile_turnin(profile,state,excluded=excluded)
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
     from wotlkbuddy.horde.death_hazards import risky_receivers
