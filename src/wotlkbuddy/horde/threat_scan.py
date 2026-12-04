@@ -255,17 +255,20 @@ def verify_turned_target(state,guid,entry):
             f'reaction={getattr(target,"reaction",None)}')
 
 
-def weaker_corridor(state,enemies,unknown,pack_positions,driver=None):
+def weaker_corridor(state,enemies,unknown,pack_positions,driver=None,*,origin=None):
     """Use live levels and HP rather than geometry alone to assess a small pack."""
     from wotlkbuddy.horde.encounter import manageable_corridor_budget
     from wotlkbuddy.combat.crowd_control import is_caster
-    pack=tuple(e for e in enemies if e.position in pack_positions)
+    # Count nearby possible arrivals even when they are outside the walking corridor.
+    pack=tuple(e for e in enemies if e.position in pack_positions or
+               (origin is not None and e.position.distance_to(origin)<=24.))
     from wotlkbuddy.horde.objective_clearance import objective_pair_budget
     if (getattr(driver,'objective_clearance_active',False) is True
             and objective_pair_budget(state,pack,unknown)):
         return True
-    # Do not ignore other observed enemies or unknown units in the corridor.
-    return (not unknown and len(pack)==len(enemies) and not any(is_caster(e) for e in pack)
+    # Without a measured origin there is no evidence to exclude any unit.
+    return (not unknown and (origin is not None or len(pack)==len(enemies))
+            and not any(is_caster(e) for e in pack)
             and manageable_corridor_budget(state.player,state.resources,pack,approach=True))
 
 
@@ -396,8 +399,10 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
     from wotlkbuddy.horde.hunt_routes import remember_pack
     from time import monotonic
     corridor_count=len(candidates)+sum(d<=18 for d,_ in blocked_nearby)
-    # A known three-pack should reach the strength assessment rather than
-    # be rejected solely by count. Larger/unsurveyable packs still stop.
+    # Prefer an available ranged pull. If none is available, a manageable
+    # census permits the existing checked walking route around the bend.
+    if weak and awareness is not None:
+        return candidates,corridor_count
     allowed_count=3 if callable(assess) else crowd_limit
     if corridor_count>allowed_count:
         if awareness is not None and callable(assess):
@@ -410,7 +415,7 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
             f'{len(candidates)} verified hostile mobs within '
             f'{detection_yards:g}y of travel corridor; possible pack, '
             'stopping before pulling into group')
-    if not weak and (awareness is not None or not candidates) and sum(distance <= (24 if awareness is not None else 18) for distance, _ in blocked_nearby) >= 2:
+    if (awareness is not None or not candidates) and sum(distance <= (24 if awareness is not None else 18) for distance, _ in blocked_nearby) >= 2:
         remember_pack(driver,pack_positions,monotonic())
         raise LiveControlError('Possible pack behind cave bend; holding position rather than walking into multiple hostiles')
     return candidates,corridor_count
@@ -619,7 +624,7 @@ def scan_and_clear_hostiles(
             candidates.append((distance,current_guid,target.entry_id))
             if len(candidates)>max(crowd_limit,3):
                 break
-    weak=awareness is not None and weaker_corridor(state,enemies,unknown,pack_positions,driver)
+    weak=awareness is not None and weaker_corridor(state,enemies,unknown,pack_positions,driver,origin=player_position.position)
     assess=getattr(driver,'assess_pull',None)
     candidates,corridor_count=corridor_pack_gate(candidates,blocked_nearby,
         awareness=awareness,assess=assess,enemies=enemies if awareness is not None else (),

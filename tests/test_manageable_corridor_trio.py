@@ -157,3 +157,49 @@ def test_closer_acquisition_budget_does_not_relax_actual_pull_limits():
         assert not manageable_corridor_budget(state.player,state.resources,(enemies[0],changed),approach=True)
     state.resources.mana=300
     assert not manageable_corridor_budget(state.player,state.resources,enemies,approach=True)
+
+
+@pytest.mark.parametrize('count',[2,3,4])
+@pytest.mark.parametrize('visible',[False,True])
+def test_weak_crypt_guards_at_bend_allow_pull_or_checked_advance(count,visible):
+    from wotlkbuddy.horde.threat_scan import weaker_corridor,corridor_pack_gate
+    state,enemies=ancestor_scenario()
+    state.resources.mana=444
+    pack=tuple(replace(enemies[i%3],guid=f'guard{i}',entry=1530 if i%2 else 1534,
+                       level=11 if i%2 else 9,health=222 if i%2 else 176,
+                       classification='normal' if i==0 else 'unknown',
+                       position=Vec3(16+i,2*i,0)) for i in range(count))
+    # Off-corridor ordinary observations are not part of the projected pull.
+    off_route=replace(pack[0],guid='off-route',position=Vec3(-32,0,0))
+    positions=[m.position for m in pack]
+    driver=NS()
+    weak=weaker_corridor(state,(*pack,off_route),(),positions,driver,origin=Vec3(0,0,0))
+    assert weak
+    candidates=[(16.,pack[0].guid,pack[0].entry)] if visible else []
+    blocked=[(17.,m.guid) for m in (pack[1:] if visible else pack)]
+    kept,_=corridor_pack_gate(candidates,blocked,awareness=NS(),assess=lambda *_:None,
+        enemies=(*pack,off_route),unknown=(),origin=Vec3(0,0,0),crowd_limit=2,
+        weak=weak,driver=driver,pack_positions=positions,detection_yards=35)
+    assert kept==candidates
+    assert not hasattr(driver,'dangerous_hunt_positions')
+    # This only authorizes approach; it never authorizes a four-enemy cast.
+    if count==4:
+        assert not manageable_corridor_budget(state.player,state.resources,pack)
+
+
+@pytest.mark.parametrize('change',[
+    {'classification':'elite'}, {'level':None}, {'level':14}, {'entry':1538},
+])
+def test_cave_gate_retains_actual_danger_rejection(change):
+    from wotlkbuddy.horde.threat_scan import weaker_corridor,corridor_pack_gate
+    from wotlkbuddy.live.control import LiveControlError
+    state,enemies=ancestor_scenario()
+    pack=(enemies[0],replace(enemies[1],**change))
+    positions=[m.position for m in pack]
+    driver=NS()
+    weak=weaker_corridor(state,pack,(),positions,driver)
+    assert not weak
+    with pytest.raises(LiveControlError,match='Possible pack behind cave bend'):
+        corridor_pack_gate([],[(17.,m.guid) for m in pack],awareness=NS(),
+            assess=lambda *_:None,enemies=pack,unknown=(),origin=Vec3(0,0,0),
+            crowd_limit=2,weak=weak,driver=driver,pack_positions=positions,detection_yards=35)
