@@ -71,6 +71,11 @@ def settle_live_encounter(args,first,cap):
 
 def observed_death_position(args,state,pid,position):
     resolved,where=position(state,pid=pid)
+    from wotlkbuddy.horde.session_checkpoint import remember_death_checkpoint,clear_death_checkpoint
+    if state.player.dead:
+        remember_death_checkpoint(args,state,where,log_console)
+    else:
+        clear_death_checkpoint(args,state,log_console)
     record_assault_death(args,state,where)
     return resolved,where
 

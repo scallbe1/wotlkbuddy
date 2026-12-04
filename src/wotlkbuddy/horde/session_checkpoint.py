@@ -144,6 +144,7 @@ def restore(args,state,map_id,data,*,clock=time,ticks=monotonic):
 
 
 def checkpoint_phase_start(args,state,where,log):
+    clear_death_checkpoint(args,state,log)
     identity=getattr(args,'_session_identity',None)
     if not identity or identity.get('checkpoint_loaded') or state.player.in_combat:
         return
@@ -188,3 +189,66 @@ def checkpoint_completed_phase(args,capture,log):
         checkpoint_phase_end(args,state,where,log)
     except (OSError,TelemetryError,LiveControlError,WorldPositionError) as exc:
         log(f'Checkpoint observation skipped: {exc}')
+
+
+def corpse_checkpoint_path(args,guid,root=None):
+    return checkpoint_path(args,guid,root).with_suffix('.corpse.json')
+
+
+def remember_death_checkpoint(args,state,where,log,*,root=None):
+    """Persist measured body XYZ before release, independently of quest state."""
+    if (getattr(state,'truncated',True) or not state.player.guid or not state.player.dead
+            or not getattr(state,'death_state',None) or state.death_state.ghost):
+        return
+    path=corpse_checkpoint_path(args,state.player.guid,root)
+    try:
+        write_checkpoint(path,{'schema':SCHEMA,'guid':state.player.guid,
+            'map':where.map_id,'body':point_data(where.position)})
+    except (OSError,ValueError,TypeError) as exc:
+        log(f'Corpse checkpoint write failed: {exc}')
+
+
+def clear_death_checkpoint(args,state,log,*,root=None):
+    if getattr(state,'truncated',True) or getattr(state.player,'dead',True) or not state.player.guid:
+        return
+    try:
+        corpse_checkpoint_path(args,state.player.guid,root).unlink(missing_ok=True)
+    except OSError as exc:
+        log(f'Corpse checkpoint cleanup failed: {exc}')
+
+
+def restore_death_checkpoint(args,state,where,log,*,root=None):
+    """Trust saved Z only if the current ghost marker corroborates body XY."""
+    from wotlkbuddy.live.lua_corpse_position import ZONE_SPANS
+    from math import hypot
+    death=getattr(state,'death_state',None)
+    if (getattr(state,'truncated',True) or not state.player.dead or not death or not death.ghost
+            or not state.player.guid):
+        return None
+    path=corpse_checkpoint_path(args,state.player.guid,root)
+    try:
+        if not path.is_file() or path.stat().st_size>4096:
+            return None
+        data=json.loads(path.read_text(encoding='utf-8'))
+        if (data['schema']!=SCHEMA or data['guid']!=state.player.guid
+                or data['map']!=where.map_id):
+            return None
+        body=read_point(data['body'])
+        zone=ZONE_SPANS.get(death.corpse_map_name)
+        if zone is None or zone[0]!=where.map_id:
+            return None
+        px,py=state.player.map_x,state.player.map_y
+        cx,cy=death.corpse_map_x,death.corpse_map_y
+        if (not all(isfinite(v) and 0<=v<=1 for v in (px,py,cx,cy))
+                or (px==py==0) or (cx==cy==0)):
+            return None
+        x=where.x-(cy-py)*zone[2]
+        y=where.y-(cx-px)*zone[1]
+        if hypot(body.x-x,body.y-y)>3:
+            log('Saved corpse checkpoint differs from live marker; ignoring saved elevation')
+            return None
+        log(f'Restored recorded corpse floor Z={body.z:.2f} from verified death checkpoint')
+        return (where.map_id,body.x,body.y,body.z)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
+        log(f'Ignoring invalid corpse checkpoint: {exc}')
+        return None

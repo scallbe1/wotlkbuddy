@@ -138,5 +138,8 @@ def resolve_session_ghost(args,db,state,position,*,known_corpse=None,**kwargs):
     memory=record[1]
     if known_corpse is not None:
         memory.known_corpse=tuple(known_corpse)
+    elif memory.known_corpse is None:
+        from wotlkbuddy.horde.session_checkpoint import restore_death_checkpoint
+        memory.known_corpse=restore_death_checkpoint(args,state,position,kwargs.get('log',lambda _:None))
     return resolve_with_ghost_staging(state,position,recovery_memory=memory,
         anchors=lambda where:realm_waypoints(db,where),known_corpse=memory.known_corpse,**kwargs)

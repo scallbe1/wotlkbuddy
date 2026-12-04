@@ -54,3 +54,28 @@ def test_checkpoint_never_crosses_character_map_or_expiry(tmp_path):
 def test_invalid_checkpoint_coordinates_are_rejected(point):
     with pytest.raises(ValueError):
         read_point(point)
+
+
+def test_recorded_body_floor_survives_restart_and_matches_live_marker(tmp_path):
+    from dataclasses import replace
+    from test_lua_corpse_position import setup_marker
+    from wotlkbuddy.horde.session_checkpoint import (
+        remember_death_checkpoint,restore_death_checkpoint,clear_death_checkpoint)
+    ghost,where,body=setup_marker()
+    dead=replace(ghost,death_state=replace(ghost.death_state,ghost=False))
+    args=Namespace(nav_dll='nav',profiles_root='profiles')
+    death_position=replace(where,x=body.x,y=body.y,z=body.z)
+    log=lambda _:None
+    remember_death_checkpoint(args,dead,death_position,log,root=tmp_path)
+    restarted=Namespace(nav_dll='nav',profiles_root='profiles')
+    assert restore_death_checkpoint(restarted,ghost,where,log,root=tmp_path)==(
+        where.map_id,body.x,body.y,body.z)
+    wrong=replace(ghost,death_state=replace(ghost.death_state,corpse_map_x=.6))
+    assert restore_death_checkpoint(restarted,wrong,where,log,root=tmp_path) is None
+    assert restore_death_checkpoint(restarted,ghost,replace(where,map_id=1),log,root=tmp_path) is None
+    remember_death_checkpoint(restarted,ghost,where,log,root=tmp_path)
+    assert restore_death_checkpoint(restarted,ghost,where,log,root=tmp_path)==(
+        where.map_id,body.x,body.y,body.z)
+    alive=replace(ghost,player=replace(ghost.player,dead=False))
+    clear_death_checkpoint(restarted,alive,log,root=tmp_path)
+    assert restore_death_checkpoint(restarted,ghost,where,log,root=tmp_path) is None
