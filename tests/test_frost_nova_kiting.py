@@ -126,3 +126,60 @@ def test_one_pulse_is_bounded_even_at_point_blank():
     from wotlkbuddy.combat.mage_tactics import retreat_duration
     assert .35<=retreat_duration(.5)<=1.
     assert retreat_duration(4.)<retreat_duration(1.)
+
+
+def recovery_arena(*,lose_root=False,damage=False,bandaged=False):
+    a=Arena()
+    original=a.state
+    a.hp=35
+    a.used=False
+    def state():
+        s=original()
+        s.player.health=a.hp
+        s.recently_bandaged=bandaged or a.used
+        s.mage_supplies=NS(bandage_bag=0,bandage_slot=14,bandage_item_id=2581,
+                           bandage_quantity=19 if a.used else 20)
+        return s
+    def chat(command):
+        a.commands.append(command)
+        if command.startswith('/use '):
+            a.used=True
+    def fresh(s,*args):
+        if a.used:
+            a.hp=20 if damage else min(100,a.hp+8)
+            if lose_root:
+                a.rooted=False
+        return state()
+    a.driver.chat=chat
+    a.state=state
+    a.run=lambda:frost_kite(state(),driver=a.driver,fresh=fresh,log=lambda _:None,
+                            sleep=lambda _:None,now=lambda:100)
+    return a
+
+
+def test_below_forty_percent_nova_retreat_then_bandage():
+    a=recovery_arena()
+    result=a.run()
+    assert a.commands[:5]==['nova','down','up','down','up']
+    assert a.commands[5:]==['/stopattack','/use [target=player] 0 14','/stopcasting']
+    assert result.player.health>35 and a.x==-4
+    a.run()
+    assert a.commands.count('/use [target=player] 0 14')==1
+
+
+def test_rooted_bandage_interrupts_on_damage_or_lost_root():
+    for a in (recovery_arena(lose_root=True),recovery_arena(damage=True)):
+        a.run()
+        assert a.used
+        assert a.commands[-1]=='/stopcasting'
+
+
+def test_rooted_bandage_requires_space_control_and_no_recently_bandaged():
+    recent=recovery_arena(bandaged=True)
+    no_root=recovery_arena()
+    no_root.root=False
+    blocked=recovery_arena()
+    blocked.clear=False
+    for a in (recent,no_root,blocked):
+        a.run()
+        assert not a.used

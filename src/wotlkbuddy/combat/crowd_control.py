@@ -421,7 +421,7 @@ def linked_focus(state, *, driver, fresh, log):
     if exact_hostile(state, fight.secondary):
         hpv=getattr(state.player,'health',None)
         mx=getattr(state.player,'max_health',None)
-        hurt=bool(hpv is not None and mx and hpv < .35 * mx)
+        hurt=bool(hpv is not None and mx and hpv < .40 * mx)
         controlled=(state.player.target_guid==fight.secondary.guid and
                     fight.rule.aura in state.target_auras)
         if hurt and controlled:
@@ -462,7 +462,7 @@ def protected_control_target(state, driver):
     fight=getattr(driver,'linked_fight',None)
     return (isinstance(fight,LinkedFight) and (not fight.primary_dead or
             getattr(state.player,'health',100)>=0 and
-            getattr(state.player,'health',100)<.35*max(1,getattr(state.player,'max_health',100))) and
+            getattr(state.player,'health',100)<.40*max(1,getattr(state.player,'max_health',100))) and
             state.player.target_guid==fight.secondary.guid and
             fight.rule.aura in state.target_auras)
 
