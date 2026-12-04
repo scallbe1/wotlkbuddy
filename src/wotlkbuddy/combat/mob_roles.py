@@ -36,6 +36,21 @@ def _roster() -> dict[int, tuple[str, float, str]]:
     return roster
 
 
+@lru_cache(maxsize=1)
+def realm_names() -> dict[int, str]:
+    """Names from the existing realm roster, for acquisition hints only."""
+    names={}
+    try:
+        lines=_DATA.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return names
+    for line in lines:
+        fields=line.split('\t')
+        if len(fields)>=4 and fields[0].isdigit() and fields[1]:
+            names[int(fields[0])]=fields[1]
+    return names
+
+
 def known_capabilities(entry: object) -> tuple[str, float, str] | None:
     """Return roster evidence only; an unlisted creature's role is unknown."""
     return _roster().get(_as_entry(entry))

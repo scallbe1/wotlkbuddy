@@ -261,8 +261,9 @@ def weaker_corridor(state,enemies,unknown,pack_positions,driver=None):
     from wotlkbuddy.combat.crowd_control import is_caster
     pack=tuple(e for e in enemies if e.position in pack_positions)
     from wotlkbuddy.horde.objective_clearance import objective_pair_budget
-    if getattr(driver,'objective_clearance_active',False) is True:
-        return objective_pair_budget(state,pack,unknown)
+    if (getattr(driver,'objective_clearance_active',False) is True
+            and objective_pair_budget(state,pack,unknown)):
+        return True
     # Do not ignore other observed enemies or unknown units in the corridor.
     return (not unknown and len(pack)==len(enemies) and not any(is_caster(e) for e in pack)
             and manageable_corridor_budget(state.player,state.resources,pack))
@@ -435,6 +436,38 @@ def validate_scan_budgets(detection_yards,corridor_yards,max_targets,crowd_limit
         raise ValueError('Invalid hostile scan budgets')
 
 
+def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
+                                detection_yards,corridor_yards,direct_path_clear,log):
+    """Collect route-relevant pull candidates and blocked geometry hints."""
+    candidates,blocked_nearby,pack_positions=[],[],[]
+    for enemy in enemies:
+        distance=enemy.position.distance_to(origin)
+        corridor=distance_to_corridor(enemy.position,origin,path_ahead)
+        if distance>detection_yards or beyond_corridor(enemy.entry,enemy.position,origin,path_ahead,corridor_yards):
+            continue
+        # A verified detour that moves away from the hostile is not a
+        # reason to turn back and pull it. Reactive defense stays armed.
+        if (corridor>=hypot(enemy.position.x-origin.x,enemy.position.y-origin.y)-1
+                and path_ahead[0].distance_to(enemy.position)>distance+1):
+            continue
+        pack_positions.append(enemy.position)
+        if enemy.guid in blocked:
+            blocked_nearby.append((distance,enemy.guid))
+            continue
+        if direct_path_clear is not None:
+            try:
+                if not direct_path_clear(origin,enemy.position):
+                    blocked_nearby.append((distance,enemy.guid))
+                    log(f'Hostile {enemy.entry} at {distance:.1f}y: ranged approach geometry not verified')
+                    continue
+            except (OSError,RuntimeError,ValueError,TimeoutError) as exc:
+                blocked_nearby.append((distance,enemy.guid))
+                log(f'Cannot verify geometry for {enemy.entry}: {exc}')
+                continue
+        candidates.append((distance,enemy.guid,enemy.entry))
+    return candidates,blocked_nearby,pack_positions
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -529,31 +562,9 @@ def scan_and_clear_hostiles(
         if safe_departure(driver,origin,path_ahead,enemies,unknown):
             log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
             return finish(state)
-        for enemy in enemies:
-            distance=enemy.position.distance_to(origin)
-            corridor=distance_to_corridor(enemy.position,origin,path_ahead)
-            if distance>detection_yards or beyond_corridor(enemy.entry,enemy.position,origin,path_ahead,corridor_yards):
-                continue
-            # A verified detour that moves away from the hostile is not a
-            # reason to turn back and pull it. Reactive defense stays armed.
-            if (corridor>=hypot(enemy.position.x-origin.x,enemy.position.y-origin.y)-1
-                    and path_ahead[0].distance_to(enemy.position)>distance+1):
-                continue
-            pack_positions.append(enemy.position)
-            if enemy.guid in blocked:
-                blocked_nearby.append((distance,enemy.guid))
-                continue
-            if direct_path_clear is not None:
-                try:
-                    if not direct_path_clear(origin,enemy.position):
-                        blocked_nearby.append((distance,enemy.guid))
-                        log(f'Hostile {enemy.entry} at {distance:.1f}y: ranged approach geometry not verified')
-                        continue
-                except (OSError,RuntimeError,ValueError,TimeoutError) as exc:
-                    blocked_nearby.append((distance,enemy.guid))
-                    log(f'Cannot verify geometry for {enemy.entry}: {exc}')
-                    continue
-            candidates.append((distance,enemy.guid,enemy.entry))
+        candidates,blocked_nearby,pack_positions=spatial_corridor_candidates(
+            enemies,origin,path_ahead,blocked=blocked,detection_yards=detection_yards,
+            corridor_yards=corridor_yards,direct_path_clear=direct_path_clear,log=log)
     else:
         for _ in range(max_targets):
             if state.player.in_combat:
@@ -633,6 +644,10 @@ def scan_and_clear_hostiles(
         # Only require combat mana if there is a detected red mob ahead.
         raise LiveControlError('Mage lacks minimum mana to clear hostile travel path')
     candidates=entrance_guard_order(driver,candidates,enemies,player_position.position,path_ahead) if awareness is not None else candidates
+    if awareness is not None:
+        log(f'Corridor pull assessment: closer acquisition allowed={weak}; '
+            f'hostiles {[(e.entry,e.level,e.health,e.classification) for e in enemies]}; '
+            f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}')
     state,chosen_guid,chosen_entry=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,
         fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak)
     if chosen_guid is None:

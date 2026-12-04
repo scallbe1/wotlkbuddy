@@ -184,3 +184,16 @@ def test_target_acquisition_failure_alone_does_not_remember_pack():
     # Stronger/unassessed groups still interrupt travel; failed acquisition
     # alone is not evidence that this geographic corridor is unsafe.
     assert not driver.dangerous_hunt_positions
+
+
+def test_close_objective_preserves_existing_manageable_trio_budget():
+    from wotlkbuddy.horde.threat_scan import weaker_corridor
+    state=SimpleNamespace(player=SimpleNamespace(level=14,health=237,max_health=237,
+                                                dead=False,in_combat=False),
+                          resources=SimpleNamespace(mana=640,max_mana=673))
+    enemies=tuple(Enemy(str(i),1540,'Scarlet Vanguard',Vec3(20,i,0),9,'normal',210)
+                  for i in range(3))
+    positions=[m.position for m in enemies]
+    driver=SimpleNamespace(objective_clearance_active=True)
+    assert weaker_corridor(state,enemies,(),positions,driver)
+    assert not weaker_corridor(state,enemies,(object(),),positions,driver)
