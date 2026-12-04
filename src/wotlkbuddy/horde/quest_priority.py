@@ -250,7 +250,8 @@ def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=mo
     if quest is None:
         return
     from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter,capability_signature
-    duration=600. if isinstance(exc,CapabilityBlockedEncounter) else 120.
+    from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
+    duration=600. if isinstance(exc,(CapabilityBlockedEncounter,EliteEvacuation)) else 120.
     memory[(state.player.guid,quest_id)]=(now()+duration,state.player.level,
         quest_progress(quest),capability_signature(state),deferral_evidence(state,exc))
     log(f'Quest {quest_id}: temporary obstruction; deprioritized for {duration:.0f}s while other objectives are available')

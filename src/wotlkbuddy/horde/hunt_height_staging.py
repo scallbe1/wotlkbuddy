@@ -123,7 +123,8 @@ def recover_height_staging(goal,*,routes,driver,nav,capture,guard,world_position
         try:
             result=navigate(current,point)
         except LiveControlError as exc:
-            if not recoverable_hunt_failure(exc):
+            from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
+            if isinstance(exc,EliteEvacuation) or not recoverable_hunt_failure(exc):
                 raise
             log('Alternate height approach blocked: '+str(exc))
             continue

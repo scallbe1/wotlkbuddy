@@ -6,6 +6,7 @@ from wotlkbuddy.live.control import LiveControlError
 
 PATROL_CLEARANCE=50.
 PATROL_MEMORY_SECONDS=600.
+EVACUATION_CLEARANCE=90.
 EXCEPTIONAL_RANKS={'elite','rareelite','rare elite','worldboss','world boss','rare'}
 
 
@@ -37,6 +38,10 @@ def remember_patrol(driver, guid, position, map_id=None, *, now=monotonic):
     for key,(_,seen) in list(memory.items()):
         if stamp-seen>=PATROL_MEMORY_SECONDS:
             del memory[key]
+    previous=memory.get((map_id,guid))
+    if previous is not None and previous[0].distance_to(position)>=12:
+        old,seen=previous
+        memory[(map_id,(guid,round(old.x/10),round(old.y/10)))]=(old,seen)
     memory[(map_id,guid)]=(position,stamp)
 
 
@@ -52,23 +57,23 @@ def remembered_patrols(driver,map_id=None,*,now=monotonic):
                  if seen_map is None or map_id is None or seen_map==map_id)
 
 
-def patrol_path_clear(path,patrols):
+def patrol_path_clear(path,patrols,*,radius=PATROL_CLEARANCE):
     """A 50y XY exclusion; only outward movement is allowed from inside."""
     from wotlkbuddy.horde.threat_scan import distance_to_corridor
     if not path:
         return False
     for pos in patrols:
         previous=hypot(pos.x-path[0].x,pos.y-path[0].y)
-        escaped=previous>=PATROL_CLEARANCE
+        escaped=previous>=radius
         for a,b in zip(path,path[1:]):
             closest=distance_to_corridor(pos,a,(b,))
             final=hypot(pos.x-b.x,pos.y-b.y)
             if escaped:
-                if closest<PATROL_CLEARANCE:
+                if closest<radius:
                     return False
             elif closest<previous-.25 or final<previous-.25:
                 return False
-            if final>=PATROL_CLEARANCE:
+            if final>=radius:
                 escaped=True
             previous=final
         if not escaped and previous<=hypot(pos.x-path[0].x,pos.y-path[0].y)+.25:

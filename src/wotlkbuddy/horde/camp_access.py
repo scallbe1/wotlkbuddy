@@ -161,6 +161,9 @@ def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pi
             try:
                 result=navigate(current,point,approach_path=path)
             except LiveControlError as exc:
+                from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
+                if isinstance(exc,EliteEvacuation):
+                    raise
                 if not recoverable_hunt_failure(exc) and not terrain_access_failure(exc):
                     raise
                 log('Alternate camp stage interrupted; reobserving: '+str(exc))

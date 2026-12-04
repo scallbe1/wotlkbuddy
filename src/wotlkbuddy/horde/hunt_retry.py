@@ -11,6 +11,7 @@ from wotlkbuddy.horde.hunt_routes import (
 from wotlkbuddy.horde.hunt_search import next_unvisited_spawn
 from wotlkbuddy.horde.hunt_terrain import HuntTerrain
 from wotlkbuddy.horde.elite_avoidance import remembered_patrols,patrol_path_clear
+from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -103,7 +104,7 @@ def handle_spawn_failure(exc, *, routes, key, allowed_sources, capture,
     unsafe_encounter=('unsafe encounter:' in str(exc).lower() or 'possible pack' in str(exc).lower())
     incomplete_route=any(marker in str(exc).lower() for marker in (
         'partial path', 'no usable bounded waypoint path', 'no complete verified route to distant quest camp'))
-    if not recoverable_hunt_failure(exc):
+    if isinstance(exc,EliteEvacuation) or not recoverable_hunt_failure(exc):
         raise exc
     s = capture()
     guard(s)
@@ -292,7 +293,7 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
             clear_remaining_aggro(current)
         return None,True
     except LiveControlError as exc:
-        if not recoverable_hunt_failure(exc):
+        if isinstance(exc,EliteEvacuation) or not recoverable_hunt_failure(exc):
             raise
         current=capture()
         guard(current)
@@ -352,7 +353,7 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
                 clear_remaining_aggro(current)
             return None,True
         except LiveControlError as exc:
-            if not recoverable_hunt_failure(exc):
+            if isinstance(exc,EliteEvacuation) or not recoverable_hunt_failure(exc):
                 raise
             log('Retreat candidate blocked: '+str(exc))
             current=capture()
