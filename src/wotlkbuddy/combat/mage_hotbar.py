@@ -150,3 +150,34 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
         changed.append('added '+name)
         state=after
     return tuple(changed)
+
+
+# Standard 3.3.5a damage rank chains, ordered by rank, NOT numeric spell ID.
+# Realm trainer rows can corroborate additional ranks at higher levels.
+DAMAGE_RANKS={
+    'Fire Blast':((6,2136),(14,2137),(22,2138),(30,8412),(38,8413),(46,10197),(54,10199)),
+    'Frostbolt':((4,116),(8,205),(14,837),(20,7322),(26,8406),(32,8407),
+                 (38,8408),(44,10179),(50,10180),(56,10181)),
+    'Fireball':((1,133),(6,143),(12,145),(18,3140),(24,8400),(30,8401),
+                (36,8402),(42,10148),(48,10149),(54,10150),(60,10151)),
+}
+
+
+def outdated_damage_ranks(state):
+    """A bound older rank is evidence of a gap, not proof the next rank is unlearned."""
+    if getattr(state,'truncated',False):
+        return {}
+    result={}
+    for name,chain in DAMAGE_RANKS.items():
+        ids=[sid for _,sid in chain]
+        observed=[ids.index(a.spell_id) for a in getattr(state,'action_spells',())
+                  if a.name==name and a.spell_id in ids]
+        # Unknown/newer rank IDs must not be treated as missing from this partial chain.
+        if any(a.name==name and a.spell_id not in ids for a in getattr(state,'action_spells',())):
+            continue
+        if not observed:
+            continue
+        next_rank=max(observed)+1
+        if next_rank<len(chain) and chain[next_rank][0]<=state.player.level:
+            result[name]=(next_rank+1,chain[next_rank][1])
+    return result
