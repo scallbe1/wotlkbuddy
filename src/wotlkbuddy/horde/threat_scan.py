@@ -264,8 +264,9 @@ def weaker_corridor(state,enemies,unknown,pack_positions,driver=None):
     if (getattr(driver,'objective_clearance_active',False) is True
             and objective_pair_budget(state,pack,unknown)):
         return True
-    # Do not ignore other observed enemies or unknown units in the corridor.
-    return (not unknown and len(pack)==len(enemies) and not any(is_caster(e) for e in pack)
+    # The spatial corridor filter has already excluded irrelevant positions.
+    # Keep unknown objects and exceptional patrols subject to existing gates.
+    return (not unknown and not any(is_caster(e) for e in pack)
             and manageable_corridor_budget(state.player,state.resources,pack,approach=True))
 
 
@@ -396,8 +397,10 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
     from wotlkbuddy.horde.hunt_routes import remember_pack
     from time import monotonic
     corridor_count=len(candidates)+sum(d<=18 for d,_ in blocked_nearby)
-    # A known three-pack should reach the strength assessment rather than
-    # be rejected solely by count. Larger/unsurveyable packs still stop.
+    # Prefer an available ranged pull. If none is available, a manageable
+    # census permits the existing checked walking route around the bend.
+    if weak and awareness is not None:
+        return candidates,corridor_count
     allowed_count=3 if callable(assess) else crowd_limit
     if corridor_count>allowed_count:
         if awareness is not None and callable(assess):
@@ -410,7 +413,7 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
             f'{len(candidates)} verified hostile mobs within '
             f'{detection_yards:g}y of travel corridor; possible pack, '
             'stopping before pulling into group')
-    if not weak and (awareness is not None or not candidates) and sum(distance <= (24 if awareness is not None else 18) for distance, _ in blocked_nearby) >= 2:
+    if (awareness is not None or not candidates) and sum(distance <= (24 if awareness is not None else 18) for distance, _ in blocked_nearby) >= 2:
         remember_pack(driver,pack_positions,monotonic())
         raise LiveControlError('Possible pack behind cave bend; holding position rather than walking into multiple hostiles')
     return candidates,corridor_count

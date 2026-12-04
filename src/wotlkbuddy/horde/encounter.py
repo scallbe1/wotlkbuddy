@@ -54,12 +54,18 @@ def manageable_corridor_budget(player,resources,enemies,*,approach=False):
     if (weaker_pack_budget(player,resources,enemies) or manageable_pair(player,resources,enemies)
             or manageable_melee_trio(player,resources,enemies)):
         return True
-    # Closing on substantially weaker known opponents is not permission
-    # to cast into a pack. Retain the full deliberate-pull mana budget.
-    if approach and all(m.level is not None and m.level<=player.level-3 for m in enemies):
-        if (manageable_pair(player,resources,enemies,mana_floor=.65)
-                or manageable_melee_trio(player,resources,enemies,mana_floor=.65)):
-            return True
+    # A few weak possible arrivals are not a confirmed linked encounter.
+    # Authorize checked movement only; deliberate casts still use live
+    # identity, geometry and the separate encounter assessment.
+    if (approach and resources is not None and 1<=len(enemies)<=4
+            and not getattr(player,'dead',False)
+            and player.health>=.90*player.max_health
+            and resources.mana>=.65*resources.max_mana
+            and all(m.classification in ('normal','unknown')
+                    and m.level is not None and 0<m.level<=player.level-3
+                    and 0<m.health<=player.max_health for m in enemies)
+            and sum(m.health for m in enemies)<=3.5*player.max_health):
+        return True
     if resources is None or len(enemies)!=1:
         return False
     m=enemies[0]
