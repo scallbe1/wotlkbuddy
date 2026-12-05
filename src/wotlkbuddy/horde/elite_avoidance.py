@@ -129,10 +129,18 @@ def reject_selected_threat(state,driver,target_position,origin,path,log,*,map_id
     raise LiveControlError('Unsafe encounter: rare/elite or stronger selected enemy; detour or defer')
 
 
-def route_patrols(driver,map_id):
+def static_patrols(driver,map_id):
     geometry=getattr(driver,'realm_patrol_geometry',None)
-    static=geometry.get(map_id,()) if isinstance(geometry,dict) else ()
-    return tuple(dict.fromkeys((*static,*remembered_patrols(driver,map_id))))
+    return geometry.get(map_id,()) if isinstance(geometry,dict) else ()
+
+
+def route_patrols(driver,map_id):
+    # Evacuation must move away from the observed threat, not be trapped
+    # inside a historical patrol sweep by an unrelated future waypoint.
+    live=remembered_patrols(driver,map_id)
+    if getattr(driver,'hunt_travel_kind',None)=='elite_evacuation':
+        return live
+    return tuple(dict.fromkeys((*static_patrols(driver,map_id),*live)))
 
 
 def observe_dangerous_patrols(driver,state,where,mobs):
@@ -150,8 +158,17 @@ def observe_dangerous_patrols(driver,state,where,mobs):
 
 def gate_realm_route(driver,state,player_position,path_ahead):
     wide=getattr(driver,'patrol_observe',None)
+    watched=getattr(driver,'hunt_patrol_watch',False) is True
+    if watched and not callable(wide):
+        raise LiveControlError('Unsafe encounter: watched patrol crossing requires live census')
+    found=False
     if callable(wide):
-        observe_dangerous_patrols(driver,state,player_position,wide(state,player_position.position))
-    if not patrol_path_clear((player_position.position,*path_ahead),
-                            route_patrols(driver,player_position.map_id)):
+        found=observe_dangerous_patrols(driver,state,player_position,wide(state,player_position.position))
+    hazards=route_patrols(driver,player_position.map_id)
+    if watched:
+        from wotlkbuddy.horde.elite_evacuation import threatened
+        if found or threatened(driver,player_position):
+            raise LiveControlError('Unsafe encounter: live elite entered watched corridor; evacuate')
+        hazards=remembered_patrols(driver,player_position.map_id)
+    if not patrol_path_clear((player_position.position,*path_ahead),hazards):
         raise LiveControlError('Unsafe encounter: route enters known realm elite patrol; fresh detour route required')

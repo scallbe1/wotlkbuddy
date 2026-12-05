@@ -1,0 +1,75 @@
+"""Choose mesh contour routes before declaring a patrol corridor blocked."""
+from wotlkbuddy.horde.elite_avoidance import (
+    PATROL_CLEARANCE, static_patrols, remembered_patrols, route_patrols,
+    observe_dangerous_patrols, patrol_path_clear)
+from wotlkbuddy.horde.elite_evacuation import clearance, threatened
+from wotlkbuddy.horde.patrol_contours import contour_route
+from wotlkbuddy.horde.hunt_routes import detour_around_encounters
+from wotlkbuddy.live.control import LiveControlError
+
+
+def patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,*,max_distance):
+    """Prefer a strictly clear route, then a short live-watched contour."""
+    map_id=world.map_id
+    origin=world.position
+    static=static_patrols(driver,map_id)
+    live=remembered_patrols(driver,map_id)
+    if getattr(driver,'hunt_travel_kind',None)=='elite_evacuation':
+        static=()
+    hazards=route_patrols(driver,map_id)
+    wide=getattr(driver,'patrol_observe',None)
+    checks=0
+    def check():
+        nonlocal checks
+        checks+=1
+        current=capture()
+        guard(current)
+        if current.player.in_combat:
+            raise LiveControlError('Unsafe encounter: combat began during patrol detour')
+        if static and callable(wide) and checks%20==1 and clearance(origin,static)<150:
+            if observe_dangerous_patrols(driver,current,world,wide(current,origin)) or threatened(driver,world):
+                raise LiveControlError('Unsafe encounter: live elite near contour planning; evacuate')
+    if static:
+        log(f'Patrol contour planning: static clearance start {clearance(origin,static):.1f}y, '
+            f'destination {clearance(dest,static):.1f}y; {len(live)} live threat positions')
+    if static and clearance(dest,static)>=PATROL_CLEARANCE:
+        path=contour_route(nav,map_id,origin,dest,static,live,guard=check,log=log,
+                           max_distance=max_distance)
+        if path and patrol_path_clear(path,hazards):
+            return path
+    # A destination inside the static sweep cannot satisfy even a perfect
+    # strict route. Do not keep retrying dozens of impossible radial paths.
+    if not static or clearance(dest,static)>=PATROL_CLEARANCE:
+        path=detour_around_encounters(nav,map_id,origin,dest,(),
+                patrol_hazards=hazards,guard=check,log=log,max_distance=max_distance)
+        if path:
+            return path
+    if not static or not callable(wide) or origin.distance_to(dest)>150:
+        return None
+    state=capture()
+    guard(state)
+    if state.player.in_combat or observe_dangerous_patrols(
+            driver,state,world,wide(state,origin)) or threatened(driver,world):
+        raise LiveControlError('Unsafe encounter: live elite near contour approach; evacuate')
+    path=contour_route(nav,map_id,origin,dest,static,live,
+                       guard=check,log=log,strict=False,max_distance=max_distance)
+    if path and patrol_path_clear(path,live):
+        log('Patrol contour selected: live census clear; short checked movement only')
+        return path
+    return None
+
+
+def requires_patrol_watch(driver,world,legs):
+    """Only the selected mesh route may take a watched static-envelope crossing."""
+    if getattr(driver,'hunt_travel_kind',None)=='elite_evacuation':
+        return False
+    static=static_patrols(driver,world.map_id)
+    return bool(static and not patrol_path_clear(legs,static))
+
+
+def verify_watched_departure(driver,state,world):
+    wide=getattr(driver,'patrol_observe',None)
+    if not callable(wide):
+        raise LiveControlError('Unsafe encounter: patrol watch census unavailable')
+    if observe_dangerous_patrols(driver,state,world,wide(state,world.position)) or threatened(driver,world):
+        raise LiveControlError('Unsafe encounter: live elite at contour departure; evacuate')

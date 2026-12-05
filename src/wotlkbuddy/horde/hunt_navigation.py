@@ -89,8 +89,9 @@ def preserved_route_interrupted(report):
 
 
 def verify_patrol_clearance(legs,driver,map_id):
-    from wotlkbuddy.horde.elite_avoidance import route_patrols,patrol_path_clear
-    if not patrol_path_clear(legs,route_patrols(driver,map_id)):
+    from wotlkbuddy.horde.elite_avoidance import route_patrols,patrol_path_clear,remembered_patrols
+    hazards=remembered_patrols(driver,map_id) if getattr(driver,'hunt_patrol_watch',False) is True else route_patrols(driver,map_id)
+    if not patrol_path_clear(legs,hazards):
         raise LiveControlError('Unsafe encounter: remembered elite patrol near route; detour or defer')
 
 
@@ -103,49 +104,32 @@ def announce_hunt_route(legs,driver,map_id,log,height_replans,height_limit,camp_
 
 def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
                    precise,last_partial_gap,nav,driver,capture,guard,log):
+    from wotlkbuddy.horde.elite_avoidance import route_patrols,patrol_path_clear
+    from wotlkbuddy.horde.patrol_route_policy import patrol_aware_bypass
+    max_distance=6000 if camp_transit else 800
     path = approach_path if approach_path is not None else nav.find_path(world.map_id, world.position, dest)
+    bypassed=False
     try:
         if camp_transit:
             legs, last_partial_gap = camp_transit_legs(
                 path, world.position, dest, last_partial_gap,
-                validate_nav_path, log,
-                max_step=5.0 if precise else 18.0)
+                validate_nav_path, log, max_step=5.0 if precise else 18.0)
         else:
-            legs = validate_nav_path(
-                path, world.position, dest, max_step=5.0 if precise else 18.0,
-                max_distance=800)
+            legs = validate_nav_path(path, world.position, dest,
+                max_step=5.0 if precise else 18.0,max_distance=max_distance)
     except LiveControlError as exc:
         if preserve_approach or not any(word in str(exc).lower() for word in
                 ('partial path','navmesh','mesh gap','vertical transport')):
             raise
-        from wotlkbuddy.horde.hunt_routes import detour_around_encounters
-        from wotlkbuddy.horde.elite_avoidance import route_patrols
         log('Direct mesh route incomplete; searching connected alternate relays before deferring')
-        def terrain_guard():
-            current=capture()
-            guard(current)
-            if current.player.in_combat:
-                raise LiveControlError('Unsafe encounter: combat began during terrain planning')
-        legs=detour_around_encounters(nav,world.map_id,world.position,dest,(),
-            patrol_hazards=route_patrols(driver,world.map_id),guard=terrain_guard,
-            log=log,max_distance=6000 if camp_transit else 800)
+        legs=patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,max_distance=max_distance)
         if legs is None:
             raise exc
         last_partial_gap=None
-    from wotlkbuddy.horde.elite_avoidance import route_patrols,patrol_path_clear
+        bypassed=True
     patrols=route_patrols(driver,world.map_id)
-    if patrols and not patrol_path_clear(legs,patrols) and not preserve_approach:
-        from wotlkbuddy.horde.hunt_routes import detour_around_encounters
-        # Detour the entire current validated segment, including blockers
-        # not yet visible from the starting position.
-        def planning_guard():
-            current=capture()
-            guard(current)
-            if current.player.in_combat:
-                raise LiveControlError('Unsafe encounter: combat began during patrol detour')
-        bypass=detour_around_encounters(nav,world.map_id,world.position,legs[-1],(),
-            patrol_hazards=patrols,guard=planning_guard,log=log,
-            max_distance=6000 if camp_transit else 800)
+    if not bypassed and patrols and not patrol_path_clear(legs,patrols) and not preserve_approach:
+        bypass=patrol_aware_bypass(nav,world,legs[-1],driver,capture,guard,log,max_distance=max_distance)
         if bypass is None:
             raise EncounterRouteUnavailable('Unsafe encounter: no verified bypass of realm elite patrol')
         legs=bypass
@@ -158,6 +142,47 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
         log(f'Distant camp transit: first of {len(segments)} validated segments; '
             f'final camp XYZ ({dest.x:.2f},{dest.y:.2f},{dest.z:.2f})')
     return legs,last_partial_gap
+
+
+def travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
+                     quest_id,max_seconds,now,started,log,precise,preserve_approach,
+                     remaining_xy,height_replans,height_limit,camp_transit):
+    from wotlkbuddy.horde.patrol_route_policy import requires_patrol_watch, verify_watched_departure
+    watched=not preserve_approach and requires_patrol_watch(driver,world,legs)
+    prior=getattr(driver,'hunt_patrol_watch',False)
+    driver.hunt_patrol_watch=watched
+    try:
+        if watched:
+            if not callable(getattr(driver,'scan_hostiles',None)):
+                raise LiveControlError('Unsafe encounter: patrol watch scanner unavailable')
+            state=capture()
+            guard(state)
+            verify_watched_departure(driver,state,world)
+        announce_hunt_route(legs,driver,world.map_id,log,height_replans,height_limit,camp_transit)
+        smooth=not watched and not preserve_approach and (not precise or (len(legs)>=4 and remaining_xy>=15))
+        kb=getattr(driver,'keyboard',driver)
+        def sample():
+            snap=capture()
+            guard(snap)
+            _,pos=world_position(snap)
+            return snap,pos
+        return navigate_with_status(driver,'enemies',lambda:travel_with_turn_recovery(
+            travel,legs,sample=sample,keyboard=kb,
+            stop_requested=driver.emergency_stop_requested,expected_quest_id=quest_id,
+            expected_map_id=world.map_id,max_seconds=min(450,max(15,max_seconds-(now()-started))),
+            can_traverse=lambda a,b:nav.segment_clear(world.map_id,a,b),
+            replan_path=None if preserve_approach or watched else lambda a,b:nav.find_path(world.map_id,a,b),
+            destination_status=getattr(driver,'set_navigation_destination',None),
+            distance_status=getattr(driver,'set_navigation_distance',None),
+            progress=log,on_aggro=getattr(driver,'on_aggro',None),
+            on_threat=getattr(driver,'scan_hostiles',None),
+            waypoint_spacing=5. if precise or watched else 18.,
+            continuous_forward=smooth,arrival_yards=1. if precise or watched else 1.8,
+            fast_observe=getattr(driver,'fast_travel_observe',None),
+            threat_check_yards=3. if watched else 6. if precise else 14.,
+            max_recoveries=0 if watched else 4,passive_route_scan=smooth))
+    finally:
+        driver.hunt_patrol_watch=prior
 
 
 def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None, preserve_approach=False,
@@ -193,36 +218,9 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
         legs,last_partial_gap=plan_hunt_legs(world,dest,approach_path,preserve_approach,
             camp_transit,precise,last_partial_gap,nav,driver,capture,guard,log)
         approach_path=None
-        announce_hunt_route(legs,driver,world.map_id,log,height_replans,height_limit,camp_transit)
-        # A long prevalidated escape corridor is transit, not a final precision approach.
-        smooth_corridor = not preserve_approach and (not precise or (len(legs) >= 4 and remaining_xy >= 15))
-        kb = getattr(driver, 'keyboard', driver)
-        def sample():
-            snap = capture()
-            guard(snap)
-            _, pos = world_position(snap)
-            return snap, pos
-        report = navigate_with_status(
-            driver, 'enemies', lambda: travel_with_turn_recovery(travel,legs, sample=sample, keyboard=kb,
-                        stop_requested=driver.emergency_stop_requested,
-                        expected_quest_id=quest_id,
-                        expected_map_id=world.map_id,
-                        max_seconds=min(450, max(15, max_seconds-(now()-started))),
-                        can_traverse=lambda a,b: nav.segment_clear(world.map_id,a,b),
-                        replan_path=None if preserve_approach else lambda a,b:nav.find_path(world.map_id,a,b),
-        destination_status=getattr(driver,'set_navigation_destination',None),
-                distance_status=getattr(driver,'set_navigation_distance',None),
-                        progress=log, on_aggro=getattr(driver, 'on_aggro', None),
-                        on_threat=getattr(driver, 'scan_hostiles', None),
-                        waypoint_spacing=5.0 if precise else 18.0, continuous_forward=smooth_corridor,
-                        arrival_yards=1.0 if precise else 1.8,
-                        fast_observe=getattr(driver,'fast_travel_observe',None),
-                        # Open-road legs scan passively while walking (the
-                        # awareness read is telemetry-frame based; standing
-                        # scans every leg cost ~1s per 15y). Precise camp
-                        # approaches keep the full stop-and-scan behaviour.
-                        threat_check_yards=14.0 if not precise else 6.0,
-                        passive_route_scan=smooth_corridor))
+        report=travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
+            quest_id,max_seconds,now,started,log,precise,preserve_approach,
+            remaining_xy,height_replans,height_limit,camp_transit)
         out = fresh(s)
         if report.stopped_reason == 'complete':
             return out
