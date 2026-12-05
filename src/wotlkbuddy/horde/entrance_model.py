@@ -357,10 +357,12 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
             memory.pending_path=()
             return True
         driver.entrance_approach_guid=memory.guid
+        driver.entrance_guard_path=tuple(path)
         try:
             result=navigate(current,point,approach_path=prefix)
         finally:
             driver.entrance_approach_guid=None
+            driver.entrance_guard_path=()
     except LiveControlError as exc:
         if not recoverable_hunt_failure(exc):
             raise

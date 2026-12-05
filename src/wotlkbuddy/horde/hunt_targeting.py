@@ -20,6 +20,18 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             possible=[m for m in rows if m.entry in allowed_sources and
                       m.guid not in unhittable_guids and
                       (getattr(m, 'health', None) is None or m.health > 0)]
+            memory=getattr(terrain,'entrance',None)
+            if memory is not None and memory.map_id==where.map_id:
+                tracked=next((m for m in possible if m.guid==memory.guid),None)
+                if tracked is not None and abs(tracked.position.z-where.z)>6:
+                    # Keep the measured quest destination, but do not target
+                    # through intervening floors. Entrance planning reads the
+                    # same live object and clears guards on the connected route.
+                    if s.player.target_guid==tracked.guid:
+                        driver.chat('/cleartarget')
+                        s=fresh(s)
+                    log('Entrance descent: retaining live objective location; clearing accessible route guards before targeting objective')
+                    return s
             from wotlkbuddy.horde.hunt_height_staging import target_height_reachable
             from wotlkbuddy.horde.rejected_encounters import recent_rejection
             from wotlkbuddy.navigation.realm_mesh import target_surface_penalty

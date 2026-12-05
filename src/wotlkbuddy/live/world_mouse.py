@@ -99,13 +99,22 @@ class WorldObjectMouse:
         """Small left-button camera drag, never right-button character steering."""
         if type(pixels) is not int or not 20<=abs(pixels)<=160:
             raise ValueError('Camera orbit must be a bounded horizontal drag')
+        self._drag_view(pixels,0)
+
+    def tilt_view(self, pixels: int) -> None:
+        """Bounded vertical camera adjustment, with no character steering."""
+        if type(pixels) is not int or not 20<=abs(pixels)<=100:
+            raise ValueError('Camera pitch must be a bounded vertical drag')
+        self._drag_view(0,pixels)
+
+    def _drag_view(self, dx: int, dy: int) -> None:
         self.move(.5,.45)
         u=self._user32
         u.mouse_event(0x0002,0,0,0,0)
         try:
             real_sleep(.05)
             self._client()
-            u.mouse_event(0x0001,pixels & 0xffffffff,0,0,0)
+            u.mouse_event(0x0001,dx & 0xffffffff,dy & 0xffffffff,0,0)
             real_sleep(.10)
         finally:
             u.mouse_event(0x0004,0,0,0,0)

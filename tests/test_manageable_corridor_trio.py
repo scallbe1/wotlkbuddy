@@ -515,3 +515,27 @@ def test_bend_step_is_not_permission_to_walk_into_strong_or_crowded_threats():
     assert not allowed(candidates=((14,enemies[0].guid,enemies[0].entry),))
     state.resources.mana=400
     assert not allowed()
+
+
+def test_camera_pitch_finds_guard_without_character_steering():
+    from wotlkbuddy.horde.awareness import hover_acquire_guard
+    from unittest.mock import Mock
+    state,pack=ancestor_scenario()
+    guard=pack[0]
+    state.player.target_guid='wrong'
+    state.mouse_world_dead=False
+    state.mouse_world_guid='wrong'
+    where=NS(map_id=0,position=Vec3(0,0,0),facing_rad=0.)
+    mouse=NS(move=Mock(),orbit_view=Mock(),tilt_view=Mock(),left_click=Mock())
+    driver=NS(corpse_mouse=lambda:mouse,combat_position=lambda _:where)
+    def fresh(s):
+        if mouse.left_click.call_count:
+            s.player.target_guid=guard.guid
+        elif mouse.tilt_view.call_count:
+            s.mouse_world_guid=guard.guid
+        return s
+    aware=NS(driver=driver,_guard=Mock(),_fresh=fresh,log=Mock())
+    assert hover_acquire_guard(aware,state,guard.guid,guard.entry).player.target_guid==guard.guid
+    mouse.tilt_view.assert_called_once_with(65)
+    mouse.orbit_view.assert_not_called()
+    mouse.left_click.assert_called_once()

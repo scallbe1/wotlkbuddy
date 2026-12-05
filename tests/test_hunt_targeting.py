@@ -122,3 +122,18 @@ def test_complete_ramp_route_not_rejected_by_sidestep_raycast_limit(height):
     nav.segment_clear.assert_not_called()
     nav.find_path.return_value=(origin,Vec3(20,0,0))
     assert not target_height_reachable(nav,NS(map_id=0,position=origin),target)
+
+
+def test_tracked_lower_floor_objective_is_not_repeatedly_selected():
+    boss=NS(guid='boss',entry=123,position=Vec3(14,0,-22),health=120)
+    awareness=NS(read=Mock(return_value=[boss]),acquire=Mock())
+    driver=NS(awareness=awareness,chat=Mock())
+    where=NS(map_id=0,position=Vec3(0,0,0),z=0)
+    cleared=snapshot()
+    args=context(driver=driver,terrain=NS(anchors=[where],
+                 entrance=NS(map_id=0,guid='boss')),
+                 world_position=Mock(return_value=(42,where)),
+                 fresh=Mock(return_value=cleared))
+    assert acquire_hunt_target(snapshot('boss'),**args) is cleared
+    driver.chat.assert_called_once_with('/cleartarget')
+    awareness.acquire.assert_not_called()
