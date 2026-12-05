@@ -79,3 +79,19 @@ def test_recorded_body_floor_survives_restart_and_matches_live_marker(tmp_path):
     alive=replace(ghost,player=replace(ghost.player,dead=False))
     clear_death_checkpoint(restarted,alive,log,root=tmp_path)
     assert restore_death_checkpoint(restarted,ghost,where,log,root=tmp_path) is None
+
+
+def test_restart_does_not_restore_unclassified_objective_veto(tmp_path):
+    args,state,terrain=setup()
+    state.quests=(NS(quest_id=408,complete=False,objectives=()),)
+    state.player.level=15
+    # Prior release stored only the remaining cooldown. A restart must
+    # reassess this encounter rather than treating it as a hard veto.
+    args._quest_deferrals[('character',408)]=(170.,15,0.)
+    data=snapshot(args,state,0,clock=lambda:100.,ticks=lambda:50.)
+    assert data['deferrals']==[]
+    data['deferrals']=[[408,60.,15,0.]]
+    args._quest_deferrals.clear()
+    restore(args,state,0,data,clock=lambda:120.,ticks=lambda:70.)
+    assert not args._quest_deferrals
+    assert terrain.anchors==[(0,Vec3(1,2,3))]

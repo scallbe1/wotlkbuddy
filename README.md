@@ -91,9 +91,12 @@ turn-ins are experimental and opt-in.
 **9. Objectives.** Kill, collect and interact with the exact required source:
 the creature entries, catalog-backed creature or object fallbacks (only when
 unambiguous) and the loaded game objects, with journal credit as the only
-proof of completion. Obstructed objectives take a 120-second deferral, or 600
-seconds when capability-blocked or following a death, and reopen when the
-blocker, resources or capability change.
+proof of completion. Nearby ordinary interruptions trigger a short guarded
+local observation and fresh route/encounter plan, not a distant quest trip.
+Long capability/elite cooldowns and repeated-death safety gates remain.
+On connected crypt or cave routes, clear guards along short verified legs
+before assessing the required target, even when the target is near in XYZ.
+Checkpoints preserve measured geometry, not stale encounter cooldowns.
 
 **10. Travel.** Route across the navmesh in segmented legs with live
 re-anchoring and obstacle recovery, ride the Undercity elevator, and use the

@@ -36,10 +36,13 @@ def target_height_reachable(nav, where, target):
         return False
 
 
-def lower_floor_approach_prefix(nav,where,target):
-    """Walk toward a connected target floor, not toward a projected ranged circle."""
+def lower_floor_approach_prefix(nav,where,target,*,include_indirect=False):
+    """Walk toward a connected target floor or around a verified near-floor bend."""
     origin=where.position
-    if nav is None or abs(origin.z-target.z)<=FLOOR_APPROACH_HEIGHT:
+    height=abs(origin.z-target.z)
+    distance=origin.distance_to(target)
+    if nav is None or (height<=FLOOR_APPROACH_HEIGHT and
+            (not include_indirect or not 6<distance<=45)):
         return None
     try:
         raw=nav.find_path(where.map_id,origin,target)
@@ -47,6 +50,13 @@ def lower_floor_approach_prefix(nav,where,target):
                 or raw[-1].distance_to(target)>2.5):
             return None
         path=validate_nav_path(raw,origin,target,max_distance=100,max_step=5)
+        if height<=FLOOR_APPROACH_HEIGHT:
+            length=sum(a.distance_to(b) for a,b in zip(path,path[1:]))
+            # Spell range can report true across crypt walls at almost equal
+            # Z. A substantial walkable detour is a reason to clear the route
+            # in stages, not to assess the boss's entire room from here.
+            if length<max(distance+8.,distance*1.5):
+                return None
         prefix=[path[0]]
         length=0.
         for point in path[1:]:

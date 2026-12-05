@@ -148,15 +148,18 @@ def first_aid_gate(prepare):
 
 
 def advance_to_target_floor(s,where,target,*,nav,navigate,driver,world_position,
-                            capture,guard,clear_remaining_aggro,fresh,log):
-    """Make measured progress on the connected floor route before combat assessment."""
+                            capture,guard,clear_remaining_aggro,fresh,log,prefix=None):
+    """Make measured progress on connected geometry before combat assessment."""
     from wotlkbuddy.horde.hunt_height_staging import lower_floor_approach_prefix
-    prefix=lower_floor_approach_prefix(nav,where,target)
+    prefix=prefix or lower_floor_approach_prefix(nav,where,target)
     if prefix is None:
         log('Target on a different floor; no verified local approach, searching geometry rather than assessing a pull')
         driver.chat('/cleartarget')
         return fresh(s),'search'
-    log(f'Target {target.z-where.z:+.1f}y on another floor; advancing a short mesh prefix and rescanning guards')
+    log(f'Target height {target.z-where.z:+.1f}y; connected terrain approach, '
+        'advancing a short mesh prefix and clearing route guards before assessing the objective')
+    previous=getattr(driver,'entrance_approach_guid',None)
+    driver.entrance_approach_guid=s.player.target_guid
     try:
         out=navigate(s,prefix[-1],approach_path=prefix)
     except LiveControlError as exc:
@@ -166,6 +169,8 @@ def advance_to_target_floor(s,where,target,*,nav,navigate,driver,world_position,
         out=capture()
         guard(out)
         log('Connected floor approach interrupted: '+str(exc))
+    finally:
+        driver.entrance_approach_guid=previous
     if out.player.in_combat:
         return clear_remaining_aggro(out),'retry'
     if world_position(out)[1].position.distance_to(where.position)>2:
@@ -180,7 +185,7 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                        navigate, capture, guard, clear_remaining_aggro, fresh, now, log,
                        nav=None, reposition=None):
     """Return attack, retry, or search, preserving the original target and route policy."""
-    from wotlkbuddy.horde.hunt_height_staging import target_height_reachable,FLOOR_APPROACH_HEIGHT
+    from wotlkbuddy.horde.hunt_height_staging import target_height_reachable,FLOOR_APPROACH_HEIGHT,lower_floor_approach_prefix
     t = s.combat_target
     if (not routes.force_spawn_search and t and t.entry_id in allowed_sources and t.attackable
             and not t.dead and
@@ -194,10 +199,12 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
         if getattr(driver,'awareness',None) is not None and corpse_xyz is not None:
             _,where=world_position(s)
             dz=corpse_xyz.z-where.z
-            if not s.player.in_combat and abs(dz)>FLOOR_APPROACH_HEIGHT:
+            prefix=(lower_floor_approach_prefix(nav,where,corpse_xyz,include_indirect=len(allowed_sources)==1)
+                    if not s.player.in_combat else None)
+            if not s.player.in_combat and (abs(dz)>FLOOR_APPROACH_HEIGHT or prefix):
                 s,action=advance_to_target_floor(s,where,corpse_xyz,nav=nav,navigate=navigate,
                     driver=driver,world_position=world_position,capture=capture,guard=guard,
-                    clear_remaining_aggro=clear_remaining_aggro,fresh=fresh,log=log)
+                    clear_remaining_aggro=clear_remaining_aggro,fresh=fresh,log=log,prefix=prefix)
                 return s,expected,corpse_xyz,action
             if not s.player.in_combat and not target_height_reachable(nav,where,corpse_xyz):
                 log(f'Target approach blocked: {s.player.target_guid}; height {dz:+.1f}y, no connected route')

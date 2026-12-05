@@ -214,6 +214,7 @@ class QuestSession:
         action=recovery_action(state)
         if action is not RecoveryAction.RETRY:
             return self.interrupted(SupervisedInterruption(action.value),cycle)
+        before=dict(self.quest_deferrals) if mode=='objectives' else {}
         try:
             return self.phase(mode)
         except BagSpaceBlocked as exc:
@@ -222,7 +223,13 @@ class QuestSession:
         except (SessionIdentityChanged,SessionFocusLost):
             raise
         except (LiveControlError,TransientFrameUnavailable,WorldPositionError) as exc:
-            return self.interrupted(exc,cycle)
+            result=self.interrupted(exc,cycle)
+            if mode=='objectives':
+                from wotlkbuddy.horde.quest_priority import ordinary_objective_deferral
+                if any(key[0]==self.identity.get('guid') and record!=before.get(key)
+                       and ordinary_objective_deferral(record) for key,record in self.quest_deferrals.items()):
+                    return {'active_objective':{'status':'local_retry','reason':str(exc)}}
+            return result
 
     def continue_after_idle(self,cycle):
         if not self.identity or self.time_expired():
@@ -329,6 +336,9 @@ class QuestSession:
             return milestone.get('status')!='progress'
         objective = report.get('active_objective', {})
         status = objective.get('status')
+        if status=='local_retry':
+            self.steps.append({'cycle':cycle,'action':'local_objective_retry',**objective})
+            return False  # rank fresh objectives; do not launch an offer journey
         if status not in ('no_supported_objective', None):
             self.reason = ('unresolved_active_objectives'
                            if status == 'unresolved_active_objectives'
