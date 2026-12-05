@@ -260,25 +260,3 @@ def test_supervisor_logs_actual_nested_recovery_exception(monkeypatch):
                             keyboard=keyboard,sleep=lambda _:None)
     assert owner.steps[-1]['reason']=='actual nav failure'
     log.assert_called_once_with('Recovery failed (LiveControlError): actual nav failure')
-
-
-def test_locked_quest_retries_after_interruption_without_offers_and_stops_on_reward(monkeypatch):
-    s=session()
-    s.args.quest_id=408
-    s.args.max_cycles=8
-    phase=Mock(side_effect=[None,{'quest_turnin':{'status':'turned_in','quest_id':408}}])
-    monkeypatch.setattr(s,'guarded_phase',phase)
-    result=s.run()
-    assert result['status']=='locked_quest_complete'
-    assert result['quest_ids_turned_in']==[408]
-    assert [c.args for c in phase.call_args_list]==[('objectives',1),('objectives',2)]
-
-
-def test_locked_unavailable_quest_does_not_fall_back_to_other_work(monkeypatch):
-    s=session()
-    s.args.quest_id=408
-    s.args.max_cycles=8
-    phase=Mock(return_value={'active_objective':{'status':'locked_quest_unavailable','quest_id':408}})
-    monkeypatch.setattr(s,'guarded_phase',phase)
-    assert s.run()['status']=='locked_quest_unavailable'
-    phase.assert_called_once_with('objectives',1)

@@ -393,26 +393,6 @@ class QuestSession:
         finally:
             self.activity.finish()
 
-    def locked_cycle(self, report, cycle):
-        """Never substitute other quest work for an explicitly requested quest."""
-        locked=self.args.quest_id
-        if report is None:
-            return True
-        self.handle_objectives(report,cycle)
-        if locked in self.quest_ids:
-            self.reason='locked_quest_complete'
-            return False
-        status=report.get('active_objective',{}).get('status')
-        if status=='locked_quest_unavailable' or self.reason=='bag_space_blocked':
-            self.reason='locked_quest_unavailable' if status=='locked_quest_unavailable' else self.reason
-            return False
-        if status=='temporarily_deferred':
-            with self.activity.claim(Activity.ROUTE_WAIT):
-                self.retry_blocked_route(EncounterRouteUnavailable(
-                    f'Locked quest {locked} temporarily deferred'),cycle)
-        self.reason='cycle_limit'
-        return True
-
     def _run_cycles(self) -> dict:
         for cycle in range(1, self.args.max_cycles + 1):
             if self.time_expired():
@@ -421,10 +401,6 @@ class QuestSession:
             log_console(f'Continuous quest cycle {cycle}/{self.args.max_cycles}: '
                   'refreshing journal and objectives')
             report = self.guarded_phase('objectives', cycle)
-            if getattr(self.args,'quest_id',None):
-                if not self.locked_cycle(report,cycle):
-                    break
-                continue
             if report is None:
                 # The hunt declined this cycle (blocked route, deferred
                 # objective).  Staying idle while the journal could still
@@ -463,10 +439,6 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
         raise ValueError('Continuous questing needs armed input and 2..20s countdown')
     if not 1 <= args.max_cycles <= 250 or not 5 <= args.auto_minutes <= 720:
         raise ValueError('Invalid continuous progression budgets')
-    if getattr(args,'quest_id',None) is not None and args.quest_id<=0:
-        raise ValueError('--quest-id must be positive')
-    if getattr(args,'quest_id',None):
-        log_console(f'Quest lock enabled: {args.quest_id}; no substitute quest will be selected')
     from pathlib import Path
     from wotlkbuddy import __version__
     from wotlkbuddy.live.console_log import start_run_log

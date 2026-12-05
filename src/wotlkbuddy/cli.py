@@ -367,7 +367,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             # A previous run may have completed a reward and left the next
             # detail open. Resume it before vendor movement or quest hunting.
             resumed_offer=()
-            if args.only in ('all','objectives','collect','quests') and not getattr(args,'quest_id',None):
+            if args.only in ('all','objectives','collect','quests'):
                 from wotlkbuddy.horde.quest_offers import matching_direct_offer
                 from wotlkbuddy.horde.combat import creature_entry_from_guid
                 open_state=cap()
@@ -1355,7 +1355,6 @@ def _add_horde_progress_parser(sub):
     progression.add_argument('--only', choices=['all','gear','quests','train','vendor',
                                                 'objectives','collect','objects','turnin','continuous','recover'],
                              default='all')
-    progression.add_argument('--quest-id', type=int, help='Lock progression to this accepted quest until reward or explicit stop')
     progression.add_argument('--profiles-root',
                              help='Horde quest profile root (defaults to ~/Questing-profiles)')
     progression.add_argument('--nav-dll', help='Navigation.dll + adjacent mmaps')

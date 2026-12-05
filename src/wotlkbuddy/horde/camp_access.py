@@ -9,6 +9,7 @@ from math import atan2,cos,sin,pi,hypot
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.hunt_routes import path_avoids_pack, recoverable_hunt_failure, RouteCombatInterrupted
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.horde.rejected_encounters import rejected_route_hazards
 from wotlkbuddy.live.world_travel import validate_nav_path
 
 
@@ -70,7 +71,7 @@ def access_stage(path,center,origin,visited,hazards):
     return best
 
 
-def projected_relays(nav,where,center,*,guard):
+def projected_relays(nav,where,center,*,guard,prefer_target_floor=False):
     """Sample both sides of the failed corridor on actual realm/native floors."""
     from wotlkbuddy.navigation.realm_mesh import default_mesh_atlas
     from wotlkbuddy.navigation.realm_terrain import default_atlas
@@ -96,7 +97,8 @@ def projected_relays(nav,where,center,*,guard):
             zs.append(terrain)
         zs.extend((origin.z,center.z))
         seen=[]
-        for z in sorted(set(zs),key=lambda z:abs(z-origin.z))[:3]:
+        reference_z=center.z if prefer_target_floor else origin.z
+        for z in sorted(set(zs),key=lambda z:abs(z-reference_z))[:3]:
             guard()
             try:
                 point=nav.nearest_point(where.map_id,Vec3(x,y,z))
@@ -109,8 +111,61 @@ def projected_relays(nav,where,center,*,guard):
                 continue
 
 
+def local_floor_access(origin,center):
+    return abs(origin.z-center.z)>8 and hypot(origin.x-center.x,origin.y-center.y)<=65
+
+
+def floor_access_stage(path,center,origin,visited,hazards):
+    """A short stage along a route that actually leads toward the target floor."""
+    if len(path)<2:
+        return ()
+    end=path[-1]
+    if sum(a.distance_to(b) for a,b in zip(path,path[1:]))>160:
+        return ()
+    # A partial route may be useful, but a surface route with favorable XY
+    # is not evidence of access to a crypt below it.
+    if (abs(end.z-center.z)>abs(origin.z-center.z)-3
+            or end.distance_to(center)>origin.distance_to(center)+8):
+        return ()
+    prefix=[path[0]]
+    length=0.
+    best=()
+    for a,b in zip(path,path[1:]):
+        length+=a.distance_to(b)
+        if length>10 or b.distance_to(center)<4:
+            break
+        prefix.append(b)
+        if (origin.distance_to(b)>=2.5 and
+                all(b.distance_to(old)>=2 for old in visited) and
+                path_avoids_pack(prefix,hazards,radius=19)):
+            best=tuple(prefix)
+    return best
+
+
+def plan_floor_access(nav,where,center,*,visited,hazards,guard):
+    """Follow the reachable descent, even when a staircase bends away in XY."""
+    origin=where.position
+    direct=reachable_prefix(nav,where.map_id,origin,center,guard=guard)
+    stage=floor_access_stage(direct,center,origin,visited,hazards)
+    if stage:
+        return stage
+    ranked=[]
+    for i,point in enumerate(projected_relays(nav,where,center,guard=guard,prefer_target_floor=True)):
+        if i>=18:
+            break
+        if abs(point.z-center.z)>abs(origin.z-center.z)-3:
+            continue
+        path=reachable_prefix(nav,where.map_id,origin,point,guard=guard)
+        stage=floor_access_stage(path,center,origin,visited,hazards)
+        if stage:
+            ranked.append((abs(path[-1].z-center.z),path[-1].distance_to(center),stage))
+    return min(ranked,key=lambda row:row[:2])[2] if ranked else ()
+
+
 def plan_camp_access(nav,where,center,*,visited,hazards,guard):
     origin=where.position
+    if local_floor_access(origin,center):
+        return plan_floor_access(nav,where,center,visited=visited,hazards=hazards,guard=guard)
     direct=reachable_prefix(nav,where.map_id,origin,center,guard=guard)
     stage=access_stage(direct,center,origin,visited,hazards)
     # A complete direct approach can use its actual connected standoff.
@@ -145,7 +200,11 @@ def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pi
     try:
         while routes.access_attempts.get(key,0)<6:
             state,where=observe()
+            floor=local_floor_access(where.position,goal.position)
             hazards=[p for p,t in getattr(driver,'dangerous_hunt_positions',[]) if now()-t<90]
+            if floor:
+                hazards.extend(routes.terrain.failed_assault_positions(map_id,goal.entry,goal.position))
+                hazards.extend(rejected_route_hazards(driver,map_id))
             path=plan_camp_access(nav,where,goal.position,visited=routes.staging_visited,
                                   hazards=hazards,guard=observe)
             if not path:
@@ -156,10 +215,12 @@ def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pi
             current,measured=observe()
             if measured.position.distance_to(where.position)>2:
                 return True
+            if floor:
+                log(f'Connected floor access: target z={goal.z:.2f}; short checked stage z={point.z:.2f}')
             log(f'Camp access recovery {routes.access_attempts[key]}/6: retaining objective '
                 f'entry {goal.entry}; verified alternate stage {point.distance_to(goal.position):.1f}y from spawn')
             try:
-                result=navigate(current,point,approach_path=path)
+                result=navigate(current,point,approach_path=path,**({'preserve_approach':True} if floor else {}))
             except LiveControlError as exc:
                 from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
                 if isinstance(exc,EliteEvacuation):
@@ -167,13 +228,19 @@ def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pi
                 if not recoverable_hunt_failure(exc) and not terrain_access_failure(exc):
                     raise
                 log('Alternate camp stage interrupted; reobserving: '+str(exc))
-                continue
+                if not floor:
+                    continue
+                result=capture()
             guard(result)
             if result.player.in_combat:
                 clear_remaining_aggro(result)
                 return True
             _,actual=world_position(result)
-            if actual.position.distance_to(where.position)>=5:
+            if actual.map_id!=map_id:
+                raise LiveControlError('Map changed during camp approach')
+            if floor and abs(actual.position.z-goal.z)<abs(where.position.z-goal.z)-2:
+                routes.access_attempts[key]=0  # confirmed descent, not an exhausted retry
+            if actual.position.distance_to(where.position)>=(2.5 if floor else 5):
                 routes.recently_visited[key]=0
                 routes.force_spawn_search=False
                 return True

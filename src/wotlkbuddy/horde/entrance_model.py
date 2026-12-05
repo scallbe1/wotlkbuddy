@@ -71,7 +71,7 @@ def choose_route(nav,where,memory,check,*,failed_positions=(),log=lambda _:None)
     target=memory.target
     edges=memory.avoidance_edges()
     def viable(path):
-        if not path or route_reuses_collision(path,edges):
+        if len(path)<2 or route_reuses_collision(path,edges):
             return False
         if not path_avoids_pack(path,failed_positions,radius=8.):
             log('Assault route rejected: revisits a recorded fatal approach; seeking different access')
@@ -107,7 +107,17 @@ def choose_route(nav,where,memory,check,*,failed_positions=(),log=lambda _:None)
                 candidates.append(path)
         if candidates:
             break
-    return min(candidates,key=path_length,default=())
+    if candidates:
+        return min(candidates,key=path_length)
+    # A mesh seam can hide the final room while still exposing usable stairs.
+    # Never call a partial stage arrival; replan from its measured endpoint.
+    from wotlkbuddy.horde.camp_access import local_floor_access,plan_floor_access
+    if local_floor_access(start,target):
+        prefix=plan_floor_access(nav,where,target,visited=memory.reached,
+            hazards=failed_positions,guard=check)
+        if viable(prefix):
+            return prefix
+    return ()
 
 
 def access_sections(path):
