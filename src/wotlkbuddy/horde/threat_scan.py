@@ -645,6 +645,22 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
     return state,enemies,unknown,candidates,behind,points,False
 
 
+def verified_corridor_position(state,driver,guid,entry,where,path,detection,corridor,locate,clear,log):
+    """Revalidate live position against the same scope used in discovery."""
+    actual=locate(state)
+    origin=where.position
+    measured=origin.distance_to(actual)
+    height_limit=8 if isinstance(getattr(driver,'entrance_approach_guid',None),str) else 6
+    if (measured>detection or abs(actual.z-origin.z)>height_limit or
+            beyond_corridor(entry,actual,origin,path,corridor)):
+        log(f'Scanned hostile {guid} moved outside the verified '
+            'travel corridor; deferring pull and continuing Detour')
+        return None
+    if not corridor_geometry_clear(clear,origin,actual,guid,log):
+        return None
+    return measured
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -841,30 +857,12 @@ def scan_and_clear_hostiles(
             log('Weaker corridor pack: no verified cast yet; advancing with reactive defense')
             return finish(state)
         raise LiveControlError('Preemptive target lost exact hostility/range verification')
-    actual=target_position(state)
-    measured=player_position.position.distance_to(actual)
-    height_limit=8 if isinstance(getattr(driver,'entrance_approach_guid',None),str) else 6
-    if (measured>detection_yards or abs(actual.z-player_position.z)>height_limit or
-            beyond_corridor(chosen_entry,actual,player_position.position,
-                            path_ahead,corridor_yards)):
-        # Dynamic mobs can walk between the first corridor observation and
-        # exact GUID reacquisition. A stale candidate isn't a navigation
-        # failure: stop this pull and let Detour continue; rostered mobs
-        # still covering the route were kept by beyond_corridor instead.
+    measured=verified_corridor_position(state,driver,chosen_guid,chosen_entry,
+        player_position,path_ahead,detection_yards,corridor_yards,target_position,direct_path_clear,log)
+    if measured is None:
         if awareness is not None:
             require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
-        log(f'Scanned hostile {chosen_guid} moved outside the verified '
-            'travel corridor; deferring pull and continuing Detour')
-        if state.player.in_combat:
-            return defend(state)
-        if state.player.target_guid:
-            driver.chat('/cleartarget')
-            state=fresh(state)
-        return finish(state)
-    if not corridor_geometry_clear(direct_path_clear,player_position.position,actual,chosen_guid,log):
-        if awareness is not None:
-            require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
-        if state.player.target_guid:
+        if state.player.target_guid and not state.player.in_combat:
             driver.chat('/cleartarget')
             state=fresh(state)
         return finish(state)
