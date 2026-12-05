@@ -10,7 +10,7 @@ from wotlkbuddy.horde.hunt_routes import (
     RouteCombatInterrupted, detour_around_encounters)
 from wotlkbuddy.horde.hunt_search import next_unvisited_spawn
 from wotlkbuddy.horde.hunt_terrain import HuntTerrain
-from wotlkbuddy.horde.elite_avoidance import remembered_patrols,patrol_path_clear
+from wotlkbuddy.horde.elite_avoidance import remembered_patrols,patrol_path_clear,route_patrols
 from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
 from wotlkbuddy.live.control import LiveControlError
 
@@ -199,7 +199,7 @@ def search_remote_hunt_alternative(*,routes,world,nearby,hazards,nav,supervise,
         candidates=[p for p in nearby if routes.recently_visited.get((round(p.x),round(p.y),round(p.z)),0)<2][:6]
         alternatives=alternate_hunt_routes(nav,world.map_id,world.position,candidates,hazards,
             routes.recently_visited,excluded_staging=routes.staging_visited,guard=supervise,progress=progress,
-            patrol_hazards=remembered_patrols(driver,world.map_id))
+            patrol_hazards=route_patrols(driver,world.map_id))
         supervise()
         if alternatives:
             return alternatives[0],False
@@ -276,7 +276,7 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
         if meaningful_hunt_staging(world.position,staging,routes.staging_visited):
             path=detour_around_encounters(nav,world.map_id,world.position,staging,hazards,
                 guard=supervise,log=log,max_distance=800.,avoid_radius=15.,candidate_limit=12,
-                patrol_hazards=remembered_patrols(driver,world.map_id))
+                patrol_hazards=route_patrols(driver,world.map_id))
             supervise()
             if path:
                 return follow_local_hunt_bypass(routes=routes,world=world,staging=staging,
@@ -411,7 +411,7 @@ def remote_camp_bypass(s,*,routes,world,goal,hazards,driver,nav,navigate,
         log(f'Distant camp blocked locally: planning a {world.position.distance_to(point):.1f}y route prefix; retaining final camp destination')
         path=detour_around_encounters(nav,world.map_id,world.position,point,hazards,
             guard=supervise,log=log,max_distance=450.,avoid_radius=15.,candidate_limit=12,
-            patrol_hazards=remembered_patrols(driver,world.map_id))
+            patrol_hazards=route_patrols(driver,world.map_id))
         supervise()
         if not path:
             raise EncounterRouteUnavailable('No verified distant camp transit prefix around local threats')

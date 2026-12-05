@@ -728,6 +728,12 @@ def scan_and_clear_hostiles(
 
     state=initial
     guard(state)
+    from wotlkbuddy.horde.elite_avoidance import observe_dangerous_patrols, route_patrols, patrol_path_clear
+    wide=getattr(driver,'patrol_observe',None)
+    if callable(wide):
+        observe_dangerous_patrols(driver,state,player_position,wide(state,player_position.position))
+    if not patrol_path_clear((player_position.position,*path_ahead),route_patrols(driver,map_id)):
+        raise LiveControlError('Unsafe encounter: route enters known realm elite patrol; fresh detour route required')
     if state.player.health/max(1,state.player.max_health)<.30:
         raise LiveControlError('Mage below 30% health out of combat; rest before advancing')
     blocked = getattr(driver, 'blocked_combat_guids', None)

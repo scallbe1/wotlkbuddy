@@ -385,7 +385,7 @@ def verified_nearby_creatures(snapshot: ClientTelemetry, *, pid: int,
 
 
 def fast_travel_observation(snapshot: ClientTelemetry, *, pid: int,
-                            radius: float = 35.) -> tuple[WorldPosition, bool]:
+                            radius: float = 35., patrol_observer=None) -> tuple[WorldPosition, bool]:
     """Single read-only position sample plus a conservative creature census.
 
     The PID was resolved by the normal screenshot/dual-position preflight.
@@ -400,13 +400,15 @@ def fast_travel_observation(snapshot: ClientTelemetry, *, pid: int,
     with ProcessMemory(pid,writable=False) as memory:
         pos=observe_world_position(memory,expected_guid=snapshot.player.guid)
         mobs=observe_nearby_creature_details(memory,expected_guid=snapshot.player.guid,
-                                            center=pos.position,radius=radius)
+                                            center=pos.position,radius=80 if patrol_observer else radius)
         latest=observe_world_position(memory,expected_guid=snapshot.player.guid)
         if latest.map_id!=pos.map_id or latest.position.distance_to(pos.position)>3:
             raise WorldPositionError('Player moved too far during fast creature census')
         race_token = observed_race_token(snapshot)
         hazard=any(not passive_creature(m, race_token=race_token) and abs(m.position.z-latest.z)<=8 and
                    m.position.distance_to(latest.position)<=radius+2 for m in mobs)
+        if patrol_observer is not None:
+            hazard=bool(patrol_observer(latest,mobs)) or hazard
         return latest,hazard
 
 
