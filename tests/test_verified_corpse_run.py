@@ -289,3 +289,52 @@ def test_ghost_route_returns_failed_slice_without_replaying_suffix(monkeypatch):
     assert death_recovery.follow_corpse_path(path,now=lambda:0,max_seconds=600,
                                             ghost_only=True) is failure
     assert travel.call_count==2
+
+
+def test_crypt_recovery_resurrects_above_body_without_descending_again():
+    from wotlkbuddy.game.types import Vec3
+    base=snap()
+    guid=base.player.guid
+    corpse=Vec3(3043.,675.05,62.51)
+    start=WorldPosition(guid,0,3015.57,669.26,90.25,0,1)
+    upper=Vec3(3019.56,669.93,90.40)
+    lower=Vec3(3042.96,666.67,80.)
+    where=start
+    alive=False
+    walk_ends=[]
+    driver=Mock()
+    driver.wow_is_foreground.return_value=True
+    driver.emergency_stop_requested.return_value=False
+
+    def sample():
+        ready=where.position.distance_to(corpse)<=39
+        return replace(base,player=replace(base.player,dead=not alive,health=50 if alive else 0),
+            death_state=DeathState(not alive,False,ready)),where
+
+    def chat(command):
+        nonlocal alive
+        assert command=='/run RetrieveCorpse()'
+        assert where.z>88 and where.position.distance_to(corpse)<=39
+        alive=True
+
+    def travel(path,**kwargs):
+        nonlocal where
+        assert kwargs['ghost_only']
+        assert all(p.z>88 for p in path)
+        end=path[-1]
+        walk_ends.append(end)
+        where=replace(where,x=end.x,y=end.y,z=end.z)
+        return Mock(stopped_reason='complete')
+
+    nav=Mock()
+    nav.nearest_point.return_value=None  # use proven route geometry, not a guessed floor
+    nav.find_path.side_effect=lambda _,a,b:[a,upper,lower,b] if b==corpse else [a,b]
+    driver.chat.side_effect=chat
+    enemies=(Vec3(3025,670,62),Vec3(3021,665,62),Vec3(3030,675,62))
+    with patch('wotlkbuddy.horde.death_recovery.follow_world_path',side_effect=travel):
+        result=recover_corpse(sample=sample,driver=driver,nav=nav,
+            known_corpse=(0,corpse.x,corpse.y,corpse.z),
+            read_hazards=lambda *_:enemies,sleep=lambda _:None)
+    assert result['status']=='resurrected' and walk_ends
+    assert 34<where.position.distance_to(corpse)<=39
+    driver.chat.assert_called_once_with('/run RetrieveCorpse()')

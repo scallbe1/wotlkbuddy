@@ -14,9 +14,9 @@ from wotlkbuddy.live.codec import TelemetryError
 
 from wotlkbuddy.live.world_travel import report_needs_replan, follow_world_path, validate_nav_path
 from wotlkbuddy.horde.resurrection_site import (
-    APPROACH_DISTANCE, MAX_RECLAIM_THREATS, acceptable_site, approach_path, alternate_approach_path, clearance,
+    APPROACH_DISTANCE, MAX_OFFSET, MAX_RECLAIM_THREATS, acceptable_site, approach_path, alternate_approach_path, clearance,
     in_reclaim_ring, local_reclaim_threats, plan_resurrection_sites,
-    watch_reclaim_window, reclaim_window_ok, reclaim_escape_path)
+    watch_reclaim_window, reclaim_window_ok, reclaim_escape_path, reclaim_site_rank, reclaim_route_samples)
 
 
 def ghost_route_segments(path):
@@ -143,11 +143,12 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         # local observations once the ghost actually arrives, including
         # candidates that look crowded from across a cave wall.
         sites = plan_resurrection_sites(nav,corpse_map,position.position,corpse,
-            hazards,spawn_hints=hints,route_points=route_points,scout=True)
+            hazards,spawn_hints=hints,route_points=(*breadcrumbs,*reclaim_route_samples(route_points,corpse)),scout=True)
         # Compare actual terrain-aware local counts before moving to a site.
         ranked = [(len(local_reclaim_threats(nav,corpse_map,point,hazards)),point,path)
                   for point,path in sites]
-        ranked.sort(key=lambda item:(item[0],-clearance(item[1],hazards),position.position.distance_to(item[1])))
+        ranked.sort(key=lambda item: reclaim_site_rank(item[1],position.position,corpse,hazards,
+            spawn_hints=hints,threat_count=item[0]))
         sites = [(point,path) for _,point,path in ranked]
         log(f'Resurrection search {search+1}/8: {len(hazards)} mapped creatures, '
             f'{len(sites)} reachable scouting candidates; ranked attacker counts '
@@ -160,13 +161,15 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
             attempted.append(point)
             local = local_reclaim_threats(nav,corpse_map,point,tuple(read_hazards(state,corpse)))
             log(f'Checking offset site {point.distance_to(corpse):.1f}y from corpse; '
-                f'{len(local)} nearby potential attackers')
-            if position.position.distance_to(point)>1.5:
+                f'height {point.z-corpse.z:+.1f}y; {len(local)} nearby potential attackers')
+            if position.position.distance_to(point)>1.5 or not in_reclaim_ring(position.position,corpse):
                 try:
                     path = nav.find_path(corpse_map,position.position,point)
-                    if not path or path[-1].distance_to(point)>2:
+                    if not path or path[0].distance_to(position.position)>2.5 or path[-1].distance_to(point)>2:
                         continue
                     path = validate_nav_path(path,position.position,point,max_step=9)
+                    if not in_reclaim_ring(path[-1],corpse):
+                        continue
                 except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
                     continue
                 if not walk(path,'Ghost scouting'):
@@ -262,8 +265,7 @@ def choose_corpse_approach(nav,corpse_map,position,corpse,*,observe,sleep,log,ap
         # re-measure before committing to any route work.
         sleep(1.5)
         state, position = observe()
-        if (position.position.distance_to(corpse) <= 36.0 and
-                abs(position.position.z - corpse.z) <= 10.0):
+        if position.position.distance_to(corpse) <= MAX_OFFSET:
             # Standing on the body already satisfies reclaim range; tower and
             # turret terrain often has no navmesh vertex to route to.
             log('Ghost already within reclaim range; skipping corpse route search')
@@ -295,7 +297,8 @@ def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         walk(approach,'Corpse vicinity',toward_corpse=True)
     state, position = observe()
     # Only now is it meaningful to inspect the local creature scene.
-    log(f'Arrived near corpse ({position.position.distance_to(corpse):.1f}y); '
+    log(f'Arrived near corpse ({position.position.distance_to(corpse):.1f}y, '
+        f'height {position.position.z-corpse.z:+.1f}y); '
         'evaluating resurrection locations')
     if scout_surroundings is not None:
         log('Actively surveying all directions before ranking reclaim locations')
