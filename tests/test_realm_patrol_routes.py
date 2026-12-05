@@ -58,3 +58,14 @@ def test_multiple_distant_blockers_require_connected_relay_search():
     path=detour_around_encounters(Mesh(),0,start,end,(),patrol_hazards=points,
                                    candidate_limit=0)
     assert path and patrol_path_clear(path,points)
+
+
+def test_checked_in_realm_snapshot_has_son_geometry():
+    from pathlib import Path
+    import pytest
+    from wotlkbuddy.horde.realm_patrols import archive_routes
+    archive=Path(__file__).resolve().parents[1]/'datadb'/'realm-source'/'acore_world.sql.gz'
+    if not archive.is_file():
+        pytest.skip('Realm archive not included in this checkout')
+    routes=archive_routes(archive,ALWAYS_AVOID)
+    assert routes and any(mid==0 for mid,_,_ in routes)

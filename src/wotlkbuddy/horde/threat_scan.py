@@ -726,23 +726,16 @@ def scan_and_clear_hostiles(
         guard(state)
         return defend(state) if state.player.in_combat else state
 
-    state=initial
-    guard(state)
-    from wotlkbuddy.horde.elite_avoidance import observe_dangerous_patrols, route_patrols, patrol_path_clear
-    wide=getattr(driver,'patrol_observe',None)
-    if callable(wide):
-        observe_dangerous_patrols(driver,state,player_position,wide(state,player_position.position))
-    if not patrol_path_clear((player_position.position,*path_ahead),route_patrols(driver,map_id)):
-        raise LiveControlError('Unsafe encounter: route enters known realm elite patrol; fresh detour route required')
+    state=initial; guard(state)
+    from wotlkbuddy.horde.elite_avoidance import gate_realm_route
+    gate_realm_route(driver,state,player_position,path_ahead)
     if state.player.health/max(1,state.player.max_health)<.30:
         raise LiveControlError('Mage below 30% health out of combat; rest before advancing')
     blocked = getattr(driver, 'blocked_combat_guids', None)
     if blocked is None:
         blocked = set()
         driver.blocked_combat_guids = blocked
-    # Enumerate a bounded set of targetable enemies. /targetenemy does NOT
-    # determine whether a mob is near or hostile; exact GUID, reaction and
-    # measured position must corroborate it. Keep no guessed NPC name list.
+    # Target selection must be corroborated by GUID, reaction and measured position.
     seen: set[str]=set()
     candidates: list[tuple[float,str,int]]=[]
     blocked_nearby = []

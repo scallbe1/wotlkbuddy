@@ -146,3 +146,12 @@ def observe_dangerous_patrols(driver,state,where,mobs):
             remember_patrol(driver,mob.guid,mob.position,where.map_id)
             found=True
     return found
+
+
+def gate_realm_route(driver,state,player_position,path_ahead):
+    wide=getattr(driver,'patrol_observe',None)
+    if callable(wide):
+        observe_dangerous_patrols(driver,state,player_position,wide(state,player_position.position))
+    if not patrol_path_clear((player_position.position,*path_ahead),
+                            route_patrols(driver,player_position.map_id)):
+        raise LiveControlError('Unsafe encounter: route enters known realm elite patrol; fresh detour route required')
