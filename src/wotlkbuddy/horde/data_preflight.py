@@ -127,7 +127,14 @@ def optional_catalogs(directory):
         if default_vmap_atlas() is None:
             raise ValueError('static collision disabled or archive unavailable')
         return 'configured atlas found (regional coverage not verified)'
+    def patrol_geometry(_path):
+        from wotlkbuddy.horde.realm_patrols import read_geometry, ALWAYS_AVOID
+        geometry, source = read_geometry(directory, ALWAYS_AVOID)
+        if not geometry:
+            raise ValueError('no exported avoid-entry patrol or realm spawn geometry')
+        return f'{sum(map(len,geometry.values()))} patrol/spawn samples from {source.name}'
     return [
+        check('Elite patrol geography', directory, patrol_geometry, required=False),
         check('Quest object spawn hints', directory/'QuestObjectSpawns.realm.tsv',
               object_points, required=False),
         check('Faction relationship hints', faction_dir, faction, required=False),

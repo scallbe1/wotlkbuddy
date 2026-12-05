@@ -12,6 +12,8 @@ def bind_combat_awareness(driver, *, pid, cap, log):
         read=lambda state,center:verified_nearby_creature_details(
             state,pid=pid,center=center,radius=50),
         capture=cap,driver=driver,log=log)
+    driver.patrol_observe=lambda state,center:verified_nearby_creature_details(
+        state,pid=pid,center=center,radius=80)
     from wotlkbuddy.combat.mob_roles import realm_names
     driver.awareness.names.update(realm_names())
     # This ID was observed from this character's spellbook in this session.

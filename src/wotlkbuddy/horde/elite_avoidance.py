@@ -3,6 +3,7 @@ from math import hypot
 from time import monotonic
 
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.horde.realm_patrols import ALWAYS_AVOID
 
 PATROL_CLEARANCE=50.
 PATROL_MEMORY_SECONDS=600.
@@ -14,7 +15,8 @@ def unwinnable_enemy(player,mob):
     """Use observed level, classification and current HP; no entry blacklist."""
     level=getattr(mob,'level',None)
     health=getattr(mob,'health',None)
-    return (str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
+    return (getattr(mob,'entry',getattr(mob,'entry_id',None)) in ALWAYS_AVOID
+            or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
             or isinstance(level,int) and (level<0 or level>player.level+1)
             or isinstance(health,(int,float)) and health>3*player.max_health)
 
@@ -25,7 +27,7 @@ def hard_pack_rejection(plan,player):
 
 def patrol_relevant(player,mob,origin):
     return (unwinnable_enemy(player,mob) and abs(mob.position.z-origin.z)<=8
-            and mob.position.distance_to(origin)<=65)
+            and mob.position.distance_to(origin)<=80)
 
 
 def remember_patrol(driver, guid, position, map_id=None, *, now=monotonic):
@@ -58,27 +60,35 @@ def remembered_patrols(driver,map_id=None,*,now=monotonic):
 
 
 def patrol_path_clear(path,patrols,*,radius=PATROL_CLEARANCE):
-    """A 50y XY exclusion; only outward movement is allowed from inside."""
-    from wotlkbuddy.horde.threat_scan import distance_to_corridor
+    """XY union exclusion, including the swept path between waypoints."""
+    from wotlkbuddy.horde.relay_routes import distance_xy
     if not path:
         return False
-    for pos in patrols:
-        previous=hypot(pos.x-path[0].x,pos.y-path[0].y)
-        escaped=previous>=radius
-        for a,b in zip(path,path[1:]):
-            closest=distance_to_corridor(pos,a,(b,))
-            final=hypot(pos.x-b.x,pos.y-b.y)
-            if escaped:
-                if closest<radius:
-                    return False
-            elif closest<previous-.25 or final<previous-.25:
+    if not patrols:
+        return True
+    def clearance(p):
+        return min(hypot(p.x-h.x,p.y-h.y) for h in patrols)
+    start=previous=clearance(path[0])
+    escaped=start>=radius
+    for a,b in zip(path,path[1:]):
+        if escaped:
+            if any(distance_xy(h,a,b)<radius for h in patrols):
                 return False
-            if final>=radius:
-                escaped=True
-            previous=final
-        if not escaped and previous<=hypot(pos.x-path[0].x,pos.y-path[0].y)+.25:
-            return False
-    return True
+        else:
+            # Inside overlapping circles, increase distance to the union,
+            # rather than demanding movement away from every waypoint.
+            steps=max(1,int(hypot(b.x-a.x,b.y-a.y)/2)+1)
+            for k in range(1,steps+1):
+                t=k/steps
+                from wotlkbuddy.game.types import Vec3
+                d=clearance(Vec3(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z))
+                if d<min(previous,radius)-.25:
+                    return False
+                if escaped and d<radius:
+                    return False
+                escaped=escaped or d>=radius
+                previous=d
+    return escaped or previous>start+.25
 
 
 def route_closes_on_patrol(position,origin,path):
@@ -117,3 +127,31 @@ def reject_selected_threat(state,driver,target_position,origin,path,log,*,map_id
         remember_patrol(driver,getattr(state.player,'target_guid',None) or target.entry_id,point,map_id)
     log(f'Avoiding unwinnable selected enemy {target.entry_id}: level {target.level}, HP {target.health}')
     raise LiveControlError('Unsafe encounter: rare/elite or stronger selected enemy; detour or defer')
+
+
+def route_patrols(driver,map_id):
+    geometry=getattr(driver,'realm_patrol_geometry',None)
+    static=geometry.get(map_id,()) if isinstance(geometry,dict) else ()
+    return tuple(dict.fromkeys((*static,*remembered_patrols(driver,map_id))))
+
+
+def observe_dangerous_patrols(driver,state,where,mobs):
+    """Remember distant hazards from the read-only census before target selection."""
+    from wotlkbuddy.live.world_position import passive_creature, observed_race_token
+    found=False
+    for mob in mobs:
+        if (mob.entry in ALWAYS_AVOID or not passive_creature(
+                mob,race_token=observed_race_token(state))) and patrol_relevant(
+                    state.player,mob,where.position):
+            remember_patrol(driver,mob.guid,mob.position,where.map_id)
+            found=True
+    return found
+
+
+def gate_realm_route(driver,state,player_position,path_ahead):
+    wide=getattr(driver,'patrol_observe',None)
+    if callable(wide):
+        observe_dangerous_patrols(driver,state,player_position,wide(state,player_position.position))
+    if not patrol_path_clear((player_position.position,*path_ahead),
+                            route_patrols(driver,player_position.map_id)):
+        raise LiveControlError('Unsafe encounter: route enters known realm elite patrol; fresh detour route required')

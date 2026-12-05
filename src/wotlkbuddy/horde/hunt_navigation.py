@@ -89,8 +89,8 @@ def preserved_route_interrupted(report):
 
 
 def verify_patrol_clearance(legs,driver,map_id):
-    from wotlkbuddy.horde.elite_avoidance import remembered_patrols,patrol_path_clear
-    if not patrol_path_clear(legs,remembered_patrols(driver,map_id)):
+    from wotlkbuddy.horde.elite_avoidance import route_patrols,patrol_path_clear
+    if not patrol_path_clear(legs,route_patrols(driver,map_id)):
         raise LiveControlError('Unsafe encounter: remembered elite patrol near route; detour or defer')
 
 
@@ -99,6 +99,65 @@ def announce_hunt_route(legs,driver,map_id,log,height_replans,height_limit,camp_
     log(f'Detour approaching target location via {len(legs)-1} longer legs'
         + (f' (height replan {height_replans}; progress-based)' if camp_transit and height_replans
            else f' (height replan {height_replans}/{height_limit})' if height_replans else ''))
+
+
+def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
+                   precise,last_partial_gap,nav,driver,capture,guard,log):
+    path = approach_path if approach_path is not None else nav.find_path(world.map_id, world.position, dest)
+    try:
+        if camp_transit:
+            legs, last_partial_gap = camp_transit_legs(
+                path, world.position, dest, last_partial_gap,
+                validate_nav_path, log,
+                max_step=5.0 if precise else 18.0)
+        else:
+            legs = validate_nav_path(
+                path, world.position, dest, max_step=5.0 if precise else 18.0,
+                max_distance=800)
+    except LiveControlError as exc:
+        if preserve_approach or not any(word in str(exc).lower() for word in
+                ('partial path','navmesh','mesh gap','vertical transport')):
+            raise
+        from wotlkbuddy.horde.hunt_routes import detour_around_encounters
+        from wotlkbuddy.horde.elite_avoidance import route_patrols
+        log('Direct mesh route incomplete; searching connected alternate relays before deferring')
+        def terrain_guard():
+            current=capture()
+            guard(current)
+            if current.player.in_combat:
+                raise LiveControlError('Unsafe encounter: combat began during terrain planning')
+        legs=detour_around_encounters(nav,world.map_id,world.position,dest,(),
+            patrol_hazards=route_patrols(driver,world.map_id),guard=terrain_guard,
+            log=log,max_distance=6000 if camp_transit else 800)
+        if legs is None:
+            raise exc
+        last_partial_gap=None
+    from wotlkbuddy.horde.elite_avoidance import route_patrols,patrol_path_clear
+    patrols=route_patrols(driver,world.map_id)
+    if patrols and not patrol_path_clear(legs,patrols) and not preserve_approach:
+        from wotlkbuddy.horde.hunt_routes import detour_around_encounters
+        # Detour the entire current validated segment, including blockers
+        # not yet visible from the starting position.
+        def planning_guard():
+            current=capture()
+            guard(current)
+            if current.player.in_combat:
+                raise LiveControlError('Unsafe encounter: combat began during patrol detour')
+        bypass=detour_around_encounters(nav,world.map_id,world.position,legs[-1],(),
+            patrol_hazards=patrols,guard=planning_guard,log=log,
+            max_distance=6000 if camp_transit else 800)
+        if bypass is None:
+            raise EncounterRouteUnavailable('Unsafe encounter: no verified bypass of realm elite patrol')
+        legs=bypass
+    if camp_transit:
+        from wotlkbuddy.horde.return_turnin import delivery_legs
+        segments=delivery_legs(legs)
+        if not segments:
+            raise LiveControlError('No complete verified route to distant quest camp')
+        legs=segments[0]
+        log(f'Distant camp transit: first of {len(segments)} validated segments; '
+            f'final camp XYZ ({dest.x:.2f},{dest.y:.2f},{dest.z:.2f})')
+    return legs,last_partial_gap
 
 
 def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approach_path=None, preserve_approach=False,
@@ -131,25 +190,9 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
         remaining_xy = hypot(world.x-dest.x, world.y-dest.y)
         if verified_arrival(world,dest,remaining_xy,precise):
             return s
-        path = approach_path if approach_path is not None else nav.find_path(world.map_id, world.position, dest)
-        approach_path = None
-        if camp_transit:
-            legs, last_partial_gap = camp_transit_legs(
-                path, world.position, dest, last_partial_gap,
-                validate_nav_path, log,
-                max_step=5.0 if precise else 18.0)
-        else:
-            legs = validate_nav_path(
-                path, world.position, dest, max_step=5.0 if precise else 18.0,
-                max_distance=800)
-        if camp_transit:
-            from wotlkbuddy.horde.return_turnin import delivery_legs
-            segments=delivery_legs(legs)
-            if not segments:
-                raise LiveControlError('No complete verified route to distant quest camp')
-            legs=segments[0]
-            log(f'Distant camp transit: first of {len(segments)} validated segments; '
-                f'final camp XYZ ({dest.x:.2f},{dest.y:.2f},{dest.z:.2f})')
+        legs,last_partial_gap=plan_hunt_legs(world,dest,approach_path,preserve_approach,
+            camp_transit,precise,last_partial_gap,nav,driver,capture,guard,log)
+        approach_path=None
         announce_hunt_route(legs,driver,world.map_id,log,height_replans,height_limit,camp_transit)
         # A long prevalidated escape corridor is transit, not a final precision approach.
         smooth_corridor = not preserve_approach and (not precise or (len(legs) >= 4 and remaining_xy >= 15))

@@ -280,10 +280,10 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
         short=ordinary_objective_deferral(record)
         # Stay in the current camp if there is no other ready nearby objective.
         # A temporary obstruction must never turn a 30y task into a 2km trip.
-        if short and remaining<=120 and distance<=250:
+        if short and distance<=250:
             return (base[0],True,expires,*base[1:])
-        if short and remaining<=120 and distance<=800:
-            return (locality_band(distance+7.*remaining),True,expires,*base[1:])
+        if short and distance<=800:
+            return (locality_band(distance+7.*min(120.,remaining)),True,expires,*base[1:])
         return (5,True,expires,*base[1:])
     return ranked
 

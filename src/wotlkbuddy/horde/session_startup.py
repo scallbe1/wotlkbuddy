@@ -100,6 +100,8 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     from wotlkbuddy.horde.combat_awareness import bind_combat_awareness, validate_linked_memory
     validate_linked_memory(driver,first,world.map_id)
     bind_combat_awareness(driver,pid=pid,cap=cap,log=log)
+    from wotlkbuddy.horde.realm_patrols import bind_realm_patrols
+    bind_realm_patrols(driver,getattr(args,'spawns_db',None),log)
     if first.player.in_combat:
         first = driver.on_aggro(first)
     if first.player.in_combat:
@@ -118,7 +120,10 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     from wotlkbuddy.horde.encounter import survey_pull
     from wotlkbuddy.live.world_position import fast_travel_observation
     from wotlkbuddy.horde.vendor_egress import remember_travel_observer
-    driver.fast_travel_observe=remember_travel_observer(driver,lambda state,radius:fast_travel_observation(state,pid=pid,radius=radius))
+    from wotlkbuddy.horde.elite_avoidance import observe_dangerous_patrols
+    driver.fast_travel_observe=remember_travel_observer(driver,lambda state,radius:fast_travel_observation(
+        state,pid=pid,radius=radius,patrol_observer=lambda where,mobs:
+        observe_dangerous_patrols(driver,state,where,mobs)))
     driver.assess_pull = lambda snapshot, entries=(): survey_pull(
         initial=snapshot,capture=cap,driver=driver,
         player_position=lambda s: verified_live_position(s,pid=pid)[1],

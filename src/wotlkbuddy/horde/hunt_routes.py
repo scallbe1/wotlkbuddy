@@ -255,4 +255,7 @@ def detour_around_encounters(nav,map_id,origin,destination,hazards,*,
         length,path,point=min(ranked,key=lambda item:item[0])
         log(f'Pack detour verified via ({point.x:.1f},{point.y:.1f},{point.z:.1f}); {length:.1f}y route')
         return path
-    return None
+    from wotlkbuddy.horde.relay_routes import multi_relay_route
+    return multi_relay_route(nav,map_id,origin,destination,hazards,patrol_hazards,
+        direct,route,acceptable,guard,max_distance,log)
+
