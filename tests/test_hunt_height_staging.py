@@ -43,11 +43,12 @@ def test_exhausted_height_search_is_retryable_not_fatal():
             rest=Mock(),sleep=Mock(),unhittable_guids=set(),unhittable_positions=[],log=Mock())
 
 
-def test_connected_floor_approach_precedes_encounter_assessment():
+@pytest.mark.parametrize('height_delta',[24.,7.7])
+def test_connected_floor_approach_precedes_encounter_assessment(height_delta):
     from wotlkbuddy.horde.hunt_engagement import prepare_engagement
     origin=Vec3(0,0,84)
-    target=Vec3(24,0,60)
-    path=[origin,Vec3(8,0,80),Vec3(16,0,70),target]
+    target=Vec3(36,0,84-height_delta)
+    path=[origin,Vec3(8,0,84-height_delta/6),Vec3(16,0,84-height_delta/2),target]
     where=NS(position=origin,z=84,map_id=0)
     state=NS(player=NS(in_combat=False,target_guid='boss'),
         combat_target=NS(entry_id=1658,attackable=True,dead=False,fireball_in_range=True))

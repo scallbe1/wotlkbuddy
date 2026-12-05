@@ -180,7 +180,7 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                        navigate, capture, guard, clear_remaining_aggro, fresh, now, log,
                        nav=None, reposition=None):
     """Return attack, retry, or search, preserving the original target and route policy."""
-    from wotlkbuddy.horde.hunt_height_staging import target_height_reachable
+    from wotlkbuddy.horde.hunt_height_staging import target_height_reachable,FLOOR_APPROACH_HEIGHT
     t = s.combat_target
     if (not routes.force_spawn_search and t and t.entry_id in allowed_sources and t.attackable
             and not t.dead and
@@ -194,7 +194,7 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
         if getattr(driver,'awareness',None) is not None and corpse_xyz is not None:
             _,where=world_position(s)
             dz=corpse_xyz.z-where.z
-            if not s.player.in_combat and abs(dz)>8:
+            if not s.player.in_combat and abs(dz)>FLOOR_APPROACH_HEIGHT:
                 s,action=advance_to_target_floor(s,where,corpse_xyz,nav=nav,navigate=navigate,
                     driver=driver,world_position=world_position,capture=capture,guard=guard,
                     clear_remaining_aggro=clear_remaining_aggro,fresh=fresh,log=log)
@@ -281,8 +281,8 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     log(f'Target skipped: cannot verify final firing position: {exc}')
                     driver.chat('/cleartarget')
                     return fresh(s), expected, corpse_xyz, 'search'
-                if not target_height_reachable(nav,where,latest):
-                    log(f'Target approach blocked before cast: height {latest.z-where.z:+.1f}y, no connected route')
+                if abs(latest.z-where.position.z)>FLOOR_APPROACH_HEIGHT or not target_height_reachable(nav,where,latest):
+                    log(f'Target approach blocked before cast: height {latest.z-where.z:+.1f}y, firing floor not verified')
                     driver.chat('/cleartarget')
                     return fresh(s), expected, corpse_xyz, 'search'
             return s, expected, corpse_xyz, 'attack'

@@ -8,7 +8,7 @@ from wotlkbuddy.horde.threat_scan import (
 from wotlkbuddy.horde.sustain import maintain_mage_supplies
 from wotlkbuddy.live.codec import (
     CombatTarget, MageBuffState, MageSupplies, parse_payload)
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.world_position import WorldPosition
 from test_horde_combat_v019 import snap
 from test_live_world_travel import SimGame
@@ -133,6 +133,53 @@ class SupplyTests(unittest.TestCase):
         game=FakeSupplies(food_learnt=False)
         game.run()
         self.assertNotIn('/cast Conjure Food',game.commands)
+
+
+class DelayedWater(FakeSupplies):
+    def __init__(self,mode):
+        super().__init__(food_learnt=False)
+        self.water=5
+        self.mana=81
+        self.mode=mode
+        self.use_seq=None
+
+    def chat(self,command):
+        self.commands.append(command)
+        if command=='/use 0 1':
+            self.use_seq=self.seq
+
+    def capture(self):
+        if self.use_seq is not None and self.seq-self.use_seq>=4:
+            if self.mode=='delayed':
+                self.water=4
+                self.mana=96
+            elif self.mode=='natural':
+                self.mana=96
+        return super().capture()
+
+
+class WaterConfirmationTests(unittest.TestCase):
+    def test_delayed_bag_decrement_does_not_interrupt_quest(self):
+        game=DelayedWater('delayed')
+        state=maintain_mage_supplies(capture=game.capture,driver=game,sleep=game.sleep,
+            mana_goal=.95,health_goal=0,restock=False)
+        self.assertGreaterEqual(state.resources.mana,95)
+        self.assertEqual(game.commands,['/use 0 1'])
+
+    def test_natural_regen_can_satisfy_goal_without_duplicate_use(self):
+        game=DelayedWater('natural')
+        state=maintain_mage_supplies(capture=game.capture,driver=game,sleep=game.sleep,
+            mana_goal=.95,health_goal=0,restock=False)
+        self.assertGreaterEqual(state.resources.mana,95)
+        self.assertEqual(game.commands,['/use 0 1'])
+
+    def test_unconfirmed_consumption_without_resource_recovery_remains_bounded(self):
+        game=DelayedWater('never')
+        with self.assertRaisesRegex(SupplyInterrupted,'refusing additional /use'):
+            maintain_mage_supplies(capture=game.capture,driver=game,sleep=game.sleep,
+                mana_goal=.95,health_goal=0,restock=False)
+        self.assertEqual(game.commands,['/use 0 1'])
+        self.assertLess(game.seq,100)
 
 
 class FakeThreat:
