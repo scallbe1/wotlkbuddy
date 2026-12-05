@@ -302,3 +302,19 @@ def test_walled_back_bandages_through_the_flank_at_critical_health():
     assert '/use [target=player] 0 14' in a.commands
     assert a.y>0 and a.x==0
     assert a.commands[-1]=='/stopcasting'
+
+
+def test_actual_backward_collision_replans_to_clear_flank():
+    a=WallArena(back_clear=True,hp=35)
+    original=a.key_up
+    def release(key):
+        if key==_MOVEMENT_SCANCODES['backward']:
+            a.commands.append(('up',key))  # Mesh clear, actual wall collision.
+        else:
+            original(key)
+    a.key_up=release
+    a.run()
+    assert ('down',_MOVEMENT_SCANCODES['backward']) in a.commands
+    assert ('down',_MOVEMENT_SCANCODES['strafe-left']) in a.commands
+    assert a.x==0 and a.y>0 and a.used
+    assert a.commands.count(('down',_MOVEMENT_SCANCODES['backward']))==1

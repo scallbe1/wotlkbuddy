@@ -22,9 +22,23 @@ from wotlkbuddy.live.world_position import WorldPosition, WorldPositionError
 
 
 def entrance_scan_scope(driver, path_ahead, detection_yards, corridor_yards):
-    """Clear the immediate walking corridor, not the entire tower from outside."""
+    """Scan the connected approach, not just the next walking waypoint."""
     if isinstance(getattr(driver,'entrance_approach_guid',None),str) and path_ahead:
-        return path_ahead[:1], min(detection_yards,15.), min(corridor_yards,8.)
+        planned=getattr(driver,'entrance_guard_path',())
+        # The movement command remains bounded to its own stage. Only extend
+        # observation along the remaining verified mesh, never a straight line
+        # through the ceiling toward the objective.
+        ahead=list(path_ahead)
+        if isinstance(planned,tuple) and planned:
+            index=min(range(len(planned)),key=lambda i:planned[i].distance_to(ahead[-1]))
+            if planned[index].distance_to(ahead[-1])<=1.:
+                distance=0.
+                for point in planned[index+1:]:
+                    distance+=ahead[-1].distance_to(point)
+                    if distance>detection_yards:
+                        break
+                    ahead.append(point)
+        return tuple(ahead), detection_yards, corridor_yards
     if getattr(driver,'objective_clearance_active',False) is True and path_ahead:
         return path_ahead[:1], min(detection_yards,20.), min(corridor_yards,10.)
     return path_ahead,detection_yards,corridor_yards
@@ -55,7 +69,9 @@ def entrance_guard_order(driver,candidates,enemies,origin,path):
                     along=progress+t*length
                 progress+=length
                 start=end
-        return row[1]==goal,along,row[0]
+        # Prefer a ranged opening on an accessible guard, not the boss across
+        # floors or the nearest body already in melee range.
+        return row[1]==goal, (0,abs(row[0]-32.)) if row[0]>=20 else (1,along),along
     return sorted(candidates,key=rank)
 
 
@@ -391,6 +407,19 @@ def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead)
         raise LiveControlError('Unsafe encounter: route closes into unverified caster aggro range; seek a verified firing approach')
 
 
+def require_safe_entrance_step(driver,enemies,origin,path,log):
+    """No uncast pack may turn a checked forward leg into a face pull."""
+    if not isinstance(getattr(driver,'entrance_approach_guid',None),str) or not path:
+        return
+    end=path[0]
+    exposed=[m for m in enemies if abs(m.position.z-end.z)<=5
+             and m.position.distance_to(end)<=16
+             and m.position.distance_to(end)<m.position.distance_to(origin)+1]
+    if len(exposed)>=3:
+        log(f'Entrance guard clearance: {len(exposed)} hostiles near next step; holding for a fresh ranged-pull scan')
+        raise TargetInterrupted('Entrance guard clearance: fresh Detour replan required before entering pack')
+
+
 def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,pack_positions,log,weak):
     distance,guid,entry=candidates[0]
     try:
@@ -559,7 +588,11 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
         if safe_departure(driver,origin,path_ahead,enemies,unknown):
             log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
             return state,enemies,unknown,[],[],[],True
-        candidates,behind,points=spatial_corridor_candidates(enemies,origin,path_ahead,
+        goal=getattr(driver,'entrance_approach_guid',None)
+        pullable=tuple(e for e in enemies if not isinstance(goal,str) or
+                       (abs(e.position.z-origin.z)<=8 and
+                        (e.guid!=goal or abs(e.position.z-origin.z)<=4)))
+        candidates,behind,points=spatial_corridor_candidates(pullable,origin,path_ahead,
             blocked=blocked,detection_yards=detection_yards,corridor_yards=corridor_yards,
             direct_path_clear=direct_path_clear,log=log)
         pack=corridor_pack(enemies,points,origin)
@@ -610,6 +643,22 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
         if where.map_id!=position.map_id or where.position.distance_to(origin)>.75:
             raise LiveControlError('Unsafe encounter: independent pull window changed; reobserve')
     return state,enemies,unknown,candidates,behind,points,False
+
+
+def verified_corridor_position(state,driver,guid,entry,where,path,detection,corridor,locate,clear,log):
+    """Revalidate live position against the same scope used in discovery."""
+    actual=locate(state)
+    origin=where.position
+    measured=origin.distance_to(actual)
+    height_limit=8 if isinstance(getattr(driver,'entrance_approach_guid',None),str) else 6
+    if (measured>detection or abs(actual.z-origin.z)>height_limit or
+            beyond_corridor(entry,actual,origin,path,corridor)):
+        log(f'Scanned hostile {guid} moved outside the verified '
+            'travel corridor; deferring pull and continuing Detour')
+        return None
+    if not corridor_geometry_clear(clear,origin,actual,guid,log):
+        return None
+    return measured
 
 
 def scan_and_clear_hostiles(
@@ -765,6 +814,7 @@ def scan_and_clear_hostiles(
         detection_yards=detection_yards)
     if not candidates:
         if awareness is not None:
+            require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
             reject_blocked_caster_route(driver,enemies,blocked_nearby,player_position.position,path_ahead)
         if weak and blocked_nearby:
             log('Weaker corridor pack behind geometry: advancing on verified route; defense armed')
@@ -788,6 +838,8 @@ def scan_and_clear_hostiles(
     state,chosen_guid,chosen_entry=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,
         fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak)
     if chosen_guid is None:
+        if awareness is not None:
+            require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
         return finish(state)
     if state.player.in_combat:
         return defend(state)
@@ -800,28 +852,17 @@ def scan_and_clear_hostiles(
         return finish(state)
     if not verified_ranged_target(target,chosen_entry):
         if weak:
+            if awareness is not None:
+                require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
             log('Weaker corridor pack: no verified cast yet; advancing with reactive defense')
             return finish(state)
         raise LiveControlError('Preemptive target lost exact hostility/range verification')
-    actual=target_position(state)
-    measured=player_position.position.distance_to(actual)
-    if (measured>detection_yards or abs(actual.z-player_position.z)>6 or
-            beyond_corridor(chosen_entry,actual,player_position.position,
-                            path_ahead,corridor_yards)):
-        # Dynamic mobs can walk between the first corridor observation and
-        # exact GUID reacquisition. A stale candidate isn't a navigation
-        # failure: stop this pull and let Detour continue; rostered mobs
-        # still covering the route were kept by beyond_corridor instead.
-        log(f'Scanned hostile {chosen_guid} moved outside the verified '
-            'travel corridor; deferring pull and continuing Detour')
-        if state.player.in_combat:
-            return defend(state)
-        if state.player.target_guid:
-            driver.chat('/cleartarget')
-            state=fresh(state)
-        return finish(state)
-    if not corridor_geometry_clear(direct_path_clear,player_position.position,actual,chosen_guid,log):
-        if state.player.target_guid:
+    measured=verified_corridor_position(state,driver,chosen_guid,chosen_entry,
+        player_position,path_ahead,detection_yards,corridor_yards,target_position,direct_path_clear,log)
+    if measured is None:
+        if awareness is not None:
+            require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
+        if state.player.target_guid and not state.player.in_combat:
             driver.chat('/cleartarget')
             state=fresh(state)
         return finish(state)

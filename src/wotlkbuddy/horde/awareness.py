@@ -215,12 +215,19 @@ def hover_acquire_guard(awareness,state,guid,entry):
     if not callable(orbit):
         return state
     first=locate(state)
-    for delta in (0,80,-160,80):
+    tilt=getattr(mouse,'tilt_view',None)
+    views=[(orbit,0)]
+    if callable(tilt):
+        # Indoor ramps need vertical viewing angles as well as yaw.
+        # Try both pitches, restoring the starting pitch on total failure.
+        views.extend(((tilt,65),(tilt,-100),(tilt,35)))
+    views.extend(((orbit,80),(orbit,-160),(orbit,80)))
+    for adjust,delta in views:
         awareness._guard(state,state.player.guid)
         if state.player.in_combat or getattr(state,'spell_targeting',False):
             return state
         if delta:
-            orbit(delta)
+            adjust(delta)
             state=awareness._fresh(state)
             where=locate(state)
             turn=abs((where.facing_rad-first.facing_rad+pi)%(2*pi)-pi)
@@ -229,7 +236,10 @@ def hover_acquire_guard(awareness,state,guid,entry):
                 raise TargetInterrupted('Camera view change displaced character; fresh Detour replan required')
             if state.player.in_combat:
                 return state
-        for x,y in ((.50,.56),(.43,.61),(.57,.61),(.34,.50),(.66,.50)):
+        points=((.50,.56),(.43,.61),(.57,.61),(.34,.50),(.66,.50))
+        if callable(tilt):
+            points+=((.50,.35),(.50,.45),(.50,.72))
+        for x,y in points:
             mouse.move(x,y)
             state=awareness._fresh(state)
             if state.player.in_combat or getattr(state,'spell_targeting',False):

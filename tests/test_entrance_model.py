@@ -269,3 +269,35 @@ def test_entrance_search_rejects_lethal_shortest_and_retained_paths():
     assert path_avoids_pack(path,(failed,),radius=8)
     assert len(path)>2
     assert any('recorded fatal approach' in line for line in logs)
+
+
+def test_entrance_scan_keeps_full_ranged_budget_and_connected_suffix():
+    from wotlkbuddy.horde.threat_scan import entrance_scan_scope, entrance_guard_order
+    origin=Vec3(0,0,0)
+    stage=Vec3(7,0,0)
+    bend=Vec3(7,10,-2)
+    distant=Vec3(7,29,-4)
+    driver=NS(entrance_approach_guid='boss',
+              entrance_guard_path=(origin,stage,bend,distant))
+    path,radius,corridor=entrance_scan_scope(driver,(stage,),35.,12.)
+    assert path==(stage,bend,distant)
+    assert (radius,corridor)==(35.,12.)
+    guards=(NS(guid='near',position=stage),NS(guid='far',position=distant),
+            NS(guid='boss',position=Vec3(7,30,-7)))
+    rows=[(7,'near',1),(30,'far',2),(32,'boss',3)]
+    assert [r[1] for r in entrance_guard_order(driver,rows,guards,origin,path)]==['far','near','boss']
+
+
+def test_entrance_never_walks_into_four_unpulled_guards():
+    from wotlkbuddy.horde.threat_scan import require_safe_entrance_step
+    from wotlkbuddy.live.control import TargetInterrupted
+    import pytest
+    origin=Vec3(0,0,0)
+    path=(Vec3(7,0,-1),)
+    guards=tuple(NS(position=Vec3(15,i,-1)) for i in range(4))
+    driver=NS(entrance_approach_guid='boss')
+    with pytest.raises(TargetInterrupted,match='fresh Detour replan'):
+        require_safe_entrance_step(driver,guards,origin,path,lambda _:None)
+    # Objects on the unrelated floor must not block the descent.
+    require_safe_entrance_step(driver,tuple(NS(position=Vec3(15,i,-15))
+        for i in range(4)),origin,path,lambda _:None)

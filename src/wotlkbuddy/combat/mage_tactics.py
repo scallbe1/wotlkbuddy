@@ -42,13 +42,14 @@ def nova_ready(state, driver):
 KITE_SPACING = 6.
 RECOVERY_SPACING = 9.
 BACKPEDAL_SPEED = 4.5
+STRAFE_SPEED = 7.
 
 
 def retreat_duration(distance,spacing=KITE_SPACING):
     return max(.35,min(1.,(spacing-distance+.4)/BACKPEDAL_SPEED))
 
 
-def retreat_geometry(state,driver,*,initial=False):
+def retreat_geometry(state,driver,*,initial=False,excluded=()):
     """Return measured origin/target/key for the first clear short retreat step."""
     position=getattr(driver,'combat_position',None)
     awareness=getattr(driver,'awareness',None)
@@ -84,15 +85,18 @@ def retreat_geometry(state,driver,*,initial=False):
         spacing=RECOVERY_SPACING if needs_first_aid(state) else KITE_SPACING
         step=BACKPEDAL_SPEED*retreat_duration(origin.distance_to(target),spacing)+.4
         back=Vec3(origin.x-step*fx,origin.y-step*fy,origin.z)
-        if not retreat_separates_group(state,driver,origin,back,enemies,unknown):
+        back_separates=retreat_separates_group(state,driver,origin,back,enemies,unknown)
+        if initial and not back_separates:
             return None
-        if clear(origin,back):
+        if back_separates and 'backward' not in excluded and clear(origin,back):
             return where,target,'backward'
         # Straight back is walled: a flank step may still separate. A crowd in
         # the retreat line already vetoed above; this is terrain, not company.
         for key,ux,uy in (('strafe-left',-fy,fx),('strafe-right',fy,-fx)):
-            dest=Vec3(origin.x+step*ux,origin.y+step*uy,origin.z)
-            if retreat_separates_group(state,driver,origin,dest,enemies,unknown) and clear(origin,dest):
+            flank_step=STRAFE_SPEED*retreat_duration(origin.distance_to(target),spacing)+.4
+            dest=Vec3(origin.x+flank_step*ux,origin.y+flank_step*uy,origin.z)
+            if (key not in excluded and dest.distance_to(target)>origin.distance_to(target)+.25
+                    and retreat_separates_group(state,driver,origin,dest,enemies,unknown) and clear(origin,dest)):
                 return where,target,key
         return None
     except (OSError,ValueError,RuntimeError,TimeoutError):
@@ -223,13 +227,15 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     entry=state.combat_target.entry_id
     recovering=needs_first_aid(state)
     spacing=RECOVERY_SPACING if recovering else KITE_SPACING
-    for _ in range(2 if recovering else 1):
+    failed=set()
+    successful=0
+    for _ in range(4):
         if not same_rooted_target(state,owner,target_guid,entry,driver):
             return state
-        geometry=retreat_geometry(state,driver)
+        geometry=retreat_geometry(state,driver,excluded=failed)
         if geometry is None:
             log('Frost retreat skipped: no verified retreat direction')
-            return state
+            break
         where,target,key=geometry
         distance=where.position.distance_to(target)
         if distance>=spacing:
@@ -241,12 +247,20 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             return state
         after=driver.combat_position(state)
         separation=after.position.distance_to(target)
+        moved=after.position.distance_to(where.position)
+        speed=BACKPEDAL_SPEED if key=='backward' else STRAFE_SPEED
         if (after.map_id!=where.map_id or abs(after.z-where.z)>1
-                or not .3<=after.position.distance_to(where.position)<=BACKPEDAL_SPEED*duration+1.
-                or separation<=distance+.25):
-            log('Frost retreat stopped: movement or separation not confirmed')
+                or moved>speed*duration+1.):
+            log('Frost retreat stopped: unexpected measured displacement')
             return state
+        if moved<.3 or separation<=distance+.25:
+            failed.add(key)
+            log(f'Frost retreat {key}: movement or separation not confirmed; checking another direction')
+            continue
+        successful+=1
         log(f'Frost retreat: verified separation {distance:.1f}->{separation:.1f}y')
+        if separation>=(7. if recovering else spacing) or successful>=2:
+            break
     if recovering:
         def valid(s):
             if (not same_rooted_target(s,owner,target_guid,entry,driver)

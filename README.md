@@ -10,6 +10,13 @@ Level a character from 1 to 80, maximizing XP per hour through questing.
 
 The current scheduler ranks quests by level, progress and geography. Measured XP/hour optimization and a complete unattended 1–80 run remain development goals.
 
+Indoor objective approaches retain the tracked XYZ without repeatedly selecting targets on
+another floor. Guard scans use the configured ranged budget and the connected mesh
+ahead; exact-GUID camera acquisition can vary both pitch and yaw without steering
+the character. A confirmed Frost Nova permits bounded measured retreat pulses,
+including a fresh flank check after an actual backpedal collision. Bandaging still
+requires verified separation and uninterrupted recovery.
+
 ## Activity priorities
 
 Combat and recovery interrupt other activities. Training, maintenance and quest discovery are scheduled between objectives and turn-ins.
