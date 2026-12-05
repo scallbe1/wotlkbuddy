@@ -4,6 +4,7 @@ from wotlkbuddy.combat.frost_kite import frost_kite
 from wotlkbuddy.combat.crowd_control import LinkedFight, CONTROL_RULES
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import ActionSpell
+from wotlkbuddy.live.control import _MOVEMENT_SCANCODES
 
 
 class Arena:
@@ -216,3 +217,88 @@ def test_single_enemy_at_full_health_does_not_waste_nova():
     a.state=state
     a.run()
     assert not a.commands
+
+
+class WallArena(Arena):
+    """Straight back is walled off; flanks carry the clearance.
+
+    Movement follows the held key and the recorded pulse duration, so the
+    existing displacement/separation verification applies unchanged.
+    """
+    def __init__(self, *, flank_clear=True, back_clear=False, hp=70):
+        super().__init__()
+        self.y=0.0
+        self.hp=hp
+        self.back_clear=back_clear
+        self.flank_clear=flank_clear
+        self.used=False
+        self.last_duration=.45
+        self.driver.direct_path_clear=self.path_clear
+        self.driver.keyboard=self
+        self.driver.chat=self.chat
+    def path_clear(self,start,end):
+        return self.back_clear if end.x<start.x else self.flank_clear
+    def chat(self,command):
+        self.commands.append(command)
+        if command.startswith('/use '):
+            self.used=True
+    def key_down(self,key):
+        assert self.rooted
+        self.commands.append(('down',key))
+    def key_up(self,key):
+        self.commands.append(('up',key))
+        move=4.5*self.last_duration*.9
+        if key==_MOVEMENT_SCANCODES['backward']:
+            self.x-=move
+        elif key==_MOVEMENT_SCANCODES['strafe-left']:
+            self.y+=move
+        elif key==_MOVEMENT_SCANCODES['strafe-right']:
+            self.y-=move
+    def sleep(self,duration):
+        self.last_duration=duration
+    def position(self,state):
+        return NS(position=Vec3(self.x,self.y,0),x=self.x,y=self.y,z=0,map_id=0,facing_rad=0)
+    def state(self):
+        s=super().state()
+        s.player.health=self.hp
+        s.recently_bandaged=False
+        s.mage_supplies=NS(bandage_bag=0,bandage_slot=14,bandage_item_id=2581,
+                           bandage_quantity=20)
+        return s
+    def run(self):
+        self.last_duration=.45
+        return frost_kite(self.state(),driver=self.driver,
+                          fresh=lambda s,*args:self.state(),log=lambda _:None,
+                          sleep=self.sleep,now=lambda:100)
+
+
+def test_walled_back_retreats_through_a_clear_flank():
+    a=WallArena()
+    a.run()
+    assert a.commands[0]=='nova'
+    assert ('down',_MOVEMENT_SCANCODES['strafe-left']) in a.commands
+    assert a.y>0 and a.x==0
+    assert not a.used
+
+
+def test_clear_backward_step_is_still_preferred():
+    a=WallArena(back_clear=True)
+    a.run()
+    assert ('down',_MOVEMENT_SCANCODES['backward']) in a.commands
+    assert a.x<0 and a.y==0
+
+
+def test_no_clear_direction_prevents_the_nova():
+    a=WallArena(flank_clear=False)
+    a.run()
+    assert not a.commands
+
+
+def test_walled_back_bandages_through_the_flank_at_critical_health():
+    a=WallArena(hp=35)
+    a.run()
+    assert a.commands[0]=='nova'
+    assert a.used
+    assert '/use [target=player] 0 14' in a.commands
+    assert a.y>0 and a.x==0
+    assert a.commands[-1]=='/stopcasting'

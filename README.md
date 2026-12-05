@@ -46,7 +46,9 @@ and each mob's role (healer or damage-dealer, from compiled realm data), and
 skips unsafe pulls. Fighting uses exact-GUID targeting, a Frostbolt opening
 and slow, Fireball filler, Fire Blast to execute, Polymorph on escorts with
 priority on healers and casters, and Frost Nova plus a short verified retreat
-when crowded. Emergency potions and bandages apply only under strict combat
+when crowded; the retreat step takes a measured flank around a wall when
+straight back is blocked (test-verified, awaiting live runs). Emergency
+potions and bandages apply only under strict combat
 conditions and await live validation; deliberate tactical retreat is not yet
 built.
 
