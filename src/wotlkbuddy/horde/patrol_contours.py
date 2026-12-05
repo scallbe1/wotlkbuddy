@@ -20,7 +20,7 @@ def exposure(path,static):
         mid=Vec3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2)
         gap=min(clearance(p,static) for p in (a,mid,b))
         length=a.distance_to(b)
-        cost+=length*(1+6*max(0.,(PATROL_CLEARANCE-gap)/PATROL_CLEARANCE)**2)
+        cost+=length*(1+3*max(0.,(PATROL_CLEARANCE-gap)/PATROL_CLEARANCE)**2)
     return cost
 
 
@@ -126,7 +126,7 @@ def contour_route(nav,map_id,origin,dest,static,live,*,guard,log,
             nodes[nxt]=point
             costs[nxt]=cost
             parents[nxt]=(key,edge)
-            heappush(queue,(cost+1.5*point.distance_to(dest),next(serial),nxt))
+            heappush(queue,(cost+(1.5 if strict else 3.)*point.distance_to(dest),next(serial),nxt))
     log(f'Patrol contour search exhausted {queries} local edges; no verified connection')
     return None
 
