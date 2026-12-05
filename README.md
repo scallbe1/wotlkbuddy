@@ -53,8 +53,9 @@ conditions and await live validation; deliberate tactical retreat is not yet
 built.
 
 **2. Corpse recovery.** Release spirit, locate the corpse from verified
-coordinates, navigate on the correct floor and reclaim it, avoiding unsafe
-resurrection spots where possible. A repeat death in the same area defers the
+coordinates, navigate to a reachable location within the 39-yard 3D reclaim
+radius (including safe ground above or below the corpse), and reclaim only after
+live readiness and local creature checks. A repeat death in the same area defers the
 responsible objectives or receivers for the rest of the session.
 
 **3. Readiness.** Eat and drink out of combat on safer ground, maintain

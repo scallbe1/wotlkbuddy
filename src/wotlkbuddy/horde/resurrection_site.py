@@ -1,14 +1,15 @@
 """Find secluded reclaim positions away from the original death location."""
-from math import atan2, cos, sin, pi, hypot, isfinite
+from math import atan2, cos, sin, pi, hypot, isfinite, sqrt
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 
-# WotLK corpse reclaim is approximately 40 yards. Keep a margin for navigation
-# drift, client/server range differences and Lua-derived corpse elevation.
+# AzerothCore CORPSE_RECLAIM_RADIUS is 39 yards in 3D. Plan slightly
+# inside it for movement drift; live retrieve readiness remains mandatory.
 MIN_OFFSET = 18.0
-MAX_OFFSET = 37.0
+MAX_OFFSET = 39.0
+TARGET_OFFSET = 37.5
 MIN_CLEARANCE = 26.0
 MAX_RECLAIM_THREATS = 0
 FALLBACK_CLEARANCE = 18.0
@@ -28,8 +29,7 @@ def nearby_threats(point, hazards):
 
 
 def in_reclaim_ring(point, corpse):
-    return (MIN_OFFSET <= point.distance_to(corpse) <= MAX_OFFSET and
-            abs(point.z-corpse.z) <= 8)
+    return MIN_OFFSET <= point.distance_to(corpse) <= MAX_OFFSET
 
 
 def local_reclaim_threats(nav, map_id, point, hazards):
@@ -234,15 +234,77 @@ def alternate_approach_path(nav, map_id, origin, corpse, *, failed_points=(), ex
     raise LiveControlError('No complete alternative corpse approach found from measured position')
 
 
+def reclaim_probe_positions(origin, corpse):
+    """Sample the 3D reclaim shell, with extra detail at the ghost's floor."""
+    heading = atan2(origin.y-corpse.y, origin.x-corpse.x)
+    heights = (0., -5., 5., -12., 12., -22., 22., -28., 28., -34., 34., -37., 37.)
+    current_dz = origin.z-corpse.z
+    # Retain the original inner-ring coverage on the body floor; at other
+    # elevations sample horizontal radii obtained from the sphere equation.
+    for dz in dict.fromkeys((current_dz, *heights)):
+        if abs(dz) >= MAX_OFFSET:
+            continue
+        radii = (TARGET_OFFSET, 35., 30., 24., 19.) if abs(dz)<=5 else (TARGET_OFFSET, 34.)
+        for radius in radii:
+            if abs(dz)>radius:
+                continue
+            horizontal = sqrt(radius*radius-dz*dz)
+            count = 12 if abs(dz)<=5 or dz==current_dz else 8
+            for i in range(count):
+                angle = heading+2*pi*i/count
+                yield Vec3(corpse.x+horizontal*cos(angle),
+                           corpse.y+horizontal*sin(angle),corpse.z+dz)
+
+
+def project_reclaim_probe(nav, map_id, desired):
+    """Do not accept a probe snapped to a different level of the crypt."""
+    try:
+        point = nav.nearest_point(map_id,desired)
+        if (point is not None and abs(point.z-desired.z)<=3.5 and
+                hypot(point.x-desired.x,point.y-desired.y)<=2.5):
+            return point
+    except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError,TypeError):
+        pass
+    return None
+
+
+def reclaim_route_samples(path, corpse):
+    """Keep route waypoints and interpolate crossings of the outer shell.
+
+    Interpolation stays on a validated Detour segment, never through a wall.
+    A path may enter the sphere on the surface before it descends to the body.
+    """
+    for a,b in zip(path,path[1:]):
+        yield a
+        if (a.distance_to(corpse)>TARGET_OFFSET) == (b.distance_to(corpse)>TARGET_OFFSET):
+            continue
+        outside,inside = (a,b) if a.distance_to(corpse)>TARGET_OFFSET else (b,a)
+        for _ in range(12):
+            mid=Vec3((inside.x+outside.x)/2,(inside.y+outside.y)/2,(inside.z+outside.z)/2)
+            if mid.distance_to(corpse)>TARGET_OFFSET:
+                outside=mid
+            else:
+                inside=mid
+        yield inside
+    if path:
+        yield path[-1]
+
+
+def reclaim_site_rank(point, origin, corpse, hazards, *, spawn_hints=(), threat_count=None):
+    """Prefer clear outer-ring positions, avoiding unnecessary floor changes."""
+    count = len(nearby_threats(point,hazards)) if threat_count is None else threat_count
+    return (count, -min(50.,clearance(point,hazards)), -min(35.,clearance(point,spawn_hints)),
+            point.distance_to(corpse)<34., origin.distance_to(point),
+            -point.distance_to(corpse))
+
+
 def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints=(),
                             route_points=(), scout=False):
     """Rank reachable outer-ring navmesh points; never fall back to the body."""
-    heading = atan2(origin.y-corpse.y, origin.x-corpse.x)
     points = []
     def add(point):
         if (point is not None and all(isfinite(v) for v in (point.x,point.y,point.z))
-                and MIN_OFFSET <= point.distance_to(corpse) <= MAX_OFFSET
-                and abs(point.z-corpse.z)<=8
+                and in_reclaim_ring(point,corpse)
                 and (scout or acceptable_site(point,corpse,hazards))
                 and not any(point.distance_to(other)<2 for other in points)):
             points.append(point)
@@ -251,34 +313,23 @@ def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints
     # including cave floors where nearest_point probes at corpse Z fail.
     for point in route_points:
         add(point)
-    for radius in (35., 30., 24., 19.):
-        for i in range(12):
-            angle = heading + 2*pi*i/12
-            for dz in (0., -5., 5.):
-                desired = Vec3(corpse.x+radius*cos(angle),
-                               corpse.y+radius*sin(angle),corpse.z+dz)
-                try:
-                    point = nav.nearest_point(map_id,desired)
-                except (OSError,RuntimeError,ValueError,TimeoutError):
-                    continue
-                if point is not None and hypot(point.x-desired.x,point.y-desired.y)<=2.5:
-                    add(point)
+    for desired in reclaim_probe_positions(origin,corpse):
+        add(project_reclaim_probe(nav,map_id,desired))
     # Static spawn positions include friendly, neutral and dead creatures.
     # Use them to rank sites, never as a veto on the ghost's travel.
-    points.sort(key=lambda p: (len(nearby_threats(p,hazards)),
-                               -min(50.,clearance(p,hazards)),
-                               -min(35.,clearance(p,spawn_hints)),
-                               origin.distance_to(p), -p.distance_to(corpse)))
+    points.sort(key=lambda p: reclaim_site_rank(p,origin,corpse,hazards,spawn_hints=spawn_hints))
     sites = []
     for point in points[:24]:
-        if origin.distance_to(point) <= 1.5:
+        if origin.distance_to(point) <= 1.5 and in_reclaim_ring(origin,corpse):
             sites.append((point, ()))
             continue
         try:
             raw = nav.find_path(map_id,origin,point)
-            if not raw or raw[-1].distance_to(point)>2:
+            if not raw or raw[0].distance_to(origin)>2.5 or raw[-1].distance_to(point)>2:
                 continue
             path = validate_nav_path(raw,origin,point,max_step=9)
+            if not in_reclaim_ring(path[-1],corpse):
+                continue
         except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
             continue
         sites.append((point,path))

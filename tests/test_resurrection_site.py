@@ -14,7 +14,7 @@ def test_selects_reachable_offset_away_from_hostile_spawns():
     assert sites
     for point,path in sites:
         assert acceptable_site(point,corpse,hazards)
-        assert 18<=point.distance_to(corpse)<=37
+        assert 18<=point.distance_to(corpse)<=39
         assert len(nearby_threats(point,hazards))==0
         assert path[-1].distance_to(point) <= 1e-9  # interpolation roundoff only
 
@@ -122,3 +122,68 @@ def test_rest_route_moves_away_from_single_enemy():
     path=plan_rest_site(nav,0,origin,(enemy,),route_hints=(Vec3(-20,0,0),))
     assert path
     assert path[-1].distance_to(enemy)>=20
+
+
+def test_reclaim_range_is_a_3d_sphere_not_a_same_floor_ring():
+    from wotlkbuddy.horde.resurrection_site import in_reclaim_ring
+    corpse=Vec3(0,0,0)
+    assert in_reclaim_ring(Vec3(25,0,28),corpse)
+    assert in_reclaim_ring(Vec3(25,0,-28),corpse)
+    assert not in_reclaim_ring(Vec3(30,0,28),corpse)
+    assert not in_reclaim_ring(Vec3(0,0,40),corpse)
+
+
+def test_search_finds_safe_upper_floor_when_body_floor_is_crowded():
+    corpse=Vec3(3043.,675.05,62.51)
+    origin=Vec3(3015.57,669.26,90.25)
+    surface=Vec3(3019.56,669.93,90.40)
+    nav=Mock()
+    # The only safe nearby terrain is on the upper floor, 28y above
+    # the corpse. There is no nearest-point result on the intermediate floors.
+    nav.nearest_point.side_effect=lambda _,p: surface if p.distance_to(surface)<4 else None
+    nav.find_path.side_effect=lambda _,a,b:[a,b]
+    hazards=(Vec3(3025,670,62),Vec3(3021,665,62),Vec3(3030,675,62))
+    sites=plan_resurrection_sites(nav,0,origin,corpse,hazards,scout=True)
+    assert sites and sites[0][0]==surface and sites[0][1][-1]==surface
+    assert surface.distance_to(corpse)>34
+
+
+def test_upper_floor_route_hint_still_requires_complete_reachable_path():
+    corpse=Vec3(0,0,0)
+    origin=Vec3(30,0,28)
+    upper=Vec3(24,0,28)
+    nav=Mock()
+    nav.nearest_point.return_value=None
+    nav.find_path.return_value=[origin,Vec3(29,0,28)]
+    assert not plan_resurrection_sites(nav,0,origin,corpse,(),route_points=(upper,))
+    nav.find_path.return_value=[origin,upper]
+    assert plan_resurrection_sites(nav,0,origin,corpse,(),route_points=(upper,))[0][0]==upper
+
+
+def test_reclaim_route_samples_include_outer_shell_crossing():
+    from wotlkbuddy.horde.resurrection_site import reclaim_route_samples
+    corpse=Vec3(0,0,0)
+    path=(Vec3(32,0,28),Vec3(18,0,28))
+    samples=tuple(reclaim_route_samples(path,corpse))
+    assert len(samples)==3
+    assert samples[1].z==28 and 37.49<=samples[1].distance_to(corpse)<=37.5
+
+
+def test_upper_floor_reclaim_requires_live_ready_and_no_local_attackers():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.horde.resurrection_site import watch_reclaim_window
+    corpse=Vec3(0,0,0)
+    upper=Vec3(24,0,28)
+    state=NS(player=NS(dead=True),death_state=NS(ghost=True,retrieve_ready=False))
+    position=NS(position=upper,map_id=0)
+    nav=Mock()
+    def watch(hazards):
+        t=[0.]
+        def sleep(seconds):
+            t[0]+=seconds
+        return watch_reclaim_window(sample=lambda:(state,position),read_hazards=lambda *_:hazards,
+            corpse=corpse,nav=nav,map_id=0,sleep=sleep,now=lambda:t[0],reclaim_seconds=3)
+    assert watch((Vec3(24,0,0),)) is None
+    state.death_state.retrieve_ready=True
+    assert watch((Vec3(24,0,0),))==upper
+    assert watch((Vec3(24,1,28),)) is None
