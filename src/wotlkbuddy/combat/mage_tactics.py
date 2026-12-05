@@ -49,7 +49,7 @@ def retreat_duration(distance,spacing=KITE_SPACING):
 
 
 def retreat_geometry(state,driver,*,initial=False):
-    """Return measured origin/target only for a clear short retreat corridor."""
+    """Return measured origin/target/key for the first clear short retreat step."""
     position=getattr(driver,'combat_position',None)
     awareness=getattr(driver,'awareness',None)
     clear=getattr(driver,'direct_path_clear',None)
@@ -76,16 +76,25 @@ def retreat_geometry(state,driver,*,initial=False):
             return None
         fx,fy=cos(where.facing_rad),sin(where.facing_rad)
         dx,dy=target.x-origin.x,target.y-origin.y
-        if dx*fx+dy*fy<.80*hypot(dx,dy):
+        dot=dx*fx+dy*fy
+        # Committing to a kite demands the target in front; re-planned pulses
+        # only demand the front hemisphere, so a flank step can be continued.
+        if dot<0 or (initial and dot<.80*hypot(dx,dy)):
             return None
         spacing=RECOVERY_SPACING if needs_first_aid(state) else KITE_SPACING
         step=BACKPEDAL_SPEED*retreat_duration(origin.distance_to(target),spacing)+.4
-        dest=Vec3(origin.x-step*fx,origin.y-step*fy,origin.z)
-        if not retreat_separates_group(state,driver,origin,dest,enemies,unknown):
+        back=Vec3(origin.x-step*fx,origin.y-step*fy,origin.z)
+        if not retreat_separates_group(state,driver,origin,back,enemies,unknown):
             return None
-        if not clear(origin,dest):
-            return None
-        return where,target
+        if clear(origin,back):
+            return where,target,'backward'
+        # Straight back is walled: a flank step may still separate. A crowd in
+        # the retreat line already vetoed above; this is terrain, not company.
+        for key,ux,uy in (('strafe-left',-fy,fx),('strafe-right',fy,-fx)):
+            dest=Vec3(origin.x+step*ux,origin.y+step*uy,origin.z)
+            if retreat_separates_group(state,driver,origin,dest,enemies,unknown) and clear(origin,dest):
+                return where,target,key
+        return None
     except (OSError,ValueError,RuntimeError,TimeoutError):
         return None
 
@@ -151,15 +160,15 @@ def same_rooted_target(state,owner,target_guid,entry,driver):
             and t.health>0 and 'Frost Nova' in state.target_auras)
 
 
-def backward_pulse(driver,sleep,duration=.45):
+def backward_pulse(driver,sleep,duration=.45,direction='backward'):
     if driver.emergency_stop_requested() or not driver.wow_is_foreground():
         raise LiveControlError('Frost retreat interrupted')
-    key=_MOVEMENT_SCANCODES['backward']
-    driver.keyboard.key_down(key)
+    scancode=_MOVEMENT_SCANCODES[direction]
+    driver.keyboard.key_down(scancode)
     try:
         sleep(duration)
     finally:
-        driver.keyboard.key_up(key)
+        driver.keyboard.key_up(scancode)
 
 
 def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
@@ -219,14 +228,14 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             return state
         geometry=retreat_geometry(state,driver)
         if geometry is None:
-            log('Frost retreat skipped: no verified reverse corridor')
+            log('Frost retreat skipped: no verified retreat direction')
             return state
-        where,target=geometry
+        where,target,key=geometry
         distance=where.position.distance_to(target)
         if distance>=spacing:
             break
         duration=retreat_duration(distance,spacing)
-        backward_pulse(driver,sleep,duration)
+        backward_pulse(driver,sleep,duration,key)
         state=fresh(state,.12)
         if not same_rooted_target(state,owner,target_guid,entry,driver):
             return state
