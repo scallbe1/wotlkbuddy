@@ -82,6 +82,36 @@ class SupplySession:
             state = self.fresh(state, 1.5)
         return state
 
+    @staticmethod
+    def supply_count(state,kind):
+        supply=state.mage_supplies
+        return supply.water_count if kind=='water' else supply.food_count
+
+    @staticmethod
+    def resource_ratio(state,kind):
+        return (state.resources.mana/max(1,state.resources.max_mana)
+                if kind=='water' else state.player.health/max(1,state.player.max_health))
+
+    def confirm_consumption(self,state,kind,count,low_mark):
+        """Wait for delayed bag telemetry; never resend an ambiguous /use."""
+        after=self.fresh(state,1.0)
+        for _ in range(6):
+            if self.supply_count(after,kind)<count or self.resource_ratio(after,kind)>=low_mark:
+                return after
+            after=self.fresh(after,.5)
+        # A missed /use (e.g. a recent spell or inventory change) need not
+        # invalidate the quest. Give natural regeneration a bounded chance
+        # to meet readiness without repeating an unconfirmed input.
+        self.log(f'{kind.title()} confirmation delayed; observing natural recovery without another /use')
+        for _ in range(12):
+            if self.supply_count(after,kind)<count or self.resource_ratio(after,kind)>=low_mark:
+                return after
+            after=self.fresh(after,1.5)
+        if self.supply_count(after,kind)<count or self.resource_ratio(after,kind)>=low_mark:
+            return after
+        raise SupplyInterrupted('Conjured consumable did not leave verified bag after bounded observation; '
+                               'refusing additional /use commands')
+
     def consume(self,state,kind,low_mark):
         state = self.capture()
         self.guard(state)
@@ -104,13 +134,10 @@ class SupplySession:
         self.log(f'Using verified conjured {kind} item {item} from bag {bag} slot {slot}; '
             f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}')
         self.driver.chat(f'/use {bag} {slot}')
-        after = self.fresh(state, 1.0)
-        after_supply = after.mage_supplies
-        after_count = (after_supply.water_count if kind == 'water'
-                       else after_supply.food_count)
-        if after_count >= count:
-            raise SupplyInterrupted('Conjured consumable did not leave verified bag; '
-                                   'refusing additional /use commands')
+        after = self.confirm_consumption(state,kind,count,low_mark)
+        if self.supply_count(after,kind)>=count:
+            self.log(f'{kind.title()} consumption unconfirmed, but live resource goal recovered; no duplicate /use')
+            return after
         previous = ratio
         for _ in range(16):
             now_ratio = ((after.resources.mana/max(1,after.resources.max_mana))

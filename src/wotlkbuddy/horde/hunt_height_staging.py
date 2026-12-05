@@ -7,6 +7,9 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 
 
+FLOOR_APPROACH_HEIGHT=6.
+
+
 def is_height_failure(error):
     message=str(error).lower()
     return 'height/floor' in message or 'different heights/floors' in message
@@ -36,7 +39,7 @@ def target_height_reachable(nav, where, target):
 def lower_floor_approach_prefix(nav,where,target):
     """Walk toward a connected target floor, not toward a projected ranged circle."""
     origin=where.position
-    if nav is None or abs(origin.z-target.z)<=8:
+    if nav is None or abs(origin.z-target.z)<=FLOOR_APPROACH_HEIGHT:
         return None
     try:
         raw=nav.find_path(where.map_id,origin,target)
