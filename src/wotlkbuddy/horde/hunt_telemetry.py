@@ -63,10 +63,14 @@ class HuntTelemetry:
         # Conjure/use only verified supply IDs and exact observed bag slots.
         # Older addon versions fall back to natural regeneration below.
         from wotlkbuddy.horde.sustain import maintain_mage_supplies
+        from wotlkbuddy.combat.encounter_reserve import reserve_for
+        reserve=reserve_for(self.driver)
+        health_goal, mana_goal = (.98, .95) if full else (.70, .45)
+        if reserve.pressure:
+            mana_goal=max(mana_goal,reserve.mana_goal)
         s = maintain_mage_supplies(
             capture=self.capture, driver=self.driver, sleep=self.sleep, log=self.log,
-            health_goal=.98 if full else .70, mana_goal=.95 if full else .45)
-        health_goal, mana_goal = (.98, .95) if full else (.70, .45)
+            health_goal=health_goal, mana_goal=mana_goal)
         if s.resources is None:
             return s
         until = min(self.started + self.max_seconds, self.now() + 40)
@@ -78,7 +82,7 @@ class HuntTelemetry:
         if s.player.in_combat:
             return s
         if (s.player.health / s.player.max_health < .70 or
-                s.resources.mana / max(1, s.resources.max_mana) < .45):
+                s.resources.mana / max(1, s.resources.max_mana) < (reserve.mana_goal if reserve.pressure else .45)):
             raise SupplyInterrupted('Health/mana did not recover within 40 seconds')
         return s
 

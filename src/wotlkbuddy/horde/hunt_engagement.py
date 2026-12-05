@@ -186,6 +186,7 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                        nav=None, reposition=None):
     """Return attack, retry, or search, preserving the original target and route policy."""
     from wotlkbuddy.horde.hunt_height_staging import target_height_reachable,FLOOR_APPROACH_HEIGHT,lower_floor_approach_prefix
+    from wotlkbuddy.horde.entrance_model import valid_firing_offer
     t = s.combat_target
     if (not routes.force_spawn_search and t and t.entry_id in allowed_sources and t.attackable
             and not t.dead and
@@ -199,14 +200,15 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
         if getattr(driver,'awareness',None) is not None and corpse_xyz is not None:
             _,where=world_position(s)
             dz=corpse_xyz.z-where.z
+            offered=valid_firing_offer(driver,s,where,corpse_xyz)
             prefix=(lower_floor_approach_prefix(nav,where,corpse_xyz,include_indirect=len(allowed_sources)==1)
-                    if not s.player.in_combat else None)
+                    if not s.player.in_combat and not offered else None)
             if not s.player.in_combat and (abs(dz)>FLOOR_APPROACH_HEIGHT or prefix):
                 s,action=advance_to_target_floor(s,where,corpse_xyz,nav=nav,navigate=navigate,
                     driver=driver,world_position=world_position,capture=capture,guard=guard,
                     clear_remaining_aggro=clear_remaining_aggro,fresh=fresh,log=log,prefix=prefix)
                 return s,expected,corpse_xyz,action
-            if not s.player.in_combat and not target_height_reachable(nav,where,corpse_xyz):
+            if not s.player.in_combat and not offered and not target_height_reachable(nav,where,corpse_xyz):
                 log(f'Target approach blocked: {s.player.target_guid}; height {dz:+.1f}y, no connected route')
                 driver.chat('/cleartarget')
                 return fresh(s), expected, corpse_xyz, 'search'
@@ -288,7 +290,10 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     log(f'Target skipped: cannot verify final firing position: {exc}')
                     driver.chat('/cleartarget')
                     return fresh(s), expected, corpse_xyz, 'search'
-                if abs(latest.z-where.position.z)>FLOOR_APPROACH_HEIGHT or not target_height_reachable(nav,where,latest):
+                offered=valid_firing_offer(driver,s,where,latest)
+                if offered:
+                    driver.entrance_firing_offer=None
+                if abs(latest.z-where.position.z)>FLOOR_APPROACH_HEIGHT or (not offered and not target_height_reachable(nav,where,latest)):
                     log(f'Target approach blocked before cast: height {latest.z-where.z:+.1f}y, firing floor not verified')
                     driver.chat('/cleartarget')
                     return fresh(s), expected, corpse_xyz, 'search'
@@ -350,6 +355,10 @@ def execute_engagement(s, expected, corpse_xyz, *, blocked, unhittable_guids,
     before = qlog(s)
     before_text = tuple(o.description for o in before.objectives)
     dead_guid = s.player.target_guid
+    from wotlkbuddy.combat.encounter_reserve import reserve_for,record_completed
+    reserve=reserve_for(driver)
+    previous_count=reserve.completed
+    initial=s
     try:
         s = attack(s, expected, observed.index,
                    objective_progress(observed.description))
@@ -396,6 +405,11 @@ def execute_engagement(s, expected, corpse_xyz, *, blocked, unhittable_guids,
     s = loot_after_fight(s, driver=driver, fresh=fresh,
                          clear_remaining_aggro=clear_remaining_aggro, loot=loot,
                          dead_guid=dead_guid, expected=expected, corpse_xyz=corpse_xyz, log=log)
+    if reserve.completed==previous_count:
+        # Successful direct objective kill; defensive handoff already records
+        # its entire linked encounter and must not be counted a second time.
+        confirmed=dead_guid in getattr(driver,'finished_corpses',set())
+        record_completed(driver,initial,s,(dead_guid,) if confirmed else (),log)
     objectives.after_loot(
         s, qlog=qlog, collect_items=collect_items, spec=spec,
         observed=observed, before_text=before_text, log=log)

@@ -57,7 +57,18 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         from wotlkbuddy.horde.post_encounter import finish_encounter
         supplies=runtime.supplies()
         def defend(current):
-            return defend_against_aggro(initial=current, capture=cap, driver=driver, log=log)
+            from wotlkbuddy.combat.encounter_reserve import record_completed
+            observed=set()
+            engaged=getattr(driver,'engaged_target_guid',None)
+            if engaged:
+                observed.add(engaged)
+            driver._encounter_attackers=observed
+            try:
+                result=defend_against_aggro(initial=current,capture=cap,driver=driver,log=log)
+                record_completed(driver,current,result,observed,log)
+                return result
+            finally:
+                driver._encounter_attackers=None
         started=monotonic()
         state = defend(snapshot)
         # A fight resolved inside 15 s with nothing hostile left in range is a

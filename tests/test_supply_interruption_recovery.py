@@ -80,3 +80,16 @@ def test_mana_below_sixty_still_drinks_once_and_rides_to_healthy():
     # The ambush interrupts the first drink; the resumed rest finishes the job.
     assert g.commands.count('/use 0 1')==2
     assert s.resources.mana>=85
+
+
+def test_fast_multi_enemy_fight_drinks_even_when_mana_above_sixty():
+    from wotlkbuddy.combat.encounter_reserve import EncounterReserve
+    g=Ambush()
+    g.interrupted=True
+    g.hp=100
+    g.mana=70
+    g.encounter_reserve=EncounterReserve(pressure=2)
+    s=recover_after_encounter(initial=g.capture(),capture=g.capture,driver=g,
+        defend=g.defend,sleep=g.sleep,quick_clear=True)
+    assert g.commands.count('/use 0 1')==1
+    assert s.resources.mana>=90

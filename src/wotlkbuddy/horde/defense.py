@@ -100,7 +100,7 @@ def defend_against_aggro(
     guard = lambda s: guard_defense(s,guid,driver)
 
     from functools import partial
-    fresh=observe_attacker_frames(partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver),initial,log)
+    fresh=observe_attacker_frames(partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver),initial,log,encounter_attackers=getattr(driver,'_encounter_attackers',None))
 
     from wotlkbuddy.combat.class_runtime import finish_exchange
     finish=partial(finish_exchange,driver=driver,fresh=fresh,log=log,

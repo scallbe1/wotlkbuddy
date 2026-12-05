@@ -113,3 +113,26 @@ def test_open_near_floor_approach_does_not_force_navigation():
     where=NS(position=origin,map_id=0)
     nav=NS(find_path=lambda *_:[origin,target])
     assert lower_floor_approach_prefix(nav,where,target,include_indirect=True) is None
+
+
+def test_stalled_entrance_offer_reaches_normal_encounter_assessment(monkeypatch):
+    from wotlkbuddy.horde import hunt_engagement
+    origin=Vec3(0,0,64.24)
+    target=Vec3(30.66,0,59.04)
+    where=NS(position=origin,z=origin.z,map_id=0)
+    state=NS(player=NS(in_combat=False,target_guid='boss'),
+        combat_target=NS(entry_id=42,attackable=True,dead=False,reaction=2,fireball_in_range=True))
+    driver=NS(awareness=NS(),entrance_firing_offer=(0,'boss',origin,target),
+        assess_pull=Mock(return_value=(state,NS(allowed=True))),chat=Mock())
+    monkeypatch.setattr(hunt_engagement,'controlled_quest_escort',lambda *a:None)
+    navigate=Mock()
+    out,entry,point,action=hunt_engagement.prepare_engagement(state,42,
+        routes=NS(force_spawn_search=False),allowed_sources=(42,),
+        unhittable_guids=set(),unhittable_positions=[],target_xyz=lambda _:target,
+        world_position=lambda s:(42,where),driver=driver,navigate=navigate,
+        capture=lambda:state,guard=lambda _:None,clear_remaining_aggro=Mock(),
+        fresh=lambda s:s,now=lambda:0,log=Mock(),nav=NS(find_path=lambda *_:()))
+    assert (out,entry,point,action)==(state,42,target,'attack')
+    driver.assess_pull.assert_called_once_with(state,(42,))
+    navigate.assert_not_called()
+    assert driver.entrance_firing_offer is None

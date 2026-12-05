@@ -301,3 +301,61 @@ def test_entrance_never_walks_into_four_unpulled_guards():
     # Objects on the unrelated floor must not block the descent.
     require_safe_entrance_step(driver,tuple(NS(position=Vec3(15,i,-15))
         for i in range(4)),origin,path,lambda _:None)
+
+
+def test_measured_descent_xy_with_two_yard_mesh_offset_replans_not_collision(monkeypatch):
+    from wotlkbuddy.horde import entrance_model
+    origin=Vec3(3038.33,682.41,66.74)
+    stage=Vec3(3041.75,677.68,66.18)
+    actual=Vec3(3041.79,677.55,64.24)
+    memory=EntranceMemory(0,42,'boss',Vec3(3072,677,59))
+    where=NS(map_id=0,position=origin,x=origin.x,y=origin.y,z=origin.z)
+    measured=NS(map_id=0,position=actual,x=actual.x,y=actual.y,z=actual.z)
+    terrain=HuntTerrain(entrance=memory)
+    monkeypatch.setattr(entrance_model,'choose_route',lambda *a,**k:(origin,stage))
+    state=NS(player=NS(guid='player',in_combat=False))
+    assert move_entrance(terrain,memory,state,where,routes=NS(force_spawn_search=False),
+        world_position=lambda s:(1,getattr(s,'where',where)),
+        navigate=lambda *a,**k:NS(player=state.player,where=measured),
+        nav=NS(),driver=NS(),awareness=NS(capture=lambda:state,_guard=lambda *_:None),
+        log=lambda _:None)
+    assert memory.reached[-1]==actual
+    assert not memory.blocked_edges and not memory.pending_path
+
+
+def test_stalled_final_approach_offers_exact_ranged_target_and_tilts(monkeypatch):
+    from wotlkbuddy.horde import entrance_model
+    from unittest.mock import Mock
+    origin=Vec3(0,0,64.24)
+    target=Vec3(30.66,0,59.04)
+    memory=EntranceMemory(0,42,'boss',target)
+    where=NS(map_id=0,position=origin,x=origin.x,y=origin.y,z=origin.z,facing_rad=0.)
+    state=NS(player=NS(guid='player',target_guid='boss',in_combat=False),
+             combat_target=NS(entry_id=42,attackable=True,dead=False,reaction=2,
+                              fireball_in_range=True))
+    driver=NS(corpse_mouse=lambda:mouse)
+    mouse=NS(tilt_view=Mock())
+    navigate=Mock()
+    monkeypatch.setattr(entrance_model,'choose_route',lambda *a,**k:())
+    assert move_entrance(HuntTerrain(entrance=memory),memory,state,where,
+        routes=NS(force_spawn_search=False),world_position=lambda s:(1,where),
+        navigate=navigate,nav=NS(),driver=driver,
+        awareness=NS(capture=lambda:state,_guard=lambda *_:None),log=lambda _:None) is False
+    mouse.tilt_view.assert_called_once_with(45)
+    navigate.assert_not_called()
+    assert entrance_model.valid_firing_offer(driver,state,where,target)
+    state.player.target_guid='wrong'
+    assert not entrance_model.valid_firing_offer(driver,state,where,target)
+
+
+def test_local_firing_step_is_verified_short_connected_progress():
+    from wotlkbuddy.horde.entrance_model import local_firing_step
+    origin=Vec3(0,0,64)
+    target=Vec3(31,0,59)
+    where=NS(map_id=0,position=origin)
+    memory=EntranceMemory(0,42,'boss',target)
+    nav=NS(nearest_point=lambda m,p:p,find_path=lambda m,a,b:(a,b))
+    path=local_firing_step(nav,where,memory,(),lambda:None)
+    assert path[0]==origin and path[-1]==Vec3(4,0,64)
+    nav.find_path=lambda m,a,b:(a,)
+    assert not local_firing_step(nav,where,memory,(),lambda:None)
