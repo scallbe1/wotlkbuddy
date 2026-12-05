@@ -61,13 +61,11 @@ def snapshot(args,state,map_id,*,clock=time,ticks=monotonic):
             entrances.append(snapshot_entrance(terrain.entrance,0.))
     journal=[{'id':q.quest_id,'complete':q.complete,'progress':quest_progress(q)}
              for q in state.quests]
-    deferrals=[]
-    for (owner,qid),record in getattr(args,'_quest_deferrals',{}).items():
-        if owner==guid and record[0]>stamp:
-            deferrals.append([qid,min(TTL,record[0]-stamp),record[1],record[2]])
+    # A cooldown without its live encounter/health evidence is not portable.
+    # Keep durable geometry but re-assess patrols and readiness on restart.
     return {'schema':SCHEMA,'saved':clock(),'guid':guid,'map':map_id,
             'level':state.player.level,'journal':journal,'anchors':anchors,
-            'entrances':entrances[-12:],'deferrals':deferrals[-128:]}
+            'entrances':entrances[-12:],'deferrals':[]}
 
 
 def write_checkpoint(path,data):
@@ -120,8 +118,6 @@ def restore_entrances(terrain,rows,map_id,age,stamp):
 
 
 def restore(args,state,map_id,data,*,clock=time,ticks=monotonic):
-    from wotlkbuddy.horde.quest_priority import quest_progress
-    from wotlkbuddy.horde.encounter_readiness import capability_signature
     guid=state.player.guid
     age=clock()-data['saved']
     if (data['guid']!=guid or data['map']!=map_id or not 0<=age<=TTL):
@@ -131,16 +127,9 @@ def restore(args,state,map_id,data,*,clock=time,ticks=monotonic):
     if terrain is not None:
         terrain.anchors[:]=[(map_id,read_point(p)) for mid,p in data['anchors'][-24:] if mid==map_id]
         restore_entrances(terrain,data['entrances'],map_id,age,stamp)
-    # Disk journal is historical only. Restore cooldowns solely when the
-    # live quest remains unfinished with unchanged level and progress.
-    journal={q.quest_id:q for q in state.quests}
-    memory=getattr(args,'_quest_deferrals',None)
-    if memory is not None:
-        for qid,remaining,level,progress in data['deferrals'][-128:]:
-            q=journal.get(qid)
-            if (q is not None and not q.complete and level==state.player.level and
-                    quest_progress(q)==progress and 0<remaining-age<=TTL):
-                memory[(guid,qid)]=(stamp+remaining-age,level,progress,capability_signature(state))
+    # Legacy checkpoints stored only deadline/level/progress, losing the
+    # reason, observed blockers and capabilities. Do not restore them as
+    # active vetoes. A restart must assess the actual live encounter again.
 
 
 def checkpoint_phase_start(args,state,where,log):

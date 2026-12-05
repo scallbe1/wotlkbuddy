@@ -175,8 +175,9 @@ def combat_resources_ready(state):
 
 def deferral_evidence(state,exc):
     reason=str(exc).lower()
-    return (any(marker in reason for marker in ('resource-gated','health or mana too low',
-                'mana too low','insufficient mana')) and not combat_resources_ready(state),
+    return (('conjured consumable did not leave verified bag' in reason or
+                (any(marker in reason for marker in ('resource-gated','health or mana too low',
+                'mana too low','insufficient mana')) and not combat_resources_ready(state))),
             tuple(getattr(exc,'blockers',())),
             frozenset(getattr(state,'recent_kills',())))
 
@@ -253,6 +254,11 @@ def refresh_live_deferrals(state,where,driver,memory,log):
         log(f'Quest deferral refreshed: {sorted(reopened)} now eligible for reassessment')
 
 
+def ordinary_objective_deferral(record):
+    """Only short, typed-in-session cooldowns are ordinary retryable failures."""
+    return len(record)>5 and 0<record[5]<=120.
+
+
 def rank_with_deferrals(rank,state,memory,*,now=monotonic):
     if rank is None:
         return None
@@ -271,7 +277,11 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
         remaining=max(0.,expires-stamp)
         # Only short ordinary obstructions may compete with distant work.
         record=memory.get((state.player.guid,candidate.quest_id),())
-        short=len(record)>5 and 0<record[5]<=120.
+        short=ordinary_objective_deferral(record)
+        # Stay in the current camp if there is no other ready nearby objective.
+        # A temporary obstruction must never turn a 30y task into a 2km trip.
+        if short and remaining<=120 and distance<=250:
+            return (base[0],True,expires,*base[1:])
         if short and remaining<=120 and distance<=800:
             return (locality_band(distance+7.*remaining),True,expires,*base[1:])
         return (5,True,expires,*base[1:])
@@ -292,7 +302,8 @@ def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=mo
         15. if transient_pull_interruption(exc) else 120.)
     memory[(state.player.guid,quest_id)]=(now()+duration,state.player.level,
         quest_progress(quest),capability_signature(state),deferral_evidence(state,exc),duration)
-    log(f'Quest {quest_id}: temporary obstruction; deprioritized for {duration:.0f}s while other objectives are available')
+    log(f'Quest {quest_id}: {type(exc).__name__}: {exc}; '
+        f'{duration:.0f}s maximum cooldown (nearby ordinary failures eligible for local retry)')
 
 
 @contextmanager

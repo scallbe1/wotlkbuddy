@@ -260,3 +260,35 @@ def test_supervisor_logs_actual_nested_recovery_exception(monkeypatch):
                             keyboard=keyboard,sleep=lambda _:None)
     assert owner.steps[-1]['reason']=='actual nav failure'
     log.assert_called_once_with('Recovery failed (LiveControlError): actual nav failure')
+
+
+def test_local_objective_retry_does_not_launch_offer_phase(monkeypatch):
+    s=session()
+    s.args.max_cycles=2
+    phase=Mock(side_effect=[
+        {'active_objective':{'status':'local_retry','quest_id':408}},
+        {'quest_turnin':{'status':'turned_in','quest_id':408}}])
+    monkeypatch.setattr(s,'guarded_phase',phase)
+    assert s.run()['quest_ids_turned_in']==[408]
+    assert [c.args for c in phase.call_args_list]==[('objectives',1),('objectives',2)]
+
+
+def test_supervised_ordinary_hunt_failure_immediately_refreshes_objectives(monkeypatch):
+    import wotlkbuddy.horde.session_controller as controller
+    from wotlkbuddy.horde.quest_priority import remember_quest_deferral
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    state=NS(truncated=False,player=NS(guid='player',level=15,dead=False,in_combat=False),
+        quests=(NS(quest_id=408,complete=False,objectives=()),))
+    monkeypatch.setattr(controller,'capture_monitor',lambda _:state)
+    monkeypatch.setattr(controller,'WindowsKeyboard',lambda:NS(
+        emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True))
+    monkeypatch.setattr(controller.time,'sleep',lambda _:None)
+    def blocked(args,**kwargs):
+        err=EncounterRouteUnavailable('temporary obstruction')
+        remember_quest_deferral(state,408,args._quest_deferrals,err)
+        raise err
+    s=session(progress=blocked)
+    s.identity['guid']='player'
+    report=s.guarded_phase('objectives',1)
+    assert report['active_objective']['status']=='local_retry'
+    assert not s.handle_objectives(report,1)

@@ -185,3 +185,42 @@ def test_nearby_transient_pull_cooldown_keeps_current_quest():
     assert active_deferrals(state,memory,now=lambda:101.)=={3901:115.}
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==3901
     assert not active_deferrals(state,memory,now=lambda:115.)
+
+
+def test_nearby_ordinary_cooldown_stays_local_and_reopens_after_bounded_observation():
+    from unittest.mock import Mock
+    from time import monotonic
+    from wotlkbuddy.horde.quest_priority import remember_quest_deferral
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.horde.session_objectives import wait_for_deferred_objective
+    base,state,where=geographic_fixture()
+    memory={}
+    args=Namespace(only='objectives',_quest_deferrals=memory,_session_identity={'guid':state.player.guid})
+    remember_quest_deferral(state,3901,memory,EncounterRouteUnavailable('blocked terrain'),now=monotonic)
+    _,chosen,_,_=select_objective(args,base,state,where)
+    # This used to be penalized as a 120s/840y journey.
+    assert chosen.quest_id==3901
+    driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
+    report={}
+    pause=Mock()
+    assert wait_for_deferred_objective(args,state,chosen,report,Mock(),
+        profile=base,current=where,location=lambda:(state,where),driver=driver,sleep=pause)
+    assert report['active_objective']['status']=='local_retry'
+    assert pause.call_count==10 and not memory
+    assert select_objective(args,base,state,where)[1].quest_id==3901
+
+
+def test_delayed_consumable_deferral_reopens_on_live_resource_recovery():
+    from wotlkbuddy.horde.quest_priority import remember_quest_deferral,active_deferrals
+    from wotlkbuddy.live.control import SupplyInterrupted
+    state=NS(player=NS(guid='p',level=15,health=247,max_health=252),
+        resources=NS(mana=634,max_mana=786),quests=(NS(quest_id=408,complete=False,objectives=()),),
+        action_spells=(),recent_kills=())
+    # Below the readiness floor; previous logs had 634/786, right around it.
+    state.resources.mana=600
+    memory={}
+    remember_quest_deferral(state,408,memory,SupplyInterrupted(
+        'Conjured consumable did not leave verified bag after bounded observation'),now=lambda:100.)
+    assert active_deferrals(state,memory,now=lambda:101.)=={408:220.}
+    state.resources.mana=755
+    assert active_deferrals(state,memory,now=lambda:102.)=={}

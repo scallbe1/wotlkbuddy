@@ -76,3 +76,40 @@ def test_floor_prefix_rejects_incomplete_or_disconnected_routes():
     where=NS(position=origin,map_id=0)
     for path in ([origin,Vec3(8,0,80)],[origin,Vec3(0,0,60),target]):
         assert lower_floor_approach_prefix(NS(find_path=lambda *_:path),where,target) is None
+
+
+def test_same_floor_wall_detour_clears_guards_before_boss_assessment():
+    from wotlkbuddy.horde.hunt_engagement import prepare_engagement
+    origin=Vec3(0,0,67)
+    target=Vec3(18,0,63)
+    # A chamber wall separates nearby XY coordinates; the real path turns
+    # around the corner before descending to the required enemy.
+    path=[origin,Vec3(0,12,67),Vec3(18,12,65),target]
+    where=NS(position=origin,z=67,map_id=0)
+    state=NS(player=NS(in_combat=False,target_guid='boss'),
+        combat_target=NS(entry_id=1658,attackable=True,dead=False,fireball_in_range=True))
+    moved=NS(player=NS(in_combat=False,target_guid=''))
+    driver=NS(awareness=NS(),assess_pull=Mock(),chat=Mock(),entrance_approach_guid=None)
+    nav=NS(find_path=lambda *_:path)
+    def navigate(s,point,*,approach_path):
+        assert driver.entrance_approach_guid=='boss'
+        assert approach_path[0]==origin and point!=target and point.y>0
+        return moved
+    out,entry,point,action=prepare_engagement(state,1658,
+        routes=NS(force_spawn_search=False),allowed_sources=(1658,),
+        unhittable_guids=set(),unhittable_positions=[],target_xyz=lambda _:target,
+        world_position=lambda s:(42,where if s is state else NS(position=Vec3(0,10,67))),
+        driver=driver,navigate=navigate,capture=lambda:state,guard=lambda _:None,
+        clear_remaining_aggro=Mock(),fresh=lambda s:s,now=lambda:0,log=Mock(),nav=nav)
+    assert out is moved and action=='retry'
+    driver.assess_pull.assert_not_called()
+    assert driver.entrance_approach_guid is None
+
+
+def test_open_near_floor_approach_does_not_force_navigation():
+    from wotlkbuddy.horde.hunt_height_staging import lower_floor_approach_prefix
+    origin=Vec3(0,0,67)
+    target=Vec3(18,0,63)
+    where=NS(position=origin,map_id=0)
+    nav=NS(find_path=lambda *_:[origin,target])
+    assert lower_floor_approach_prefix(nav,where,target,include_indirect=True) is None
