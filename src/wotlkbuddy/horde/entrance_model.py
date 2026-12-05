@@ -148,7 +148,7 @@ def next_stage(path,target):
 
 def ready_position(nav,where,memory):
     pos=where.position
-    if not 2.5<=pos.distance_to(memory.target)<=15 or abs(pos.z-memory.target.z)>2:
+    if not 2.5<=pos.distance_to(memory.target)<=35 or abs(pos.z-memory.target.z)>6:
         return False
     if any(pos.distance_to(p)<4 for p in memory.offered):
         return False
@@ -296,6 +296,8 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
         if memory.target.distance_to(target.position)>2:
             memory.pending_path=()
         memory.target=target.position
+    if not routes.force_spawn_search and valid_firing_offer(driver,state,where,target.position):
+        return False
     if nearby is not None:
         memory.offered.append(origin)
         terrain.failures=0
@@ -309,12 +311,94 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
         t=state.combat_target
         if (state.player.target_guid==memory.guid and t and t.attackable and
                 not t.dead and t.fireball_in_range is True):
-            memory.offered.append(origin)
+            if local_firing_target(state,where,memory):
+                offer_local_firing_position(state,where,memory,driver,awareness,world_position,routes,log)
+            else:
+                memory.offered.append(origin)
             terrain.failures=0
             log('Entrance model: reached new firing position on verified terrain; assessing encounter')
             return False
     return move_entrance(terrain,memory,state,where,routes=routes,world_position=world_position,
                          navigate=navigate,nav=nav,driver=driver,awareness=awareness,log=log)
+
+
+def local_firing_target(state,where,memory):
+    """Exact selected, hostile, live and in spell range; no proof of LOS."""
+    t=getattr(state,'combat_target',None)
+    return (t is not None and state.player.target_guid==memory.guid and
+            t.entry_id==memory.entry and t.attackable and not t.dead and
+            getattr(t,'reaction',None) in (1,2,3) and t.fireball_in_range is True and
+            where.position.distance_to(memory.target)<=35 and
+            abs(where.z-memory.target.z)<=6 and
+            not any(where.position.distance_to(p)<4 for p in memory.offered))
+
+
+def offer_local_firing_position(state,where,memory,driver,awareness,world_position,routes,log):
+    """One bounded normal pull at a reachable-height target when staging stalls."""
+    if routes.force_spawn_search or not local_firing_target(state,where,memory):
+        return False
+    # Camera-only pitch change may expose a lower ramp. Never steer with it.
+    factory=getattr(driver,'corpse_mouse',None)
+    if callable(factory) and memory.target.z<where.z-2:
+        mouse=factory()
+        tilt=getattr(mouse,'tilt_view',None)
+        if callable(tilt):
+            awareness._guard(state,state.player.guid)
+            tilt(45)
+            current=awareness.capture()
+            awareness._guard(current,state.player.guid)
+            _,actual=world_position(current)
+            from math import pi
+            turn=abs((actual.facing_rad-where.facing_rad+pi)%(2*pi)-pi)
+            if (current.player.in_combat or actual.map_id!=where.map_id
+                    or actual.position.distance_to(where.position)>.5 or turn>.10
+                    or not local_firing_target(current,actual,memory)):
+                from wotlkbuddy.live.control import TargetInterrupted
+                raise TargetInterrupted('Camera observation changed; fresh Detour replan required')
+            log('Entrance model: changed camera pitch for lower target without character movement')
+    memory.offered.append(where.position)
+    driver.entrance_firing_offer=(where.map_id,memory.guid,where.position,memory.target)
+    log('Entrance model: exact hostile within spell range; offering bounded pull from measured local ground')
+    return True
+
+
+def local_firing_step(nav,where,memory,hazards,check):
+    """Try a short verified approach toward the target, not a blind W pulse."""
+    start,target=where.position,memory.target
+    if not 6<start.distance_to(target)<=40 or abs(start.z-target.z)>6:
+        return ()
+    nearest=getattr(nav,'nearest_point',None)
+    if not callable(nearest):
+        return ()
+    heading=atan2(target.y-start.y,target.x-start.x)
+    for offset in (0.,pi/6,-pi/6,pi/3,-pi/3):
+        check()
+        desired=Vec3(start.x+4*cos(heading+offset),start.y+4*sin(heading+offset),start.z)
+        try:
+            point=nearest(where.map_id,desired)
+            if (point is None or point.distance_to(desired)>2 or
+                    point.distance_to(target)>start.distance_to(target)-1.5):
+                continue
+            path=verified_path(nav,where.map_id,start,point)
+            if (path and 1.8<path_length(path)<=9 and
+                    not route_reuses_collision(path,memory.avoidance_edges()) and
+                    path_avoids_pack(path,hazards,radius=8.)):
+                return path
+        except (OSError,ValueError,RuntimeError,TimeoutError):
+            continue
+    return ()
+
+
+def valid_firing_offer(driver,state,where,target):
+    """A one-shot entrance offer applies only to the current exact geometry."""
+    offer=getattr(driver,'entrance_firing_offer',None)
+    return (isinstance(offer,tuple) and len(offer)==4 and
+            offer[0]==where.map_id and offer[1]==state.player.target_guid and
+            offer[2].distance_to(where.position)<=1 and offer[3].distance_to(target)<=2 and
+            where.position.distance_to(target)<=35 and abs(where.z-target.z)<=6 and
+            state.combat_target is not None and state.combat_target.attackable and
+            not state.combat_target.dead and getattr(state.combat_target,'reaction',None) in (1,2,3)
+            and state.combat_target.fireball_in_range is True)
 
 
 def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,nav,driver,awareness,log):
@@ -336,7 +420,16 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
     memory.pending_path=path
     point=next_stage(path,memory.target)
     if point is None:
-        raise EncounterRouteUnavailable('Entrance model has no further verified ramp/doorway route; not circling the same target')
+        if offer_local_firing_position(state,where,memory,driver,awareness,world_position,routes,log):
+            terrain.failures=0
+            return False
+        path=local_firing_step(nav,where,memory,terrain.failed_assault_positions(
+            where.map_id,memory.entry,memory.target),check)
+        point=path[-1] if path else None
+        if point is None:
+            raise EncounterRouteUnavailable('Entrance model has no further verified ramp/doorway route; not circling the same target')
+        memory.pending_path=path
+        log('Entrance model: using short verified local firing approach instead of restarting the descent')
     origin=where.position
     prefix=path[:path.index(point)+1]
     if not path_avoids_pack(prefix,rejected_route_hazards(driver,where.map_id),radius=15.):
@@ -390,13 +483,20 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
         raise LiveControlError('Map changed during entrance approach')
     if result.player.in_combat:
         return True
-    if actual.position.distance_to(point)>3 or abs(actual.z-point.z)>1.5:
+    # A small mesh/live height offset at a reached XY on a ramp is not
+    # evidence that the corridor is blocked. Replan from actual XYZ instead.
+    height_error=abs(actual.z-point.z)
+    xy_error=((actual.x-point.x)**2+(actual.y-point.y)**2)**.5
+    if actual.position.distance_to(point)>3 or (height_error>1.5 and
+            (height_error>2.5 or xy_error>1.5 or point.z>=origin.z-.2 or actual.z>point.z)):
         memory.reject(actual.position,point,origin)
         memory.pending_path=()
         log(f'Entrance model: waypoint not reached on expected floor; '
             f'expected z={point.z:.2f}, measured z={actual.z:.2f}; corridor marked blocked')
     else:
-        memory.pending_path=(actual.position,*path[path.index(point)+1:])
+        memory.pending_path=() if height_error>1.5 else (actual.position,*path[path.index(point)+1:])
+        if height_error>1.5:
+            log(f'Entrance model: reached ramp XY with {height_error:.1f}y mesh/live height offset; replanning from measured XYZ')
         if not memory.reached:
             memory.reached.append(origin)
         memory.reached.append(actual.position)

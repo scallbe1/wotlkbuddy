@@ -17,6 +17,17 @@ the character. A confirmed Frost Nova permits bounded measured retreat pulses,
 including a fresh flank check after an actual backpedal collision. Bandaging still
 requires verified separation and uninterrupted recovery.
 
+When a connected descent reaches a measured ramp position with a small altitude
+offset, the entrance model refreshes its route instead of recording a wall.
+If no further stage exists, an exact in-range objective can receive a bounded
+normal encounter assessment, or a short verified local approach can establish
+a firing position. Camera pitch adjustment never steers the character.
+
+Post-combat mana readiness is adaptive: two verified enemies raise the recovery
+target to 90%, three or more to 95%; every two subsequent confirmed solo fights
+reduce the reserve one tier until the normal 60% travel policy returns.
+This per-character in-session observation survives phase changes.
+
 ## Activity priorities
 
 Combat and recovery interrupt other activities. Training, maintenance and quest discovery are scheduled between objectives and turn-ins.

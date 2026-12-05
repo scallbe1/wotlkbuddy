@@ -19,8 +19,7 @@ class SupplyCombatInterrupted(LiveControlError):
     """Fresh same-character telemetry confirms combat during supply upkeep."""
 
 
-# Post-combat water rule: drink only under 60% mana. A quick kill with no
-# hostile left in range recovers mana in transit, so it never sits to drink.
+# Default solo-fight water threshold. Recent multi-enemy outcomes raise it.
 MANA_AFTER_COMBAT_FLOOR = .60
 
 
@@ -31,11 +30,11 @@ def _no_hostile_threat(state: ClientTelemetry) -> bool:
              not (1 <= (t.reaction or 0) <= 3)))
 
 
-def _post_recovery_satisfied(state: ClientTelemetry) -> bool:
+def _post_recovery_satisfied(state: ClientTelemetry, mana_goal=MANA_AFTER_COMBAT_FLOOR) -> bool:
     return (state.resources is not None and
             state.player.health / max(1, state.player.max_health) >= .70 and
             state.resources.mana / max(1, state.resources.max_mana)
-            >= MANA_AFTER_COMBAT_FLOOR)
+            >= mana_goal)
 
 
 class SupplySession:
@@ -243,9 +242,11 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
                             sleep=real_sleep, max_rounds=4, quick_clear=False):
     """Finish interrupted rests without leaving a verified active encounter.
 
-    Water is for under 60% mana only. quick_clear (fight resolved fast, no
-    hostile left in range) skips water entirely; mana refills in transit.
+    Quick single kills can recover mana in transit at baseline pressure.
+    Multi-enemy fights raise the reserve and override the quick-clear shortcut.
     """
+    from wotlkbuddy.combat.encounter_reserve import reserve_for
+    reserve=reserve_for(driver)
     guid=initial.player.guid
     def check(s):
         if (not guid or s.truncated or s.player.guid!=guid or s.player.dead or
@@ -260,7 +261,8 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
             log('New aggro during resource recovery; defending before resuming rest')
             state=check(defend(state))
             continue
-        if quick_clear and _no_hostile_threat(state):
+        mana_goal=reserve.mana_goal
+        if quick_clear and reserve.pressure==0 and _no_hostile_threat(state):
             if state.player.health/max(1,state.player.max_health)>=.70:
                 log('Quick kill with no hostile in range; mana recovers in transit')
                 return state
@@ -273,14 +275,14 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
                 if state.player.in_combat:
                     state=check(defend(state))
             continue
-        if _post_recovery_satisfied(state):
+        if _post_recovery_satisfied(state,reserve.mana_goal):
             return state
         state=bandage_if_hurt(state,driver=driver,log=log,
             fresh=lambda previous,delay=.6:(sleep(delay),check(capture()))[1])
         log('Combat cleared; restoring health and mana before movement')
         try:
             state=maintain_mage_supplies(capture=capture,driver=driver,log=log,
-                sleep=sleep,health_goal=.90,mana_goal=MANA_AFTER_COMBAT_FLOOR,restock=False)
+                sleep=sleep,health_goal=.90,mana_goal=mana_goal,restock=False)
             # Rest is also the safe window to convert linen cloth into the
             # bandage stack the low-health policy heals with. A rejected
             # craft command must never end the rest, let alone the run.
@@ -302,14 +304,14 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
                 log('New aggro during regeneration; defending')
                 state=check(defend(state))
                 break
-            if _post_recovery_satisfied(state):
+            if _post_recovery_satisfied(state,reserve.mana_goal):
                 return state
             sleep(2)
             state=capture()
     state=check(capture())
     if state.player.in_combat:
         raise SupplyCombatInterrupted('Supplies interrupted by verified combat')
-    if _post_recovery_satisfied(state) or (quick_clear and
+    if _post_recovery_satisfied(state,reserve.mana_goal) or (quick_clear and reserve.pressure==0 and
             _no_hostile_threat(state) and
             state.player.health / max(1, state.player.max_health) >= .70):
         return state
