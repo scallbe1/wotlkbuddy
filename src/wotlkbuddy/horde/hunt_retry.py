@@ -557,6 +557,10 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
         s = clear_remaining_aggro(s)
         return
     s=drain_travel_corpses(s)
+    announce_spawn_arrival(s,world_position,remote_camp,reference_only,staging,goal,routes,key,log)
+
+
+def announce_spawn_arrival(s,world_position,remote_camp,reference_only,staging,goal,routes,key,log):
     if remote_camp:
         _,arrived=world_position(s)
         if arrived.position.distance_to(staging)>8:
