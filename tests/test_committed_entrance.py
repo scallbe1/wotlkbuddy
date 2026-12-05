@@ -7,9 +7,9 @@ from wotlkbuddy.horde.hunt_terrain import HuntTerrain
 from wotlkbuddy.live.control import LiveControlError
 
 
-def test_entrance_only_scans_immediate_walking_corridor():
+def test_entrance_scans_connected_corridor_at_configured_range():
     path=[Vec3(5,0,0),Vec3(20,0,0)]
-    assert entrance_scan_scope(NS(entrance_approach_guid='boss'),path,35,18)==(path[:1],15.,8.)
+    assert entrance_scan_scope(NS(entrance_approach_guid='boss'),path,35,18)==(tuple(path),35,18)
     assert entrance_scan_scope(NS(),path,35,18)==(path,35,18)
 
 
