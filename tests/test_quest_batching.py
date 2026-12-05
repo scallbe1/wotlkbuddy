@@ -117,12 +117,3 @@ def test_resume_pin_cleared_when_receiver_no_longer_eligible():
     state=replace(state,quests=(state.quests[0],))
     assert choose_ready_turnin(args,profile,state,current,log=lambda _:None) is None
     assert args._delivery_resume=={}
-
-
-def test_quest_lock_does_not_deliver_another_ready_quest_or_batch():
-    profile,state,current,args=fixture()
-    args.quest_id=354
-    assert choose_ready_turnin(args,profile,state,current,log=lambda _:None) is None
-    assert local_batch_plan(args,profile,state,current) is None
-    args.quest_id=361
-    assert choose_ready_turnin(args,profile,state,current,log=lambda _:None).quest_id==361

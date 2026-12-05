@@ -473,6 +473,13 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
         return remote_camp_bypass(s,routes=routes,world=world,goal=goal,hazards=hazards,
             driver=driver,nav=nav,navigate=navigate,capture=capture,guard=guard,
             world_position=world_position,pid=pid,clear_remaining_aggro=clear_remaining_aggro,log=log)
+    from wotlkbuddy.horde.camp_access import local_floor_access,recover_camp_access
+    if len(allowed_sources)==1 and local_floor_access(world.position,goal.position):
+        if recover_camp_access(goal,routes=routes,driver=driver,nav=nav,
+                capture=capture,guard=guard,world_position=world_position,pid=pid,
+                map_id=world.map_id,navigate=navigate,now=now,
+                clear_remaining_aggro=clear_remaining_aggro,log=log):
+            return
     if key in routes.height_attempts:
         if retry_height():
             return
