@@ -7,11 +7,16 @@ from dataclasses import dataclass
 from math import inf
 from wotlkbuddy.horde.npc_catalog import NpcDestination, quest_giver_position
 from wotlkbuddy.horde.profile import condition_value
-from wotlkbuddy.horde.quest_priority import quest_hotspots, zone_flag
+from wotlkbuddy.horde.quest_priority import quest_hotspots, zone_flag, locality_band
 from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,quest_eligible,active_predecessor_pending,catalog_giver_matches
 from wotlkbuddy.horde.worlddata import distance_world
 
 CATCHUP_RADIUS=600
+
+
+def recovery_locality_band(distance):
+    """Preserve level-first selection within an ordinary local sweep."""
+    return 0 if distance<=CATCHUP_RADIUS else locality_band(distance)
 
 
 @dataclass(frozen=True)
@@ -19,6 +24,7 @@ class RecoveryOffer:
     giver: NpcDestination
     quest_ids: frozenset[int]
     level_rank: float = inf
+    zone_rank: int = 0
 
 
 def offer_retry_due(memory, player, entry, now):
@@ -95,14 +101,15 @@ def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=C
                 else 'profile quest discovery with server spawn verification')
         giver=NpcDestination(step.npc_name,step.entry,position,distance,source,role)
         key=(step.entry,position.x,position.y,position.z)
-        # Zone work first (finish the profile's zone before leaving it),
-        # then known easy quests, then nearby destinations, then XML order.
+        # Current location first; profile zone is only a tie-breaker
+        # within the same distance band.
         points=quest_hotspots(profile,step.quest_id) or [position]
-        score=(zone_flag(profile,points),rank[0],distance,rank[1])
+        score=(recovery_locality_band(distance),zone_flag(profile,points),rank[0],distance,rank[1])
         if key not in grouped:
             grouped[key]=(giver,{step.quest_id},score)
         else:
             old,ids,best=grouped[key]
             grouped[key]=(old,ids|{step.quest_id},min(best,score))
-    return tuple(RecoveryOffer(giver,frozenset(ids),score[1])
+    return tuple(RecoveryOffer(giver,frozenset(ids),score[2],score[1])
                  for giver,ids,score in sorted(grouped.values(),key=lambda x:x[2]))
+

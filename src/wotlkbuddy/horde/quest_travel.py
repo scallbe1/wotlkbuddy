@@ -3,6 +3,7 @@ from time import monotonic
 
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, path_avoids_pack
 from wotlkbuddy.horde.return_turnin import delivery_legs
+from wotlkbuddy.horde.missed_quests import recovery_locality_band
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 
@@ -59,7 +60,7 @@ def choose_recovery_route(candidates, *, nav, world, guard, hazards=(), now=mono
                     f'(entry {offer.giver.entry}) crosses an observed unsafe pack')
                 continue
             length = sum(a.distance_to(b) for a, b in zip(path, path[1:]))
-        ranked.append((offer.level_rank, length, index, offer))
+        ranked.append((recovery_locality_band(length), offer.zone_rank, offer.level_rank, length, index, offer))
     return min(ranked, default=(None, None, None, None))[-1]
 
 
@@ -123,3 +124,4 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
         if arrived.position.distance_to(waypoint) > 7:
             raise EncounterRouteUnavailable('Quest travel leg endpoint not confirmed')
     raise EncounterRouteUnavailable('Quest discovery travel leg budget exhausted')
+

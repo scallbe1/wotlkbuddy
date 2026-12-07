@@ -88,10 +88,11 @@ def local_batch_plan(args,profile,state,current,*,ready=None):
     base=quest_ranker(profile,state,current)
     deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
     levels={q.quest_id:q.level for q in state.quests}
+    local_radius = 800. if distance > 1500. else LOCAL_OBJECTIVE_YARDS
     def local(candidate):
         return (candidate.quest_id not in deferred
                 and 0<levels.get(candidate.quest_id,0)<=state.player.level
-                and objective_distance(profile,candidate,current,state)<=LOCAL_OBJECTIVE_YARDS)
+                and objective_distance(profile,candidate,current,state)<=local_radius)
     def rank(candidate):
         return (not local(candidate),*base(candidate))
     plan=select_objective(args,profile,state,current,rank_override=rank)
@@ -233,3 +234,4 @@ def deliver_with_deferral(args,deliver,**kwargs):
                 memory[(owner,qid)]=monotonic()+120.
                 kwargs['log'](f'Quest {qid}: receiver route blocked; preserving reward and trying other work for 120s')
         raise
+

@@ -101,7 +101,7 @@ def plan_recorded_passage(nav, world, dest, driver, capture, guard, log, *, max_
         return None
     if not recorded_corridors(world.map_id):
         return None
-    # The normal route remains the fallback for unrelated journeys.
+    # Only a local, already-selected destination can qualify; never attract travel.
     def check():
         state = capture()
         guard(state)
@@ -130,3 +130,4 @@ def plan_recorded_passage(nav, world, dest, driver, capture, guard, log, *, max_
         if patrol_path_clear(route, route_patrols(driver, world.map_id)):
             return route
     return None
+

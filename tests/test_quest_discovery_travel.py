@@ -149,3 +149,15 @@ def test_guard_move_abort_is_logged_then_reraised():
             world=world, state=state, location=lambda: (state, moved),
             driver=driver, log=messages.append)
     assert any('route comparison aborted' in m for m in messages)
+
+
+
+def test_local_catchup_beats_lower_level_remote_offer():
+    from dataclasses import replace
+    _, world, _ = environment()
+    nearby = replace(offer(75, 2), level_rank=12)
+    distant = replace(offer(2500, 3), level_rank=4)
+    result = choose_recovery_route((distant, nearby),
+        nav=NS(find_path=lambda m, a, b: [a, b]), world=world,
+        guard=lambda: None, now=lambda: 0)
+    assert result == nearby

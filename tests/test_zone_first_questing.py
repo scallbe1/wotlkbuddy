@@ -107,3 +107,14 @@ def test_object_steps_are_left_to_the_object_path():
         profile=NS(steps=[_poster_step()]), telemetry=_telemetry(),
         spawns=Mock(), origin=Vec3(2285, 288, 35), map_id=0, note=notes.append)
     assert found == () and notes == []
+
+
+
+def test_regional_objective_distance_beats_lower_level_remote_trip():
+    near = NS(quest_id=1, objectives=[NS(hotspots=(Vec3(1600, 0, 0),))])
+    far = NS(quest_id=2, objectives=[NS(hotspots=(Vec3(4000, 0, 0),))])
+    profile = _profile((near, far))
+    state = _state([(1, 12), (2, 4)])
+    candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
+    rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
+    assert min(candidates, key=rank).quest_id == 1
