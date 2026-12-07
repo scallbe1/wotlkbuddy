@@ -150,6 +150,10 @@ See [Capabilities and decision policy](docs/CAPABILITIES.md) for individual feat
 
 The new bandage and potion routines require further live validation. Game-object reward turn-ins are experimental and disabled by default. Live support currently targets Undead Mages; general scripted quests and unattended full-range leveling remain incomplete.
 
+### Recorded navigation corridors
+
+The bundled `horde/corridors/0/silverpine-safe-contour.xml` contains the operator-recorded Silverpine passage. Live quest-camp travel prefers its contiguous XYZ waypoints when both endpoints are within 25 yards of the passage, in either direction. Every leg must pass native mesh clearance and current static/live patrol exclusions; unrelated or rejected routes fall back to normal Detour planning. Recorded passages use close waypoint tracking without unverified shortcuts or local recovery replans. The recording is evidence of prior traversal, not a guarantee against mobile elites. Live validation is pending.
+
 ## Supported environment
 
 - Windows for the live client. Python 3.11 or newer (3.12 recommended).
