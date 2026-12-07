@@ -95,12 +95,25 @@ def test_linked_nova_keeps_distant_sheep_out_of_aoe_and_retreats():
     assert a.x==-2
 
 
-def test_linked_nova_refuses_to_break_nearby_sheep():
+def test_linked_nova_roots_a_sheep_inside_the_spell_radius():
+    # Frost Nova roots without damaging, so an escort caged inside the radius
+    # is rooted along with the fight instead of vetoing the cast.
     a=Arena()
     primary=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
     secondary=NS(guid='sheep',entry=1506,position=Vec3(8,0,0))
     a.driver.linked_fight=LinkedFight(primary,secondary,CONTROL_RULES['MAGE'][0],200)
     a.driver.awareness.survey=lambda state,where,probe=False:(state,(primary,secondary),())
+    a.run()
+    assert a.commands[:1]==['nova']
+
+
+def test_linked_nova_still_refuses_a_pack_outside_the_root_radius():
+    a=Arena()
+    primary=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
+    secondary=NS(guid='sheep',entry=1506,position=Vec3(20,0,0))
+    outsider=NS(guid='add',entry=1505,position=Vec3(11,0,0))
+    a.driver.linked_fight=LinkedFight(primary,secondary,CONTROL_RULES['MAGE'][0],200)
+    a.driver.awareness.survey=lambda state,where,probe=False:(state,(primary,secondary,outsider),())
     a.run()
     assert not a.commands
 

@@ -16,7 +16,9 @@ def frame(hp=80,mana=10,*,combat=True,ready=True,uses_mana=True,level=13):
 
 def test_health_priority_mana_threshold_and_cooldown():
     assert potion_choice(frame(hp=35))[0]=='health'
-    assert potion_choice(frame(hp=50)) is None
+    at_half_health=potion_choice(frame(hp=50))
+    assert at_half_health is not None and at_half_health[0]=='health'
+    assert potion_choice(frame(hp=55)) is None
     assert potion_choice(frame())[1][2]==2455
     assert potion_choice(frame(ready=False)) is None
     assert potion_choice(frame(uses_mana=False)) is None
@@ -24,7 +26,7 @@ def test_health_priority_mana_threshold_and_cooldown():
     assert potion_choice(frame(combat=False)) is None
 
 
-def test_potions_share_one_encounter_allowance_across_recovery_drivers():
+def test_potions_are_spaced_rather_than_limited_to_one_per_encounter():
     memory={}
     commands=[]
     def driver():
@@ -37,12 +39,35 @@ def test_potions_share_one_encounter_allowance_across_recovery_drivers():
     assert emergency_heal(start,driver=d,fresh=lambda *_:next(samples),
         log=lambda _:None,now=lambda:100) is end
     assert commands==['/use 0 2']
-    emergency_heal(frame(hp=20),driver=driver(),fresh=lambda *_:None,
-        log=lambda _:None,now=lambda:300)
-    assert len(commands)==1
-    mark_potion_combat_end(frame(combat=False),driver())
+    # The drink was confirmed, so the client's own stack cooldown is the limit.
+    # A repeat still waits out the floor that covers telemetry without it.
     hurt=frame(hp=20)
-    samples=iter([hurt,frame(hp=70)])
-    emergency_heal(hurt,driver=driver(),fresh=lambda *_:next(samples),
-        log=lambda _:None,now=lambda:400)
+    emergency_heal(hurt,driver=d,fresh=lambda *_:None,
+        log=lambda _:None,now=lambda:110)
+    assert len(commands)==1
+    samples=iter([hurt,frame(hp=70,mana=70)])
+    emergency_heal(hurt,driver=d,fresh=lambda *_:next(samples),
+        log=lambda _:None,now=lambda:300)
     assert commands==['/use 0 2','/use 0 1']
+    assert 'potion_attempt' not in memory
+
+
+def test_an_unconfirmed_drink_waits_for_the_longer_retry_window():
+    memory={}
+    commands=[]
+    driver=NS(linked_combat_memory=memory,chat=commands.append,
+        emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
+    before=frame(hp=20)
+    samples=iter([before,frame(hp=20)])
+    emergency_heal(before,driver=driver,fresh=lambda *_:next(samples),
+        log=lambda _:None,now=lambda:100)
+    assert commands==['/use 0 1'] and memory['potion_attempt']=='owner'
+    later=frame(hp=20)
+    samples=iter([later,frame(hp=90)])
+    emergency_heal(later,driver=driver,fresh=lambda *_:next(samples),
+        log=lambda _:None,now=lambda:200)
+    assert len(commands)==1
+    samples=iter([later,frame(hp=90)])
+    emergency_heal(later,driver=driver,fresh=lambda *_:next(samples),
+        log=lambda _:None,now=lambda:400)
+    assert len(commands)==2

@@ -110,13 +110,14 @@ def recover_controlled(state,*,driver,fresh,log,now=monotonic):
     # that plus margin before starting a full channel.
     chosen=bandage_slot(state)
     remaining=fight.expires-now()
-    if chosen is None or getattr(fight,'bandage_attempted',False) or remaining<CHANNEL_SECONDS+CONTROL_MARGIN+2:
+    # A finished bandage is not a per-encounter allowance. bandage_slot()
+    # already refuses while the Recently Bandaged aura is up, so a second
+    # channel is permitted the moment the first one is genuinely over.
+    if chosen is None or remaining<CHANNEL_SECONDS+CONTROL_MARGIN+2:
         if getattr(state,'recently_bandaged',None) is None:
             reason='Recently Bandaged telemetry missing; update addon'
         elif getattr(state,'recently_bandaged',None) is True:
             reason='Recently Bandaged active'
-        elif getattr(fight,'bandage_attempted',False):
-            reason='bandage already attempted in this encounter'
         elif remaining<CHANNEL_SECONDS+CONTROL_MARGIN+2:
             reason='insufficient remaining Polymorph time for full channel'
         else:

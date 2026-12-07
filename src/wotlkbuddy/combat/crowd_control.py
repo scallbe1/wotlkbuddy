@@ -107,12 +107,27 @@ def control_candidate(state,enemy,rules):
     return not kind or any(kind in rule.creature_types for rule in rules)
 
 
+def control_worthy(target):
+    """A polymorphed creature regenerates its health, so caging a wounded
+    enemy hands back the damage just dealt and restarts the fight. Only a
+    target observed at full health may be controlled; an unreadable health
+    pair fails closed, because a wasted sheep costs more than one more cast.
+    """
+    try:
+        health = int(getattr(target, 'health', 0) or 0)
+        maximum = int(getattr(target, 'max_health', 0) or 0)
+    except (TypeError, ValueError):
+        return False
+    return maximum > 0 and health >= maximum
+
+
 def control_action(state, enemy, rule, driver=None):
     if (not exact_hostile(state,enemy) or
             getattr(state.combat_target,'creature_type','') not in rule.creature_types or
             state.combat_target.classification!='normal' or
             state.combat_target.level is None or
             not 0<state.combat_target.level<=state.player.level+1 or
+            not control_worthy(state.combat_target) or
             getattr(state,'current_cast_remaining_ms',0) or
             rule.aura in state.target_auras):
         return None
@@ -142,6 +157,8 @@ def control_rejection(state,enemy,rules,driver):
         return f'creature type {getattr(t,"creature_type","unknown") or "unknown"} not eligible'
     if t.classification!='normal' or t.level is None or not 0<t.level<=state.player.level+1:
         return f'escort level/classification {t.level}/{t.classification}'
+    if not control_worthy(t):
+        return f'escort at {t.health}/{t.max_health} health; damage it instead of re-sheeping'
     if getattr(state,'current_cast_remaining_ms',0):
         return 'another spell is casting'
     if any(r.aura in state.target_auras for r in rules):
@@ -449,7 +466,24 @@ def linked_focus(state, *, driver, fresh, log):
     if not fight.primary_dead:
         if fight.opening_aggro and state.player.in_combat:
             # A sheep can pull its own group. A planned GUID alone is not
-            # permission to initiate a second encounter during defense.
+            # permission to initiate a second encounter during defense. An
+            # escort that is already swinging at us is not a second
+            # encounter: control it now rather than trading blows until we
+            # are hurt enough to want the window, and only while it is at
+            # full health (control_action), since a sheep heals its target.
+            rule = getattr(fight, 'rule', None)
+            if rule is not None and not exact_hostile(state, fight.secondary):
+                state = select_exact(state, fight.secondary, driver=driver,
+                                     fresh=fresh, max_tabs=2)
+            if (rule is not None and state.player.in_combat
+                    and exact_hostile(state, fight.secondary)
+                    and state.combat_target.attacks_player is True
+                    and control_action(state, fight.secondary, rule, driver) is not None):
+                log(f'Opening crowd control: {rule.spell} on verified attacker before trading blows')
+                state = reactive_cast(state, fight.primary, fight.secondary, rule,
+                                      driver=driver, fresh=fresh, log=log,
+                                      remaining=fight.remaining)
+                return state, False
             return state,linked_target_authorized(state,driver)
         if not exact_hostile(state,fight.primary):
             state=select_exact(state,fight.primary,driver=driver,fresh=fresh,max_tabs=3)
