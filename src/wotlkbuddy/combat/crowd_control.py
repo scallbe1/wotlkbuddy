@@ -26,6 +26,7 @@ class LinkedFight:
     remaining: tuple = ()
     rest_attempted: bool = False
     bandage_attempted: bool = False
+    opening_aggro: bool = False
 
 
 # Roles come from mob_roles.tsv, compiled from the realm by
@@ -361,13 +362,26 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
                 prior_kills=frozenset(getattr(state,'recent_kills',())),remaining=remaining)
             log('Tactical plan: '+'; '.join(declared_intents(state,driver)))
             log(f'Crowd control confirmed on {escort.guid}; priority target {primary.guid}')
+            driver.linked_fight.opening_aggro=state.player.in_combat
+            # Selecting a GUID is observational only. If sheep starts combat,
+            # the planned primary must actually be attacking before it can
+            # be authorized for damage; otherwise ordinary defense takes over.
             state=select_exact(state,primary,driver=driver,fresh=fresh)
             if exact_hostile(state,primary):
                 if not state.player.in_combat and callable(face):
                     state=face(state)
                 if exact_hostile(state,primary):
-                    return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort')
-            return state,None if state.player.in_combat else denied
+                    if not state.player.in_combat:
+                        return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort')
+                    driver.linked_fight.opening_aggro=True
+                    if linked_target_authorized(state,driver):
+                        log('Control triggered combat; planned primary verified as actual attacker')
+                        return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort')
+            if state.player.in_combat:
+                driver.linked_fight.opening_aggro=True
+                log('Control triggered combat: planned primary not verified attacking; defend actual attackers only')
+                return state,None
+            return state,denied
     describe_control_failure(state,baseline,escort,log)
     log(f'Linked pull: {rule.spell} not confirmed; no planned damage pull')
     return state,None if state.player.in_combat else denied
@@ -402,6 +416,9 @@ def linked_focus(state, *, driver, fresh, log):
     if not isinstance(fight,LinkedFight):
         return state,False
     if monotonic()>=fight.expires and not fight.primary_dead:
+        if fight.opening_aggro:
+            driver.linked_fight=None
+            return state,False
         state=refresh_expired_control(state,fight,driver=driver,fresh=fresh,log=log)
         return state,linked_target_authorized(state,driver)
     if (state.player.target_guid==fight.primary.guid and state.combat_target
@@ -415,6 +432,10 @@ def linked_focus(state, *, driver, fresh, log):
         fight.primary_dead=False
         log(f'Priority enemy dead; keeping escort controlled, next target {fight.primary.guid}')
     if not fight.primary_dead:
+        if fight.opening_aggro and state.player.in_combat:
+            # A sheep can pull its own group. A planned GUID alone is not
+            # permission to initiate a second encounter during defense.
+            return state,linked_target_authorized(state,driver)
         if not exact_hostile(state,fight.primary):
             state=select_exact(state,fight.primary,driver=driver,fresh=fresh,max_tabs=3)
         if exact_hostile(state,fight.primary):
@@ -466,7 +487,8 @@ def linked_target_authorized(state,driver):
     if not isinstance(fight,LinkedFight):
         return False
     enemy=fight.secondary if fight.primary_dead else fight.primary
-    return exact_hostile(state,enemy)
+    return exact_hostile(state,enemy) and (not fight.opening_aggro or fight.primary_dead
+        or getattr(state.combat_target,'attacks_player',None) is True)
 
 
 def protected_control_target(state, driver):
@@ -598,3 +620,4 @@ def reactive_cast(state,primary,escort,rule,*,driver,fresh,log,remaining=()):
                 log('Reactive crowd control confirmed; finishing original attacker')
                 break
     return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
+

@@ -22,6 +22,20 @@ def terrain_access_failure(error):
         'navmesh route starts away from the verified player position'))
 
 
+def staging_needs_recovery(nav,where,staging):
+    """A generated stand-off XY inherits spawn Z, not the ground under it."""
+    try:
+        raw=nav.find_path(where.map_id,where.position,staging)
+        validate_nav_path(raw,where.position,staging,max_distance=800,max_step=9)
+        return False
+    except LiveControlError as exc:
+        if terrain_access_failure(exc):
+            return True
+        raise
+    except (OSError,ValueError,RuntimeError,TimeoutError,AttributeError,TypeError):
+        return True
+
+
 def reachable_prefix(nav,map_id,origin,destination,*,guard):
     """Return only validated reachable geometry, with explicit endpoint."""
     best=()
@@ -251,3 +265,4 @@ def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pi
             clear_remaining_aggro(current)
         return True
     return False
+

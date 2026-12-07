@@ -473,13 +473,14 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
         return remote_camp_bypass(s,routes=routes,world=world,goal=goal,hazards=hazards,
             driver=driver,nav=nav,navigate=navigate,capture=capture,guard=guard,
             world_position=world_position,pid=pid,clear_remaining_aggro=clear_remaining_aggro,log=log)
-    from wotlkbuddy.horde.camp_access import local_floor_access,recover_camp_access
-    if len(allowed_sources)==1 and local_floor_access(world.position,goal.position):
-        if recover_camp_access(goal,routes=routes,driver=driver,nav=nav,
-                capture=capture,guard=guard,world_position=world_position,pid=pid,
-                map_id=world.map_id,navigate=navigate,now=now,
-                clear_remaining_aggro=clear_remaining_aggro,log=log):
-            return
+    from wotlkbuddy.horde.camp_access import local_floor_access,recover_camp_access,staging_needs_recovery
+    def retry_access():
+        return recover_camp_access(goal,routes=routes,driver=driver,nav=nav,
+            capture=capture,guard=guard,world_position=world_position,pid=pid,
+            map_id=world.map_id,navigate=navigate,now=now,
+            clear_remaining_aggro=clear_remaining_aggro,log=log)
+    if len(allowed_sources)==1 and local_floor_access(world.position,goal.position) and retry_access():
+        return
     if key in routes.height_attempts:
         if retry_height():
             return
@@ -502,6 +503,11 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
     stand_off=min(32.,max(0.,d-12.)) if getattr(driver,'awareness',None) else min(10.,max(0.,d-12.))
     staging = (goal.position if reference_only and remote_camp else
                Vec3(goal.x+dx/d*stand_off,goal.y+dy/d*stand_off,goal.z))
+    if (not remote_camp and not hazards and meaningful_hunt_staging(world.position,staging,())
+            and staging_needs_recovery(nav,world,staging)):
+        log('Generated stand-off is not connected; checking actual mesh firing positions before contour planning')
+        if retry_access():
+            return
     if not hazards and routes.route_replans:
         log('No remembered enemy obstruction; resuming normal spawn navigation rather than retreating')
         routes.route_replans=0
@@ -534,13 +540,9 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
     try:
         s = navigate(s, staging, camp_transit=remote_camp)
     except LiveControlError as exc:
-        from wotlkbuddy.horde.camp_access import terrain_access_failure,recover_camp_access
+        from wotlkbuddy.horde.camp_access import terrain_access_failure
         from wotlkbuddy.horde.hunt_height_staging import is_height_failure
-        if terrain_access_failure(exc) and (not is_height_failure(exc) or measured_spawn_move(capture,guard,world_position,pid,world)) \
-                and recover_camp_access(goal,routes=routes,driver=driver,
-                nav=nav,capture=capture,guard=guard,world_position=world_position,pid=pid,
-                map_id=world.map_id,navigate=navigate,now=now,
-                clear_remaining_aggro=clear_remaining_aggro,log=log):
+        if terrain_access_failure(exc) and (not is_height_failure(exc) or measured_spawn_move(capture,guard,world_position,pid,world)) and retry_access():
             return
         if isinstance(exc,EncounterRouteUnavailable):
             routes.recently_visited.pop(key,None)
@@ -575,3 +577,4 @@ def announce_spawn_arrival(s,world_position,remote_camp,reference_only,staging,g
             'not trusting location as spawn proof')
     else:
         log(f'At candidate spawn for {goal.entry}; will recheck targets')
+
