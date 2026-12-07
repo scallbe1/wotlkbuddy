@@ -204,7 +204,7 @@ class KeyboardQuestInput:
             self.target_nearest_enemy()
             return
         allowed_work = re.fullmatch(
-            r'/wbtwork (?:routes|patrol|reclaim|reclaimwait|ghostroute|clear) (?:0|[1-9][0-9]{0,3}) (?:0|[1-9][0-9]{0,3})|/wbtpriority (?:objective|delivery|pickup|training|firstaid|clear) (?:unknown|[0-9]{1,6})', command) is not None
+            r'/wbtwork (?:routes|patrol|reclaim|reclaimwait|ghostroute|clear) (?:0|[1-9][0-9]{0,3}) (?:0|[1-9][0-9]{0,3})|/wbtpriority (?:objective|delivery|pickup|training|firstaid|resources|preparation|maintenance|clear) (?:unknown|[0-9]{1,6})', command) is not None
         allowed_combat = command in (
             '/targetenemy', '/targetlasttarget', '/targetlastenemy', '/cleartarget',
             '/wbthud show', '/wbthud hide', '/wbtbuythread',
@@ -330,7 +330,8 @@ class KeyboardQuestInput:
 
     def set_priority_status(self, kind: str, yards: int | None = None) -> None:
         """A bounded priority reason and initial distance, never a movement order."""
-        if kind not in ('objective', 'delivery', 'pickup', 'training', 'firstaid', 'clear'):
+        if kind not in ('objective', 'delivery', 'pickup', 'training', 'firstaid',
+                         'resources', 'preparation', 'maintenance', 'clear'):
             raise ValueError('Invalid HUD priority kind')
         if yards is not None and (type(yards) is not int or not 0 <= yards <= 999999):
             raise ValueError('Invalid HUD priority distance')

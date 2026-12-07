@@ -14,7 +14,7 @@ from wotlkbuddy.horde.gear import equip_mage_upgrades
 from wotlkbuddy.live.control import LiveControlError
 
 
-def select_objective(args, quest_profile, state, current, *, rank_override=None):
+def select_objective(args, quest_profile, state, current, *, rank_override=None, decision_log=None):
     """Rank every eligible objective by observed quest level, progress and proximity."""
     from wotlkbuddy.horde.quest_priority import quest_ranker, rank_with_deferrals
     rank=rank_override or rank_with_deferrals(quest_ranker(quest_profile,state,current),state,
@@ -24,6 +24,12 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None)
     if memory is not None and rank is not None:
         base_rank=rank
         rank=lambda candidate:(objective_risky(memory,quest_profile,state,current,candidate),*base_rank(candidate))
+    trace = None
+    if decision_log is not None and rank is not None:
+        from wotlkbuddy.horde.quest_decision_trace import QuestDecisionTrace
+        trace = QuestDecisionTrace(rank,local_batch=rank_override is not None,
+                                   hazard=memory is not None)
+        rank = trace
     priority={'rank':rank} if rank is not None else {}
     kill = (next_active_kill_quest(
         quest_profile, state, map_id=current.map_id, **priority)
@@ -53,7 +59,11 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None)
     target_mode = options[0][1] if options else None
     target_quest = options[0][2] if options else None
     if target_quest is not None and objective_risky(memory,quest_profile,state,current,target_quest):
+        if trace is not None:
+            trace.emit(quest_profile,state,current,None,decision_log)
         return None,None,None,None
+    if trace is not None:
+        trace.emit(quest_profile,state,current,target_quest,decision_log)
     collecting = target_mode=='collect'
     return target_mode, target_quest, kill, collection
 
@@ -116,8 +126,9 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     audit_deferrals(args,state,report,log)
     refresh_live_deferrals(state,current,driver,getattr(args,'_quest_deferrals',None),log)
     from wotlkbuddy.horde.quest_batching import local_batch_plan
-    target_mode, target_quest, kill, collection = (local_batch_plan(args,quest_profile,state,current)
-        or select_objective(args, quest_profile, state, current))
+    target_mode, target_quest, kill, collection = (local_batch_plan(
+        args,quest_profile,state,current,decision_log=log)
+        or select_objective(args, quest_profile, state, current, decision_log=log))
     collecting = target_mode == 'collect'
     if wait_for_deferred_objective(args,state,target_quest,report,log,
             profile=quest_profile,current=current,location=location,driver=driver):
@@ -149,7 +160,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
             log('Optional level milestone made no XP progress; continuing eligible quest work')
             state, current = location()
             target_mode, target_quest, kill, collection = select_objective(
-                args, quest_profile, state, current)
+                args, quest_profile, state, current, decision_log=log)
             collecting = target_mode == 'collect'
     if collecting and not collection.sources:
         from wotlkbuddy.horde.quest_vendor import thread_vendor, execute_thread_purchase

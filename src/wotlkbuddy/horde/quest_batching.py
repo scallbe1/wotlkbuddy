@@ -74,7 +74,7 @@ def batching_allowed(args,state):
             and state.resources is not None and state.resources.free_bag_slots>2)
 
 
-def local_batch_plan(args,profile,state,current,*,ready=None):
+def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
     """Select a nearby actionable objective before a known remote receiver."""
     if not batching_allowed(args,state):
         return None
@@ -95,10 +95,17 @@ def local_batch_plan(args,profile,state,current,*,ready=None):
                 and objective_distance(profile,candidate,current,state)<=local_radius)
     def rank(candidate):
         return (not local(candidate),*base(candidate))
-    plan=select_objective(args,profile,state,current,rank_override=rank)
+    messages=[]
+    diagnostics={'decision_log':messages.append} if decision_log is not None else {}
+    plan=select_objective(args,profile,state,current,rank_override=rank,**diagnostics)
     candidate=plan[1]
     if candidate is None or not local(candidate):
         return None
+    if decision_log is not None:
+        decision_log(f'Quest decision: local objective before completed quest {ready.quest_id} '
+                     f'receiver {distance:.1f}y away')
+        for message in messages:
+            decision_log(message)
     return plan
 
 
@@ -144,6 +151,11 @@ def choose_ready_turnin(args,profile,state,current,*,log):
                 f'local quest {candidate.title!r}, nearest possible objective '
                 f'{objective_distance(profile,candidate,current,state):.1f}y away')
             return None
+    if ready is not None:
+        distance=receiver_distance(profile,ready.quest_id,current.position)
+        log(f'Quest decision: completed quest {ready.title!r} ({ready.quest_id}); '
+            f'nearest eligible ready receiver (unknown receiver retains XML order), '
+            f'estimated distance {distance:.1f}y; no eligible local batching override')
     return ready
 
 

@@ -2,6 +2,7 @@
 from time import sleep as real_sleep
 from wotlkbuddy.horde.resurrection_site import local_reclaim_threats,plan_rest_site
 from wotlkbuddy.horde.defense import defend_against_aggro
+from wotlkbuddy.horde.activity_priority_hud import show_activity_priority
 from wotlkbuddy.combat.mage_supplies import maintain_mage_supplies
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.world_travel import follow_world_path
@@ -73,6 +74,7 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
             state=defend(state)
             supply_rounds=0
             continue
+        show_activity_priority(driver, 'resources')
         state,where=sample()
         hazards=tuple(read_hazards(state,where.position))
         local=local_reclaim_threats(nav,where.map_id,where.position,hazards)
@@ -113,8 +115,7 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
             if buffs.knows_intellect and not buffs.intellect_active and buff_attempts.get('intellect_active',0)<3:
                 missing.append(('Arcane Intellect','intellect_active'))
         supply=state.mage_supplies
-        # Resurrection recovery restores resources and buffs, not optional
-        # inventory reserves. Normal quest startup can replenish those later.
+        # Resurrection recovery restores resources and buffs, not optional reserves.
         if supply_rounds<4 and (hp<.90 or mana<.85):
             supply_rounds+=1
             if supply_rounds==1 and supply:
@@ -144,14 +145,14 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
                                     name=name,field=field,sleep=sleep,log=log)
             if not state.player.in_combat and not getattr(state.mage_buffs,field,False):
                 log(f'{name} not yet verified on player; reassessing mana, cooldown and nearby threats')
-            # Buff mana cost requires another sustain pass.
-            supply_rounds=0
+                supply_rounds=0
             continue
         if hp>=.90 and mana>=.85 and not missing:
             if buffs and buffs.knows_intellect and not buffs.intellect_active:
                 log('Recovery complete: resources and armor restored; Arcane Intellect deferred after retries')
             else:
                 log('Recovery complete: health, mana and learned buffs restored; resume questing')
+            show_activity_priority(driver, 'clear')
             return state
         log(f'Waiting for recovery: HP {state.player.health}/{state.player.max_health}, '
             f'mana {state.resources.mana}/{state.resources.max_mana}, missing buffs {[name for name,_ in missing]}')

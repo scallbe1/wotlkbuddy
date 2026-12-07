@@ -181,6 +181,8 @@ def maintain_mage_supplies(
             'for verified conjuring and eating/drinking')
         return first
 
+    from wotlkbuddy.horde.activity_priority_hud import begin_resource_priority, restore_priority
+    previous_priority = begin_resource_priority(driver, first, health_goal, mana_goal, restock, reserve, log)
     session=SupplySession(capture=capture,driver=driver,guid=guid,sleep=sleep,log=log)
     state=first
     session.guard(state)
@@ -234,6 +236,7 @@ def maintain_mage_supplies(
     # requested mana goal using existing verified water, without restocking
     # again or exceeding the bounded consume observation.
     state = session.consume(state, 'water', mana_goal)
+    restore_priority(driver, previous_priority)
     return state
 
 
@@ -316,3 +319,4 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
             state.player.health / max(1, state.player.max_health) >= .70):
         return state
     raise SupplyInterrupted('Combat survived but health/mana did not recover; holding position')
+
