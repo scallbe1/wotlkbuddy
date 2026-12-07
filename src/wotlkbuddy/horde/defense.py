@@ -16,6 +16,11 @@ from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_targ
 from wotlkbuddy.combat.class_runtime import apply_tactics
 from wotlkbuddy.horde.attacker_diagnostics import observe_attacker_frames
 
+# Spells the rotation can select that resolve without a cast bar. They must
+# not inherit the Fireball wait, which idles out the cast budget on a beat
+# that is already over.
+INSTANT_DEFENSIVE_SPELLS = frozenset({'Fire Blast', 'Frost Nova', 'Arcane Explosion'})
+
 
 def verified_attacker(snapshot):
     t = snapshot.combat_target
@@ -85,6 +90,46 @@ def _can_continue_defense(state, target_guid, driver):
             and not protected_control_target(state, driver))
 
 
+def await_ready_spell(state, *, driver, fresh, log, target_guid,
+                      readiness_waits, melee_target):
+    """Wait out a cooldown without stalling the fight or losing the target."""
+    readiness_waits += 1
+    if readiness_waits == 1 or readiness_waits % 4 == 0:
+        log(f'Defensive spell readiness: HP {state.player.health}/{state.player.max_health}, '
+            f'mana {state.resources.mana}/{state.resources.max_mana}; '
+            f'actions {[(a.name, a.usable, a.cooldown_ms, a.in_range) for a in state.action_spells]}')
+    # A verified living aggressor is the only permissible melee
+    # target; StartAttack never moves toward it.
+    if (not (state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0)
+            and melee_target != target_guid and readiness_waits >= 3):
+        if verified_attacker(state):
+            driver.chat('/startattack')
+            melee_target = target_guid
+            log('No ready damage spell; enabling staff autoattack against verified aggressor')
+    return fresh(state, readiness_delay(state)), readiness_waits, melee_target
+
+
+def observe_impact(state: ClientTelemetry, *, driver, fresh, log,
+                   target_guid, target_entry, before_hp) -> tuple[ClientTelemetry, bool]:
+    """Poll briefly for damage or a target change. Returns (state, combat_ended)."""
+    for _impact in range(3):
+        new = state.combat_target
+        if (state.player.target_guid == target_guid and new and new.dead):
+            remember = getattr(driver, 'remember_defeated', None)
+            if callable(remember):
+                remember(state)
+        if not state.player.in_combat:
+            log('Incoming combat ended; verified Mage is safe to resume')
+            return state, True
+        if (state.player.target_guid != target_guid or new is None
+                or new.entry_id != target_entry or new.dead or new.health == 0):
+            break
+        if new.health < before_hp:
+            break
+        state = fresh(state, .30)
+    return state, False
+
+
 def defend_against_aggro(
     *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
     driver, log: Callable[[str], None] = lambda _: None,
@@ -121,7 +166,14 @@ def defend_against_aggro(
     melee_target=None
     readiness_waits=0
     from wotlkbuddy.combat.consumables import emergency_heal
-    for _ in range(max_casts):
+    # Only issued casts count against max_casts. Readiness waits, focus
+    # reacquisition, and unauthorized beats are bounded by their own larger
+    # limit so a long global cooldown cannot end a winnable fight.
+    casts_used = 0
+    beats = 0
+    max_beats = max_casts * 4 + 8
+    while casts_used < max_casts and beats < max_beats:
+        beats += 1
         guard(state)
         state=emergency_heal(state,driver=driver,fresh=fresh,log=log)
         if not state.player.in_combat:
@@ -166,23 +218,13 @@ def defend_against_aggro(
         cast_action=getattr(driver,'cast_action_spell',None)
         if callable(cast_action):
             if ability is None:
-                readiness_waits+=1
-                if readiness_waits==1 or readiness_waits%4==0:
-                    log(f'Defensive spell readiness: HP {state.player.health}/{state.player.max_health}, '
-                        f'mana {state.resources.mana}/{state.resources.max_mana}; '
-                        f'actions {[(a.name,a.usable,a.cooldown_ms,a.in_range) for a in state.action_spells]}')
-                # A verified living aggressor is the only permissible melee
-                # target; StartAttack never moves toward it.
-                if (not (state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0)
-                        and melee_target!=target_guid and readiness_waits>=3):
-                    if verified_attacker(state):
-                        driver.chat('/startattack')
-                        melee_target=target_guid
-                        log('No ready damage spell; enabling staff autoattack against verified aggressor')
-                state=fresh(state,readiness_delay(state))
+                state,readiness_waits,melee_target=await_ready_spell(
+                    state,driver=driver,fresh=fresh,log=log,target_guid=target_guid,
+                    readiness_waits=readiness_waits,melee_target=melee_target)
                 continue
             readiness_waits=0
             cast_action(state,ability.spell_id)
+            casts_used+=1
             log(f'Defensive {ability.name} via verified action key {ability.key}')
         else:
             # Compatibility only for older test/legacy input adapters.
@@ -193,12 +235,18 @@ def defend_against_aggro(
                 cast(state)
             else:
                 driver.chat('/cast Fireball')
+            casts_used+=1
         mid=fresh(state,.15)
         cast_ms=(mid.current_cast_remaining_ms
                  if ability is not None and mid.current_cast_name==ability.name
                  else mid.fireball_cast_remaining_ms)
+        # An instant spell never reports a cast bar. Waiting the full Fireball
+        # budget here idles between casts, so poll briefly and let the
+        # cast-completion loop below decide when the next cast is legal.
+        instant=(ability is not None
+                 and ability.name in INSTANT_DEFENSIVE_SPELLS)
         wait=(min(2.6,max(.10,cast_ms/1000+.02))
-              if cast_ms is not None else (.10 if ability is not None and ability.name=='Fire Blast' else 2.1))
+              if cast_ms is not None else (.10 if instant else 2.1))
         state=fresh(mid,wait)
         for _pending in range(12):
             remaining = state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0
@@ -207,21 +255,10 @@ def defend_against_aggro(
             state = fresh(state, min(.20, max(.06, remaining/1000.0)))
         else:
             raise CombatInterrupted('Defensive cast did not complete')
-        for _impact in range(3):
-            new = state.combat_target
-            if (state.player.target_guid == target_guid and new and new.dead):
-                remember = getattr(driver, 'remember_defeated', None)
-                if callable(remember):
-                    remember(state)
-            if not state.player.in_combat:
-                log('Incoming combat ended; verified Mage is safe to resume')
-                return finish(state)
-            if (state.player.target_guid != target_guid or new is None
-                    or new.entry_id != target_entry or new.dead or new.health == 0):
-                break
-            if new.health < before_hp:
-                break
-            state = fresh(state, .30)
+        state,ended=observe_impact(state,driver=driver,fresh=fresh,log=log,
+            target_guid=target_guid,target_entry=target_entry,before_hp=before_hp)
+        if ended:
+            return finish(state)
         new = state.combat_target
         if state.player.target_guid==target_guid and new and new.dead:
             remember=getattr(driver,'remember_defeated',None)
