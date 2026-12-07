@@ -1,5 +1,8 @@
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
+
+import pytest
+
 from wotlkbuddy.horde.defense import defend_against_aggro
 
 GUID='0xF1300005F5000001'
@@ -22,3 +25,52 @@ def test_missing_ready_spell_does_not_call_legacy_rank_one_fireball():
     driver.cast_fireball.assert_not_called()
     driver.cast_action_spell.assert_not_called()
     driver.chat.assert_called_once_with('/startattack')
+
+
+def armed(seq, *, health=29):
+    state = snap(seq)
+    state.combat_target.health = health
+    state.current_cast_name = None
+    state.action_spells = (NS(spell_id=837, name='Frostbolt', key='5',
+                              cooldown_ms=0, usable=True, in_range=True),)
+    return state
+
+
+def test_a_cast_is_not_followed_by_a_wait_for_the_projectile():
+    # The old loop idled up to 0.9 s per cast polling for the damage number
+    # before it would consider the next cast. Confirmation now happens on the
+    # next decision, from the frame that decision needed anyway.
+    from wotlkbuddy.horde.defense import CombatInterrupted
+    sleeps = []
+    driver = NS(chat=Mock(), cast_action_spell=Mock(), cast_fireball=Mock(),
+        emergency_stop_requested=lambda:False, wow_is_foreground=lambda:True)
+    frames = iter([armed(n) for n in range(2, 14)])
+    try:
+        defend_against_aggro(initial=armed(1), capture=lambda: next(frames),
+            driver=driver, sleep=sleeps.append)
+        raise AssertionError('expected the no-damage guard to abort the fight')
+    except CombatInterrupted as error:
+        assert 'Two Fireballs failed' in str(error)
+    assert driver.cast_action_spell.call_count == 2
+    assert .30 not in sleeps
+
+
+def test_damage_is_confirmed_from_the_next_decision_frame():
+    from wotlkbuddy.horde.defense import settle_previous_cast
+    notes = []
+    hit = settle_previous_cast(armed(1, health=21), (GUID, 1525, 29, 'Frostbolt'),
+                               0, log=notes.append)
+    assert hit == 0 and notes == ['Defensive Frostbolt: observed target HP 29->21']
+    assert settle_previous_cast(armed(1), (GUID, 1525, 29, 'Frostbolt'), 0,
+                                log=notes.append) == 1
+
+
+def test_a_changed_target_does_not_count_as_a_failed_cast():
+    from wotlkbuddy.horde.defense import CombatInterrupted, settle_previous_cast
+    other = armed(1)
+    other.player.target_guid = '0xF1300005F5000002'
+    assert settle_previous_cast(other, (GUID, 1525, 29, 'Frostbolt'), 1,
+                               log=lambda _: None) == 1
+    with pytest.raises(CombatInterrupted):
+        settle_previous_cast(armed(1), (GUID, 1525, 29, 'Frostbolt'), 1,
+                            log=lambda _: None)

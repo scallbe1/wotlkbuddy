@@ -109,25 +109,50 @@ def await_ready_spell(state, *, driver, fresh, log, target_guid,
     return fresh(state, readiness_delay(state)), readiness_waits, melee_target
 
 
-def observe_impact(state: ClientTelemetry, *, driver, fresh, log,
-                   target_guid, target_entry, before_hp) -> tuple[ClientTelemetry, bool]:
-    """Poll briefly for damage or a target change. Returns (state, combat_ended)."""
-    for _impact in range(3):
-        new = state.combat_target
-        if (state.player.target_guid == target_guid and new and new.dead):
-            remember = getattr(driver, 'remember_defeated', None)
-            if callable(remember):
-                remember(state)
-        if not state.player.in_combat:
-            log('Incoming combat ended; verified Mage is safe to resume')
-            return state, True
-        if (state.player.target_guid != target_guid or new is None
-                or new.entry_id != target_entry or new.dead or new.health == 0):
-            break
-        if new.health < before_hp:
-            break
-        state = fresh(state, .30)
-    return state, False
+def confirm_fight_state(state, *, driver, log, target_guid, target_entry):
+    """Read what the last cast did to the fight without idling for it.
+
+    Returns (state, combat_ended, target_gone). The damage comparison is
+    deliberately not here: `settle_previous_cast` makes it on the next decision,
+    when a fresh frame has arrived anyway.
+    """
+    new = state.combat_target
+    if (state.player.target_guid == target_guid and new and new.dead):
+        remember = getattr(driver, 'remember_defeated', None)
+        if callable(remember):
+            remember(state)
+    if not state.player.in_combat:
+        log('Incoming combat ended; verified Mage is safe to resume')
+        return state, True, False
+    if (state.player.target_guid != target_guid or new is None
+            or new.entry_id != target_entry or new.dead or new.health == 0):
+        return state, False, True
+    return state, False, False
+
+
+def settle_previous_cast(state, pending, no_damage, *, log):
+    """Confirm the last cast's damage from the frame we already needed.
+
+    Waiting here for a projectile to land was the largest single gap between
+    casts, and reading too early produced false 'no damage' readings. Comparing
+    on the next decision costs no time and observes a settled target.
+    """
+    if pending is None:
+        return no_damage
+    check_guid, check_entry, hp_before, spell_name = pending
+    checked = state.combat_target
+    if not (state.player.target_guid == check_guid and checked is not None
+            and checked.entry_id == check_entry and not checked.dead):
+        return no_damage
+    if checked.health < hp_before:
+        log(f'Defensive {spell_name}: observed target HP {hp_before}->{checked.health}')
+        return 0
+    no_damage += 1
+    if no_damage >= 2:
+        raise CombatInterrupted(
+            'Two Fireballs failed to damage verified attacker; '
+            'aborting rather than casting indefinitely')
+    return no_damage
 
 
 def defend_against_aggro(
@@ -165,6 +190,7 @@ def defend_against_aggro(
     critical_logged = False
     melee_target=None
     readiness_waits=0
+    pending=None
     from wotlkbuddy.combat.consumables import emergency_heal
     # Only issued casts count against max_casts. Readiness waits, focus
     # reacquisition, and unauthorized beats are bounded by their own larger
@@ -190,6 +216,12 @@ def defend_against_aggro(
             target_entry = state.combat_target.entry_id
             no_damage = 0
             log(f'Defending against verified attacker {target_entry}, GUID {target_guid}')
+        # The frame we just acquired is the first honest reading of whether the
+        # previous cast landed, so confirm it here instead of waiting for it
+        # after the cast.
+        if pending is not None:
+            no_damage = settle_previous_cast(state, pending, no_damage, log=log)
+            pending = None
         state=apply_tactics(state,reactive=True,driver=driver,fresh=fresh,log=log,sleep=sleep)
         if not _can_continue_defense(state, target_guid, driver):
             continue
@@ -252,32 +284,20 @@ def defend_against_aggro(
             remaining = state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0
             if remaining <= 0 or not state.player.in_combat or state.player.target_guid != target_guid:
                 break
-            state = fresh(state, min(.20, max(.06, remaining/1000.0)))
+            state = fresh(state, min(.12, max(.05, remaining/1000.0)))
         else:
             raise CombatInterrupted('Defensive cast did not complete')
-        state,ended=observe_impact(state,driver=driver,fresh=fresh,log=log,
-            target_guid=target_guid,target_entry=target_entry,before_hp=before_hp)
+        state,ended,gone=confirm_fight_state(state,driver=driver,log=log,
+            target_guid=target_guid,target_entry=target_entry)
         if ended:
             return finish(state)
-        new = state.combat_target
-        if state.player.target_guid==target_guid and new and new.dead:
-            remember=getattr(driver,'remember_defeated',None)
-            if callable(remember):
-                remember(state)
-        if not state.player.in_combat:
-            return finish(state)
-        if (state.player.target_guid != target_guid or new is None
-                or new.entry_id != target_entry or new.dead or new.health == 0):
+        if gone:
             log('Attacker defeated or target changed; combat persists, reacquiring')
             target_guid = None
             continue
-        if new.health < before_hp:
-            no_damage=0
-            log(f'Defensive {ability.name if ability is not None else "Fireball"}: observed target HP {before_hp}->{new.health}')
-        else:
-            no_damage+=1
-            if no_damage>=2:
-                raise CombatInterrupted(
-                    'Two Fireballs failed to damage verified attacker; '
-                    'aborting rather than casting indefinitely')
+        # The projectile is deliberately not waited on. `settle_previous_cast`
+        # confirms it on the next decision, when a fresh frame arrives anyway,
+        # which removes both this wait and its too-early 'no damage' readings.
+        pending=(target_guid,target_entry,before_hp,
+                 ability.name if ability is not None else 'Fireball')
     raise CombatInterrupted('Defensive fight cast limit reached')
