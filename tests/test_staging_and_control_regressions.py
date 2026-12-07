@@ -5,7 +5,8 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.camp_access import staging_needs_recovery
 from wotlkbuddy.horde.encounter import Enemy, PullPlan, sheep_first_pull
 from wotlkbuddy.horde.patrol_route_policy import patrol_aware_bypass
-from wotlkbuddy.combat.crowd_control import cast_control, linked_focus, linked_target_authorized
+from wotlkbuddy.combat.crowd_control import (LinkedFight, cast_control,
+                                             linked_focus, linked_target_authorized)
 from wotlkbuddy.combat.mage_profile import POLYMORPH_RULE
 
 
@@ -30,7 +31,7 @@ def test_polymorph_that_starts_combat_does_not_authorize_unengaged_primary():
     rule=POLYMORPH_RULE
     action=NS(name=rule.spell,spell_id=118,usable=True,in_range=True,cooldown_ms=0)
     player=NS(target_guid=escort.guid,in_combat=False,dead=False,level=15)
-    target=NS(entry_id=escort.entry,attackable=True,dead=False,health=100,
+    target=NS(entry_id=escort.entry,attackable=True,dead=False,health=100,max_health=100,
               reaction=2,creature_type='Humanoid',classification='normal',level=12,
               attacks_player=False)
     state=NS(player=player,combat_target=target,target_auras=(),action_spells=(action,))
@@ -51,6 +52,56 @@ def test_polymorph_that_starts_combat_does_not_authorize_unengaged_primary():
     assert not authorized
     target.attacks_player=True
     assert linked_target_authorized(out,driver)
+
+
+def escort_frames(escort, rule, *, health=100, sheepped=False, selected=True):
+    target = NS(entry_id=escort.entry, max_health=100, health=health, attackable=True,
+                dead=False, reaction=2, creature_type='Humanoid',
+                classification='normal', level=12, attacks_player=True)
+    return NS(player=NS(guid='tras', target_guid=(escort.guid if selected else None),
+                        in_combat=True, dead=False, level=15,
+                        health=300, max_health=400),
+              combat_target=target, resources=NS(mana=300),
+              current_cast_remaining_ms=0,
+              target_auras=(rule.aura,) if sheepped else (),
+              action_spells=(NS(name=rule.spell, spell_id=118, usable=True,
+                                in_range=True, cooldown_ms=0),))
+
+
+def opening_fight(primary, escort, rule, *, health=100):
+    from collections import deque
+    from time import monotonic
+    commands = []
+    fight = LinkedFight(primary, escort, rule, monotonic() + 20, opening_aggro=True)
+    frames = deque([escort_frames(escort, rule, health=health),
+                    escort_frames(escort, rule, health=health, sheepped=True)])
+    driver = NS(linked_fight=fight, chat=commands.append,
+                cast_action_spell=lambda s, sid: commands.append(f'cast{sid}'),
+                target_objective_name=lambda *a, **k: True,
+                emergency_stop_requested=lambda: False,
+                wow_is_foreground=lambda: True)
+    fresh = lambda *a: (frames.popleft() if frames else
+                        escort_frames(escort, rule, health=health, sheepped=True))
+    return driver, commands, fresh
+
+
+def test_an_attacking_escort_is_sheeped_before_the_mage_is_hurt():
+    primary, escort, rule = mob('primary', 0), mob('escort', 6), POLYMORPH_RULE
+    driver, commands, fresh = opening_fight(primary, escort, rule)
+    _, authorized = linked_focus(escort_frames(escort, rule), driver=driver,
+                                fresh=fresh, log=lambda _: None)
+    assert 'cast118' in commands and not authorized
+    assert not driver.linked_fight.opening_aggro  # control moved to the escort
+
+
+def test_a_wounded_escort_is_finished_instead_of_sheeped_again():
+    # A sheep regenerates its target, so re-caging a wounded mob returns the
+    # damage just dealt; only a full-health escort is worth a new sheep.
+    primary, escort, rule = mob('primary', 0), mob('escort', 6), POLYMORPH_RULE
+    driver, commands, fresh = opening_fight(primary, escort, rule, health=50)
+    linked_focus(escort_frames(escort, rule, health=50), driver=driver,
+                 fresh=fresh, log=lambda _: None)
+    assert 'cast118' not in commands
 
 
 def test_standoff_preflight_detects_incomplete_endpoint():

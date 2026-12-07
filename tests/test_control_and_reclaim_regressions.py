@@ -1,13 +1,24 @@
 from types import SimpleNamespace as NS
-from wotlkbuddy.combat.crowd_control import CONTROL_RULES, control_action
+from wotlkbuddy.combat.crowd_control import CONTROL_RULES, control_action, control_worthy
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.resurrection_site import acceptable_site, watch_reclaim_window
+
+
+def test_only_a_full_health_enemy_may_be_sheeped():
+    # A polymorph regenerates the creature it cages, so caging a wounded enemy
+    # returns the damage just dealt.
+    assert control_worthy(NS(health=156, max_health=156))
+    assert not control_worthy(NS(health=78, max_health=156))
+    assert not control_worthy(NS(health=156, max_health=0))
+    assert not control_worthy(NS(health=None, max_health=156))
+    assert not control_worthy(NS())
 
 
 def test_learned_polymorph_without_bound_button_requires_live_range_and_identity():
     enemy=NS(guid='escort',entry=1537)
     state=NS(player=NS(target_guid='escort',level=9),
         combat_target=NS(entry_id=1537,attackable=True,dead=False,health=156,
+            max_health=156,
             reaction=2,classification='normal',level=9,creature_type='Humanoid'),
         target_auras=(),action_spells=(),resources=NS(mana=300))
     rule=CONTROL_RULES['MAGE'][0]
