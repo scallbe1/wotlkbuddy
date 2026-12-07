@@ -720,6 +720,18 @@ from wotlkbuddy.live.potion_telemetry import with_potion_status
 @with_potion_status
 @with_bandage_status
 @with_taxi_telemetry
+def _parse_fire_blast_sample(parts, samples):
+    try:
+        spell, level, bonus, count, low, high = map(int,parts[1:])
+        if (spell in samples or spell<=0 or not 1<=level<=80
+                or not -10000<=bonus<=100000 or not 1<=count<=12
+                or not 0<low<=high<=1000000):
+            raise ValueError('invalid Fire Blast sample')
+        samples[spell]=(spell,level,bonus,count,low,high)
+    except ValueError as exc:
+        raise TelemetryError('Malformed Fire Blast sample') from exc
+
+
 def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     content = data.decode('utf-8', errors='replace')
     player = None
@@ -813,15 +825,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
             except ValueError as exc:
                 raise TelemetryError('Malformed player XP') from exc
         elif parts[0] == 'FB':
-            try:
-                spell, level, bonus, count, low, high = map(int,parts[1:])
-                if (spell in fire_blast_samples or spell<=0 or not 1<=level<=80
-                        or not -10000<=bonus<=100000 or not 1<=count<=12
-                        or not 0<low<=high<=1000000):
-                    raise ValueError('invalid Fire Blast sample')
-                fire_blast_samples[spell]=(spell,level,bonus,count,low,high)
-            except ValueError as exc:
-                raise TelemetryError('Malformed Fire Blast sample') from exc
+            _parse_fire_blast_sample(parts, fire_blast_samples)
         elif parts[0] == 'KD':
             if len(parts)!=4:
                 raise TelemetryError('Malformed kill event')
