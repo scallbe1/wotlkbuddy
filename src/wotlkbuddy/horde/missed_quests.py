@@ -14,6 +14,11 @@ from wotlkbuddy.horde.worlddata import distance_world
 CATCHUP_RADIUS=600
 
 
+def recovery_locality_band(distance):
+    """Preserve level-first selection within an ordinary local sweep."""
+    return 0 if distance<=CATCHUP_RADIUS else locality_band(distance)
+
+
 @dataclass(frozen=True)
 class RecoveryOffer:
     giver: NpcDestination
@@ -99,7 +104,7 @@ def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=C
         # Current location first; profile zone is only a tie-breaker
         # within the same distance band.
         points=quest_hotspots(profile,step.quest_id) or [position]
-        score=(locality_band(distance),zone_flag(profile,points),rank[0],distance,rank[1])
+        score=(recovery_locality_band(distance),zone_flag(profile,points),rank[0],distance,rank[1])
         if key not in grouped:
             grouped[key]=(giver,{step.quest_id},score)
         else:
