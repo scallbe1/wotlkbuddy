@@ -17,6 +17,11 @@ class ClearMesh:
         return True
 
 
+class IncompleteMesh(ClearMesh):
+    def find_path(self, map_id, a, b):
+        return (a,) if a.distance_to(b) > 60 else (a, b)
+
+
 def passage(nav, a, b, *, map_id=0, hazards=(), check=lambda: None):
     return verified_passage(nav, map_id, a, b, hazards, check=check,
                             log=lambda _: None, max_distance=800)
@@ -61,7 +66,7 @@ def test_hunt_uses_corridor_without_recovery_shortcut():
     world = NS(map_id=0, position=points[0])
     driver = NS(scan_hostiles=lambda *_: state, patrol_observe=lambda *_: (),
                 emergency_stop_requested=lambda: False)
-    nav = ClearMesh()
+    nav = IncompleteMesh()
     capture = lambda: state
     guard = lambda _: None
     log = Mock()
@@ -88,3 +93,49 @@ def test_hunt_without_census_falls_back():
                              None, ClearMesh(), driver, Mock(), Mock(), Mock())
     assert not driver.hunt_recorded_corridor
     assert legs != points
+
+
+
+def test_clear_native_route_is_not_overridden_by_local_recording():
+    _, points = recorded_corridors(0)[0]
+    world = NS(map_id=0, position=points[0])
+    driver = NS(scan_hostiles=Mock(), patrol_observe=Mock())
+    legs, _ = plan_hunt_legs(world, points[-1], None, False, False, False,
+                             None, ClearMesh(), driver, Mock(), Mock(), Mock())
+    assert legs != points
+    assert not driver.hunt_recorded_corridor
+    driver.patrol_observe.assert_not_called()
+
+
+def test_distant_camp_does_not_redirect_to_recording():
+    _, points = recorded_corridors(0)[0]
+    world = NS(map_id=0, position=Vec3(points[0].x + 2000, points[0].y, points[0].z))
+    driver = NS(scan_hostiles=Mock(), patrol_observe=Mock())
+    with pytest.raises(LiveControlError, match='regional quest destination'):
+        nav = ClearMesh()
+        nav.find_path = lambda m, a, b: (a, Vec3(a.x - 200, a.y, a.z))
+        plan_hunt_legs(world, points[-1], None, False, True, False,
+                      None, nav, driver, Mock(), Mock(), Mock())
+    assert not driver.hunt_recorded_corridor
+    driver.patrol_observe.assert_not_called()
+
+
+def test_regional_transit_executes_native_route_without_shortcut_recovery():
+    origin = Vec3(0, 0, 0)
+    destination = Vec3(2000, 0, 0)
+    corner = Vec3(0, 200, 0)
+    world = NS(map_id=0, position=origin)
+    driver = NS(emergency_stop_requested=lambda: False)
+    nav = ClearMesh()
+    nav.find_path = lambda m, a, b: (a, corner, b)
+    legs, _ = plan_hunt_legs(world, destination, None, False, True, False,
+                             None, nav, driver, Mock(), Mock(), Mock())
+    assert corner in legs
+    assert not driver.hunt_recorded_corridor
+    travel = Mock(return_value=NS(stopped_reason='complete'))
+    travel_hunt_legs(legs, world, driver, nav, Mock(), Mock(), Mock(),
+                     travel, 42, 450, lambda: 0, 0, Mock(), False, False,
+                     2000, 0, 1, True)
+    assert travel.call_args.kwargs['replan_path'] is None
+    assert travel.call_args.kwargs['max_recoveries'] == 0
+    assert travel.call_args.kwargs['continuous_forward'] is False

@@ -36,6 +36,7 @@ def verify_replan_position(state,world_position,pid,guid,map_id):
 
 
 CAMP_PARTIAL_GAIN_YARDS = 25.0
+REGIONAL_TRANSIT_YARDS = 1500.0
 
 
 def camp_transit_legs(path, position, dest, last_partial_gap, validate, log,
@@ -56,6 +57,10 @@ def camp_transit_legs(path, position, dest, last_partial_gap, validate, log,
     except LiveControlError as exc:
         if 'partial path' not in str(exc) or len(path) < 2:
             raise
+    if position.distance_to(dest) > REGIONAL_TRANSIT_YARDS:
+        raise EncounterRouteUnavailable(
+            'Navmesh route does not reach the regional quest destination (partial path); '
+            'refusing to follow an unconnected cross-zone prefix')
     endpoint = path[-1]
     gap = endpoint.distance_to(dest)
     remaining = hypot(position.x - dest.x, position.y - dest.y)
@@ -109,13 +114,17 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
     max_distance=6000 if camp_transit else 800
     from wotlkbuddy.horde.recorded_corridors import plan_recorded_passage
     driver.hunt_recorded_corridor = False
-    recorded = None if approach_path is not None else plan_recorded_passage(
-        nav, world, dest, driver, capture, guard, log, max_distance=max_distance)
-    if recorded is not None:
-        driver.hunt_recorded_corridor = True
-    path = (recorded if recorded is not None else approach_path if approach_path is not None
-            else nav.find_path(world.map_id, world.position, dest))
-    bypassed=False
+    path = approach_path if approach_path is not None else nav.find_path(
+        world.map_id, world.position, dest)
+    def local_recording():
+        if approach_path is not None or preserve_approach:
+            return None
+        recorded = plan_recorded_passage(nav, world, dest, driver, capture, guard,
+                                         log, max_distance=max_distance)
+        if recorded is not None:
+            driver.hunt_recorded_corridor = True
+        return recorded
+    bypassed = False
     try:
         if camp_transit:
             legs, last_partial_gap = camp_transit_legs(
@@ -123,25 +132,33 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
                 validate_nav_path, log, max_step=5.0 if precise else 18.0)
         else:
             legs = validate_nav_path(path, world.position, dest,
-                max_step=5.0 if precise else 18.0,max_distance=max_distance)
+                max_step=5.0 if precise else 18.0, max_distance=max_distance)
     except LiveControlError as exc:
         if preserve_approach or not any(word in str(exc).lower() for word in
-                ('partial path','navmesh','mesh gap','vertical transport')):
+                ('partial path', 'navmesh', 'mesh gap', 'vertical transport')):
             raise
-        log('Direct mesh route incomplete; searching connected alternate relays before deferring')
-        legs=patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,max_distance=max_distance)
+        legs = local_recording()
         if legs is None:
-            raise exc
-        last_partial_gap=None
-        bypassed=True
-        driver.hunt_recorded_corridor=False
-    patrols=route_patrols(driver,world.map_id)
-    if not bypassed and patrols and not patrol_path_clear(legs,patrols) and not preserve_approach:
-        bypass=patrol_aware_bypass(nav,world,legs[-1],driver,capture,guard,log,max_distance=max_distance)
-        if bypass is None:
-            raise EncounterRouteUnavailable('Unsafe encounter: no verified bypass of realm elite patrol')
-        legs=bypass
-        driver.hunt_recorded_corridor=False
+            if camp_transit and world.position.distance_to(dest) > REGIONAL_TRANSIT_YARDS:
+                raise
+            log('Direct mesh route incomplete; searching connected alternate relays before deferring')
+            legs = patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,max_distance=max_distance)
+            if legs is None:
+                raise exc
+        last_partial_gap = None
+        bypassed = True
+    patrols = route_patrols(driver,world.map_id)
+    if not bypassed and not preserve_approach:
+        blocked = bool(patrols and not patrol_path_clear(legs,patrols))
+        if blocked or last_partial_gap is not None:
+            recorded = local_recording()
+            if recorded is not None:
+                legs, last_partial_gap, blocked = recorded, None, False
+        if blocked:
+            bypass = patrol_aware_bypass(nav,world,legs[-1],driver,capture,guard,log,max_distance=max_distance)
+            if bypass is None:
+                raise EncounterRouteUnavailable('Unsafe encounter: no verified bypass of realm elite patrol')
+            legs = bypass
     if camp_transit:
         from wotlkbuddy.horde.return_turnin import delivery_legs
         segments=delivery_legs(legs)
@@ -169,7 +186,8 @@ def travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
             guard(state)
             verify_watched_departure(driver,state,world)
         announce_hunt_route(legs,driver,world.map_id,log,height_replans,height_limit,camp_transit)
-        smooth=not recorded and not watched and not preserve_approach and (not precise or (len(legs)>=4 and remaining_xy>=15))
+        regional=camp_transit and remaining_xy>REGIONAL_TRANSIT_YARDS
+        smooth=not regional and not recorded and not watched and not preserve_approach and (not precise or (len(legs)>=4 and remaining_xy>=15))
         kb=getattr(driver,'keyboard',driver)
         def sample():
             snap=capture()
@@ -181,7 +199,7 @@ def travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
             stop_requested=driver.emergency_stop_requested,expected_quest_id=quest_id,
             expected_map_id=world.map_id,max_seconds=min(450,max(15,max_seconds-(now()-started))),
             can_traverse=lambda a,b:nav.segment_clear(world.map_id,a,b),
-            replan_path=None if recorded or preserve_approach or watched else lambda a,b:nav.find_path(world.map_id,a,b),
+            replan_path=None if regional or recorded or preserve_approach or watched else lambda a,b:nav.find_path(world.map_id,a,b),
             destination_status=getattr(driver,'set_navigation_destination',None),
             distance_status=getattr(driver,'set_navigation_distance',None),
             progress=log,on_aggro=getattr(driver,'on_aggro',None),
@@ -190,7 +208,7 @@ def travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
             continuous_forward=smooth,arrival_yards=1. if recorded or precise or watched else 1.8,
             fast_observe=getattr(driver,'fast_travel_observe',None),
             threat_check_yards=3. if recorded or watched else 6. if precise else 14.,
-            max_recoveries=0 if recorded or watched else 4,passive_route_scan=smooth))
+            max_recoveries=0 if regional or recorded or watched else 4,passive_route_scan=smooth))
     finally:
         driver.hunt_patrol_watch=prior
 
@@ -253,7 +271,8 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             return out
         if (out.player.in_combat or
                 'height/floor' not in report.stopped_reason or
-                (not camp_transit and height_replans >= height_limit)):
+                ((not camp_transit or remaining_xy > REGIONAL_TRANSIT_YARDS)
+                 and height_replans >= height_limit)):
             raise LiveControlError('Navigation stopped: '+report.stopped_reason)
         measured = verify_replan_position(out,world_position,pid,guid,world.map_id)
         new_remaining = hypot(measured.x-dest.x, measured.y-dest.y)
@@ -270,3 +289,4 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             + ('recalculating from measured player floor; destination progress retained'
                if camp_transit else 'recalculating once from the measured player floor'))
         s = out
+

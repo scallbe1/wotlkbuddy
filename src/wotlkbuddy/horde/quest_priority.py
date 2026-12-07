@@ -146,7 +146,10 @@ def quest_ranker(profile,state,current):
     def rank(candidate):
         distance=objective_travel_distance(profile,state,current,candidate)
         level,progress=keys.get(candidate.quest_id,(inf,0.))
-        return (locality_band(distance),level,progress,distance,candidate.profile_step)
+        band=locality_band(distance)
+        # Once leaving the nearby area, avoid selecting a much longer trip
+        # merely because its quest level or journal progress is lower/higher.
+        return (band,distance if band>=2 else 0.,level,progress,distance,candidate.profile_step)
     return rank
 
 
@@ -154,7 +157,7 @@ def describe_priority(profile,state,current,selected):
     rank=quest_ranker(profile,state,current)
     if rank is None:
         return f'Quest priority: {selected.title}'
-    band,level,progress,distance,step=rank(selected)
+    band,_,level,progress,distance,step=rank(selected)
     locality=('nearby work','local work','regional work','distant / cross-zone work',
               'objective location unknown')[band]
     return (f'Quest priority: {selected.title!r} ({selected.quest_id}); '
@@ -271,7 +274,7 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
     def ranked(candidate):
         expires=deferred.get(candidate.quest_id)
         base=rank(candidate)
-        distance=base[3]
+        distance=base[-2]
         if expires is None:
             return (base[0],False,0.,*base[1:])
         remaining=max(0.,expires-stamp)
@@ -332,3 +335,4 @@ def defer_blocked_quest(state,quest_id,memory,*,log=lambda _:None,now=monotonic,
                     state=latest
             remember_quest_deferral(state,quest_id,memory,exc,log=log,now=now)
         raise
+
