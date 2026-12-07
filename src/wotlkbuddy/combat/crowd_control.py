@@ -362,23 +362,26 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
                 prior_kills=frozenset(getattr(state,'recent_kills',())),remaining=remaining)
             log('Tactical plan: '+'; '.join(declared_intents(state,driver)))
             log(f'Crowd control confirmed on {escort.guid}; priority target {primary.guid}')
-            if state.player.in_combat:
-                driver.linked_fight.opening_aggro=True
-                log('Polymorph triggered combat: suspend proactive opener; fight verified attackers only')
-                return state,None
+            driver.linked_fight.opening_aggro=state.player.in_combat
+            # Selecting a GUID is observational only. If sheep starts combat,
+            # the planned primary must actually be attacking before it can
+            # be authorized for damage; otherwise ordinary defense takes over.
             state=select_exact(state,primary,driver=driver,fresh=fresh)
             if exact_hostile(state,primary):
                 if not state.player.in_combat and callable(face):
                     state=face(state)
-                if state.player.in_combat:
-                    driver.linked_fight.opening_aggro=True
-                    log('Combat began after Polymorph; verify attackers before damage')
-                    return state,None
                 if exact_hostile(state,primary):
-                    return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort')
+                    if not state.player.in_combat:
+                        return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort')
+                    driver.linked_fight.opening_aggro=True
+                    if linked_target_authorized(state,driver):
+                        log('Control triggered combat; planned primary verified as actual attacker')
+                        return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort')
             if state.player.in_combat:
                 driver.linked_fight.opening_aggro=True
-            return state,None if state.player.in_combat else denied
+                log('Control triggered combat: planned primary not verified attacking; defend actual attackers only')
+                return state,None
+            return state,denied
     describe_control_failure(state,baseline,escort,log)
     log(f'Linked pull: {rule.spell} not confirmed; no planned damage pull')
     return state,None if state.player.in_combat else denied

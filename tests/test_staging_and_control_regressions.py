@@ -36,19 +36,21 @@ def test_polymorph_that_starts_combat_does_not_authorize_unengaged_primary():
     state=NS(player=player,combat_target=target,target_auras=(),action_spells=(action,))
     combat=NS(player=NS(**{**vars(player),'in_combat':True}),combat_target=target,
               target_auras=(rule.aura,),action_spells=(action,))
-    driver=NS(chat=Mock(),cast_action_spell=Mock())
-    snapshots=iter((state,combat))
+    primary_frame=NS(player=NS(**{**vars(player),'in_combat':True,'target_guid':primary.guid}),
+        combat_target=target,target_auras=(),action_spells=(action,))
+    driver=NS(chat=Mock(),cast_action_spell=Mock(),target_objective_name=Mock(return_value=True))
+    snapshots=iter((state,combat,primary_frame))
     plan=PullPlan(True,(primary,escort),'pair')
     out,result=cast_control(state,primary,escort,rule,plan,plan,
         driver=driver,fresh=lambda *_:next(snapshots),log=lambda _:None)
-    assert out is combat and result is None and driver.linked_fight.opening_aggro
-    assert driver.chat.call_count==1  # /stopattack only, no target switch
-    combat.player.target_guid=primary.guid
-    assert not linked_target_authorized(combat,driver)
-    _,authorized=linked_focus(combat,driver=driver,fresh=Mock(),log=lambda _:None)
+    assert out is primary_frame and result is None and driver.linked_fight.opening_aggro
+    assert driver.chat.call_count==1  # /stopattack only
+    driver.cast_action_spell.assert_called_once_with(state,118)
+    assert not linked_target_authorized(out,driver)
+    _,authorized=linked_focus(out,driver=driver,fresh=Mock(),log=lambda _:None)
     assert not authorized
     target.attacks_player=True
-    assert linked_target_authorized(combat,driver)
+    assert linked_target_authorized(out,driver)
 
 
 def test_standoff_preflight_detects_incomplete_endpoint():
