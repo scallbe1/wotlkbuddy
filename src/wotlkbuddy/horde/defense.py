@@ -80,6 +80,11 @@ def readiness_delay(state):
     return max(.06,min(cooldowns)/1000) if cooldowns else .65
 
 
+def _can_continue_defense(state, target_guid, driver):
+    return (state.player.target_guid == target_guid and state.player.in_combat
+            and not protected_control_target(state, driver))
+
+
 def defend_against_aggro(
     *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
     driver, log: Callable[[str], None] = lambda _: None,
@@ -134,8 +139,7 @@ def defend_against_aggro(
             no_damage = 0
             log(f'Defending against verified attacker {target_entry}, GUID {target_guid}')
         state=apply_tactics(state,reactive=True,driver=driver,fresh=fresh,log=log,sleep=sleep)
-        if (state.player.target_guid!=target_guid or not state.player.in_combat
-                or protected_control_target(state,driver)):
+        if not _can_continue_defense(state, target_guid, driver):
             continue
         face = getattr(driver, 'face_combat_target', None)
         if callable(face):
