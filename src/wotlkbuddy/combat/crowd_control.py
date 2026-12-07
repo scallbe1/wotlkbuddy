@@ -11,6 +11,10 @@ from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.combat.tactics import (CONTROL_RULES, ControlRule,
                                         control_rules, declared_intents)
 from wotlkbuddy.live.control import LiveControlError
+def recovery_needed(state):
+    from wotlkbuddy.combat.controlled_recovery import recovery_needed as needed
+    return needed(state)
+
 
 
 
@@ -405,8 +409,12 @@ def refresh_expired_control(state,fight,*,driver,fresh,log):
             and state.combat_target.attacks_player is True
             and control_action(state,fight.secondary,fight.rule,driver) is not None):
         log('Pack control expired; attempting verified re-sheep before resuming damage')
-        return reactive_cast(state,fight.primary,fight.secondary,fight.rule,
+        state=reactive_cast(state,fight.primary,fight.secondary,fight.rule,
             driver=driver,fresh=fresh,log=log,remaining=fight.remaining)
+        renewed=getattr(driver,'linked_fight',None)
+        if isinstance(renewed,LinkedFight):
+            renewed.opening_aggro=fight.opening_aggro
+        return state
     return select_exact(state,fight.primary,driver=driver,fresh=fresh,max_tabs=3)
 
 
@@ -417,8 +425,15 @@ def linked_focus(state, *, driver, fresh, log):
         return state,False
     if monotonic()>=fight.expires and not fight.primary_dead:
         if fight.opening_aggro:
-            driver.linked_fight=None
-            return state,False
+            # Recontrol an actual attacker, not an unrelated planned pull.
+            current=next((m for m in (fight.primary,*fight.remaining)
+                          if exact_hostile(state,m) and state.combat_target.attacks_player is True),None)
+            if current is None:
+                driver.linked_fight=None
+                return state,False
+            fight.remaining=tuple(m for m in (fight.primary,*fight.remaining)
+                                  if m.guid!=current.guid)
+            fight.primary=current
         state=refresh_expired_control(state,fight,driver=driver,fresh=fresh,log=log)
         return state,linked_target_authorized(state,driver)
     if (state.player.target_guid==fight.primary.guid and state.combat_target
@@ -451,9 +466,7 @@ def linked_focus(state, *, driver, fresh, log):
     if not exact_hostile(state, fight.secondary):
         state=select_exact(state, fight.secondary, driver=driver, fresh=fresh, max_tabs=3)
     if exact_hostile(state, fight.secondary):
-        hpv=getattr(state.player,'health',None)
-        mx=getattr(state.player,'max_health',None)
-        hurt=bool(hpv is not None and mx and hpv < .40 * mx)
+        hurt=recovery_needed(state)
         controlled=(state.player.target_guid==fight.secondary.guid and
                     fight.rule.aura in state.target_auras)
         if hurt and controlled:
@@ -494,8 +507,7 @@ def linked_target_authorized(state,driver):
 def protected_control_target(state, driver):
     fight=getattr(driver,'linked_fight',None)
     return (isinstance(fight,LinkedFight) and (not fight.primary_dead or
-            getattr(state.player,'health',100)>=0 and
-            getattr(state.player,'health',100)<.40*max(1,getattr(state.player,'max_health',100))) and
+            recovery_needed(state)) and
             state.player.target_guid==fight.secondary.guid and
             fight.rule.aura in state.target_auras)
 
@@ -551,7 +563,7 @@ def reactive_control(state, *, driver, fresh, log):
     locate=getattr(driver,'combat_position',None)
     t=state.combat_target
     if (not state.player.in_combat or not t or t.dead or
-            t.attacks_player is not True or t.health<=.25*max(1,t.max_health) or
+            t.attacks_player is not True or (t.health<=.25*max(1,t.max_health) and not recovery_needed(state)) or
             not callable(locate) or awareness is None or
             isinstance(getattr(driver,'linked_fight',None),LinkedFight)):
         return state

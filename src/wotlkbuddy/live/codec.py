@@ -537,6 +537,7 @@ class ClientTelemetry:
     item_quest_starters: tuple[tuple[int,int,int,int,int,int], ...] = ()  # bag, slot, item, quest, active, locked
     potion_inventory: object | None = None
     recently_bandaged: bool | None = None
+    fire_blast_samples: tuple[tuple[int,int,int,int,int,int], ...] = ()
     taxi: object | None = None  # TaxiObservation; absent with older addons
 
 
@@ -716,6 +717,34 @@ from wotlkbuddy.live.bandage_telemetry import with_bandage_status
 
 from wotlkbuddy.live.potion_telemetry import with_potion_status
 
+
+def _parse_fire_blast_sample(parts, samples):
+    try:
+        spell, level, bonus, count, low, high = map(int,parts[1:])
+        if (spell in samples or spell<=0 or not 1<=level<=80
+                or not -10000<=bonus<=100000 or not 1<=count<=12
+                or not 0<low<=high<=1000000):
+            raise ValueError('invalid Fire Blast sample')
+        samples[spell]=(spell,level,bonus,count,low,high)
+    except ValueError as exc:
+        raise TelemetryError('Malformed Fire Blast sample') from exc
+
+
+def _parse_visible_hotbar(parts, visible_hotbar):
+    if len(parts)!=5:
+        raise TelemetryError('Invalid visible hotbar record')
+    try:
+        button,spell_id=int(parts[1]),int(parts[3])
+        kind,name=parts[2],parts[4]
+        if (not 1<=button<=10 or button in visible_hotbar or
+                not 0<=spell_id<2**31 or not kind or len(name)>44 or
+                (kind=='spell' and (not spell_id or not name))):
+            raise ValueError('Invalid visible hotbar identity')
+        visible_hotbar[button]=(button,kind,spell_id,name)
+    except ValueError as exc:
+        raise TelemetryError('Invalid visible hotbar record') from exc
+
+
 @with_potion_status
 @with_bandage_status
 @with_taxi_telemetry
@@ -727,6 +756,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     truncated = False
     death_state = None
     recent_kills = {}
+    fire_blast_samples = {}
     loot_sequence = None
     player_xp = player_xp_max = None
     visible_hotbar = {}
@@ -789,18 +819,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     for line in content.splitlines():
         parts = line.split('\t')
         if parts[0] == 'HV':
-            if len(parts)!=5:
-                raise TelemetryError('Invalid visible hotbar record')
-            try:
-                button,spell_id=int(parts[1]),int(parts[3])
-                kind,name=parts[2],parts[4]
-                if (not 1<=button<=10 or button in visible_hotbar or
-                        not 0<=spell_id<2**31 or not kind or len(name)>44 or
-                        (kind=='spell' and (not spell_id or not name))):
-                    raise ValueError('Invalid visible hotbar identity')
-                visible_hotbar[button]=(button,kind,spell_id,name)
-            except ValueError as exc:
-                raise TelemetryError('Invalid visible hotbar record') from exc
+            _parse_visible_hotbar(parts, visible_hotbar)
         elif parts[0] == 'PX':
             if len(parts)!=3 or player_xp is not None:
                 raise TelemetryError('Invalid or repeated player XP')
@@ -810,6 +829,8 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                     raise ValueError('invalid XP')
             except ValueError as exc:
                 raise TelemetryError('Malformed player XP') from exc
+        elif parts[0] == 'FB':
+            _parse_fire_blast_sample(parts, fire_blast_samples)
         elif parts[0] == 'KD':
             if len(parts)!=4:
                 raise TelemetryError('Malformed kill event')
@@ -1474,6 +1495,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            spell_targeting=spell_targeting,
                            death_state=death_state,
                            recent_kills=tuple(recent_kills[i] for i in sorted(recent_kills)),
+                           fire_blast_samples=tuple(fire_blast_samples.values()),
                            loot_sequence=loot_sequence,
                            player_xp=player_xp,player_xp_max=player_xp_max,
                            visible_hotbar=tuple(visible_hotbar[i] for i in sorted(visible_hotbar)),
@@ -1481,3 +1503,4 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            bag_candidates=tuple(bag_candidates[i] for i in sorted(bag_candidates)),
                            bag_scan_complete=bag_candidate_count is not None,
                            item_quest_starters=tuple(item_quest_starters.values()))
+

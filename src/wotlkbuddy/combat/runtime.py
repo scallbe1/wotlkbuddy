@@ -16,7 +16,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 
 
-def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_entry: int | None = None) -> Ability | None:
+def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_entry: int | None = None, log=None) -> Ability | None:
     """Select a ready, ranged, class-appropriate spell from live action slots."""
     if (snapshot.truncated or snapshot.player.dead or
             snapshot.resources is None or snapshot.combat_target is None):
@@ -50,22 +50,48 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
     if opening:
         rotation=class_profile(cls).opening
     if cls=='MAGE' and not opening:
-        finish=finishing_action(observed,ctx,target.health)
+        blast=next((a for a in sorted(observed,key=lambda a:a.spell_id,reverse=True)
+                    if a.name=='Fire Blast' and a.available and a.in_range is True),None)
+        limit,note=fire_blast_limit(snapshot,blast.spell_id) if blast else (None,'')
+        finish=finishing_action(observed,ctx,target.health,blast_limit=limit)
         if finish is not None:
+            if finish.name=='Fire Blast' and log is not None:
+                log(f'Fire Blast execution: target HP {target.health}, damage threshold {limit}; {note}')
             return finish
-    return choose_ability(rotation,observed,ctx)
+        # A percentage alone cannot tell whether the instant will kill.
+        # Preserve the fallback instant when other spells are unavailable.
+        if limit is not None:
+            rotation=Rotation(rotation.class_token,tuple(r for r in rotation.rules
+                if not (r.spell_name=='Fire Blast' and r.max_target_health_fraction<1)))
+    chosen=choose_ability(rotation,observed,ctx)
+    if cls=='MAGE' and not opening and chosen and chosen.name=='Fire Blast' and log is not None:
+        log(f'Fire Blast fallback: target HP {target.health}, damage threshold {limit}; {note or "no calibrated threshold"}')
+    return chosen
 
 
 # WotLK 3.3.5a base damage, excluding scaling/crit and resistance.
 # These are prioritization hints, never proof of a kill.
-def finishing_action(abilities,ctx,health):
+def fire_blast_limit(snapshot,spell_id):
+    """Conservative execution hint from real damage at current level/rank/power."""
+    row=next((r for r in getattr(snapshot,'fire_blast_samples',())
+              if r[0]==spell_id and r[1]==snapshot.player.level),None)
+    base={2136:24,2137:57}.get(spell_id)
+    if row:
+        _,level,bonus,count,low,high=row
+        # No increase above known rank baseline until multiple clean hits.
+        limit=low if count>=3 or base is None else min(base,low)
+        return limit,f'rank ID {spell_id}, level {level}, fire spell power {bonus}, {count} observed noncritical hits ({low}-{high} HP)'
+    return base,'rank base damage; no matching observed sample'
+
+
+def finishing_action(abilities,ctx,health,*,blast_limit=None):
     if (not ctx.player_alive or ctx.is_casting or not ctx.target_alive
             or not ctx.target_is_hostile or health<=0):
         return None
     ready={a.name:a for a in sorted(abilities,key=lambda a:a.spell_id)
            if a.available and a.in_range is True and a.mana_cost<=ctx.mana}
     blast=ready.get('Fire Blast')
-    if blast and health<={2136:24,2137:57}.get(blast.spell_id,0):
+    if blast and health<=(blast_limit if blast_limit is not None else {2136:24,2137:57}.get(blast.spell_id,0)):
         return blast
     # When Blast is unavailable, use the quick Frostbolt for a tiny
     # remaining health pool rather than starting a long Fireball.
@@ -260,3 +286,4 @@ def require_verified_combat_key(snapshot: ClientTelemetry) -> None:
         'Auto hotbar setup could not find a valid free slot or learned '
         'spellbook entry; free an action-button slot and verify its 1-0 '
         'key binding, then retry. Chat casting is disabled.')
+

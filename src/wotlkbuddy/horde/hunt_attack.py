@@ -60,7 +60,7 @@ def cast_selected_action(s, *, driver, log, quest_entry=None):
     # learned/ready spell whose actual hotbar binding and range were
     # observed. This does not hardcode a particular quest or rank.
     from wotlkbuddy.combat.runtime import selected_action
-    action = selected_action(s,quest_entry=quest_entry) if quest_entry is not None else selected_action(s)
+    action = selected_action(s,quest_entry=quest_entry,log=log)
     cast_action = getattr(driver, 'cast_action_spell', None)
     if action is not None and callable(cast_action):
         cast_action(s, action.spell_id)
@@ -327,3 +327,4 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
             unchanged=0
             landed_damage = landed_damage or new.health < previous_health
     raise CombatInterrupted('Exceeded bounded Fireball casts on one target')
+

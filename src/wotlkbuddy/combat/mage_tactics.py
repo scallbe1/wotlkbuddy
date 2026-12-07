@@ -8,12 +8,12 @@ from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
-from wotlkbuddy.combat.controlled_recovery import RECOVERY_HEALTH, recover_rooted
+from wotlkbuddy.combat.controlled_recovery import recovery_needed, recover_rooted, bandage_slot, recover_controlled
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 
 
 def needs_first_aid(state):
-    return state.player.health<RECOVERY_HEALTH*max(1,state.player.max_health)
+    return recovery_needed(state)
 
 
 def nova_ready(state, driver):
@@ -29,7 +29,7 @@ def nova_ready(state, driver):
         return None
     fight=getattr(driver,'linked_fight',None)
     if isinstance(fight,LinkedFight) and (fight.primary_dead or fight.primary is None
-            or fight.secondary is None or p.target_guid!=fight.primary.guid):
+            or fight.secondary is None or p.target_guid not in {fight.primary.guid, *(m.guid for m in fight.remaining)}):
         return None
     matches=[a for a in state.action_spells if a.name=='Frost Nova' and a.usable
              and a.cooldown_ms==0 and a.in_range is not False and a.key in '1234567890']
@@ -143,7 +143,7 @@ def nova_geometry(state,driver):
             return None
         by_guid={m.guid:m for m in enemies}
         sheep=by_guid.get(fight.secondary.guid)
-        primary=by_guid.get(fight.primary.guid)
+        primary=by_guid.get(state.player.target_guid)
         if (sheep is None or primary is None or sheep.position.distance_to(origin)<=12
                 or abs(primary.position.z-origin.z)>2
                 or not .5<=primary.position.distance_to(origin)<=7):
@@ -251,7 +251,7 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
         speed=BACKPEDAL_SPEED if key=='backward' else STRAFE_SPEED
         if (after.map_id!=where.map_id or abs(after.z-where.z)>1
                 or moved>speed*duration+1.):
-            log('Frost retreat stopped: unexpected measured displacement')
+            log(f'Frost retreat stopped: unexpected displacement {moved:.1f}y, expected <= {speed*duration+1.:.1f}y; height change {after.z-where.z:+.1f}y')
             return state
         if moved<.3 or separation<=distance+.25:
             failed.add(key)
@@ -269,20 +269,77 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             where=driver.combat_position(s)
             _,enemies,unknown=driver.awareness.survey(s,where,probe=False)
             selected=next((e for e in enemies if e.guid==target_guid and e.entry==entry),None)
-            return bool(selected is not None and where.position.distance_to(selected.position)>=7.
+            from wotlkbuddy.combat.crowd_control import is_caster
+            return bool(selected is not None and not is_caster(selected)
+                and where.position.distance_to(selected.position)>=7.
                 and all(e.guid==target_guid or where.position.distance_to(e.position)>8.
                         for e in (*enemies,*unknown)))
         state=recover_rooted(state,driver=driver,fresh=fresh,log=log,valid=valid,now=now)
     return state
 
 
+def sheep_for_first_aid(state,*,driver,fresh,log,now=monotonic):
+    """Control the sole verified attacker to create a safe healing window."""
+    from wotlkbuddy.combat.crowd_control import control_action, control_rules, exact_hostile
+    if (not needs_first_aid(state) or bandage_slot(state) is None
+            or state.player.dead or not state.player.in_combat
+            or isinstance(getattr(driver,'linked_fight',None),LinkedFight)
+            or not state.combat_target or state.combat_target.attacks_player is not True):
+        return state
+    awareness=getattr(driver,'awareness',None)
+    locate=getattr(driver,'combat_position',None)
+    if awareness is None or not callable(locate):
+        return state
+    stamp=now()
+    previous=getattr(driver,'last_healing_sheep',None)
+    if isinstance(previous,(int,float)) and stamp-previous<15:
+        return state
+    where=locate(state)
+    state,enemies,unknown=awareness.survey(state,where,probe=False)
+    nearby=[m for m in enemies if m.position.distance_to(where.position)<=30]
+    if (len(nearby)!=1 or any(m.position.distance_to(where.position)<=30 for m in unknown)
+            or not exact_hostile(state,nearby[0])):
+        return state
+    enemy=nearby[0]
+    for rule in control_rules(state,driver):
+        if control_action(state,enemy,rule,driver) is None:
+            continue
+        face=getattr(driver,'face_combat_target',None)
+        if callable(face):
+            state=face(state)
+        driver.chat('/stopattack')
+        state=fresh(state)
+        action=control_action(state,enemy,rule,driver)
+        if (action is None or not state.player.in_combat
+                or state.combat_target.attacks_player is not True or bandage_slot(state) is None):
+            return state
+        driver.last_healing_sheep=stamp
+        log(f'Polymorph recovery: controlling sole verified attacker at HP {state.player.health}/{state.player.max_health}')
+        if getattr(action,'named_fallback',False):
+            driver.chat('/cast Polymorph')
+        else:
+            driver.cast_action_spell(state,action.spell_id)
+        for _ in range(20):
+            state=fresh(state,.12)
+            if not exact_hostile(state,enemy) or state.player.dead:
+                return state
+            if rule.aura in state.target_auras:
+                driver.linked_fight=LinkedFight(enemy,enemy,rule,monotonic()+rule.duration+2,
+                                               primary_dead=True)
+                state,_=recover_controlled(state,driver=driver,fresh=fresh,log=log)
+                return state
+        return state
+    return state
+
+
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     before=getattr(driver,'last_frost_kite',None)
     state=frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
-    if (needs_first_aid(state) or getattr(driver,'last_frost_kite',None)!=before
+    if (getattr(driver,'last_frost_kite',None)!=before
             or 'Frost Nova' in state.target_auras):
         return state
-    return reactive_control(state,driver=driver,fresh=fresh,log=log)
+    state=reactive_control(state,driver=driver,fresh=fresh,log=log)
+    return sheep_for_first_aid(state,driver=driver,fresh=fresh,log=log)
 
 
 def healer_pair(enemies):
@@ -343,3 +400,4 @@ def isolate_opening_pull(state,*,driver,fresh,log,guid,entry,sleep=real_sleep):
     else:
         log('Isolated ranged pull: retreat not confirmed; defending from measured position')
     return state
+

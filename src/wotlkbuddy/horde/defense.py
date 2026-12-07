@@ -80,6 +80,11 @@ def readiness_delay(state):
     return max(.06,min(cooldowns)/1000) if cooldowns else .65
 
 
+def _can_continue_defense(state, target_guid, driver):
+    return (state.player.target_guid == target_guid and state.player.in_combat
+            and not protected_control_target(state, driver))
+
+
 def defend_against_aggro(
     *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
     driver, log: Callable[[str], None] = lambda _: None,
@@ -134,7 +139,7 @@ def defend_against_aggro(
             no_damage = 0
             log(f'Defending against verified attacker {target_entry}, GUID {target_guid}')
         state=apply_tactics(state,reactive=True,driver=driver,fresh=fresh,log=log,sleep=sleep)
-        if state.player.target_guid!=target_guid or not state.player.in_combat:
+        if not _can_continue_defense(state, target_guid, driver):
             continue
         face = getattr(driver, 'face_combat_target', None)
         if callable(face):
@@ -157,7 +162,7 @@ def defend_against_aggro(
             raise CombatInterrupted('Learned Fireball not verified during defense')
         before_hp=t.health
         from wotlkbuddy.combat.runtime import selected_action
-        ability=selected_action(state)
+        ability=selected_action(state,log=log)
         cast_action=getattr(driver,'cast_action_spell',None)
         if callable(cast_action):
             if ability is None:
