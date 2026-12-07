@@ -344,6 +344,76 @@ def sheep_for_first_aid(state,*,driver,fresh,log,now=monotonic):
     return state
 
 
+def back_off_behind_control(state, *, driver, fresh, log, sleep=real_sleep,
+                            now=monotonic, step_yards=4.):
+    """Carry a controlled fight toward safer ground while the cage holds.
+
+    A caged creature cannot follow, so a backward step costs nothing for the
+    duration of the control window, and every yard moves the attacker still
+    coming at us away from the enemies that keep joining the fight. The step is
+    verified against the client's own position and refused when it would close
+    on another hostile, cross an unclear path, or leave the pursuing attacker
+    outside spell range.
+    """
+    fight = getattr(driver, 'linked_fight', None)
+    locate = getattr(driver, 'combat_position', None)
+    awareness = getattr(driver, 'awareness', None)
+    clear = getattr(driver, 'direct_path_clear', None)
+    t = state.combat_target
+    if (not isinstance(fight, LinkedFight) or fight.primary_dead
+            or fight.secondary is None or now() >= fight.expires
+            or not state.player.in_combat or state.player.dead
+            or state.player.target_guid in (None, fight.secondary.guid)
+            or t is None or not t.attackable or t.dead
+            or t.attacks_player is not True or t.fireball_in_range is not True
+            or state.current_cast_remaining_ms or state.fireball_cast_remaining_ms
+            or not callable(locate) or awareness is None or not callable(clear)):
+        return state
+    stamp = now()
+    previous = getattr(driver, 'last_control_backoff', None)
+    if isinstance(previous, (int, float)) and stamp - previous < 1.5:
+        return state
+    where = locate(state)
+    origin = where.position
+    if not isfinite(where.facing_rad):
+        return state
+    _, enemies, unknown = awareness.survey(state, where, probe=False)
+    chosen = next((e for e in enemies if e.guid == state.player.target_guid), None)
+    if chosen is None or not 8 <= origin.distance_to(chosen.position) <= 20:
+        return state
+    if abs(chosen.position.z - origin.z) > 2:
+        return state
+    fx, fy = cos(where.facing_rad), sin(where.facing_rad)
+    dx, dy = chosen.position.x - origin.x, chosen.position.y - origin.y
+    # Backing up is only safe from an attacker already in front of us; the
+    # spell range guard above keeps the step inside what we can still hit.
+    if dx * fx + dy * fy < .80 * hypot(dx, dy):
+        return state
+    dest = Vec3(origin.x - step_yards * fx, origin.y - step_yards * fy, origin.z)
+    if not retreat_separates_group(state, driver, origin, dest, enemies, unknown):
+        return state
+    if any(e.guid != chosen.guid and abs(e.position.z - origin.z) <= 6
+           and e.position.distance_to(dest) < 24
+           and e.position.distance_to(dest) < e.position.distance_to(origin)
+           for e in enemies):
+        return state
+    if not clear(origin, dest):
+        return state
+    driver.last_control_backoff = stamp
+    before = origin.distance_to(chosen.position)
+    backward_pulse(driver, sleep, .8)
+    state = fresh(state, .12)
+    actual = locate(state)
+    after = actual.position.distance_to(chosen.position)
+    if (actual.map_id == where.map_id and abs(actual.z - where.z) <= 1
+            and .3 <= actual.position.distance_to(origin) <= 5 and after > before + .25):
+        log(f'Control back-off: verified separation {before:.1f}->{after:.1f}y '
+            'behind the cage')
+    else:
+        log('Control back-off: step not confirmed; holding the measured position')
+    return state
+
+
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     before=getattr(driver,'last_frost_kite',None)
     state=frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
@@ -351,6 +421,7 @@ def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
             or 'Frost Nova' in state.target_auras):
         return state
     state=reactive_control(state,driver=driver,fresh=fresh,log=log)
+    state=back_off_behind_control(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
     return sheep_for_first_aid(state,driver=driver,fresh=fresh,log=log)
 
 
