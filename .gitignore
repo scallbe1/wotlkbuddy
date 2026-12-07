@@ -11,6 +11,7 @@ build/
 *.exe
 *.dmp
 logs/
+/*.log
 mmaps/
 private/
 .env
