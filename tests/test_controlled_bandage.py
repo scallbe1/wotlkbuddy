@@ -126,3 +126,17 @@ def test_controlled_recovery_reaches_keyboard_for_bandage_and_channel_cancel():
     assert handled and result.sequence==4 and driver.linked_fight.bandage_attempted
     assert keyboard._tap.call_count==sum(len(command)+2 for command in
         ('/stopattack','/use [target=player] 0 14','/stopcasting'))
+
+
+def test_a_finished_bandage_may_be_channeled_again_in_the_same_fight():
+    # The Recently Bandaged aura, not a per-encounter allowance, decides when
+    # the next channel is legal. A second bandage was once refused at 17/317 HP
+    # while the aura had expired and the bag still held stock.
+    driver, commands = setup((PRIMARY,))
+    driver.linked_fight.bandage_attempted = True
+    frames = iter([frame(seq=2), frame(seq=3),
+                   *[frame(min(149, 35 + i * 19), seq=i + 4, bandaged=True, qty=18)
+                     for i in range(1, 17)]])
+    result, handled = recover_controlled(frame(), driver=driver,
+        fresh=lambda *_: next(frames), log=lambda _: None, now=lambda: 0)
+    assert handled and '/use [target=player] 0 14' in commands
