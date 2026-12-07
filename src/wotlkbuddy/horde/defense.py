@@ -96,7 +96,7 @@ def defend_against_aggro(
         raise LiveControlError('Living Mage telemetry required for defense')
     if not initial.player.in_combat:
         return initial
-
+    log('Priority 2: defending against verified active combat; suspend quest work')
     guard = lambda s: guard_defense(s,guid,driver)
 
     from functools import partial

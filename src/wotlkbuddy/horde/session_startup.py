@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.horde.activity_priority_hud import show_activity_priority
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition, verified_live_position
@@ -87,7 +88,6 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
                 defend=defend, log=log, quick_clear=still_clear)
         return finish_encounter(state, recover=recover, defend=defend, driver=driver, log=log)
     driver.on_aggro = resolve_aggro
-    # Configure facing before startup defense, not only after hotbar setup.
     from wotlkbuddy.live.world_position import verified_target_position
     from wotlkbuddy.horde.ranged_pull import face_target_in_place
     pid, world = verified_live_position(first, pid=args.pid)
@@ -106,8 +106,8 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         first = driver.on_aggro(first)
     if first.player.in_combat:
         raise LiveControlError('Aggro unresolved before starting quest phase')
-    # CopilotBuddy-style character management runs before quest actions:
-    # refresh learned spells and populate only verified empty bound bar slots.
+    # Refresh learned spells and verified empty bound bar slots before quest actions.
+    show_activity_priority(driver, 'preparation')
     first=prepare_character_if_changed(args,first,runtime,cap=cap,driver=driver,log=log)
     from wotlkbuddy.horde.rejected_encounters import refresh_encounter_capabilities
     refresh_encounter_capabilities(driver,first)
@@ -138,6 +138,7 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     needs_recovery=runtime.needs_resource_recovery(first)
     if not needs_recovery or args.only not in ('all','quests','train','vendor','objectives','collect','objects','turnin'):
         first=runtime.prepare_travel_resources(cap=cap,driver=driver,log=log)
+    show_activity_priority(driver, 'clear')
     from wotlkbuddy.live.console_log import set_run_log_identity
     if first.player.name:
         set_run_log_identity(first.player.name,

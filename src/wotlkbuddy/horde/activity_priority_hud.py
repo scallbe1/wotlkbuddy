@@ -34,3 +34,24 @@ def show_objective_priority(driver, profile, selected, location):
         return
     _, current = location()
     show_activity_priority(driver, 'objective', objective_estimate(profile, selected, current))
+
+
+def begin_resource_priority(driver, state, health_goal, mana_goal, restock, reserve, log):
+    supply = state.mage_supplies
+    resources = state.resources
+    low = (state.player.health < health_goal*state.player.max_health or
+           resources.mana < mana_goal*resources.max_mana)
+    depleted = restock and (
+        (getattr(supply, 'knows_conjure_water', False) and supply.water_count < reserve)
+        or (getattr(supply, 'knows_conjure_food', False) and supply.food_count < reserve))
+    if not low and not depleted:
+        return None
+    previous = getattr(driver, '_hud_priority', None)
+    log('Priority 3: restore resources / replenish verified reserves before continuing')
+    show_activity_priority(driver, 'resources')
+    return previous if isinstance(previous, tuple) and len(previous)==2 else ('clear',None)
+
+
+def restore_priority(driver, previous):
+    if previous is not None:
+        show_activity_priority(driver, *previous)

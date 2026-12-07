@@ -61,7 +61,15 @@ def choose_recovery_route(candidates, *, nav, world, guard, hazards=(), now=mono
                 continue
             length = sum(a.distance_to(b) for a, b in zip(path, path[1:]))
         ranked.append((recovery_locality_band(length), offer.zone_rank, offer.level_rank, length, index, offer))
-    return min(ranked, default=(None, None, None, None))[-1]
+    if not ranked:
+        return None
+    ranked.sort(key=lambda row:row[:-1])
+    for index,(band,zone,level,length,_,offer) in enumerate(ranked):
+        log(f'Quest catch-up {"SELECTED" if index==0 else "NOT SELECTED"}: '
+            f'{offer.giver.name}, quests {sorted(offer.quest_ids)}, '
+            f'route {length:.1f}y, locality band {band}, profile zone rank {zone}, '
+            f'quest level rank {level}; order: locality > zone > level > route length')
+    return ranked[0][-1]
 
 
 def plan_recovery_offer(candidates, *, location, driver, nav, state, world, now=monotonic,

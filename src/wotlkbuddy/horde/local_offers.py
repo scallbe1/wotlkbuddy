@@ -99,6 +99,10 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
             continue
         hud.set(goal=f'Accept quests from {giver.name}',action='Navigating to quest giver')
         show_activity_priority(driver, 'pickup', where.position.distance_to(giver.position))
+        log(f'Quest decision: pickup from {giver.name} ({giver.entry}), '
+            f'{where.position.distance_to(giver.position):.1f}y away; '
+            f'{"ranked reachable catch-up" if recovery else "eligible profile-backed sweep"} '
+            f'from {giver.source}')
         log(f'Profile quest giver: {giver.name} ({giver.entry}) from {giver.source}')
         driver.last_offer_panel_checked=False
         try:

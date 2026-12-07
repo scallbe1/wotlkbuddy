@@ -55,7 +55,7 @@ def settle_live_encounter(args,first,cap):
         target_position=lambda s:verified_target_position(s,pid=recovery_pid),
         log=log_console)
     bind_combat_awareness(recovery_driver,pid=recovery_pid,cap=cap,log=log_console)
-    log_console('Quest phase interrupted by unresolved aggro; keeping control until combat clears or death is verified')
+    log_console('Priority 2: defend; Quest phase interrupted by unresolved aggro; keeping control until combat clears or death is verified')
     def settle(state):
         return settle_aggro(initial=state,capture=cap,driver=recovery_driver,
             defend=lambda current:defend_against_aggro(initial=current,capture=cap,
@@ -140,7 +140,7 @@ def recover_horde_death(args: argparse.Namespace, *, original_error=None) -> dic
     clear_dead_encounter(args,first)
     if first.death_state is not None and not first.death_state.ghost:
         args._ghost_waypoint_recovery=None
-    log_console('Verified death; starting corpse recovery')
+    log_console('Priority 1: become alive; Verified death; starting corpse recovery')
     if not args.nav_dll or not args.python32:
         raise ValueError('Corpse recovery needs --nav-dll and --python32')
     dll = Path(args.nav_dll).expanduser().resolve()

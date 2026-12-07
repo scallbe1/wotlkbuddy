@@ -224,3 +224,29 @@ def test_delayed_consumable_deferral_reopens_on_live_resource_recovery():
     assert active_deferrals(state,memory,now=lambda:101.)=={408:220.}
     state.resources.mana=755
     assert active_deferrals(state,memory,now=lambda:102.)=={}
+
+
+def test_decision_trace_explains_winner_and_remote_alternative():
+    base,state,where=geographic_fixture()
+    lines=[]
+    _,chosen,_,_=select_objective(Namespace(only='objectives'),base,state,where,
+                                 decision_log=lines.append)
+    assert chosen.quest_id==3901
+    assert any('SELECTED: Quest priority:' in line and '(3901)' in line for line in lines)
+    assert any('NOT SELECTED:' in line and '(5001)' in line and
+               'deciding factor: locality band' in line for line in lines)
+
+
+def test_decision_trace_reflects_death_backoff_and_deferral_keys():
+    from wotlkbuddy.horde.quest_decision_trace import QuestDecisionTrace
+    from wotlkbuddy.horde.quest_priority import quest_ranker
+    base,state,where=geographic_fixture()
+    candidates=[NS(quest_id=3901,profile_step=3,title='Near'),
+                NS(quest_id=5001,profile_step=4,title='Far')]
+    rank=quest_ranker(base,state,where)
+    trace=QuestDecisionTrace(lambda c:(c.quest_id==3901,*rank(c)),hazard=True)
+    selected=min(candidates,key=trace)
+    lines=[]
+    trace.emit(base,state,where,selected,lines.append)
+    assert selected.quest_id==5001
+    assert any('deciding factor: geographic death backoff' in line for line in lines)

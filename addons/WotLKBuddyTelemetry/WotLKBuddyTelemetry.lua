@@ -2221,20 +2221,53 @@ priorityText:SetWidth(352)
 priorityText:SetJustifyH('LEFT')
 priorityText:SetText('')
 local priorityLabels = {
-    objective='Active quest objective', delivery='Quest reward / delivery',
-    pickup='Eligible quest offer', training='Due class training', firstaid='First Aid service'
+    resources='3 - Restore health / mana and buffs',
+    preparation='3 - Character readiness checks',
+    maintenance='4 - Inventory / equipment service',
+    training='5 - Due class training', firstaid='5 - First Aid service',
+    objective='6 - Active quest objective', delivery='6 - Quest reward / delivery',
+    pickup='6 - Eligible quest offer'
 }
+local phasePriority = {
+    hunt='objective', turnin='delivery', quests='pickup',
+    train='training', gear='maintenance', vendor='maintenance'
+}
+local selectedPriority = ''
+local function clearActivityPriority()
+    selectedPriority = ''
+    priorityText:SetText('')
+end
+local function updateActivityPriority(phase, dead, combat, looting)
+    local value = selectedPriority
+    if dead then
+        value = '1 - Become alive: safely recover corpse'
+    elseif combat then
+        value = '2 - Resolve active combat / defend'
+    elseif looting then
+        value = '4 - Loot verified encounter'
+    elseif value == '' and phasePriority[phase] then
+        value = priorityLabels[phasePriority[phase]]
+    elseif value == '' and phase == 'idle' then
+        value = 'Waiting / refreshing plan'
+    end
+    priorityText:SetText(value == '' and '' or 'Priority: '..value)
+end
 SLASH_WOTLKBUDDYPRIORITY1='/wbtpriority'
 SlashCmdList['WOTLKBUDDYPRIORITY']=function(message)
     local kind, raw = string.match(message or '', '^(%a+) (%w+)$')
-    if kind=='clear' and raw=='unknown' then priorityText:SetText(''); return end
+    if kind=='clear' and raw=='unknown' then clearActivityPriority(); return end
     local label=priorityLabels[kind]
     if not label then return end
     if raw=='unknown' then
-        priorityText:SetText('Priority: '..label..' | distance unknown')
+        selectedPriority=label
+        if kind=='objective' or kind=='delivery' or kind=='pickup' or
+                kind=='training' or kind=='firstaid' then
+            selectedPriority=label..' | distance unknown'
+        end
     elseif raw and string.match(raw,'^%d+$') and string.len(raw)<=6 then
-        priorityText:SetText('Priority: '..label..' | start ~'..raw..' yd')
+        selectedPriority=label..' | start ~'..raw..' yd'
     else return end
+    updateActivityPriority(nil, false, false, false)
     statusFrame:Show()
 end
 -- END HUD ACTIVITY PRIORITY
@@ -2252,7 +2285,7 @@ local phaseLabels = {
 }
 local function setQuestGoal(id)
     if hudQuestId ~= id then
-        priorityText:SetText('')
+        clearActivityPriority()
         hudTravelKind, hudTravelName = '', ''
         hudActivity = ''
     end
@@ -2283,7 +2316,7 @@ SLASH_WOTLKBUDDYPHASE1 = '/wbtphase'
 SlashCmdList['WOTLKBUDDYPHASE'] = function(message)
     if phaseLabels[message or ''] then
         if hudPhase ~= message or message=='idle' then
-            priorityText:SetText('')
+            clearActivityPriority()
             hudTravelKind, hudTravelName = '', ''
             hudActivity = ''
             destinationText:SetText('')
@@ -2414,6 +2447,9 @@ statusFrame:SetScript('OnUpdate', function(_, elapsed)
         action = 'Interacting with quest giver'
     end
     updateWorkText()
+    -- Live life/combat takes precedence without sending any keyboard input.
+    updateActivityPriority(hudPhase, UnitIsDeadOrGhost('player'),
+        UnitAffectingCombat('player'), LootFrame and LootFrame:IsShown())
     if action ~= hudLastAction then
         hudLastAction = action
         hudLastActive = GetTime()
