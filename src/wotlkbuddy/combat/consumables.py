@@ -5,9 +5,15 @@ from wotlkbuddy.live.potion_telemetry import HEALTH_RANKS,MANA_RANKS
 
 HEALING_POTIONS=frozenset(HEALTH_RANKS)
 MANA_POTIONS=frozenset(MANA_RANKS)
-HEALTH_THRESHOLD=.40
+HEALTH_THRESHOLD=.50
 MANA_THRESHOLD=.20
 MANA_HEALTH_FLOOR=.60
+# A confirmed drink is limited by the client-reported stack cooldown. This
+# floor covers telemetry that cannot report that cooldown, so one ambiguous
+# frame cannot burn a stack, while a real 15-minute potion cooldown is enforced
+# by the client rather than remembered here.
+REPEAT_FLOOR_SECONDS=15.
+UNCONFIRMED_RETRY_SECONDS=120.
 
 
 def safe_for_potion(state):
@@ -83,9 +89,9 @@ def mark_potion_combat_end(state,driver):
 def emergency_heal(state, *, driver, fresh, log, now=monotonic):
     """Compatibility name: health first, mana only with healthy player.
 
-    The client must report a ready slot. A shared per-combat attempt prevents
-    consuming both types or retrying an ambiguous use. Legacy addons can
-    still provide verified healing only.
+    The client must report a ready slot. Only an ambiguous use is retried
+    lazily; a confirmed use is limited by the client-reported stack cooldown.
+    Legacy addons can still provide verified healing only.
     """
     if not state.player.in_combat:
         mark_potion_combat_end(state,driver)
@@ -93,8 +99,14 @@ def emergency_heal(state, *, driver, fresh, log, now=monotonic):
     selected=potion_choice(state)
     memory=combat_memory(driver)
     owner=state.player.guid
-    if (not owner or selected is None or memory.get('potion_attempt')==owner
-            or now()-getattr(driver,'last_healing_potion_attempt',float('-inf'))<120):
+    # A confirmed drink is governed by the client's own potion cooldown, which
+    # reaches us as the per-stack `ready` flag inside potion_choice. Only an
+    # unconfirmed drink is suppressed, so an ambiguous use cannot burn a second
+    # potion while a genuinely available stack is being withheld.
+    unconfirmed=memory.get('potion_attempt')==owner
+    elapsed=now()-getattr(driver,'last_healing_potion_attempt',float('-inf'))
+    if (not owner or selected is None or elapsed<REPEAT_FLOOR_SECONDS
+            or (unconfirmed and elapsed<UNCONFIRMED_RETRY_SECONDS)):
         return state
     confirmed=fresh(state,.10)
     if (confirmed.player.guid!=owner or potion_choice(confirmed)!=selected
@@ -109,8 +121,9 @@ def emergency_heal(state, *, driver, fresh, log, now=monotonic):
     observed=fresh(confirmed,.20)
     after=observed.player.health if kind=='health' else observed.resources.mana
     if after>before:
+        memory.pop('potion_attempt',None)
         log(f'Emergency {kind} potion: observed resource {before}->{after}')
     else:
-        log(f'Emergency {kind} potion: benefit not yet confirmed; no repeat this encounter')
+        log(f'Emergency {kind} potion: benefit not yet confirmed; no repeat until the client reports a ready stack')
     mark_potion_combat_end(observed,driver)
     return observed
