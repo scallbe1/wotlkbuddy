@@ -81,6 +81,23 @@ def reacquired_corridor_candidate(state,candidates):
                  and state.combat_target and state.combat_target.entry_id==row[2]),None)
 
 
+def verified_same_entry_substitute(state,candidates):
+    """Accept the creature actually selected when its name selects a sibling.
+
+    Keyboard targeting goes by name, so two creatures sharing one name defeat
+    exact GUID acquisition for the whole pull: /targetexact keeps returning the
+    nearer same-name mob. The substitute must still be a live, attackable,
+    hostile unit of an entry already observed on this route and verified in
+    Fireball range, so pack membership comes from the scan and eligibility from
+    the target frame, never from the ambiguous name. Later gates re-measure the
+    selected creature's live position against the corridor.
+    """
+    if not state.player.target_guid:
+        return None
+    target=getattr(state,'combat_target',None)
+    return next((row for row in candidates if verified_ranged_target(target,row[2])),None)
+
+
 def distance_to_corridor(point: Vec3, start: Vec3,
                          waypoints: Sequence[Vec3]) -> float:
     """2D distance to the upcoming Detour polyline, without extrapolating."""
@@ -123,6 +140,12 @@ def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, cand
                         if alternative is not None:
                             break
                 if alternative is None:
+                    substitute=verified_same_entry_substitute(state,candidates)
+                    if substitute is not None:
+                        chosen_guid=state.player.target_guid
+                        chosen_entry=substitute[2]
+                        log(f'Using verified same-name corridor enemy {chosen_entry} {chosen_guid}')
+                        return state,chosen_guid,chosen_entry
                     if remember_failure:
                         remember_pack(driver,pack_positions,monotonic())
                     raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')

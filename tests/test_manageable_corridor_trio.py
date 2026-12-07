@@ -137,6 +137,9 @@ def test_crypt_ordinary_guard_acquisition_failure_does_not_block_movement(mana,c
     assert weaker_corridor(state,enemies,(),[e.position for e in enemies])
     missed=replace(enemies[0],guid='different')
     state.player.target_guid=missed.guid
+    # Not castable at acquisition time: the contract here is the checked advance,
+    # so no same-name substitute may turn this into a pull.
+    state.combat_target.fireball_in_range=False
     awareness=NS(acquire=lambda *a:state)
     driver=NS()
     candidates=[(30,e.guid,e.entry) for e in enemies]
