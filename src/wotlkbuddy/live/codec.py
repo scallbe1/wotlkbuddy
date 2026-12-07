@@ -717,9 +717,7 @@ from wotlkbuddy.live.bandage_telemetry import with_bandage_status
 
 from wotlkbuddy.live.potion_telemetry import with_potion_status
 
-@with_potion_status
-@with_bandage_status
-@with_taxi_telemetry
+
 def _parse_fire_blast_sample(parts, samples):
     try:
         spell, level, bonus, count, low, high = map(int,parts[1:])
@@ -732,6 +730,24 @@ def _parse_fire_blast_sample(parts, samples):
         raise TelemetryError('Malformed Fire Blast sample') from exc
 
 
+def _parse_visible_hotbar(parts, visible_hotbar):
+    if len(parts)!=5:
+        raise TelemetryError('Invalid visible hotbar record')
+    try:
+        button,spell_id=int(parts[1]),int(parts[3])
+        kind,name=parts[2],parts[4]
+        if (not 1<=button<=10 or button in visible_hotbar or
+                not 0<=spell_id<2**31 or not kind or len(name)>44 or
+                (kind=='spell' and (not spell_id or not name))):
+            raise ValueError('Invalid visible hotbar identity')
+        visible_hotbar[button]=(button,kind,spell_id,name)
+    except ValueError as exc:
+        raise TelemetryError('Invalid visible hotbar record') from exc
+
+
+@with_potion_status
+@with_bandage_status
+@with_taxi_telemetry
 def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     content = data.decode('utf-8', errors='replace')
     player = None
@@ -803,18 +819,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     for line in content.splitlines():
         parts = line.split('\t')
         if parts[0] == 'HV':
-            if len(parts)!=5:
-                raise TelemetryError('Invalid visible hotbar record')
-            try:
-                button,spell_id=int(parts[1]),int(parts[3])
-                kind,name=parts[2],parts[4]
-                if (not 1<=button<=10 or button in visible_hotbar or
-                        not 0<=spell_id<2**31 or not kind or len(name)>44 or
-                        (kind=='spell' and (not spell_id or not name))):
-                    raise ValueError('Invalid visible hotbar identity')
-                visible_hotbar[button]=(button,kind,spell_id,name)
-            except ValueError as exc:
-                raise TelemetryError('Invalid visible hotbar record') from exc
+            _parse_visible_hotbar(parts, visible_hotbar)
         elif parts[0] == 'PX':
             if len(parts)!=3 or player_xp is not None:
                 raise TelemetryError('Invalid or repeated player XP')
