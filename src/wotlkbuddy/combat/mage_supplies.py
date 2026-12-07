@@ -182,7 +182,7 @@ def maintain_mage_supplies(
         return first
 
     from wotlkbuddy.horde.activity_priority_hud import begin_resource_priority, restore_priority
-    previous = begin_resource_priority(driver, first, health_goal, mana_goal, restock, reserve, log)
+    previous_priority = begin_resource_priority(driver, first, health_goal, mana_goal, restock, reserve, log)
     session=SupplySession(capture=capture,driver=driver,guid=guid,sleep=sleep,log=log)
     state=first
     session.guard(state)
@@ -236,7 +236,7 @@ def maintain_mage_supplies(
     # requested mana goal using existing verified water, without restocking
     # again or exceeding the bounded consume observation.
     state = session.consume(state, 'water', mana_goal)
-    restore_priority(driver, previous)
+    restore_priority(driver, previous_priority)
     return state
 
 
