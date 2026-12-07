@@ -537,6 +537,7 @@ class ClientTelemetry:
     item_quest_starters: tuple[tuple[int,int,int,int,int,int], ...] = ()  # bag, slot, item, quest, active, locked
     potion_inventory: object | None = None
     recently_bandaged: bool | None = None
+    fire_blast_samples: tuple[tuple[int,int,int,int,int,int], ...] = ()
     taxi: object | None = None  # TaxiObservation; absent with older addons
 
 
@@ -727,6 +728,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     truncated = False
     death_state = None
     recent_kills = {}
+    fire_blast_samples = {}
     loot_sequence = None
     player_xp = player_xp_max = None
     visible_hotbar = {}
@@ -810,6 +812,16 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                     raise ValueError('invalid XP')
             except ValueError as exc:
                 raise TelemetryError('Malformed player XP') from exc
+        elif parts[0] == 'FB':
+            try:
+                spell, level, bonus, count, low, high = map(int,parts[1:])
+                if (spell in fire_blast_samples or spell<=0 or not 1<=level<=80
+                        or not -10000<=bonus<=100000 or not 1<=count<=12
+                        or not 0<low<=high<=1000000):
+                    raise ValueError('invalid Fire Blast sample')
+                fire_blast_samples[spell]=(spell,level,bonus,count,low,high)
+            except ValueError as exc:
+                raise TelemetryError('Malformed Fire Blast sample') from exc
         elif parts[0] == 'KD':
             if len(parts)!=4:
                 raise TelemetryError('Malformed kill event')
@@ -1474,6 +1486,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            spell_targeting=spell_targeting,
                            death_state=death_state,
                            recent_kills=tuple(recent_kills[i] for i in sorted(recent_kills)),
+                           fire_blast_samples=tuple(fire_blast_samples.values()),
                            loot_sequence=loot_sequence,
                            player_xp=player_xp,player_xp_max=player_xp_max,
                            visible_hotbar=tuple(visible_hotbar[i] for i in sorted(visible_hotbar)),
@@ -1481,3 +1494,4 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            bag_candidates=tuple(bag_candidates[i] for i in sorted(bag_candidates)),
                            bag_scan_complete=bag_candidate_count is not None,
                            item_quest_starters=tuple(item_quest_starters.values()))
+

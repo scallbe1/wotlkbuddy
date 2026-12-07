@@ -134,7 +134,8 @@ def defend_against_aggro(
             no_damage = 0
             log(f'Defending against verified attacker {target_entry}, GUID {target_guid}')
         state=apply_tactics(state,reactive=True,driver=driver,fresh=fresh,log=log,sleep=sleep)
-        if state.player.target_guid!=target_guid or not state.player.in_combat:
+        if (state.player.target_guid!=target_guid or not state.player.in_combat
+                or protected_control_target(state,driver)):
             continue
         face = getattr(driver, 'face_combat_target', None)
         if callable(face):
@@ -157,7 +158,7 @@ def defend_against_aggro(
             raise CombatInterrupted('Learned Fireball not verified during defense')
         before_hp=t.health
         from wotlkbuddy.combat.runtime import selected_action
-        ability=selected_action(state)
+        ability=selected_action(state,log=log)
         cast_action=getattr(driver,'cast_action_spell',None)
         if callable(cast_action):
             if ability is None:

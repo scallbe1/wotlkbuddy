@@ -690,17 +690,46 @@ local function selectGhostMap()
     SetMapToCurrentZone()
 end
 
+-- Calibrate Fire Blast using only this player's actual direct noncritical hits.
+-- A changed rank, level or effective fire spell power starts a fresh sample.
+local blastSamples = {}
+local blastProfile = nil
+local function fireProfile()
+    if not GetSpellBonusDamage then return nil end
+    local bonus = GetSpellBonusDamage(3)
+    local level = UnitLevel('player')
+    if type(bonus) ~= 'number' or type(level) ~= 'number' then return nil end
+    return tostring(level) .. ':' .. tostring(bonus), level, bonus
+end
+
 local recentKills = {}
 local killSequence = 0
 local lootSequence = 0
 local killFrame = CreateFrame('Frame')
 killFrame:RegisterEvent('COMBAT_LOG_EVENT_UNFILTERED')
 killFrame:RegisterEvent('LOOT_OPENED')
+killFrame:RegisterEvent('PLAYER_EQUIPMENT_CHANGED')
 killFrame:SetScript('OnEvent', function(_, event, ...)
+    if event == 'PLAYER_EQUIPMENT_CHANGED' then blastProfile=nil; blastSamples={}; return end
     if event == 'LOOT_OPENED' then lootSequence = lootSequence + 1; return end
     -- Original 3.3.5a combat log arguments (no modern hideCaster/raidFlags).
     local timestamp, subevent, sourceGUID, sourceName, sourceFlags, destGUID, destName = ...
-    if subevent == 'PARTY_KILL' and sourceGUID == UnitGUID('player') and
+    if subevent == 'SPELL_DAMAGE' and sourceGUID == UnitGUID('player') then
+        local spellId, spellName, _, amount, overkill, _, _, _, absorbed, critical = select(9, ...)
+        if spellName == 'Fire Blast' and type(spellId) == 'number' and
+                type(amount) == 'number' and amount > 0 and (overkill or 0) <= 0 and
+                (absorbed or 0) == 0 and not critical then
+            local profile = fireProfile()
+            if profile then
+                if blastProfile ~= profile then blastProfile=profile; blastSamples={} end
+                local samples = blastSamples[spellId] or {}
+                blastSamples[spellId] = samples
+                table.insert(samples, amount)
+                while #samples > 12 do table.remove(samples, 1) end
+            end
+        end
+    end
+    if subevent == 'PARTY_KILL'  and sourceGUID == UnitGUID('player') and
             type(destGUID) == 'string' and string.match(destGUID, '^0x[Ff]130%x%x%x%x%x%x%x%x%x%x%x%x$') then
         killSequence = killSequence + 1
         table.insert(recentKills, {seq=killSequence, guid=destGUID, name=destName or '', time=GetTime()})
@@ -1995,6 +2024,17 @@ local function tickData()
                 if payloadBytes + string.len(record) + 1 <= CAPACITY - 20 then
                     appendLine(record)
                 end
+            end
+        end
+    end
+    local profile, level, bonus = fireProfile()
+    if profile ~= blastProfile then blastProfile=profile; blastSamples={} end
+    if profile then
+        for spellId,samples in pairs(blastSamples) do
+            if #samples > 0 then
+                local row=table.concat({'FB',spellId,level,bonus,#samples,
+                    math.min(unpack(samples)),math.max(unpack(samples))}, '\t')
+                if payloadBytes + string.len(row) + 1 <= CAPACITY - 20 then appendLine(row) end
             end
         end
     end

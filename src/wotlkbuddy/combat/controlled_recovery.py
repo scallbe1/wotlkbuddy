@@ -4,6 +4,7 @@ from time import monotonic
 from wotlkbuddy.horde.first_aid import BANDAGE_IDS
 
 RECOVERY_HEALTH=.40
+PROACTIVE_RECOVERY_HEALTH=.60
 CHANNEL_SECONDS=8
 CONTROL_MARGIN=3.
 
@@ -53,6 +54,17 @@ def bandage_slot(state):
     return None
 
 
+
+def recovery_needed(state):
+    """Use a safe healing window before reaching critical health, if ready."""
+    hp=getattr(state.player,'health',None)
+    maximum=getattr(state.player,'max_health',None)
+    if hp is None or not maximum:
+        return False
+    return (hp<RECOVERY_HEALTH*maximum or
+            (hp<PROACTIVE_RECOVERY_HEALTH*maximum and bandage_slot(state) is not None))
+
+
 def recovery_valid(state,fight,driver,owner):
     return (not state.truncated and state.player.guid==owner
             and not driver.emergency_stop_requested() and driver.wow_is_foreground()
@@ -89,7 +101,7 @@ def recover_controlled(state,*,driver,fresh,log,now=monotonic):
     """Return (state, handled). A held sheep never triggers a blind Tab loop."""
     fight=getattr(driver,'linked_fight',None)
     if (fight is None or not controlled_last(state,fight)
-            or state.player.health>=RECOVERY_HEALTH*max(1,state.player.max_health)):
+            or not recovery_needed(state)):
         return state,False
     owner=state.player.guid
     if not recovery_valid(state,fight,driver,owner):
@@ -136,7 +148,7 @@ def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic):
     Nova is not an eight-second guaranteed channel. Cancel on damage,
     control loss, or after four seconds even if the root is still visible.
     """
-    if state.player.health>=RECOVERY_HEALTH*max(1,state.player.max_health):
+    if not recovery_needed(state):
         return state
     chosen=bandage_slot(state)
     if chosen is None or not valid(state):
@@ -176,3 +188,4 @@ def wait_first_aid_ready(state,*,fresh,log):
             return state
     from wotlkbuddy.live.control import SupplyInterrupted
     raise SupplyInterrupted('Recently Bandaged still active or telemetry unavailable; holding before next pull')
+
