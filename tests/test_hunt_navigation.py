@@ -273,3 +273,45 @@ def test_target_acquisition_failure_does_not_record_geographic_hazard():
             driver=driver,fresh=lambda s:s,max_targets=7,pack_positions=[Vec3(10,0,0)],
             log=lambda _:None,weak=False)
     assert driver.dangerous_hunt_positions==[]
+
+
+def combat_target(entry=1554,*,in_range=True,dead=False,attackable=True,reaction=2):
+    from wotlkbuddy.live.codec import CombatTarget
+    return CombatTarget(entry,100,100,dead,attackable,in_range,reaction=reaction)
+
+
+def corridor_attempt(selected):
+    """Name acquisition that lands on the other same-name creature."""
+    from wotlkbuddy.horde.threat_scan import acquire_travel_target
+    driver=NS(dangerous_hunt_positions=[])
+    messages=[]
+    result=acquire_travel_target(NS(player=NS(target_guid='',in_combat=False)),
+        [(24.,'scanned-guid',1554)],awareness=NS(acquire=lambda s,g,e:selected),
+        driver=driver,fresh=lambda s:s,max_targets=7,pack_positions=[Vec3(10,0,0)],
+        log=messages.append,weak=False)
+    return result,driver,messages
+
+
+def test_same_name_selection_pulls_the_verified_hostile_instead_of_stalling():
+    """Two same-name mobs defeat exact GUID targeting for the whole pull."""
+    selected=NS(player=NS(target_guid='sibling-guid',in_combat=False),
+                combat_target=combat_target())
+    (state,guid,entry),driver,messages=corridor_attempt(selected)
+    assert state is selected
+    assert (guid,entry)==('sibling-guid',1554)
+    assert any('verified same-name corridor enemy 1554 sibling-guid' in m for m in messages)
+    assert driver.dangerous_hunt_positions==[]
+
+
+def test_same_name_selection_outside_cast_range_still_fails_closed():
+    selected=NS(player=NS(target_guid='sibling-guid',in_combat=False),
+                combat_target=combat_target(in_range=False))
+    with pytest.raises(LiveControlError,match='could not acquire exact discovered hostile GUID'):
+        corridor_attempt(selected)
+
+
+def test_same_name_selection_of_an_unscanned_entry_still_fails_closed():
+    selected=NS(player=NS(target_guid='sibling-guid',in_combat=False),
+                combat_target=combat_target(entry=9999))
+    with pytest.raises(LiveControlError,match='could not acquire exact discovered hostile GUID'):
+        corridor_attempt(selected)
