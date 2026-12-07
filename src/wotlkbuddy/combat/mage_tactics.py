@@ -43,6 +43,9 @@ KITE_SPACING = 6.
 RECOVERY_SPACING = 9.
 BACKPEDAL_SPEED = 4.5
 STRAFE_SPEED = 7.
+# Frost Nova roots everything within this radius, so geometry checks use it to
+# separate the mobs the spell actually covers from mobs it cannot reach.
+NOVA_RADIUS = 8.
 
 
 def retreat_duration(distance,spacing=KITE_SPACING):
@@ -139,17 +142,23 @@ def nova_geometry(state,driver):
         where=locate(state)
         _,enemies,unknown=awareness.survey(state,where,probe=False)
         origin=where.position
-        if any(m.position.distance_to(origin)<=12 for m in unknown):
+        inside=lambda m: m.position.distance_to(origin)<=NOVA_RADIUS
+        # Frost Nova roots every creature inside its own radius, so a mob in
+        # the cluster is the reason to cast, not a reason to hold it. Only a
+        # mob just outside the root, which the spell cannot help with, vetoes.
+        if any(m.position.distance_to(origin)<=12 and not inside(m) for m in unknown):
             return None
         by_guid={m.guid:m for m in enemies}
         sheep=by_guid.get(fight.secondary.guid)
         primary=by_guid.get(state.player.target_guid)
-        if (sheep is None or primary is None or sheep.position.distance_to(origin)<=12
+        if (sheep is None or primary is None
+                or (not inside(sheep) and sheep.position.distance_to(origin)<=12)
                 or abs(primary.position.z-origin.z)>2
                 or not .5<=primary.position.distance_to(origin)<=7):
             return None
         allowed={fight.primary.guid,*(m.guid for m in fight.remaining)}
-        if any(m.guid not in allowed and m.position.distance_to(origin)<=12 for m in enemies):
+        if any(m.guid not in allowed and not inside(m)
+               and m.position.distance_to(origin)<=12 for m in enemies):
             return None
         return where,primary.position
     except (OSError,ValueError,RuntimeError,TimeoutError):
@@ -187,7 +196,10 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
         return state
     stamp=now()
     previous=getattr(driver,'last_frost_kite',None)
-    if isinstance(previous,(int,float)) and stamp-previous<15:
+    # The spell's own cooldown gates readiness; this only prevents an
+    # immediate second cast when a root could not be confirmed. Fifteen
+    # seconds idled the spell through most of a multi-mob fight.
+    if isinstance(previous,(int,float)) and stamp-previous<9:
         return state
     if not nova_geometry(state,driver):
         return state
