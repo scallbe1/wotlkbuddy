@@ -32,7 +32,8 @@ def patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,*,max_distance):
     if static:
         log(f'Patrol contour planning: static clearance start {clearance(origin,static):.1f}y, '
             f'destination {clearance(dest,static):.1f}y; {len(live)} live threat positions')
-    if static and clearance(dest,static)>=PATROL_CLEARANCE:
+    patrol_local=bool(static and clearance(origin,static)<=origin.distance_to(dest)+80+PATROL_CLEARANCE)
+    if patrol_local and clearance(dest,static)>=PATROL_CLEARANCE:
         path=contour_route(nav,map_id,origin,dest,static,live,guard=check,log=log,
                            max_distance=max_distance)
         if path and patrol_path_clear(path,hazards):
@@ -44,7 +45,13 @@ def patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,*,max_distance):
                 patrol_hazards=hazards,guard=check,log=log,max_distance=max_distance)
         if path:
             return path
-    if not static or not callable(wide) or origin.distance_to(dest)>150:
+    if not patrol_local:
+        if not static:
+            return None
+        log('Local terrain obstruction, not nearby elite patrol; trying bounded contour once')
+        return contour_route(nav,map_id,origin,dest,static,live,guard=check,log=log,
+                             query_limit=160,max_distance=max_distance)
+    if not callable(wide) or origin.distance_to(dest)>150:
         return None
     state=capture()
     guard(state)
@@ -73,3 +80,4 @@ def verify_watched_departure(driver,state,world):
         raise LiveControlError('Unsafe encounter: patrol watch census unavailable')
     if observe_dangerous_patrols(driver,state,world,wide(state,world.position)) or threatened(driver,world):
         raise LiveControlError('Unsafe encounter: live elite at contour departure; evacuate')
+

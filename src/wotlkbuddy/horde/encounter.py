@@ -206,8 +206,25 @@ def arriving_escort(chosen, enemies):
     return pool[0]
 
 
+def control_pack_members(seeds,enemies):
+    """Polymorph can aggro allies of the escort, not only allies of the damage target."""
+    group={e.guid:e for e in seeds}
+    changed=True
+    while changed:
+        changed=False
+        for e in enemies:
+            if e.guid in group or e.health<=0:
+                continue
+            if any(abs(e.position.z-m.position.z)<=6 and
+                   hypot(e.position.x-m.position.x,e.position.y-m.position.y)<=13
+                   for m in group.values()):
+                group[e.guid]=e
+                changed=True
+    return tuple(group.values())
+
+
 def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
-                     quest_entries, log):
+                     quest_entries, log, unknown=()):
     """Open a required isolated pull by controlling the escort that will join it.
 
     Polymorph first (a healer is the preferred sheep), then damage the primary:
@@ -225,6 +242,12 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
     if unwinnable_enemy(state.player,escort):
         return state,PullPlan(False,(*plan.enemies,escort),'rare/elite or stronger enemy arriving as escort')
     primary = plan.enemies[0]
+    pack=control_pack_members((primary,escort),enemies)
+    if len(pack)>2 or any(m.guid not in {e.guid for e in pack} and
+                          any(m.position.distance_to(e.position)<=16 for e in pack)
+                          for m in unknown):
+        log(f'Sheep-first rejected: escort has additional potential linked allies; complete pack {[(e.entry,e.guid) for e in pack]}')
+        return state,PullPlan(False,pack,'escort control would expand the linked group')
     tactics=combat_tactics(state)
     mandatory_control=bool(tactics is not None and tactics.healer_pair((primary,escort)))
     if not mandatory_control and not control_candidate(state,escort,control_rules(state,driver)):
@@ -501,7 +524,7 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
     elif plan.allowed and len(plan.enemies)==1 and not neutral_quest_target(
             state,quest_entries) and pull_is_required(driver,plan.enemies[0],quest_entries):
         return sheep_first_pull(state,plan,chosen,enemies,driver,awareness,
-                                quest_entries,log)
+                                quest_entries,log,unknown=unknown)
     log(f'Object encounter: {len(enemies)} red, {len(unknown)} unknown, '
         f'{len(plan.enemies)} linked; {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
     return state,plan
@@ -582,3 +605,4 @@ def survey_pull(*,initial,capture,driver,player_position,target_position,quest_e
         f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}; '
         f'{"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
     return state,plan
+
