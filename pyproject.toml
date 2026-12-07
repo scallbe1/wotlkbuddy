@@ -28,7 +28,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "wotlkbuddy.combat" = ["mob_roles.tsv"]
-"wotlkbuddy.horde" = ["verified_vendor_services.tsv", "verified_town_innkeepers.tsv", "QuestMetadata.upstream.tsv", "QuestRelations.upstream.tsv", "QuestObjectives.upstream.tsv", "QuestLoot.upstream.json", "QuestScripts.upstream.json"]
+"wotlkbuddy.horde" = ["corridors/*/*.xml", "verified_vendor_services.tsv", "verified_town_innkeepers.tsv", "QuestMetadata.upstream.tsv", "QuestRelations.upstream.tsv", "QuestObjectives.upstream.tsv", "QuestLoot.upstream.json", "QuestScripts.upstream.json"]
 "wotlkbuddy.profiles" = ["Horde/Starter/*.xml", "Horde/Classic/*.xml", "Alliance/Starter/*.xml", "Alliance/Classic/*.xml", "schema/*"]
 
 [tool.pytest.ini_options]

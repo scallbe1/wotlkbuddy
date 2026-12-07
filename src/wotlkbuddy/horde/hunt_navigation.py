@@ -107,7 +107,14 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
     from wotlkbuddy.horde.elite_avoidance import route_patrols,patrol_path_clear
     from wotlkbuddy.horde.patrol_route_policy import patrol_aware_bypass
     max_distance=6000 if camp_transit else 800
-    path = approach_path if approach_path is not None else nav.find_path(world.map_id, world.position, dest)
+    from wotlkbuddy.horde.recorded_corridors import plan_recorded_passage
+    driver.hunt_recorded_corridor = False
+    recorded = None if approach_path is not None else plan_recorded_passage(
+        nav, world, dest, driver, capture, guard, log, max_distance=max_distance)
+    if recorded is not None:
+        driver.hunt_recorded_corridor = True
+    path = (recorded if recorded is not None else approach_path if approach_path is not None
+            else nav.find_path(world.map_id, world.position, dest))
     bypassed=False
     try:
         if camp_transit:
@@ -127,12 +134,14 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
             raise exc
         last_partial_gap=None
         bypassed=True
+        driver.hunt_recorded_corridor=False
     patrols=route_patrols(driver,world.map_id)
     if not bypassed and patrols and not patrol_path_clear(legs,patrols) and not preserve_approach:
         bypass=patrol_aware_bypass(nav,world,legs[-1],driver,capture,guard,log,max_distance=max_distance)
         if bypass is None:
             raise EncounterRouteUnavailable('Unsafe encounter: no verified bypass of realm elite patrol')
         legs=bypass
+        driver.hunt_recorded_corridor=False
     if camp_transit:
         from wotlkbuddy.horde.return_turnin import delivery_legs
         segments=delivery_legs(legs)
@@ -148,18 +157,19 @@ def travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
                      quest_id,max_seconds,now,started,log,precise,preserve_approach,
                      remaining_xy,height_replans,height_limit,camp_transit):
     from wotlkbuddy.horde.patrol_route_policy import requires_patrol_watch, verify_watched_departure
+    recorded=getattr(driver,'hunt_recorded_corridor',False) is True
     watched=not preserve_approach and requires_patrol_watch(driver,world,legs)
     prior=getattr(driver,'hunt_patrol_watch',False)
     driver.hunt_patrol_watch=watched
     try:
-        if watched:
+        if watched or recorded:
             if not callable(getattr(driver,'scan_hostiles',None)):
                 raise LiveControlError('Unsafe encounter: patrol watch scanner unavailable')
             state=capture()
             guard(state)
             verify_watched_departure(driver,state,world)
         announce_hunt_route(legs,driver,world.map_id,log,height_replans,height_limit,camp_transit)
-        smooth=not watched and not preserve_approach and (not precise or (len(legs)>=4 and remaining_xy>=15))
+        smooth=not recorded and not watched and not preserve_approach and (not precise or (len(legs)>=4 and remaining_xy>=15))
         kb=getattr(driver,'keyboard',driver)
         def sample():
             snap=capture()
@@ -171,16 +181,16 @@ def travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
             stop_requested=driver.emergency_stop_requested,expected_quest_id=quest_id,
             expected_map_id=world.map_id,max_seconds=min(450,max(15,max_seconds-(now()-started))),
             can_traverse=lambda a,b:nav.segment_clear(world.map_id,a,b),
-            replan_path=None if preserve_approach or watched else lambda a,b:nav.find_path(world.map_id,a,b),
+            replan_path=None if recorded or preserve_approach or watched else lambda a,b:nav.find_path(world.map_id,a,b),
             destination_status=getattr(driver,'set_navigation_destination',None),
             distance_status=getattr(driver,'set_navigation_distance',None),
             progress=log,on_aggro=getattr(driver,'on_aggro',None),
             on_threat=getattr(driver,'scan_hostiles',None),
-            waypoint_spacing=5. if precise or watched else 18.,
-            continuous_forward=smooth,arrival_yards=1. if precise or watched else 1.8,
+            waypoint_spacing=5. if recorded or precise or watched else 18.,
+            continuous_forward=smooth,arrival_yards=1. if recorded or precise or watched else 1.8,
             fast_observe=getattr(driver,'fast_travel_observe',None),
-            threat_check_yards=3. if watched else 6. if precise else 14.,
-            max_recoveries=0 if watched else 4,passive_route_scan=smooth))
+            threat_check_yards=3. if recorded or watched else 6. if precise else 14.,
+            max_recoveries=0 if recorded or watched else 4,passive_route_scan=smooth))
     finally:
         driver.hunt_patrol_watch=prior
 
