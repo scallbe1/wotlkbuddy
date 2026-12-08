@@ -79,6 +79,28 @@ class TaxiNode:
         return bool(self.mounts[team=='alliance'] not in (0,32981))
 
 
+MIN_ZONE_LABEL = 5
+
+
+def same_zone(node_name, zone_name):
+    """Whether a node label belongs to the zone the client reports.
+
+    Node labels are free text and usually carry the zone last ('The Sepulcher,
+    Silverpine Forest'), and the label is often shorter than the real zone name
+    ('Undercity, Tirisfal' while the client says 'Tirisfal Glades'), so a shared
+    prefix counts. Labels with no zone part ('Filming') match nothing. Wrong
+    answers are safe here: a sweep only ever learns a node it walked to and read
+    live, so a missed label delays discovery and a wrong one is never recorded.
+    """
+    zone=(zone_name or '').strip().casefold()
+    if len(zone)<MIN_ZONE_LABEL:
+        return False
+    labels=[part.strip().casefold() for part in node_name.split(',')
+            if len(part.strip())>=MIN_ZONE_LABEL]
+    return any(label==zone or label.startswith(zone) or zone.startswith(label)
+               for label in labels)
+
+
 @dataclass(frozen=True)
 class TaxiEdge:
     path_id: int
@@ -127,6 +149,23 @@ class TaxiNetwork:
                     and n.map_id==map_id and n.supports(team)
                     and n.position.distance_to(position)<=radius]
         return tuple(sorted(candidates,key=lambda n:n.position.distance_to(position)))
+
+    def nodes_in_zone(self,zone_name,team,*,known=frozenset(),map_id=None,require_route=True):
+        """Every team node the client would place in `zone_name`, however far.
+
+        Discovery wants the whole list rather than the node he is standing on, so
+        this is deliberately not distance-bounded. Nodes with no paid route are
+        excluded by default: a bat that never arrives is not a node worth walking
+        to, and quest-only flight paths would otherwise fill the list with
+        scripted one-off rides.
+        """
+        active={n for e in self.edges for n in (e.source,e.destination)}
+        found=[n for n in self.nodes.values()
+               if n.node_id not in known and n.supports(team)
+               and (map_id is None or n.map_id==map_id)
+               and (not require_route or n.node_id in active)
+               and same_zone(n.name,zone_name)]
+        return tuple(sorted(found,key=lambda n:n.node_id))
 
     def direct_options(self,source,known,team,cash,*,reserve=0):
         """Only candidates between already-discovered, team-compatible nodes."""
