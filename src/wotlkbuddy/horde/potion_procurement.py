@@ -14,6 +14,9 @@ class PotionPolicy:
     cash_percent: int = 10
     reserve_copper: int = 1000
     visit_cooldown: int = 600
+    local_radius: int = 120
+    trip_radius: int = 1800
+    trip_min_health_percent: int = 60
 
 
 DEFAULT=PotionPolicy()
@@ -96,23 +99,21 @@ def refill_open_shop(state,*,driver,fresh,log,budget,kinds,policy=DEFAULT):
     return state,spent
 
 
-def visit_potion_supplier(target,*,cap,driver,nav,db,pid,log,budget,kinds,policy=DEFAULT,
-                          now=monotonic,sleep=real_sleep):
-    from wotlkbuddy.horde.npc_visit import visit_npc
+def buy_from_potion_vendor(state,*,npc_name,npc_id,cap,driver,log,budget,kinds,
+                           policy=DEFAULT,sleep=real_sleep,now=monotonic):
+    """Buy from a vendor already in reach; return (state, copper spent)."""
     from wotlkbuddy.horde.quest_vendor import open_purchase_window
     from wotlkbuddy.horde.merchant import _capture_fresh,verify_merchant_state,wait_merchant_closed
-    spawn,name,_offers=target
-    visit_npc(npc_name=name,npc_id=spawn.entry,pid=pid,capture=cap,driver=driver,
-              nav=nav,spawns=db,radius=120,destination_hint=spawn.position,log=log)
     state=cap()
     owner=state.player.guid
     target_guid=state.player.target_guid
     def guard(s):
-        verify_merchant_state(s,guid=owner,merchant_guid=target_guid,npc_name=name,
-                              npc_id=spawn.entry,driver=driver,transaction_started=True)
+        verify_merchant_state(s,guid=owner,merchant_guid=target_guid,npc_name=npc_name,
+                              npc_id=npc_id,driver=driver,transaction_started=True)
     def fresh(s):
         return _capture_fresh(cap,s,guard,sleep=sleep,now=now)
     guard(state)
+    spent=0
     try:
         state=open_purchase_window(state,driver=driver,fresh=fresh)
         for _ in range(5):
@@ -120,20 +121,71 @@ def visit_potion_supplier(target,*,cap,driver,nav,db,pid,log,budget,kinds,policy
             if obs is not None and obs.bag_complete and obs.shop_complete:
                 break
             state=fresh(state)
-        _,spent=refill_open_shop(state,driver=driver,fresh=fresh,log=log,
+        state,spent=refill_open_shop(state,driver=driver,fresh=fresh,log=log,
                                budget=budget,kinds=kinds,policy=policy)
-        return spent
     finally:
         observed=cap()
         guard(observed)
         if observed.merchant_open:
             driver.chat('/click MerchantFrameCloseButton')
             wait_merchant_closed(observed,capture=cap,guard=guard,sleep=sleep,
-                                 now=now,npc_name=name,log=log)
+                                 now=now,npc_name=npc_name,log=log)
+    return state,spent
+
+
+def visit_potion_supplier(target,*,cap,driver,nav,db,pid,log,budget,kinds,policy=DEFAULT,
+    now=monotonic,sleep=real_sleep):
+    """Travel to a known supplier, buy, then bind at the inn beside it.
+
+    An empty reserve can mean a real journey, so this uses the same staged
+    town-service travel as repairs and trainers: the hearthstone is considered,
+    approach happens in verified legs, and the nearest verified innkeeper is
+    bound afterwards when one is close enough.
+    """
+    from wotlkbuddy.horde.npc_visit import visit_npc
+    from wotlkbuddy.horde.service_travel import visit_service_npc
+    spawn,name,_offers=target
+    purchase=[]
+    def service(state):
+        result=buy_from_potion_vendor(state,npc_name=name,npc_id=spawn.entry,cap=cap,
+                                      driver=driver,log=log,budget=budget,kinds=kinds,
+                                      policy=policy,sleep=sleep,now=now)
+        purchase.append(result)
+        return result[0]
+    visit_service_npc(npc_name=name,npc_id=spawn.entry,pid=pid,capture=cap,driver=driver,
+                      nav=nav,spawns=db,visit=visit_npc,destination_hint=spawn.position,
+                      log=log,now=now,sleep=sleep,service=service)
+    return purchase[0][1] if purchase else 0
+
+
+def supply_radius(counts,kinds,*,town,policy):
+    """An empty reserve justifies a journey; a low one only a nearby errand."""
+    if town or counts is None or any(counts.get(k,0)>0 for k in kinds):
+        return policy.local_radius
+    return policy.trip_radius
+
+
+def healthy_enough_for_trip(state,policy):
+    """Never cross the zone on an empty reserve while badly hurt: heal first."""
+    player=state.player
+    return player.health*100>=policy.trip_min_health_percent*max(1,player.max_health)
+
+
+def best_rank_first(options):
+    """Prefer the vendor stocking the biggest potion, then the nearer one.
+
+    Healing Potion restores 280-360 health where Lesser restores 140-180, so a
+    longer walk buys more life per trip and per bag slot.
+    """
+    def best(target):
+        ranks=[HEALTH_RANKS.index(row.item) for row in target[2] if row.item in HEALTH_RANKS]
+        ranks+=[MANA_RANKS.index(row.item) for row in target[2] if row.item in MANA_RANKS]
+        return max(ranks,default=-1)
+    return tuple(sorted(options,key=lambda t:(-best(t),t[0].entry)))
 
 
 def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAULT,now=monotonic):
-    """Local visits only: routine town errand or genuinely depleted reserve."""
+    """Refill on a town errand, or travel to a supplier when a reserve is empty."""
     state=cap()
     kinds=refill_kinds(state,policy)
     if (not kinds or state.resources is None or state.player.dead or state.player.in_combat
@@ -141,7 +193,8 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
             or (state.dialog and state.dialog.kind!='none')
             or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
         return 0
-    if not town and all(inventory_counts(state)[k]>0 for k in kinds):
+    counts=inventory_counts(state)
+    if not town and counts is not None and all(counts[k]>0 for k in kinds):
         return 0
     money=state.resources.money_copper
     budget=min(money*policy.cash_percent//100,max(0,money-policy.reserve_copper))
@@ -164,10 +217,19 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     if who!=pid:
         raise LiveControlError('WoW process changed before potion supplier visit')
     wanted=set((HEALTH_RANKS if 'health' in kinds else ())+(MANA_RANKS if 'mana' in kinds else ()))
+    radius=supply_radius(counts,kinds,town=town,policy=policy)
+    if radius>policy.local_radius and not healthy_enough_for_trip(state,policy):
+        log(f'Potion supply trip deferred: health below {policy.trip_min_health_percent} percent')
+        return 0
     options=local_suppliers(rows,db,map_id=where.map_id,origin=where.position,
-                            level=state.player.level,wanted=wanted)
+                            level=state.player.level,wanted=wanted,radius=radius)
     if not options:
         return 0
+    if radius>policy.local_radius:
+        options=best_rank_first(options)
+        held=', '.join(f'{k} potions: {(counts or {}).get(k,0)}' for k in kinds)
+        log(f'Potion supply trip: {options[0][1]} at '
+            f'{where.position.distance_to(options[0][0].position):.0f} yards ({held})')
     memory[owner]=now()+policy.visit_cooldown
     spent=0
     for target in options[:3]:

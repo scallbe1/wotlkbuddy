@@ -49,8 +49,8 @@ def load_catalog(path):
 
 
 def local_suppliers(rows,db,*,map_id,origin,level,wanted,radius=120):
-    """Associate actual local spawns with known suppliers, not guessed NPC IDs."""
-    if not 1<=radius<=120:
+    """Associate actual spawns with known suppliers, not guessed NPC IDs."""
+    if not 1<=radius<=1800:
         raise ValueError('Invalid local potion vendor radius')
     eligible={}
     for row in rows:
