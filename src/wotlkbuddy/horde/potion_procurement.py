@@ -14,6 +14,10 @@ class PotionPolicy:
     cash_percent: int = 10
     reserve_copper: int = 1000
     visit_cooldown: int = 600
+    # A failed errand is not a stocked bag. The long cooldown pays for a
+    # completed trip; anything else retries soon enough that an empty potion
+    # reserve is not carried for the rest of the run.
+    retry_cooldown: int = 60
     local_radius: int = 120
     trip_radius: int = 1800
     trip_min_health_percent: int = 60
@@ -230,7 +234,6 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
         held=', '.join(f'{k} potions: {(counts or {}).get(k,0)}' for k in kinds)
         log(f'Potion supply trip: {options[0][1]} at '
             f'{where.position.distance_to(options[0][0].position):.0f} yards ({held})')
-    memory[owner]=now()+policy.visit_cooldown
     spent=0
     for target in options[:3]:
         if spent>=budget:
@@ -244,4 +247,11 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
         counts=inventory_counts(cap())
         if counts is None or all(counts.get(k,policy.target)>=policy.target for k in kinds):
             break
+    # The long cooldown pays for a completed errand. It used to be stamped
+    # before the walk started, so dying on the road or finding a shelf empty
+    # silenced the next attempt for ten minutes -- and a mage with no healing
+    # potions that is about to die again is exactly when the trip matters. A
+    # trip cut short by combat never reaches this line at all, so it is retried
+    # on the next safe pass.
+    memory[owner]=now()+(policy.visit_cooldown if spent else policy.retry_cooldown)
     return spent
