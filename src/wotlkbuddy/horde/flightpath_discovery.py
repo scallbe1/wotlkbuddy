@@ -2,6 +2,7 @@
 import csv
 from pathlib import Path
 from time import monotonic,sleep as real_sleep
+from wotlkbuddy.horde import service_travel
 from wotlkbuddy.horde.flightmasters import (flightmaster_for_node, flightmaster_rows,
                             nearby_flightmasters)
 from wotlkbuddy.horde.combat import creature_entry_from_guid
@@ -19,6 +20,8 @@ WALK_YARDS_PER_SECOND=3.
 TRIP_BUDGET_FLOOR=120.
 TRIP_BUDGET_CEILING=900.
 ZONE_RETRY_SECONDS=600.
+# Beyond this distance an errand is a journey, not a stroll across the street.
+SERVICE_APPROACH_YARDS=service_travel.LOCAL_RADIUS
 
 
 def local_flight_catalog(db):
@@ -133,16 +136,35 @@ def discovery_context(db,memo,guid,log):
 
 
 def learn_flightmaster(candidate,network,*,cap,driver,nav,db,pid,owner,known,store,realm,
-                       log,budget=90.):
-    """Walk to one flightmaster and record only what the live taxi map confirms."""
-    from wotlkbuddy.horde.npc_visit import visit_npc,NpcTargetUnavailable
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+                       log,budget=90.,far=False):
+    """Walk to one flightmaster and record only what the live taxi map confirms.
+
+    ``far`` is the zone sweep: a node across the zone needs the staged
+    town-service travel that potion runs use, because ``visit_npc`` resolves a
+    spawn only within a 100 yard lookup and can never aim at a bat 900 yards
+    away. Whatever the distance, an errand he cannot complete is deferred rather
+    than fatal -- a repeated optional failure must not end the objective phase,
+    or the run has nothing left to do and stands still.
+    """
+    from wotlkbuddy.horde.npc_visit import visit_npc
     try:
-        arrived=visit_npc(npc_name=candidate.master.name,npc_id=candidate.master.entry,
-            pid=pid,capture=cap,driver=driver,nav=nav,spawns=db,radius=LOCAL_YARDS,
-            destination_hint=candidate.spawn.position,log=log,_travel_budget=budget)
-    except (NpcTargetUnavailable,EncounterRouteUnavailable) as exc:
-        log(f'Local flightmaster deferred: {exc}')
+        if far:
+            from wotlkbuddy.horde.service_travel import visit_service_npc
+            arrived=visit_service_npc(npc_name=candidate.master.name,
+                npc_id=candidate.master.entry,pid=pid,capture=cap,driver=driver,
+                nav=nav,spawns=db,visit=visit_npc,
+                destination_hint=candidate.spawn.position,log=log)
+        else:
+            arrived=visit_npc(npc_name=candidate.master.name,
+                npc_id=candidate.master.entry,pid=pid,capture=cap,driver=driver,
+                nav=nav,spawns=db,radius=LOCAL_YARDS,
+                destination_hint=candidate.spawn.position,log=log,_travel_budget=budget)
+    except LiveControlError as exc:
+        current=cap()
+        if (current.player.dead or current.player.guid!=owner or
+                driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            raise
+        log(f'Flight visit deferred: {exc}')
         return False
     nodes,observation=observe_flightmaster(arrived,candidate,network,capture=cap,
         driver=driver,owner=owner,log=log)
@@ -224,7 +246,8 @@ def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
             f'({len(pending)} unlearned in {state.player.zone_name})')
         learned=learn_flightmaster(candidate,network,cap=cap,driver=driver,nav=nav,db=db,
             pid=pid,owner=state.player.guid,known=known,store=store,realm=realm,log=log,
-            budget=trip_budget(candidate.approach_yards))
+            budget=trip_budget(candidate.approach_yards),
+            far=candidate.approach_yards>SERVICE_APPROACH_YARDS)
         if not learned:
             # A refused visit retries later. Dying on the road raises past here
             # and leaves no stamp, so the next safe pass tries again.
