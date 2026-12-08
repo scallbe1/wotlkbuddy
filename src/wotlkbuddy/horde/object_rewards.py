@@ -11,7 +11,15 @@ from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 
 
 def enabled():
-    return environ.get('WOTLKBUDDY_OBJECT_REWARDS')=='1'
+    """Object receivers are ordinary turn-ins, not a trial feature.
+
+    The executor refuses to click unless the realm confirms the object relation,
+    the profile supplies its coordinates, the panel names this quest, journal
+    completion holds, no payment is required and the reward choice is identified,
+    so the cautious default was withholding the live evidence it waited for.
+    Set WOTLKBUDDY_OBJECT_REWARDS=0 only to fall back to deferring them.
+    """
+    return environ.get('WOTLKBUDDY_OBJECT_REWARDS','1')!='0'
 
 
 def matching_panel(state,step,kind):

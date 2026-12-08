@@ -33,7 +33,7 @@ Sources: [session controller](../src/wotlkbuddy/horde/session_controller.py), [s
 | Game-object objectives | Integrated | Locate exact loaded objects, stage safe approach and confirm interaction/collection. |
 | Quest vendor items | Integrated (limited) | Verified single Coarse Thread acquisition for a supported early quest; not generic vendor quest handling. |
 | NPC reward turn-in | Integrated | Verify receiver, dialog, selected reward and completion history; reconcile equipment. |
-| Object reward turn-in | Experimental | Opt-in with WOTLKBUDDY_OBJECT_REWARDS=1; realm-confirmed object, coordinates, identifiable reward panel and journal completion required. |
+| Object reward turn-in | Shipped | On by default (WOTLKBUDDY_OBJECT_REWARDS=0 defers them); realm-confirmed object, coordinates, identifiable reward panel and journal completion required. Never run live before this build. |
 | Scripted, escort and special mechanics | Planned | Detect/report unsupported script-controlled work; no general escort or scripted quest executor. |
 | XP/hour optimization | Planned | Current rank is heuristic, not a measured reward/time optimizer. |
 

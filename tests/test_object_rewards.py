@@ -15,8 +15,15 @@ def test_object_panel_requires_positive_exact_identity():
     assert not matching_panel(state(42,'Quest','progress'),step,'reward')
 
 
-def test_object_rewards_are_opt_in(monkeypatch):
+def test_object_rewards_are_on_without_being_switched_on(monkeypatch):
     monkeypatch.delenv('WOTLKBUDDY_OBJECT_REWARDS',raising=False)
+    assert enabled()
+
+
+def test_object_rewards_can_still_be_switched_off(monkeypatch):
+    # The escape hatch stays: an object receiver that misbehaves live must be
+    # retreatable without a code change.
+    monkeypatch.setenv('WOTLKBUDDY_OBJECT_REWARDS','0')
     assert not enabled()
     wrapper=dispatch_object_delivery(lambda **kwargs:'ordinary')
     assert wrapper(profile=NS(steps=()),quest_id=42)=='ordinary'
