@@ -331,3 +331,42 @@ def test_actual_backward_collision_replans_to_clear_flank():
     assert ('down',_MOVEMENT_SCANCODES['strafe-left']) in a.commands
     assert a.x==0 and a.y>0 and a.used
     assert a.commands.count(('down',_MOVEMENT_SCANCODES['backward']))==1
+
+
+class SlopeArena(WallArena):
+    """A back-pedal that gains height, as on the slopes of the Silverpine road."""
+
+    def __init__(self, *, climb):
+        super().__init__(back_clear=True, hp=70)
+        self.climb=climb
+        self.z=0.0
+        self.notes=[]
+    def key_up(self,key):
+        before=self.z
+        super().key_up(key)
+        if key==_MOVEMENT_SCANCODES['backward'] and self.z==before:
+            self.z=before+self.climb
+    def position(self,state):
+        return NS(position=Vec3(self.x,self.y,self.z),x=self.x,y=self.y,z=self.z,
+                  map_id=0,facing_rad=0)
+    def run(self):
+        self.last_duration=.45
+        return frost_kite(self.state(),driver=self.driver,
+                          fresh=lambda s,*args:self.state(),log=self.notes.append,
+                          sleep=self.sleep,now=lambda:100)
+
+
+def test_a_retreat_up_a_slope_continues_and_is_reported_as_verified():
+    # Stopping here cost the rest of the 8-second root window plus the 25-second
+    # Frost Nova cooldown that followed it.
+    a=SlopeArena(climb=1.4)
+    a.run()
+    assert not any('Frost retreat stopped' in note for note in a.notes)
+    assert any('Frost retreat: verified separation' in note for note in a.notes)
+
+
+def test_a_height_gain_larger_than_the_travel_still_stops_the_retreat():
+    a=SlopeArena(climb=4.0)
+    a.run()
+    assert any('height change' in note for note in a.notes)
+    assert not any('Frost retreat: verified separation' in note for note in a.notes)

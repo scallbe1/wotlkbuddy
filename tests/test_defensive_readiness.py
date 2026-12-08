@@ -74,3 +74,50 @@ def test_a_changed_target_does_not_count_as_a_failed_cast():
     with pytest.raises(CombatInterrupted):
         settle_previous_cast(armed(1), (GUID, 1525, 29, 'Frostbolt'), 1,
                             log=lambda _: None)
+
+
+def stopped_attacker_frames(count):
+    frames = []
+    for n in range(2, 2 + count):
+        frame = armed(n)
+        frame.combat_target.attacks_player = False  # rooted or out of reach
+        frames.append(frame)
+    return frames
+
+
+def test_a_rooted_attacker_we_already_fought_is_not_retargeted():
+    # Frost Nova holds a mob out of the fight for 8 s and it stops swinging
+    # while rooted. Requiring an attack in that same frame spent the whole root
+    # window on /targetenemy retries, then handed the fight to recovery.
+    from itertools import cycle
+
+    from wotlkbuddy.horde.defense import CombatInterrupted
+    driver = NS(chat=Mock(), cast_action_spell=Mock(), cast_fireball=Mock(),
+        emergency_stop_requested=lambda:False, wow_is_foreground=lambda:True,
+        _encounter_attackers={GUID})
+    capture = cycle(stopped_attacker_frames(12))
+    notes = []
+    with pytest.raises(CombatInterrupted) as caught:
+        defend_against_aggro(initial=armed(1), capture=lambda: next(capture),
+            driver=driver, sleep=lambda _: None, log=notes.append)
+    assert 'Two Fireballs failed' in str(caught.value)
+    assert driver.cast_action_spell.call_count == 2
+    assert '/targetenemy' not in [call.args[0] for call in driver.chat.call_args_list]
+    assert any('keeping attacker' in note for note in notes)
+
+
+def test_an_unproven_attacker_still_forces_reacquisition():
+    # Fail closed: with no record of this fight's attackers the old path must
+    # still run, so a stale or bystander target cannot be attacked forever.
+    from itertools import cycle
+
+    from wotlkbuddy.horde.defense import CombatInterrupted
+    driver = NS(chat=Mock(), cast_action_spell=Mock(), cast_fireball=Mock(),
+        emergency_stop_requested=lambda:False, wow_is_foreground=lambda:True,
+        _encounter_attackers=None)
+    capture = cycle(stopped_attacker_frames(12))
+    with pytest.raises(CombatInterrupted) as caught:
+        defend_against_aggro(initial=armed(1), capture=lambda: next(capture),
+            driver=driver, sleep=lambda _: None)
+    assert 'no exact living attacker' in str(caught.value)
+    assert driver.chat.call_args_list[0].args == ('/targetenemy',)

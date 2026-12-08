@@ -30,6 +30,22 @@ def verified_attacker(snapshot):
                 == t.entry_id)
 
 
+def proven_fight_attacker(snapshot, driver):
+    """A mob that already damaged us this fight, even while it is not swinging.
+
+    Our own Frost Nova root or a back-off step makes a real attacker stop hitting
+    us for seconds. Requiring an attack in that same frame cost the whole 8-second
+    root window, because focus reacquisition below casts nothing but /targetenemy.
+    """
+    proven = getattr(driver, '_encounter_attackers', None)
+    target = snapshot.combat_target
+    guid = snapshot.player.target_guid
+    return bool(proven and guid in proven and target is not None
+                and target.entry_id > 0 and target.attackable
+                and not target.dead and target.health > 0
+                and creature_entry_from_guid(guid) == target.entry_id)
+
+
 def guard_defense(s: ClientTelemetry,guid,driver):
     if (s.truncated or s.player.guid != guid or s.player.dead or
             s.resources is None or
@@ -67,8 +83,14 @@ def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,tar
         state,held=recover_controlled(state,driver=driver,fresh=fresh,log=log)
         if held:
             return state,False
-        if controlled_focus or (not protected_control_target(state,driver) and
-                (verified_attacker(state) or fleeing_target(state,target_guid,target_entry))):
+        retained=(not controlled_focus and not protected_control_target(state,driver)
+                  and not verified_attacker(state)
+                  and proven_fight_attacker(state,driver))
+        if retained:
+            log(f'Defensive focus: keeping attacker {state.combat_target.entry_id}, '
+                'which damaged us earlier this fight; it is rooted or out of reach this frame')
+        if (controlled_focus or retained or (not protected_control_target(state,driver) and
+                (verified_attacker(state) or fleeing_target(state,target_guid,target_entry)))):
             from wotlkbuddy.horde.emergency_disengage import disengage_if_overmatched
             state,escaping=disengage_if_overmatched(state,driver=driver,fresh=fresh,log=log)
             return state,not escaping

@@ -261,9 +261,20 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
         separation=after.position.distance_to(target)
         moved=after.position.distance_to(where.position)
         speed=BACKPEDAL_SPEED if key=='backward' else STRAFE_SPEED
-        if (after.map_id!=where.map_id or abs(after.z-where.z)>1
-                or moved>speed*duration+1.):
-            log(f'Frost retreat stopped: unexpected displacement {moved:.1f}y, expected <= {speed*duration+1.:.1f}y; height change {after.z-where.z:+.1f}y')
+        limit=speed*duration+1.
+        ground=hypot(after.position.x-where.position.x,after.position.y-where.position.y)
+        if after.map_id!=where.map_id:
+            log('Frost retreat stopped: position changed map')
+            return state
+        # A slope is not a clip. Backing up a hill gains height legitimately, so
+        # reject only a climb larger than the ground covered, which is what a
+        # teleport or a wall penetration actually looks like.
+        if abs(after.position.z-where.position.z)>max(1.,ground):
+            log(f'Frost retreat stopped: height change {after.position.z-where.position.z:+.1f}y '
+                f'is more than the {ground:.1f}y travelled along the ground')
+            return state
+        if moved>limit:
+            log(f'Frost retreat stopped: unexpected displacement {moved:.1f}y, expected <= {limit:.1f}y')
             return state
         if moved<.3 or separation<=distance+.25:
             failed.add(key)
