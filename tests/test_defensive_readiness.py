@@ -65,6 +65,35 @@ def test_damage_is_confirmed_from_the_next_decision_frame():
                                 log=notes.append) == 1
 
 
+def test_a_long_wait_still_sleeps_the_cast_time():
+    # Only the publish interval is forgiven. A two-second cast still holds the
+    # beat, or the completion poll would read a cast bar that has not finished.
+    from wotlkbuddy.horde.defense import CombatInterrupted, fresh_defense
+    slept = []
+    with pytest.raises(CombatInterrupted):
+        fresh_defense(armed(1), 2.6, guard=lambda _: None, sleep=slept.append,
+                      capture=lambda: armed(1), driver=NS(remember_defeated=None))
+    assert slept[0] == pytest.approx(2.45)
+
+
+def test_fresh_defense_uses_a_frame_that_already_arrived():
+    # The addon repaints every 0.15 s. Sleeping a whole interval before the
+    # first capture pushed every cast one interval later than it needed to be.
+    from wotlkbuddy.horde.defense import fresh_defense
+    slept = []
+    state = fresh_defense(armed(1), .15, guard=lambda _: None, sleep=slept.append,
+                          capture=lambda: armed(2), driver=NS(remember_defeated=None))
+    assert state.sequence == 2
+    assert sum(slept) == 0.0
+
+
+def test_fresh_defense_still_aborts_when_the_client_stops_reporting():
+    from wotlkbuddy.horde.defense import CombatInterrupted, fresh_defense
+    with pytest.raises(CombatInterrupted):
+        fresh_defense(armed(1), .15, guard=lambda _: None, sleep=lambda _: None,
+                      capture=lambda: armed(1), driver=NS(remember_defeated=None))
+
+
 def test_a_changed_target_does_not_count_as_a_failed_cast():
     from wotlkbuddy.horde.defense import CombatInterrupted, settle_previous_cast
     other = armed(1)
