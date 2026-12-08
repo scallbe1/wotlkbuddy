@@ -56,10 +56,16 @@ def settle_live_encounter(args,first,cap):
         log=log_console)
     bind_combat_awareness(recovery_driver,pid=recovery_pid,cap=cap,log=log_console)
     log_console('Priority 2: defend; Quest phase interrupted by unresolved aggro; keeping control until combat clears or death is verified')
+    def look(current):
+        from wotlkbuddy.horde.ranged_pull import turn_in_place
+        return turn_in_place(current,capture=cap,driver=recovery_driver,
+            player_position=lambda s:verified_live_position(s,pid=recovery_pid)[1],
+            log=log_console)
+
     def settle(state):
         return settle_aggro(initial=state,capture=cap,driver=recovery_driver,
             defend=lambda current:defend_against_aggro(initial=current,capture=cap,
-                driver=recovery_driver,log=log_console),log=log_console)
+                driver=recovery_driver,log=log_console),log=log_console,look=look)
     first=settle_with_clearance(args,recovery_driver,world.map_id,settle,first)
     first=loot_after_settled_aggro(first,cap=cap,driver=recovery_driver,
                                    pid=recovery_pid,log=log_console)

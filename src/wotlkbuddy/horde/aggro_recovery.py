@@ -2,6 +2,10 @@
 from time import monotonic, sleep as real_sleep
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetInterrupted, SupplyInterrupted
 
+# A notification or a coffee cup can take the window for a moment. Identity
+# problems are fatal; a focus blip mid-fight should not end a three hour run.
+FOCUS_GRACE_SECONDS=1.5
+
 
 class NpcInteractionInterrupted(LiveControlError):
     """Confirmed interaction-triggered combat resolved; refresh the journal."""
@@ -71,7 +75,7 @@ def recoverable_aggro_error(exc):
 
 
 def settle_aggro(*, initial, capture, driver, defend,
-                 now=monotonic,sleep=real_sleep,log=lambda _:None,seconds=90):
+                 now=monotonic,sleep=real_sleep,log=lambda _:None,seconds=90,look=None):
     """Reacquire live aggressors or wait for combat/death to settle.
 
     Never turn a missing target into authorization to attack another creature.
@@ -79,11 +83,20 @@ def settle_aggro(*, initial, capture, driver, defend,
     errors, identity changes and lost focus are not recoverable.
     """
     guid=initial.player.guid
+    def focused():
+        waited=0.
+        while not driver.wow_is_foreground():
+            if driver.emergency_stop_requested() or waited>=FOCUS_GRACE_SECONDS:
+                return False
+            sleep(.5)
+            waited+=.5
+        return not driver.emergency_stop_requested()
+
     def guard(s):
         if (not guid or s.truncated or s.player.guid!=guid or
                 s.resources is None or s.resources.class_token.upper()!='MAGE' or
                 s.resources.race_token.lower() not in ('scourge','undead') or
-                driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+                driver.emergency_stop_requested() or not focused()):
             raise LiveControlError('Aggro recovery interrupted by identity, telemetry, Escape or focus')
     state=initial
     deadline=now()+seconds
@@ -95,6 +108,7 @@ def settle_aggro(*, initial, capture, driver, defend,
             break
         log(f'Unresolved aggro recovery {attempt+1}/16: HP {state.player.health}/{state.player.max_health}, '
             f'mana {state.resources.mana}/{state.resources.max_mana}; reacquiring verified attacker')
+        hurt=state.player.health
         try:
             state=defend(state)
         except LiveControlError as exc:
@@ -107,6 +121,14 @@ def settle_aggro(*, initial, capture, driver, defend,
             if not recoverable_aggro_error(exc):
                 raise
             log(f'Attacker not yet resolved: {exc}')
+            if callable(look) and state.player.health<hurt:
+                # Health is falling and the attacker is not on screen, where
+                # every defensive path would have to find it. Turn until it is
+                # in frame instead of trading blows it cannot see.
+                try:
+                    state=look(state)
+                except LiveControlError as turn_exc:
+                    log(f'Look-around skipped: {turn_exc}')
         guard(state)
         if state.player.dead or not state.player.in_combat:
             return state
