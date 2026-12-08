@@ -85,9 +85,18 @@ def test_gameobject_receiver_is_not_scheduled_as_same_numbered_npc(monkeypatch):
     logs=[]
     result=realm_profile.classify_profile_receivers(profile,NS(),active_ids={99},log=logs.append)
     assert result.steps[0].giver_type=='object'
-    assert not result.steps[0].supported
+    # A realm-confirmed object relation with coordinates is a real turn-in now:
+    # it is never handed to the NPC executor, and it is no longer parked.
+    assert result.steps[0].supported
+    assert not logs
+    monkeypatch.setenv('WOTLKBUDDY_OBJECT_REWARDS','0')
+    deferred=realm_profile.classify_profile_receivers(profile,NS(),active_ids={99},
+                                                      log=logs.append)
+    assert not deferred.steps[0].supported
     assert 'gameobject receiver' in logs[0]
+    monkeypatch.delenv('WOTLKBUDDY_OBJECT_REWARDS')
     catalog.records[99].find('Receiver').set('kind','creature')
     assert realm_profile.classify_profile_receivers(profile,NS()).steps==(step,)
     explicit=replace(profile,steps=(replace(step,giver_type='object'),))
-    assert not realm_profile.classify_profile_receivers(explicit,NS()).steps[0].supported
+    assert not realm_profile.classify_profile_receivers(
+        explicit,NS(),active_ids=set()).steps[0].supported
