@@ -82,3 +82,112 @@ def test_a_supplier_visit_purchases_inside_the_town_service_trip(monkeypatch):
         budget=1600,kinds=('health',))
     assert spent==300 and calls[1]=='bought'
     assert calls[0]['destination_hint']=='silverpine'
+
+
+class Clock:
+    """A monotonic stand-in the test can advance between attempts."""
+
+    def __init__(self, value=1000.0):
+        self.value = value
+
+    def __call__(self):
+        return self.value
+
+
+def trip_state(potions=0):
+    return NS(truncated=False, merchant_open=False, trainer_open=False, loot_open=False,
+              dialog=NS(kind='none'),
+              player=NS(level=15, guid='owner', health=200, max_health=317,
+                        dead=False, in_combat=False),
+              resources=NS(money_copper=20000, free_bag_slots=10),
+              potion_inventory=NS(bag_complete=True, shop_complete=True, uses_mana=True,
+                                  stacks=(NS(item=858, quantity=potions, level=3),
+                                          NS(item=2455, quantity=3, level=5)),
+                                  offers=()))
+
+
+def wire_trip(monkeypatch, visit, attempts):
+    """Stand in for the catalog, the world query and the walk itself."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde import potion_procurement
+    from wotlkbuddy.live import world_position
+
+    vendor = PotionVendor(entry=3534, name='Wallace the Blind', item=929,
+                          required_level=12, price=300, stock=2)
+
+    def counted(target, **kwargs):
+        attempts.append(target[1])
+        return visit(**kwargs)
+
+    monkeypatch.setattr(potion_procurement, 'catalog_path', lambda db: 'catalog')
+    monkeypatch.setattr(potion_procurement, 'load_catalog', lambda path: (vendor,))
+    monkeypatch.setattr(potion_procurement, 'local_suppliers',
+                        lambda *a, **k: [(NS(entry=3534, position=Vec3(-755.0, 1497.0, 17.0)),
+                                          'Wallace the Blind', (vendor,))])
+    monkeypatch.setattr(potion_procurement, 'visit_potion_supplier', counted)
+    monkeypatch.setattr(world_position, 'verified_live_position',
+                        lambda state, pid: (pid, NS(map_id=0,
+                            position=Vec3(425.0, 1099.0, 100.0))))
+    return potion_procurement
+
+
+def test_an_interrupted_trip_does_not_spend_the_visit_cooldown(monkeypatch):
+    # Live: the trip started, combat caught him on the road, he died, and the
+    # run ended still holding zero healing potions because the cooldown had
+    # already been paid for a walk that never happened.
+    from wotlkbuddy.live.control import LiveControlError
+
+    def died(**kwargs):
+        raise LiveControlError('Verified death')
+
+    attempts = []
+    module = wire_trip(monkeypatch, died, attempts)
+    clock = Clock()
+    memory = {}
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+                potion_procurement_memory=memory)
+    for _ in range(2):
+        try:
+            module.replenish_local_potions(cap=lambda: trip_state(), driver=driver,
+                nav=NS(), db=NS(), pid=1, log=lambda _: None, now=clock)
+        except LiveControlError:
+            pass
+    assert attempts == ['Wallace the Blind', 'Wallace the Blind']
+    assert memory == {}
+
+
+def test_a_completed_trip_waits_out_the_visit_cooldown(monkeypatch):
+    attempts = []
+    module = wire_trip(monkeypatch, lambda **kwargs: 300, attempts)
+    clock = Clock()
+    memory = {}
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+                potion_procurement_memory=memory)
+    assert module.replenish_local_potions(cap=lambda: trip_state(), driver=driver,
+        nav=NS(), db=NS(), pid=1, log=lambda _: None, now=clock) == 300
+    clock.value += 300
+    assert module.replenish_local_potions(cap=lambda: trip_state(), driver=driver,
+        nav=NS(), db=NS(), pid=1, log=lambda _: None, now=clock) == 0
+    assert attempts == ['Wallace the Blind']
+    assert memory == {'owner': 1600.0}
+
+
+def test_an_unreachable_vendor_is_tried_again_soon(monkeypatch):
+    from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+
+    def unreachable(**kwargs):
+        raise NpcTargetUnavailable('no route')
+
+    attempts = []
+    module = wire_trip(monkeypatch, unreachable, attempts)
+    clock = Clock()
+    memory = {}
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+                potion_procurement_memory=memory)
+    for value in (1000.0, 1061.0):
+        clock.value = value
+        assert module.replenish_local_potions(cap=lambda: trip_state(), driver=driver,
+            nav=NS(), db=NS(), pid=1, log=lambda _: None, now=clock) == 0
+    assert attempts == ['Wallace the Blind', 'Wallace the Blind']
+    # Each failed attempt pays only the short retry, stamped when it fails.
+    assert memory == {'owner': 1121.0}
