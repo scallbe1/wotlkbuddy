@@ -7,6 +7,56 @@ from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 from wotlkbuddy.live.world_travel import _TURN_CALIBRATIONS, _angle
 
 
+LOOK_DEGREES = 100.
+DEFAULT_TURN_RATE = 3.
+
+
+def turn_in_place(state, *, capture, driver, player_position, log=lambda _: None,
+                  degrees=LOOK_DEGREES, sleep=real_sleep):
+    """Rotate in place until an unseen attacker comes into frame.
+
+    A mob biting from outside the screen defeats every verification path the
+    defender has -- nameplate health, target position, spell line of sight -- so
+    waiting politely means taking damage until it wanders into view. This turns a
+    bounded amount and refuses to move the character, because walking blind into a
+    second pack is worse than the bites being dodged.
+    """
+    guid = state.player.guid
+    keyboard = driver.keyboard
+    if not hasattr(keyboard, 'key_down') or not hasattr(keyboard, 'key_up'):
+        raise LiveControlError('Look-around needs keyboard turning')
+    origin = player_position(state)
+    cached = _TURN_CALIBRATIONS.get(keyboard)
+    rate = cached[3] if cached and cached[:2] == (guid, origin.map_id) else DEFAULT_TURN_RATE
+    limit = min(1.7, max(.2, degrees) * 0.017453292519943295)
+    scan = _MOVEMENT_SCANCODES['turn-right']
+    facing, turned = origin.facing_rad, 0.
+    for _ in range(12):
+        if abs(turned) >= limit:
+            break
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise LiveControlError('Look-around interrupted by focus or Escape')
+        keyboard.key_down(scan)
+        try:
+            sleep(max(.05, min(.5, (limit - abs(turned)) / rate)))
+        finally:
+            keyboard.key_up(scan)
+        current = capture()
+        if current.truncated or current.player.dead or current.player.guid != guid:
+            raise LiveControlError('Character changed while looking around')
+        where = player_position(current)
+        if where.map_id != origin.map_id or where.position.distance_to(origin.position) > 1.2:
+            raise LiveControlError('Look-around moved the character')
+        delta = _angle(where.facing_rad - facing)
+        if abs(delta) < .02:
+            raise LiveControlError('Look-around did not rotate the character')
+        turned, facing, state = turned + delta, where.facing_rad, current
+    if abs(turned) < limit * .5:
+        raise LiveControlError('Look-around did not rotate the character')
+    log(f'Looked around for the attacker ({abs(turned) * 57.29577951308232:.0f} degrees)')
+    return state
+
+
 def short_path_clear(nav, map_id, path):
     """Check real route legs using the native short-segment raycast contract."""
     for a,b in zip(path,path[1:]):
