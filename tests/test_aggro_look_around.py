@@ -156,3 +156,41 @@ def test_turn_in_place_reports_a_keyboard_that_does_not_turn():
         turn_in_place(state, capture=lambda: state, driver=d,
             player_position=player_position, degrees=100., sleep=lambda _: None)
     assert keys
+
+
+def ticks_only_between_checks(start=317, step=39):
+    """The live shape: a bite lands in the wait after the re-capture, so the
+    health read right after a failed attempt is the same number it began with."""
+    box = {'health': start}
+
+    def capture():
+        return snapshot(health=box['health'])
+
+    def sleep(_):
+        box['health'] = max(0, box['health'] - step)
+    return capture, sleep
+
+
+def test_a_look_around_survives_damage_that_lands_between_checks():
+    # Death at 9m36s-10m05s: HP 317 down to 14 with 786/786 mana and no cast,
+    # because each attempt re-read health before the bite arrived and concluded
+    # that nothing was hurting him.
+    safe = snapshot(health=161, combat=False)
+    capture, sleep = ticks_only_between_checks()
+    look = Mock(return_value=snapshot(health=278))
+    settled = settle_aggro(initial=snapshot(), capture=capture, driver=driver(),
+        defend=failing_then_safe(times=2, safe=safe), sleep=sleep, now=lambda: 0.,
+        log=lambda _: None, look=look)
+    assert settled is safe
+    assert look.call_count == 1
+
+
+def test_the_search_stops_after_one_full_sweep():
+    # Four 100-degree turns pass a full circle; a mob that simply is not there
+    # must not buy an infinite pivot at low health.
+    capture, sleep = ticks_only_between_checks(start=300, step=9)
+    look = Mock(return_value=snapshot(health=120))
+    settle_aggro(initial=snapshot(health=300), capture=capture, driver=driver(),
+        defend=Mock(side_effect=[LiveControlError(UNRESOLVED)] * 8 + [snapshot(combat=False)]),
+        sleep=sleep, now=lambda: 0., log=lambda _: None, look=look)
+    assert look.call_count == 4

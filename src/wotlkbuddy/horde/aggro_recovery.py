@@ -5,6 +5,9 @@ from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetI
 # A notification or a coffee cup can take the window for a moment. Identity
 # problems are fatal; a focus blip mid-fight should not end a three hour run.
 FOCUS_GRACE_SECONDS=1.5
+# Four 100-degree turns sweep past a full circle: enough to bring an attacker
+# into frame from any bearing without spinning in place forever.
+LOOK_SWEEPS=4
 
 
 class NpcInteractionInterrupted(LiveControlError):
@@ -99,6 +102,8 @@ def settle_aggro(*, initial, capture, driver, defend,
                 driver.emergency_stop_requested() or not focused()):
             raise LiveControlError('Aggro recovery interrupted by identity, telemetry, Escape or focus')
     state=initial
+    entered=state.player.health
+    sweeps=0
     deadline=now()+seconds
     for attempt in range(16):
         guard(state)
@@ -108,7 +113,6 @@ def settle_aggro(*, initial, capture, driver, defend,
             break
         log(f'Unresolved aggro recovery {attempt+1}/16: HP {state.player.health}/{state.player.max_health}, '
             f'mana {state.resources.mana}/{state.resources.max_mana}; reacquiring verified attacker')
-        hurt=state.player.health
         try:
             state=defend(state)
         except LiveControlError as exc:
@@ -121,14 +125,18 @@ def settle_aggro(*, initial, capture, driver, defend,
             if not recoverable_aggro_error(exc):
                 raise
             log(f'Attacker not yet resolved: {exc}')
-            if callable(look) and state.player.health<hurt:
-                # Health is falling and the attacker is not on screen, where
-                # every defensive path would have to find it. Turn until it is
-                # in frame instead of trading blows it cannot see.
+            if callable(look) and sweeps<LOOK_SWEEPS and state.player.health<entered:
+                # Health is below where recovery began and the attacker is not on
+                # screen, where every defensive path would have to find it. Track
+                # the trend across the whole recovery: a bite can land in the wait
+                # after this re-capture, which hid the damage on all nine attempts
+                # of one death (317/317 down to 14/317 with 786/786 mana).
                 try:
                     state=look(state)
                 except LiveControlError as turn_exc:
                     log(f'Look-around skipped: {turn_exc}')
+                else:
+                    sweeps+=1
         guard(state)
         if state.player.dead or not state.player.in_combat:
             return state
