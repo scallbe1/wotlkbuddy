@@ -33,25 +33,35 @@ def flightmaster_rows(rows):
     return result
 
 
-def nearby_flightmasters(network,masters,db,map_id,position,team,*,radius=120.,association=40.):
-    """Associate a faction-compatible taxi node with an unambiguous NPC spawn.
+def flightmaster_for_node(masters,db,node,*,association=40.,approach_from=None):
+    """Associate one DBC node with an unambiguous NPC spawn, or return None.
 
-    DBC points are not interaction targets. Use actual spawn coordinates and
-    reject ambiguous associations rather than visiting the wrong NPC.
+    DBC points are not interaction targets, so the spawn's own coordinates are
+    the visit target. Two flagged spawns at one node is not a coin flip: return
+    None and let the node wait rather than visiting the wrong NPC.
     """
-    if not isfinite(radius) or not 0<radius<=600 or not 0<association<=80:
+    if not 0<association<=80:
+        raise ValueError('Invalid flightmaster association radius')
+    matches=[]
+    for spawn in db.nearby(node.map_id,node.position,radius=association):
+        master=masters.get(spawn.entry)
+        if master and spawn.position.distance_to(node.position)<=association:
+            matches.append((master,spawn))
+    if len(matches)!=1:
+        return None
+    master,spawn=matches[0]
+    origin=spawn.position if approach_from is None else approach_from
+    return FlightmasterCandidate(node,master,spawn,origin.distance_to(spawn.position))
+
+
+def nearby_flightmasters(network,masters,db,map_id,position,team,*,radius=120.,association=40.):
+    """Associate a faction-compatible taxi node with an unambiguous NPC spawn."""
+    if not isfinite(radius) or not 0<radius<=600:
         raise ValueError('Invalid flightmaster search radius')
     result=[]
     for node in network.nearby(map_id,position,team,radius=radius+association):
-        matches=[]
-        for spawn in db.nearby(map_id,node.position,radius=association):
-            master=masters.get(spawn.entry)
-            if master and spawn.position.distance_to(node.position)<=association:
-                matches.append((master,spawn))
-        if len(matches)!=1:
-            continue
-        master,spawn=matches[0]
-        distance=position.distance_to(spawn.position)
-        if distance<=radius:
-            result.append(FlightmasterCandidate(node,master,spawn,distance))
+        candidate=flightmaster_for_node(masters,db,node,association=association,
+            approach_from=position)
+        if candidate is not None and candidate.approach_yards<=radius:
+            result.append(candidate)
     return tuple(sorted(result,key=lambda c:(c.approach_yards,c.node.node_id)))

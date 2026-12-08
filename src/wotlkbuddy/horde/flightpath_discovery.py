@@ -2,7 +2,8 @@
 import csv
 from pathlib import Path
 from time import monotonic,sleep as real_sleep
-from wotlkbuddy.horde.flightmasters import flightmaster_rows,nearby_flightmasters
+from wotlkbuddy.horde.flightmasters import (flightmaster_for_node, flightmaster_rows,
+                            nearby_flightmasters)
 from wotlkbuddy.horde.combat import creature_entry_from_guid
 from wotlkbuddy.horde.taxi_execution import guard
 from wotlkbuddy.navigation.taxi_discovery import observed_nodes,TaxiDiscoveryStore
@@ -11,6 +12,13 @@ from wotlkbuddy.live.control import LiveControlError
 
 LOCAL_YARDS=80.
 ROUTE_YARDS=120.
+# A flightmaster visit is a shop visit, not a fight: it waits for quiet, but it
+# does not need a full bar of mana to be worth walking to.
+TRIP_HEALTH=.6
+WALK_YARDS_PER_SECOND=3.
+TRIP_BUDGET_FLOOR=120.
+TRIP_BUDGET_CEILING=900.
+ZONE_RETRY_SECONDS=600.
 
 
 def local_flight_catalog(db):
@@ -88,30 +96,31 @@ def observe_flightmaster(state,candidate,network,*,capture,driver,owner,log,slee
             driver.chat('/run CloseGossip()')
 
 
-def discover_local_flightpath(args,*,location,cap,driver,nav,db,pid,log):
-    if getattr(args,'only',None)!='objectives' or not getattr(args,'_continuous_training_check',False):
-        return
-    state,where=location()
-    if (state.truncated or state.player.dead or state.player.in_combat or
-            state.resources is None or getattr(state,'taxi',None) is None or
-            state.taxi.riding or state.taxi.visible or
-            (state.dialog and state.dialog.kind!='none') or
-            state.player.health<.8*state.player.max_health or
-            state.resources.mana<.65*state.resources.max_mana):
-        return
-    memory=getattr(args,'_hunt_memory',None)
-    if not isinstance(memory,dict):
-        return
-    memo=memory.setdefault(state.player.guid,{}).setdefault('flight_discovery',{})
+def continuous_objective_phase(args):
+    """Continuous questing owns flight discovery; a manual mode does not."""
+    return (getattr(args,'only',None)=='objectives' and
+            bool(getattr(args,'_continuous_training_check',False)))
+
+
+def visit_possible(state):
+    """Shared gate: an NPC errand waits for a quiet moment."""
+    return not (state.truncated or state.player.dead or state.player.in_combat or
+                state.resources is None or getattr(state,'taxi',None) is None or
+                state.taxi.riding or state.taxi.visible or
+                (state.dialog and state.dialog.kind!='none'))
+
+
+def discovery_context(db,memo,guid,log):
+    """Catalog, known set and per-realm store, loaded once per run."""
     catalog=memo.get('catalog')
     if catalog is None:
         try:
             catalog=local_flight_catalog(db)
         except (OSError,ValueError) as exc:
             log(f'Flight discovery catalog unavailable: {exc}')
-            return
+            return None
         if catalog is None:
-            return
+            return None
         memo['catalog']=catalog
     network,masters=catalog
     from os import environ
@@ -119,26 +128,105 @@ def discover_local_flightpath(args,*,location,cap,driver,nav,db,pid,log):
     store=TaxiDiscoveryStore(Path.home()/'.wotlkbuddy'/'taxi-discovery.json') if realm else None
     known=memo.setdefault('known',set())
     if store is not None:
-        known.update(store.known(realm,state.player.guid))
+        known.update(store.known(realm,guid))
+    return network,masters,known,store,realm
+
+
+def learn_flightmaster(candidate,network,*,cap,driver,nav,db,pid,owner,known,store,realm,
+                       log,budget=90.):
+    """Walk to one flightmaster and record only what the live taxi map confirms."""
+    from wotlkbuddy.horde.npc_visit import visit_npc,NpcTargetUnavailable
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    try:
+        arrived=visit_npc(npc_name=candidate.master.name,npc_id=candidate.master.entry,
+            pid=pid,capture=cap,driver=driver,nav=nav,spawns=db,radius=LOCAL_YARDS,
+            destination_hint=candidate.spawn.position,log=log,_travel_budget=budget)
+    except (NpcTargetUnavailable,EncounterRouteUnavailable) as exc:
+        log(f'Local flightmaster deferred: {exc}')
+        return False
+    nodes,observation=observe_flightmaster(arrived,candidate,network,capture=cap,
+        driver=driver,owner=owner,log=log)
+    known.update(nodes)
+    if store is not None and nodes:
+        store.record(realm,owner,network,observation,map_id=candidate.node.map_id,
+            team='horde',source_id=candidate.node.node_id)
+    return bool(nodes)
+
+
+def discover_local_flightpath(args,*,location,cap,driver,nav,db,pid,log):
+    if not continuous_objective_phase(args):
+        return
+    state,where=location()
+    if (not visit_possible(state) or state.player.health<.8*state.player.max_health or
+            state.resources.mana<.65*state.resources.max_mana):
+        return
+    memory=getattr(args,'_hunt_memory',None)
+    if not isinstance(memory,dict):
+        return
+    memo=memory.setdefault(state.player.guid,{}).setdefault('flight_discovery',{})
+    context=discovery_context(db,memo,state.player.guid,log)
+    if context is None:
+        return
+    network,masters,known,store,realm=context
     candidates=nearby_flightmasters(network,masters,db,where.map_id,where.position,'horde',radius=LOCAL_YARDS)
     retries=memo.setdefault('retry',{})
     candidate=select_local_node(candidates,known,retries,where,nav,monotonic)
     if candidate is None:
         return
     retries[candidate.node.node_id]=monotonic()+600
-    from wotlkbuddy.horde.npc_visit import visit_npc,NpcTargetUnavailable
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
     log(f'Discovering nearby flightpath: {candidate.node.name}, {candidate.approach_yards:.1f}y')
-    try:
-        arrived=visit_npc(npc_name=candidate.master.name,npc_id=candidate.master.entry,
-            pid=pid,capture=cap,driver=driver,nav=nav,spawns=db,radius=LOCAL_YARDS,
-            destination_hint=candidate.spawn.position,log=log,_travel_budget=90)
-    except (NpcTargetUnavailable,EncounterRouteUnavailable) as exc:
-        log(f'Local flightmaster deferred: {exc}')
+    learn_flightmaster(candidate,network,cap=cap,driver=driver,nav=nav,db=db,pid=pid,
+        owner=state.player.guid,known=known,store=store,realm=realm,log=log)
+
+
+def trip_budget(yards):
+    """Seconds allowed to reach a node, generous because routes are not straight."""
+    return min(TRIP_BUDGET_CEILING,max(TRIP_BUDGET_FLOOR,yards/WALK_YARDS_PER_SECOND))
+
+
+def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
+    """Walk to an unlearned flight node in the zone he is standing in.
+
+    The opportunistic search fires only when questing already walks past a node,
+    so in Silverpine -- one node, a few hundred yards off the quest ground -- the
+    bat is never learned. Zone-wide discovery is the difference between knowing a
+    route exists and being able to fly it later.
+    """
+    if not continuous_objective_phase(args):
         return
-    nodes,observation=observe_flightmaster(arrived,candidate,network,capture=cap,
-        driver=driver,owner=state.player.guid,log=log)
-    known.update(nodes)
-    if store is not None and nodes:
-        store.record(realm,state.player.guid,network,observation,
-            map_id=where.map_id,team='horde',source_id=candidate.node.node_id)
+    state,where=location()
+    if not visit_possible(state) or state.player.health<TRIP_HEALTH*state.player.max_health:
+        return
+    memory=getattr(args,'_hunt_memory',None)
+    if not isinstance(memory,dict):
+        return
+    memo=memory.setdefault(state.player.guid,{}).setdefault('flight_discovery',{})
+    context=discovery_context(db,memo,state.player.guid,log)
+    if context is None:
+        return
+    network,masters,known,store,realm=context
+    pending=network.nodes_in_zone(state.player.zone_name,'horde',known=known,
+        map_id=where.map_id)
+    if not pending:
+        return
+    retries=memo.setdefault('zone_retry',{})
+    now=monotonic()
+    for node in sorted(pending,key=lambda n:n.position.distance_to(where.position)):
+        if retries.get(node.node_id,0)>now:
+            continue
+        candidate=flightmaster_for_node(masters,db,node,approach_from=where.position)
+        if candidate is None:
+            # No single flagged spawn at the DBC point. Remember that rather than
+            # re-running the spawn search on every cycle.
+            retries[node.node_id]=now+ZONE_RETRY_SECONDS
+            continue
+        log(f'Flight sweep: {node.name} at {candidate.approach_yards:.0f} yards '
+            f'({len(pending)} unlearned in {state.player.zone_name})')
+        learned=learn_flightmaster(candidate,network,cap=cap,driver=driver,nav=nav,db=db,
+            pid=pid,owner=state.player.guid,known=known,store=store,realm=realm,log=log,
+            budget=trip_budget(candidate.approach_yards))
+        if not learned:
+            # A refused visit retries later. Dying on the road raises past here
+            # and leaves no stamp, so the next safe pass tries again.
+            retries[node.node_id]=monotonic()+ZONE_RETRY_SECONDS
+        return

@@ -1,6 +1,12 @@
 from types import SimpleNamespace as NS
+
+import pytest
+
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.horde import flightpath_discovery
+from wotlkbuddy.horde.flightmasters import Flightmaster
 from wotlkbuddy.horde.flightpath_discovery import select_local_node
+from wotlkbuddy.live.control import LiveControlError
 
 
 def candidate(n,x,z=0):
@@ -18,3 +24,100 @@ def test_remote_route_not_selected_even_if_near_in_straight_line():
     where=NS(map_id=0,position=Vec3(0,0,0))
     nav=NS(find_path=lambda m,a,b:[a,Vec3(0,100,0),b])
     assert select_local_node((candidate(1,30),),set(),{},where,nav,lambda:0) is None
+
+
+MASTER = Flightmaster(77, 'Flykeeper Montague')
+
+
+def node(node_id, x, map_id=0):
+    return NS(node_id=node_id, map_id=map_id, position=Vec3(x, 0, 0),
+              name=f'Node {node_id}')
+
+
+def spawn(x, entry=None):
+    return NS(entry=entry or MASTER.entry, position=Vec3(x, 0, 0))
+
+
+def sweep_world(monkeypatch, nodes, spawns, learn=None):
+    """The sweep against a fake network and a fake measured-spawn database."""
+    state = NS(truncated=False, dialog=NS(kind='none'),
+               taxi=NS(riding=False, visible=False),
+               resources=NS(mana=100, max_mana=100),
+               player=NS(guid='owner', health=300, max_health=300, dead=False,
+                         in_combat=False, zone_name='Silverpine Forest'))
+    where = NS(map_id=0, position=Vec3(0, 0, 0))
+    known = set()
+    searched = []
+    network = NS(nodes_in_zone=lambda zone, team, *, known, map_id:
+                 tuple(n for n in nodes if n.node_id not in known and n.map_id == map_id))
+    db = NS(nearby=lambda map_id, position, radius: [
+        searched.append(node_id) or s for node_id, s in
+        [(0, s) for s in spawns if s.position.distance_to(position) <= radius]])
+    monkeypatch.setattr(flightpath_discovery, 'discovery_context',
+        lambda db_, memo, guid, log: (network, {MASTER.entry: MASTER}, known, None, ''))
+    learned = []
+
+    def default_learn(candidate, net, **kwargs):
+        learned.append((candidate.node.node_id, kwargs['budget']))
+        known.add(candidate.node.node_id)
+        return True
+
+    monkeypatch.setattr(flightpath_discovery, 'learn_flightmaster', learn or default_learn)
+    args = NS(only='objectives', _continuous_training_check=True, _hunt_memory={})
+    kwargs = dict(location=lambda: (state, where), cap=lambda: state, driver=NS(),
+                  nav=NS(), db=db, pid=1, log=lambda _: None)
+    return args, state, known, learned, searched, kwargs
+
+
+def test_the_zone_sweep_walks_to_the_nearest_unlearned_node_in_the_zone(monkeypatch):
+    # Silverpine's only bat sits a few hundred yards off the quest ground, which
+    # is far enough that the 80 yard opportunistic search never sees it.
+    args, state, known, learned, _, kwargs = sweep_world(monkeypatch,
+        (node(10, 440.), node(11, 1500.)), [spawn(455.), spawn(1510.)])
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert [node_id for node_id, _ in learned] == [10]
+    assert learned[0][1] >= 440. / flightpath_discovery.WALK_YARDS_PER_SECOND
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert [node_id for node_id, _ in learned] == [10, 11]
+    assert known == {10, 11}
+
+
+def test_a_node_without_one_clear_master_waits_instead_of_retrying_every_cycle(monkeypatch):
+    args, state, known, learned, searched, kwargs = sweep_world(monkeypatch,
+        (node(10, 440.),), [spawn(445.), spawn(450.)])
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert learned == [] and known == set()
+    memo = args._hunt_memory['owner']['flight_discovery']
+    assert memo['zone_retry'][10] > 0
+    searched.clear()
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert searched == []
+
+
+def test_a_refused_visit_is_retried_but_a_death_leaves_no_stamp(monkeypatch):
+    args, state, known, learned, _, kwargs = sweep_world(monkeypatch,
+        (node(10, 440.),), [spawn(455.)], learn=lambda candidate, net, **kw: False)
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    memo = args._hunt_memory['owner']['flight_discovery']
+    assert memo['zone_retry'][10] > 0
+
+    memo['zone_retry'].clear()
+
+    def died(candidate, net, **kw):
+        raise LiveControlError('Verified death')
+
+    monkeypatch.setattr(flightpath_discovery, 'learn_flightmaster', died)
+    with pytest.raises(LiveControlError):
+        flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert memo['zone_retry'] == {}
+
+
+def test_the_zone_sweep_waits_for_a_healthy_quiet_moment(monkeypatch):
+    args, state, known, learned, _, kwargs = sweep_world(monkeypatch,
+        (node(10, 440.),), [spawn(455.)])
+    state.player.health = 60
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    state.player.health = 300
+    state.player.in_combat = True
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert learned == [] and known == set()
