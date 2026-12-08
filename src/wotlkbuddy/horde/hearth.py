@@ -237,9 +237,11 @@ BIND_RETRY_SECONDS = 600.0
 _BIND_TOWN_MAPS = {
     'brill': 0, "gallows' end tavern": 0,
     'the undercity': 0, 'undercity': 0, 'tarren mill': 0,
-    "grom'gol base camp": 0, 'the sepulcher': 0,
+    "grom'gol base camp": 0, 'the sepulcher': 0, 'hammerfall': 0,
     'splintertree post': 1, 'the crossroads': 1, 'ratchet': 1,
     'stonetalon peak': 1, 'thunder bluff': 1, 'freewind post': 1,
+    'sun rock retreat': 1, 'bloodhoof village': 1, 'camp taurajo': 1,
+    'camp mojache': 1, 'orgrimmar': 1, 'razor hill': 1, 'gadgetzan': 1,
 }
 
 # Innkeepers whose hearth must carry a specific town name, keyed by
