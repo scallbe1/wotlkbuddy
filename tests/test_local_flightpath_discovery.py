@@ -121,3 +121,73 @@ def test_the_zone_sweep_waits_for_a_healthy_quiet_moment(monkeypatch):
     state.player.in_combat = True
     flightpath_discovery.discover_zone_flightpath(args, **kwargs)
     assert learned == [] and known == set()
+
+
+def visit_targets(monkeypatch):
+    """Which door a flightmaster visit walks through."""
+    from wotlkbuddy.horde import npc_visit, service_travel
+
+    calls = []
+    monkeypatch.setattr(flightpath_discovery, 'observe_flightmaster',
+        lambda arrived, candidate, network, **kwargs: ((), None))
+    monkeypatch.setattr(npc_visit, 'visit_npc',
+        lambda **kwargs: calls.append('visit_npc') or NS())
+    monkeypatch.setattr(service_travel, 'visit_service_npc',
+        lambda **kwargs: calls.append('visit_service_npc') or NS())
+    candidate = NS(node=NS(node_id=10, map_id=0, name='The Sepulcher, Silverpine Forest'),
+                   master=NS(entry=2226, name='Karos Razok'),
+                   spawn=NS(position=Vec3(0., 914., 0.)))
+    known = set()
+    network = NS()
+    return calls, candidate, known, network
+
+
+def test_a_far_node_travels_by_staged_service_trip_and_a_close_one_walks(monkeypatch):
+    # visit_npc resolves a spawn within a 100 yard lookup: it can never aim at a
+    # bat on the other side of the zone, which is exactly what the sweep does.
+    calls, candidate, known, network = visit_targets(monkeypatch)
+    state = sweep_state()
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
+    flightpath_discovery.learn_flightmaster(candidate, network, cap=lambda: state,
+        driver=driver, nav=NS(), db=NS(), pid=1, owner='owner', known=known,
+        store=None, realm='', log=lambda _: None, far=True)
+    assert calls == ['visit_service_npc']
+    flightpath_discovery.learn_flightmaster(candidate, network, cap=lambda: state,
+        driver=driver, nav=NS(), db=NS(), pid=1, owner='owner', known=known,
+        store=None, realm='', log=lambda _: None, far=False)
+    assert calls == ['visit_service_npc', 'visit_npc']
+
+
+def test_an_unreachable_flightmaster_defers_rather_than_stopping_the_phase(monkeypatch):
+    # Live: 'No verified nearby spawn of Karos Razok (2226)' ended the objective
+    # phase every cycle, so a run with no other executable objective just stood
+    # there. An optional errand that cannot be done is not a reason to stop.
+    from wotlkbuddy.horde import npc_visit
+
+    calls, candidate, known, network = visit_targets(monkeypatch)
+    state = sweep_state()
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
+
+    def missing_spawn(**kwargs):
+        raise LiveControlError('No verified nearby spawn of Karos Razok (2226)')
+
+    monkeypatch.setattr(npc_visit, 'visit_npc', missing_spawn)
+    logs = []
+    assert not flightpath_discovery.learn_flightmaster(candidate, network,
+        cap=lambda: state, driver=driver, nav=NS(), db=NS(), pid=1, owner='owner',
+        known=known, store=None, realm='', log=logs.append, far=False)
+    assert any('Flight visit deferred' in line for line in logs)
+
+    state.player.dead = True
+    with pytest.raises(LiveControlError, match='No verified nearby spawn'):
+        flightpath_discovery.learn_flightmaster(candidate, network, cap=lambda: state,
+            driver=driver, nav=NS(), db=NS(), pid=1, owner='owner', known=known,
+            store=None, realm='', log=lambda _: None, far=False)
+
+
+def sweep_state():
+    return NS(truncated=False, dialog=NS(kind='none'),
+              taxi=NS(riding=False, visible=False),
+              resources=NS(mana=100, max_mana=100),
+              player=NS(guid='owner', health=300, max_health=300, dead=False,
+                        in_combat=False, zone_name='Silverpine Forest'))
