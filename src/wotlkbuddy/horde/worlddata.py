@@ -180,15 +180,27 @@ class CreatureSpawnDatabase:
         return tuple(sorted(points,key=lambda p:p.position.distance_to(center))[:300])
 
 
-    def nearby(self, map_id: int, center: Vec3, radius: float = 80) -> tuple[Spawn, ...]:
-        """Conservative local creature-density evidence; not a live hostility list."""
-        if not 0 <= map_id <= 9999 or not 1 <= radius <= 120:
+    def nearby(self, map_id: int, center: Vec3, radius: float = 80,
+               *, z_band: float = 12) -> tuple[Spawn, ...]:
+        """Conservative local creature-density evidence; not a live hostility list.
+
+        The radius ceiling is shared with the one caller that searches wider
+        than a room: a depleted potion reserve justifies a service-radius
+        journey (``potion_catalog.local_suppliers``). Keep the two equal, or
+        the journey raises here and ends the run. ``z_band`` is the height
+        tolerance around the centre; a journey to a vendor needs a taller one
+        than a density check because interiors and terraces differ by tens of
+        yards.
+        """
+        if not 0 <= map_id <= 9999 or not 1 <= radius <= 1800:
             raise ValueError('Invalid nearby spawn search')
+        if not 1 <= z_band <= 400:
+            raise ValueError('Invalid nearby spawn height band')
         rows = self._conn.execute(
             'SELECT entry, x, y, z FROM spawns WHERE map_id = ? '
             'AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND z BETWEEN ? AND ?',
             (map_id, center.x-radius, center.x+radius, center.y-radius,
-             center.y+radius, center.z-12, center.z+12)).fetchall()
+             center.y+radius, center.z-z_band, center.z+z_band)).fetchall()
         return tuple(Spawn(int(entry), map_id, float(x), float(y), float(z))
                      for entry, x, y, z in rows
                      if all(isfinite(float(v)) for v in (x,y,z)))
