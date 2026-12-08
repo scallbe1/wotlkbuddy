@@ -1,9 +1,9 @@
 """Post-resurrection retreat, sustain and verified rebuffing."""
-from time import sleep as real_sleep
+from time import monotonic, sleep as real_sleep
 from wotlkbuddy.horde.resurrection_site import local_reclaim_threats,plan_rest_site
 from wotlkbuddy.horde.defense import defend_against_aggro
 from wotlkbuddy.horde.activity_priority_hud import show_activity_priority
-from wotlkbuddy.combat.mage_supplies import maintain_mage_supplies
+from wotlkbuddy.combat.mage_supplies import HEALING_WINDOW_SECONDS,maintain_mage_supplies
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.world_travel import follow_world_path
 
@@ -36,6 +36,33 @@ def take_prepared_reclaim_exit(state,where,*,driver,nav,hazards,sample,defend,lo
             log('Prepared escape blocked; reassessing measured position')
         else:
             raise LiveControlError('Post-reclaim retreat interrupted: '+report.stopped_reason)
+
+
+def missing_self_buffs(state,buff_attempts):
+    """Known self-buffs this Mage is missing, in the order to re-cast them."""
+    buffs=state.mage_buffs
+    missing=[]
+    if buffs:
+        if buffs.knows_frost_armor and not buffs.armor_active:
+            missing.append(('Frost Armor','armor_active'))
+        if (buffs.knows_intellect and not buffs.intellect_active
+                and buff_attempts.get('intellect_active',0)<3):
+            missing.append(('Arcane Intellect','intellect_active'))
+    return missing
+
+
+def food_heals_while_moving(state,guid,driver):
+    """True while a meal just eaten is still restoring health.
+
+    The food aura keeps healing while he walks, so standing in a safe spot for
+    its full duration buys nothing: the health arrives either way and the quest
+    loop can travel toward the next pull instead. A half-health floor keeps a
+    partial heal from sending him back into a camp while badly hurt.
+    """
+    record=(getattr(driver,'mage_supply_healing',None) or {}).get((guid,'food'))
+    if record is None or monotonic()-record[0]>HEALING_WINDOW_SECONDS:
+        return False
+    return state.player.health>=.5*max(1,state.player.max_health)
 
 
 def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
@@ -108,12 +135,7 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
         hp=state.player.health/max(1,state.player.max_health)
         mana=state.resources.mana/max(1,state.resources.max_mana)
         buffs=state.mage_buffs
-        missing=[]
-        if buffs:
-            if buffs.knows_frost_armor and not buffs.armor_active:
-                missing.append(('Frost Armor','armor_active'))
-            if buffs.knows_intellect and not buffs.intellect_active and buff_attempts.get('intellect_active',0)<3:
-                missing.append(('Arcane Intellect','intellect_active'))
+        missing=missing_self_buffs(state,buff_attempts)
         supply=state.mage_supplies
         # Resurrection recovery restores resources and buffs, not optional reserves.
         if supply_rounds<4 and (hp<.90 or mana<.85):
@@ -152,6 +174,10 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
                 log('Recovery complete: resources and armor restored; Arcane Intellect deferred after retries')
             else:
                 log('Recovery complete: health, mana and learned buffs restored; resume questing')
+            show_activity_priority(driver, 'clear')
+            return state
+        if mana>=.85 and not missing and food_heals_while_moving(state,guid,driver):
+            log(f'Food is still healing: HP {state.player.health}/{state.player.max_health}; resuming questing')
             show_activity_priority(driver, 'clear')
             return state
         log(f'Waiting for recovery: HP {state.player.health}/{state.player.max_health}, '
