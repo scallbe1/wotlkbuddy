@@ -2,6 +2,9 @@
 # Innkeepers confirmed spawning on this realm (acore_world.creature) whose
 # gossip menu carries "Make this inn your home." (menus 1296/348, verified
 # 2026-11-28 against acore_world.gossip_menu_option).
+# Innkeeper Bates added 2026-12-07: same menu 1296, spawning at the Silverpine
+# Sepulcher, so a supply trip in that zone can bind without leaving the zone.
 2388	Innkeeper Shay	inn	https://www.wowhead.com/wotlk/npc=2388/inkeeper-shay
 5688	Innkeeper Renee	inn	https://www.wowhead.com/wotlk/npc=5688/inkeeper-renee
+6739	Innkeeper Bates	inn	https://www.wowhead.com/wotlk/npc=6739/innkeeper-bates
 6741	Innkeeper Norman	inn	https://www.wowhead.com/wotlk/npc=6741/inkeeper-norman
