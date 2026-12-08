@@ -109,6 +109,12 @@ def retreat_geometry(state,driver,*,initial=False,excluded=()):
 def retreat_separates_group(state,driver,origin,dest,enemies,unknown):
     """Allow planned adds only if each short step increases separation."""
     fight=getattr(driver,'linked_fight',None)
+    # Frost Nova is centred on the caster, so while a root is observed on the
+    # selected attacker every creature standing in the blast is rooted with it
+    # and cannot close during a short back-pedal. Without this, the same cluster
+    # that made the Nova worth casting vetoed every step, and the bot stood
+    # still for the whole root while melee hit it.
+    rooted='Frost Nova' in state.target_auras
     allowed={state.player.target_guid}
     if isinstance(fight,LinkedFight) and fight.primary is not None and fight.secondary is not None:
         allowed.update(m.guid for m in fight.remaining)
@@ -118,6 +124,8 @@ def retreat_separates_group(state,driver,origin,dest,enemies,unknown):
             continue
         before,after=mob.position.distance_to(origin),mob.position.distance_to(dest)
         if min(before,after)>16:
+            continue
+        if rooted and before<=NOVA_RADIUS:
             continue
         # Unplanned melee adds need not belong to a sheep encounter.
         reactive=not isinstance(fight,LinkedFight) and mob in enemies
@@ -155,6 +163,13 @@ def nova_geometry(state,driver):
                 or (not inside(sheep) and sheep.position.distance_to(origin)<=12)
                 or abs(primary.position.z-origin.z)>2
                 or not .5<=primary.position.distance_to(origin)<=7):
+            return None
+        # Frost Nova damages everything it roots, and any damage ends a
+        # polymorph. While the cage is still counted open it is the reason the
+        # fight is winnable, so a sheep standing in the blast radius is a reason
+        # to hold the Nova: breaking it returns a mob that has been regenerating
+        # health for the whole window.
+        if inside(sheep) and monotonic()<fight.expires:
             return None
         allowed={fight.primary.guid,*(m.guid for m in fight.remaining)}
         if any(m.guid not in allowed and not inside(m)
