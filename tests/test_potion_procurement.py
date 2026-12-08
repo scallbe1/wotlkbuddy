@@ -191,3 +191,54 @@ def test_an_unreachable_vendor_is_tried_again_soon(monkeypatch):
     assert attempts == ['Wallace the Blind', 'Wallace the Blind']
     # Each failed attempt pays only the short retry, stamped when it fails.
     assert memory == {'owner': 1121.0}
+
+
+def wire_two_suppliers(monkeypatch, visit):
+    """Two ranked vendors: the best one is the one with the blocked road."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.horde import potion_procurement
+    from wotlkbuddy.live import world_position
+
+    wallace = PotionVendor(entry=3534, name='Wallace the Blind', item=929,
+                           required_level=12, price=300, stock=3)
+    edwin = PotionVendor(entry=2140, name='Edwin Harly', item=858,
+                         required_level=4, price=100, stock=3)
+    wallace_spot = NS(entry=3534, position=Vec3(-755.0, 1497.0, 17.0))
+    edwin_spot = NS(entry=2140, position=Vec3(-420.0, 1210.0, 62.0))
+    options = [(wallace_spot, 'Wallace the Blind', (wallace,)),
+               (edwin_spot, 'Edwin Harly', (edwin,))]
+    attempts = []
+
+    def counted(target, **kwargs):
+        attempts.append(target[1])
+        return visit(target[1], **kwargs)
+
+    monkeypatch.setattr(potion_procurement, 'catalog_path', lambda db: 'catalog')
+    monkeypatch.setattr(potion_procurement, 'load_catalog', lambda path: (wallace, edwin))
+    monkeypatch.setattr(potion_procurement, 'local_suppliers', lambda *a, **k: options)
+    monkeypatch.setattr(potion_procurement, 'visit_potion_supplier', counted)
+    monkeypatch.setattr(world_position, 'verified_live_position',
+                        lambda state, pid: (pid, NS(map_id=0, position=Vec3(-364.0, 1199.0, 65.0))))
+    return potion_procurement, attempts
+
+
+def test_a_blocked_vendor_does_not_abandon_the_potion_trip(monkeypatch):
+    # Live: the walk to the best-ranked vendor was stopped by a known elite
+    # patrol, and the errand gave up on potions entirely instead of buying from
+    # the next usable rank -- which was the closer vendor.
+    from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+
+    def blocked_then_bought(name, **kwargs):
+        if name == 'Wallace the Blind':
+            raise NpcTargetUnavailable('blocking encounter has no verified positions')
+        return 300
+
+    module, attempts = wire_two_suppliers(monkeypatch, blocked_then_bought)
+    memory = {}
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+                potion_procurement_memory=memory)
+    spent = module.replenish_local_potions(cap=lambda: trip_state(), driver=driver,
+        nav=NS(), db=NS(), pid=1, log=lambda _: None, now=Clock())
+    assert spent == 300
+    assert attempts == ['Wallace the Blind', 'Edwin Harly']
+    assert memory == {'owner': 1600.0}

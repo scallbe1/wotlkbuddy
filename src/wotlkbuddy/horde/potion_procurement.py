@@ -242,8 +242,11 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
             spent+=visit_potion_supplier(target,cap=cap,driver=driver,nav=nav,db=db,pid=pid,
                         log=log,budget=budget-spent,kinds=kinds,policy=policy)
         except (NpcTargetUnavailable,EncounterRouteUnavailable) as exc:
-            log(f'Potion supplier unavailable: {exc}')
-            break
+            # An empty reserve is a priority, not an errand to abandon: a blocked
+            # route to the best vendor means the next usable rank, not a walk
+            # home with nothing. The loop still stops when the reserve is full.
+            log(f'Potion supplier unavailable, trying the next: {exc}')
+            continue
         counts=inventory_counts(cap())
         if counts is None or all(counts.get(k,policy.target)>=policy.target for k in kinds):
             break

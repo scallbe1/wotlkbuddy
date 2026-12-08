@@ -71,3 +71,19 @@ def test_planning_guard_interruption_is_not_swallowed():
     with pytest.raises(LiveControlError,match='focus lost'):
         contour_route(WallMesh(),0,Vec3(0,0,0),Vec3(40,0,0),(),(),
                       guard=stop,log=lambda _:None)
+
+
+def test_a_catalogued_patrol_that_closes_the_road_is_offered_to_the_detour():
+    # Live: 'route enters known realm elite patrol' followed by 'blocking
+    # encounter has no verified positions'. The road was closed by data loaded at
+    # startup, but the detour planner only steers around things that attacked,
+    # so the walk was abandoned instead of routed around a marked patrol.
+    static = (Vec3(60, 0, 0), Vec3(900, 900, 0))
+    driver = NS(realm_patrol_geometry={0: static}, hunt_patrol_watch=False,
+                dangerous_hunt_positions=[], elite_patrol_memory={})
+    state = NS(player=NS(level=15, max_health=317), resources=None)
+    where = NS(map_id=0, position=Vec3(0, 0, 0))
+    with pytest.raises(LiveControlError, match='known realm elite patrol'):
+        gate_realm_route(driver, state, where, (Vec3(30, 0, 0), Vec3(60, 0, 0)))
+    remembered = [position for position, _ in driver.dangerous_hunt_positions]
+    assert remembered == [Vec3(60, 0, 0)]

@@ -156,6 +156,33 @@ def observe_dangerous_patrols(driver,state,where,mobs):
     return found
 
 
+def route_patrol_offenders(path,patrols,*,radius=PATROL_CLEARANCE):
+    """The patrol anchors that made this route unsafe.
+
+    Detour planners only steer around ``driver.dangerous_hunt_positions``, which
+    is 90 seconds of memory about things that actually attacked him. A patrol
+    known only from the realm patrol table therefore blocks the road with nothing
+    to steer around, and the visit dies reporting that the blocking encounter has
+    no verified positions while the obstacle sits in data loaded at startup.
+    """
+    from wotlkbuddy.horde.relay_routes import distance_xy
+    points=list(path)
+    if not points or not patrols:
+        return ()
+    legs=list(zip(points,points[1:])) or [(points[0],points[0])]
+    return tuple(h for h in patrols if any(
+        distance_xy(h,a,b)<radius or hypot(h.x-p.x,h.y-p.y)<radius
+        for a,b in legs for p in points))
+
+
+def remember_route_patrols(driver,offenders,now=monotonic):
+    """Offer the anchors that blocked this route to the detour planners."""
+    if not offenders:
+        return
+    from wotlkbuddy.horde.hunt_routes import remember_pack
+    remember_pack(driver,offenders,now())
+
+
 def gate_realm_route(driver,state,player_position,path_ahead):
     wide=getattr(driver,'patrol_observe',None)
     watched=getattr(driver,'hunt_patrol_watch',False) is True
@@ -171,4 +198,10 @@ def gate_realm_route(driver,state,player_position,path_ahead):
             raise LiveControlError('Unsafe encounter: live elite entered watched corridor; evacuate')
         hazards=remembered_patrols(driver,player_position.map_id)
     if not patrol_path_clear((player_position.position,*path_ahead),hazards):
+        if not watched:
+            # Name the anchors that were in the way. Without them the caller has
+            # a blocked road and nothing to route around, because a catalogued
+            # patrol has never bitten anyone.
+            remember_route_patrols(driver,route_patrol_offenders(
+                (player_position.position,*path_ahead),hazards))
         raise LiveControlError('Unsafe encounter: route enters known realm elite patrol; fresh detour route required')
