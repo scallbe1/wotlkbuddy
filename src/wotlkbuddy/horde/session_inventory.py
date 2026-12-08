@@ -1,6 +1,7 @@
 """Session-level bag, equipment, vendor and encounter-loot coordination."""
 from __future__ import annotations
 
+import sqlite3
 import time
 
 
@@ -82,8 +83,14 @@ class SessionInventory:
         return self.record_sale(sale)
 
     def replenish_potions(self,**kwargs):
+        """Buy potions when short. An optional errand never ends the run."""
         from wotlkbuddy.horde.potion_procurement import replenish_local_potions
-        spent=replenish_local_potions(**kwargs)
+        log=kwargs.get('log') or (lambda message: None)
+        try:
+            spent=replenish_local_potions(**kwargs)
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            log(f'Potion supplier search skipped: {exc}')
+            return
         if spent:
             self.report['potion_purchase_copper']=self.report.get('potion_purchase_copper',0)+spent
 

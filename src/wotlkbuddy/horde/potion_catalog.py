@@ -48,6 +48,15 @@ def load_catalog(path):
     return tuple(sorted(rows.values(),key=lambda r:(r.entry,r.item)))
 
 
+# Height a vendor may sit from us and still count as reachable. Capital
+# interiors and town terraces differ by tens of yards -- the Undercity floor is
+# ~83 yards below the surrounding Silverpine surface -- and the default ±12
+# yard band of ``CreatureSpawnDatabase.nearby`` is a density filter. Using it
+# here means an empty potion reserve finds nobody at all. Walking there is
+# still proved by navigation, which declines the visit when no route exists.
+VENDOR_HEIGHT_TOLERANCE = 150.
+
+
 def local_suppliers(rows,db,*,map_id,origin,level,wanted,radius=120):
     """Associate actual spawns with known suppliers, not guessed NPC IDs."""
     if not 1<=radius<=1800:
@@ -57,7 +66,7 @@ def local_suppliers(rows,db,*,map_id,origin,level,wanted,radius=120):
         if row.item in wanted and row.required_level<=level:
             eligible.setdefault(row.entry,[]).append(row)
     result=[]
-    for spawn in db.nearby(map_id,origin,radius=radius):
+    for spawn in db.nearby(map_id,origin,radius=radius,z_band=VENDOR_HEIGHT_TOLERANCE):
         offers=eligible.get(spawn.entry,())
         if offers and spawn.position.distance_to(origin)<=radius:
             names={r.name for r in offers}

@@ -73,3 +73,27 @@ def test_encounter_loot_only_equips_bags_out_of_combat(monkeypatch, combat, cand
     assert result is (refreshed if upgrade else observed)
     assert equip.call_count == int(upgrade)
     assert cap.call_count == int(upgrade)
+
+
+def test_a_failed_supplier_search_is_logged_and_the_run_continues(monkeypatch):
+    """A potion errand is optional; a bad search must never end a run."""
+    from wotlkbuddy.horde import potion_procurement
+
+    def fail(**kwargs):
+        raise ValueError('Invalid nearby spawn search')
+
+    monkeypatch.setattr(potion_procurement, 'replenish_local_potions', fail)
+    report = {}
+    logged = []
+    service.SessionInventory(report).replenish_potions(log=logged.append)
+    assert logged == ['Potion supplier search skipped: Invalid nearby spawn search']
+    assert report == {}
+
+
+def test_a_potion_purchase_is_recorded(monkeypatch):
+    from wotlkbuddy.horde import potion_procurement
+
+    monkeypatch.setattr(potion_procurement, 'replenish_local_potions', lambda **kwargs: 300)
+    report = {}
+    service.SessionInventory(report).replenish_potions(log=Mock())
+    assert report == {'potion_purchase_copper': 300}
