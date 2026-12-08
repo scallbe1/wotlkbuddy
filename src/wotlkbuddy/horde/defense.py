@@ -57,9 +57,20 @@ def guard_defense(s: ClientTelemetry,guid,driver):
     # Death, invalid telemetry, focus and bounded fight limits still stop.
 
 
+PUBLISH_INTERVAL_SECONDS = .15  # the addon writes a new frame this often
+
+
 def fresh_defense(before: ClientTelemetry, delay: float=.15, *, guard, sleep, capture, driver) -> ClientTelemetry:
+    """Return the next telemetry frame without paying the publish interval twice.
+
+    `delay` is how long a new frame may take, not a wait we owe before looking:
+    the addon repaints its encoded frame every PUBLISH_INTERVAL_SECONDS, so
+    sleeping the whole interval first threw away a frame that had already
+    landed and pushed every cast one interval later. Only the part of the wait
+    beyond one interval is slept; the new-frame requirement is unchanged.
+    """
     guard(before)
-    sleep(delay)
+    sleep(max(0.0, delay - PUBLISH_INTERVAL_SECONDS))
     for _ in range(10):
         state=capture()
         guard(state)
@@ -72,6 +83,24 @@ def fresh_defense(before: ClientTelemetry, delay: float=.15, *, guard, sleep, ca
             return state
         sleep(.08)
     raise CombatInterrupted('Defensive combat telemetry stalled')
+
+
+def observe_cast_bar(state, ability, *, fresh):
+    """Sample until the client shows the cast we just issued.
+
+    Pressing the key and the addon's next frame are not synchronized, so the
+    first frame back can still predate the spell. Seeing the cast bar here buys
+    an accurate remaining time for the completion poll instead of guessing a
+    whole Fireball budget; the wait is bounded by two publish intervals.
+    """
+    if ability is None or ability.name in INSTANT_DEFENSIVE_SPELLS:
+        return fresh(state, .05)
+    sample = fresh(state, .05)
+    for _ in range(2):
+        if sample.current_cast_name == ability.name or not sample.player.in_combat:
+            break
+        sample = fresh(sample, .05)
+    return sample
 
 
 def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,target_entry):
@@ -290,7 +319,7 @@ def defend_against_aggro(
             else:
                 driver.chat('/cast Fireball')
             casts_used+=1
-        mid=fresh(state,.15)
+        mid=observe_cast_bar(state,ability,fresh=fresh)
         cast_ms=(mid.current_cast_remaining_ms
                  if ability is not None and mid.current_cast_name==ability.name
                  else mid.fireball_cast_remaining_ms)
