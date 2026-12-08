@@ -252,7 +252,7 @@ def visit_npc(
     world_position: Callable[[ClientTelemetry], tuple[int, object]] | None = None,
     travel: Callable[..., object] = follow_world_path,
     log: Callable[[str], None] = lambda _: None,
-    _waypoint=None, _travel_budget=450, _patrol_watch=False,
+    _waypoint=None, _travel_budget: float = 450, _patrol_watch=False,
 ) -> ClientTelemetry:
     if not (npc_name and 0 < npc_id < 2**24 and 20 <= radius <= 600):
         raise ValueError('Invalid NPC identity/search radius')

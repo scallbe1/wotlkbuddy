@@ -162,8 +162,13 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         recovery_memory=recovery_memory)
     report['local_accepted_quests' if local else 'accepted_quests']=offers
     if local:
-        from wotlkbuddy.horde.flightpath_discovery import discover_local_flightpath
+        from wotlkbuddy.horde.flightpath_discovery import (discover_local_flightpath,
+            discover_zone_flightpath)
         discover_local_flightpath(args,location=location,cap=cap,driver=driver,
+            nav=nav,db=db,pid=pid,log=log)
+        # Then, if a node in this zone is still unknown, go and get it rather
+        # than waiting for questing to wander past it.
+        discover_zone_flightpath(args,location=location,cap=cap,driver=driver,
             nav=nav,db=db,pid=pid,log=log)
     if (args.only!='quests' or memory is None or any(offers.values())):
         return
