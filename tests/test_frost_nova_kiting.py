@@ -1,4 +1,5 @@
 """Verified root, bounded movement, crowd-control and geometry regression tests."""
+from time import monotonic
 from types import SimpleNamespace as NS
 from wotlkbuddy.combat.frost_kite import frost_kite
 from wotlkbuddy.combat.crowd_control import LinkedFight, CONTROL_RULES
@@ -95,16 +96,73 @@ def test_linked_nova_keeps_distant_sheep_out_of_aoe_and_retreats():
     assert a.x==-2
 
 
-def test_linked_nova_roots_a_sheep_inside_the_spell_radius():
-    # Frost Nova roots without damaging, so an escort caged inside the radius
-    # is rooted along with the fight instead of vetoing the cast.
+def test_a_live_sheep_inside_the_blast_holds_the_nova():
+    # Verified against the 3.3.5 spell data: Frost Nova "Blasts enemies near the
+    # caster for 21 to 23 Frost damage", and Polymorph says "Any damage will
+    # transform the target back into its normal form". A caged add standing in
+    # the radius therefore pops when Nova goes off, which returns a creature
+    # that has been regenerating health for the whole window. Hold the spell.
     a=Arena()
     primary=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
-    secondary=NS(guid='sheep',entry=1506,position=Vec3(8,0,0))
-    a.driver.linked_fight=LinkedFight(primary,secondary,CONTROL_RULES['MAGE'][0],200)
+    secondary=NS(guid='sheep',entry=1506,position=Vec3(6,0,0))
+    a.driver.linked_fight=LinkedFight(primary,secondary,CONTROL_RULES['MAGE'][0],
+                                      monotonic()+20)
+    a.driver.awareness.survey=lambda state,where,probe=False:(state,(primary,secondary),())
+    a.run()
+    assert not a.commands
+
+
+def test_a_spent_sheep_no_longer_holds_the_nova():
+    # Once the cage window has closed there is nothing left to protect, and the
+    # root is worth more than a polymorph that is already gone.
+    a=Arena()
+    primary=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
+    secondary=NS(guid='sheep',entry=1506,position=Vec3(6,0,0))
+    a.driver.linked_fight=LinkedFight(primary,secondary,CONTROL_RULES['MAGE'][0],
+                                      monotonic()-1)
     a.driver.awareness.survey=lambda state,where,probe=False:(state,(primary,secondary),())
     a.run()
     assert a.commands[:1]==['nova']
+
+
+class WoundedArena(Arena):
+    """A low-health mage with a second cat standing behind him."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.keys = []
+
+    def state(self):
+        state = super().state()
+        state.player.health = 30
+        return state
+
+    def key_down(self, key):
+        self.keys.append(key)
+        super().key_down(key)
+
+
+def test_a_rooted_cluster_does_not_stop_the_back_pedal():
+    # Observed live: the root was confirmed, then 'Frost retreat skipped: no
+    # verified retreat direction' four times over eight seconds while melee kept
+    # hitting. The cats inside the blast are rooted by the same spell that made
+    # the step necessary, so they cannot close and must not veto it. The cat
+    # behind him used to force a sideways shuffle instead of real distance.
+    a = WoundedArena(extra=True)
+    a.rooted = True
+    a.run()
+    assert a.keys[:1] == [_MOVEMENT_SCANCODES['backward']]
+    assert a.x < 0
+
+
+def test_an_unrooted_cluster_still_holds_his_ground():
+    # Without a verified root the caution is unchanged: stepping back toward a
+    # second attacker would just close on it.
+    a = WoundedArena(extra=True)
+    a.rooted = False
+    a.run()
+    assert not a.commands
+    assert a.x == 0
 
 
 def test_linked_nova_still_refuses_a_pack_outside_the_root_radius():
