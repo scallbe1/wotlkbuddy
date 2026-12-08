@@ -6,7 +6,7 @@ restoration is checked against fresh game telemetry, never a guessed item.
 """
 from __future__ import annotations
 
-from time import sleep as real_sleep
+from time import monotonic, sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.horde.first_aid import bandage_if_hurt, craft_all_cloth
@@ -21,6 +21,10 @@ class SupplyCombatInterrupted(LiveControlError):
 
 # Default solo-fight water threshold. Recent multi-enemy outcomes raise it.
 MANA_AFTER_COMBAT_FLOOR = .60
+# A conjured portion heals over 24 seconds; the client rejects another portion
+# while that aura runs. This slightly wider window keeps a re-entry observing
+# instead of repeating an input the client would refuse.
+HEALING_WINDOW_SECONDS = 30.
 
 
 def _no_hostile_threat(state: ClientTelemetry) -> bool:
@@ -111,38 +115,72 @@ class SupplySession:
         raise SupplyInterrupted('Conjured consumable did not leave verified bag after bounded observation; '
                                'refusing additional /use commands')
 
+    def observe_healing(self,kind,state):
+        """Live resource ratio, remembered for the second-portion gate."""
+        ratio=self.resource_ratio(state,kind)
+        record=(getattr(self.driver,'mage_supply_healing',None) or {}).get((self.guid,kind))
+        if record is not None:
+            record[2]=ratio
+        return ratio
+
+    def healing_in_progress(self,state,kind):
+        """True while the last portion is still visibly restoring resources.
+
+        The client refuses another portion while that aura runs, so a re-entry
+        must watch the rise instead of sending a /use that cannot land and then
+        timing out on it. Once the resource stops moving the meal is finished
+        and another portion is legal.
+        """
+        record=(getattr(self.driver,'mage_supply_healing',None) or {}).get((self.guid,kind))
+        if record is None or monotonic()-record[0]>HEALING_WINDOW_SECONDS:
+            return False
+        ratio=self.resource_ratio(state,kind)
+        climbing=ratio>record[2]
+        record[2]=ratio
+        if climbing:
+            self.log(f'{kind.title()} regeneration is running; not sending a second /use')
+        return climbing
+
+    def mark_healing(self,state,kind):
+        memory=getattr(self.driver,'mage_supply_healing',None)
+        if not isinstance(memory,dict):
+            memory={}
+            self.driver.mage_supply_healing=memory
+        ratio=self.resource_ratio(state,kind)
+        memory[(self.guid,kind)]=[monotonic(),ratio,ratio]
+
     def consume(self,state,kind,low_mark):
         state = self.capture()
         self.guard(state)
-        ratio = ((state.resources.mana/max(1,state.resources.max_mana))
-                 if kind == 'water' else
-                 state.player.health/max(1,state.player.max_health))
+        ratio = self.resource_ratio(state,kind)
         if ratio >= low_mark:
             return state
         supply = state.mage_supplies
         count = supply.water_count if kind == 'water' else supply.food_count
-        bag, slot, item = ((supply.water_bag,supply.water_slot,supply.water_item_id)
-                           if kind == 'water' else
-                           (supply.food_bag,supply.food_slot,supply.food_item_id))
+        bag, slot, item = ((supply.water_bag,supply.water_slot,supply.water_item_id) if kind == 'water'
+                           else (supply.food_bag,supply.food_slot,supply.food_item_id))
         if count == 0:
             self.log(f'No verified conjured {kind} for low resources; '
                 'natural regeneration remains available')
+            return state
+        if self.healing_in_progress(state,kind):
             return state
         if not (0 <= bag <= 4 and 1 <= slot <= 36 and item > 0):
             raise LiveControlError('Invalid exact conjured item bag identity')
         self.log(f'Using verified conjured {kind} item {item} from bag {bag} slot {slot}; '
             f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}')
         self.driver.chat(f'/use {bag} {slot}')
+        self.mark_healing(state,kind)
         after = self.confirm_consumption(state,kind,count,low_mark)
         if self.supply_count(after,kind)>=count:
             self.log(f'{kind.title()} consumption unconfirmed, but live resource goal recovered; no duplicate /use')
             return after
         previous = ratio
         for _ in range(16):
-            now_ratio = ((after.resources.mana/max(1,after.resources.max_mana))
-                         if kind == 'water' else
-                         after.player.health/max(1,after.player.max_health))
-            if now_ratio >= max(.85,low_mark) or (low_mark<=.70 and now_ratio >= previous + .20):
+            now_ratio = self.observe_healing(kind,after)
+            if now_ratio >= max(.85,low_mark) or now_ratio >= previous + .20:
+                if now_ratio < max(.85,low_mark):
+                    self.log(f'{kind.title()} is healing in transit; not waiting for the full duration')
                 break
             after = self.fresh(after, 1.6)
         self.log(f'Finished {kind} regeneration observation: HP {after.player.health}/{after.player.max_health}, '

@@ -71,6 +71,7 @@ class FakeSupplies:
         self.water=0
         self.known_food=food_learnt
         self.commands=[]
+        self.mage_supply_healing={}
     def wow_is_foreground(self): return True
     def emergency_stop_requested(self): return False
     def sleep(self,n): pass
@@ -104,6 +105,76 @@ class FakeSupplies:
         return maintain_mage_supplies(
             capture=self.capture,driver=self,sleep=self.sleep,
             reserve=4,max_conjures=2)
+
+
+class SlowHealSupplies(FakeSupplies):
+    """Food that heals over several frames, and a client refusing seconds.
+
+    The real aura restores health over 24 seconds and the client rejects
+    another portion while it runs, which is what made a re-entry wait on an
+    input that could never land.
+    """
+    def __init__(self, heal_per_frame=6, aura_frames=8):
+        super().__init__()
+        self.hp=20
+        self.mana=95
+        self.food=2
+        self.water=4
+        self.heal_per_frame=heal_per_frame
+        self.aura_frames=aura_frames
+        self.aura_length=aura_frames
+        self.portions_used=0
+    def chat(self, command):
+        if command=='/use 0 2':
+            self.commands.append(command)
+            if self.portions_used and self.aura_frames>0:
+                return  # the client refuses a second portion while the aura runs
+            self.portions_used+=1
+            self.food-=1
+            self.aura_frames=self.aura_length
+            return
+        super().chat(command)
+    def capture(self):
+        if self.portions_used and self.aura_frames>0 and self.hp<60:
+            self.hp=min(60,self.hp+self.heal_per_frame)
+            self.aura_frames-=1
+        return FakeSupplies.capture(self)
+
+
+class HealingWhileMovingTests(unittest.TestCase):
+    def setUp(self):
+        from wotlkbuddy.combat.mage_supplies import HEALING_WINDOW_SECONDS
+        self.window=HEALING_WINDOW_SECONDS
+
+    def eat(self, game):
+        return maintain_mage_supplies(
+            capture=game.capture,driver=game,sleep=game.sleep,
+            health_goal=.90,mana_goal=.85,restock=False)
+
+    def test_rising_food_aura_ends_the_waiting_loop_early(self):
+        game=SlowHealSupplies()
+        state=self.eat(game)
+        self.assertEqual(game.commands.count('/use 0 2'),1)
+        # He left while the meal was still healing him rather than standing for
+        # the full duration: health is up, but still below the 90% goal.
+        self.assertGreater(state.player.health,20)
+        self.assertLess(state.player.health,54)
+
+    def test_a_second_food_is_not_sent_while_the_meal_is_healing(self):
+        game=SlowHealSupplies()
+        self.eat(game)
+        state=self.eat(game)
+        self.assertEqual(game.commands.count('/use 0 2'),1)
+        self.assertGreater(state.player.health,20)
+
+    def test_a_finished_aura_allows_the_next_portion(self):
+        game=SlowHealSupplies()
+        self.eat(game)
+        game.aura_frames=0
+        record=game.mage_supply_healing[(GUID,'food')]
+        game.mage_supply_healing[(GUID,'food')]=(record[0]-self.window-1,record[1])
+        self.eat(game)
+        self.assertEqual(game.commands.count('/use 0 2'),2)
 
 
 class SupplyTests(unittest.TestCase):
