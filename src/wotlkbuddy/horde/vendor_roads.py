@@ -1,0 +1,67 @@
+"""Vendor trip policy: which roads are worth walking at which level.
+
+The realm catalog says what a vendor sells and what it costs. It cannot say
+what the walk costs, and that is the difference between an errand and a fight:
+the direct line to Wallace the Blind runs past Dalaran Apprentice camps and the
+Son of Arugal patrol, which a level 16 mage cannot clear on the way to three
+potions. Roads are therefore recorded here, keyed by NPC entry, and a held
+vendor is demoted rather than removed -- an empty potion reserve still beats a
+hard road.
+"""
+from pathlib import Path
+
+_CACHE = {}
+
+
+def gates(path=None):
+    """Map NPC entry to the level from which that vendor's road is walkable."""
+    path = Path(path) if path else Path(__file__).with_name('verified_vendor_roads.tsv')
+    key = str(path)
+    cached = _CACHE.get(key)
+    if cached is not None:
+        return cached
+    table = {}
+    if path.is_file():
+        for line in path.read_text(encoding='utf-8-sig').splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            parts = line.split('\t')
+            if len(parts) < 3:
+                raise ValueError('Invalid vendor road policy row')
+            entry, minimum = int(parts[0]), int(parts[2])
+            if entry <= 0 or not 1 <= minimum <= 80:
+                raise ValueError('Invalid vendor road policy level')
+            if entry in table and table[entry] != minimum:
+                raise ValueError('Conflicting vendor road policy rows')
+            table[entry] = minimum
+    _CACHE[key] = table
+    return table
+
+
+def held_for_level(entry, level, *, path=None):
+    """Level still needed for this vendor's road, or None when it is open."""
+    minimum = gates(path).get(entry)
+    return None if minimum is None or minimum <= level else minimum
+
+
+def open_first(options, *, level, log=lambda _: None, path=None):
+    """Order rank-first supplier options by open road first, then held roads.
+
+    Called only for journeys: a vendor already reached on a town errand is not a
+    road at all. If every offer is held the original rank order stands, because
+    a mage with no healing potions walks the hard road.
+    """
+    held = [(target, held_for_level(target[0].entry, level, path=path))
+            for target in options]
+    ready = [target for target, gate in held if gate is None]
+    if not ready:
+        names = ', '.join(f'{target[1]} (level {gate})' for target, gate in held)
+        log(f'Every potion road is held above this level: {names}; '
+            'walking the best offer anyway')
+        return options
+    for target, gate in held:
+        if gate is not None:
+            log(f'Vendor road held until level {gate}: {target[1]}; '
+                'trying an open road first')
+    return tuple(ready + [target for target, gate in held if gate is not None])
