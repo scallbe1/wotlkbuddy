@@ -21,14 +21,11 @@ from wotlkbuddy.live.gameobjects import verified_visible_gameobjects
 from wotlkbuddy.live.world_mouse import WorldObjectMouse, world_mouse_probe_points
 from wotlkbuddy.live.world_position import verified_live_position
 from wotlkbuddy.live.world_travel import validate_nav_path, follow_world_path
+from wotlkbuddy.questing.quest_metadata import character_tokens
+from wotlkbuddy.live.faction_catalog import faction_of
+from wotlkbuddy.questing.object_prerequisites import object_name, prerequisite_for
 
 
-# Source: Classic WotLK quest 6395 (Marla's Last Wish), GO 178090,
-# Samuel's Remains item 16333 from Samuel Fipps creature 1919.
-# Only the *identity*, never guessed coordinates, is external metadata.
-# https://www.wowhead.com/classic/quest=6395/marlas-last-wish
-# https://www.wowhead.com/classic/npc=1919/samuel-fipps
-SPECIAL_OBJECT_NAMES = {178090: "Marla's Grave"}
 
 
 @dataclass(frozen=True)
@@ -85,7 +82,7 @@ def collect_object_source(spec):
 
 def verified_object_name(spec,entry):
     names={s.name for s in spec.sources if s.kind=='gameobject' and s.entry==entry and s.name}
-    return next(iter(names)) if len(names)==1 else SPECIAL_OBJECT_NAMES.get(entry,'')
+    return next(iter(names)) if len(names)==1 else object_name(entry)
 
 
 def next_active_gameobject_quest(
@@ -254,8 +251,6 @@ def object_retreat_route(driver,nav,map_id,origin,anchors,*,sample,guard,log):
 
 
 from wotlkbuddy.questing.objective_clearance import objective_clearance_scope, clearance_spacing
-from wotlkbuddy.questing.quest_metadata import character_tokens
-from wotlkbuddy.live.faction_catalog import faction_of
 
 
 @objective_clearance_scope
@@ -725,13 +720,12 @@ def execute_gameobject_quest(
     if state.mouse_world_name is None:
         raise LiveControlError('GameObject hover telemetry unavailable; '
                                'reinstall updated addon and /reload')
-    if goal.quest_id==6395 and goal.object_id==178090:
-        if (state.tracked_item_id!=16333 or
-                state.tracked_item_count is None or
-                state.tracked_item_count<1):
-            raise LiveControlError(
-                "Marla's Grave requires source-confirmed Samuel's Remains "
-                "item 16333. Collect from Samuel Fipps NPC 1919 first.")
+    prereq=prerequisite_for(goal.quest_id,goal.object_id)
+    if prereq is not None and not prereq.item_in_bags(state):
+        raise LiveControlError(
+            f"{prereq.object_name} requires source-confirmed {prereq.item_name} "
+            f"item {prereq.item_id}. Collect from {prereq.source_name} "
+            f"NPC {prereq.source_entry} first.")
     for iteration in range(max_interactions*5):
         state=fresh(state)
         current=count(state)
@@ -835,18 +829,18 @@ def execute_gameobject_quest(
         require_activity_space(state, 'ground-object work')
         before_count=count(state)
         before_item=(state.tracked_item_count if goal.item_id else None)
-        if goal.quest_id==6395 and goal.object_id==178090:
-            # Aarr's live run confirmed that right-clicking the verified
-            # grave completes the burial. An earlier /run UseItemByName(16333)
-            # caused a protected-action warning and did not advance the
-            # journal, so avoid that insecure Lua action altogether.
+        if prereq is not None:
+            # Live runs confirmed that right-clicking the verified object
+            # with the item in bags completes the objective. An earlier
+            # /run UseItemByName(...) caused a protected-action warning and
+            # did not advance the journal, so avoid that insecure Lua action.
             # Never click into an unrelated pending ground-target cursor.
             if state.spell_targeting is True:
                 raise LiveControlError(
-                    'Unexpected spell-targeting cursor before grave '
+                    f'Unexpected spell-targeting cursor before {prereq.object_name} '
                     'interaction; refusing to click blindly')
-            log("Right-clicking verified Marla's Grave with Samuel's "
-                "Remains in bags (no Lua item-use macro)")
+            log(f"Right-clicking verified {prereq.object_name} with "
+                f"{prereq.item_name} in bags (no Lua item-use macro)")
         mouse.right_click()
         interacted+=1
         # Mark the GO visited only AFTER confirming objective credit or

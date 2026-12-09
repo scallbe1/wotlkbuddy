@@ -7,7 +7,7 @@ from wotlkbuddy.questing.objective_diagnostics import unresolved_profile_objecti
 from wotlkbuddy.questing.gameobject_quests import (
     next_active_gameobject_quest, execute_gameobject_quest)
 from wotlkbuddy.questing.combat import hunt_kill_objectives
-from wotlkbuddy.questing.marla_prerequisite import collect_samuel_remains
+from wotlkbuddy.questing.object_prerequisites import collect_prerequisite_item, prerequisite_for
 from wotlkbuddy.questing.return_turnin import return_and_turnin
 from wotlkbuddy.questing.quest_batching import deliver_with_deferral
 from wotlkbuddy.questing.gear import equip_mage_upgrades
@@ -256,10 +256,10 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
             f'({target_quest.object_name}), '
             f'type={target_quest.objective_type}')
         hud.set(action=f'Finding verified {target_quest.object_name}')
-        if (target_quest.quest_id==6395 and
-                target_quest.object_id==178090):
-            prereq=collect_samuel_remains(
-                profile=quest_profile, pid=pid,
+        needed=prerequisite_for(target_quest.quest_id,target_quest.object_id)
+        if needed is not None:
+            prereq=collect_prerequisite_item(
+                needed, profile=quest_profile, pid=pid,
                 capture=cap, driver=driver, nav=nav,
                 spawns=db, log=log)
             if prereq is not None:
