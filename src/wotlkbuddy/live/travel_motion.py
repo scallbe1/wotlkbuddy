@@ -1,17 +1,9 @@
 """Bounded movement pulses and verified turn calibration."""
 from __future__ import annotations
 
-from math import hypot, pi
 
-from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES, MovementInterrupted, TurnInterrupted
-
-
-def _angle(value):
-    return (value + pi) % (2*pi) - pi
-
-
-def _distance_xy(a, b):
-    return hypot(a.x-b.x, a.y-b.y)
+from wotlkbuddy.live.control import _MOVEMENT_SCANCODES, MovementInterrupted, TurnInterrupted
+from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
 
 
 def movement_pulse(key, duration, *, guard, now, sleep, travel_input):

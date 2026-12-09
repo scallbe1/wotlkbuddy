@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.geometry import distance_xy as _distance_xy
 
 
 @dataclass
@@ -22,10 +22,6 @@ def _note_scan(notify, state, now, seconds=15.):
         state.last_scan_note = now()
         notify('Scanning upcoming path legs for nearby creature threats '
                'before advancing')
-
-
-def _distance_xy(a: Vec3, b: Vec3) -> float:
-    return hypot(a.x-b.x, a.y-b.y)
 
 
 def observe_travel(state, *, sample, guid, expected_map_id, valid_life_state,

@@ -24,7 +24,7 @@ new Python tests for each subsystem before connecting it to the live client.
 | `Bots/DungeonBuddy/` | `bots/` | Not started |
 | `Bots/BGBuddy/` | `bots/` | Not started |
 | `Bots/Gatherbuddy/` | `bots/` | Not started |
-| `Styx/Loaders/SourceCompiler.cs` | `engine/plugins.py` | Trusted-Python file import only |
+| `Styx/Loaders/SourceCompiler.cs` | none yet | Not started: an unused trusted-file loader was removed; add one alongside the plugin port |
 | `UI/*.xaml` | `ui/desktop.py` | Basic PySide6 simulator UI |
 | `bin/.../Routines/` | planned `routines/` | Not started: combat routines |
 | `bin/.../Plugins/` | planned `plugins/` | Not started: third-party plugin port |

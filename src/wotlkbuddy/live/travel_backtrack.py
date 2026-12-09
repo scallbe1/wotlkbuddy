@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import atan2, cos, hypot, pi, sin
+from math import atan2, cos, pi, sin
 from typing import Sequence
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition
+from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
 
 
 @dataclass
@@ -22,14 +23,6 @@ class BacktrackState:
     cautious: bool
     strafes: int
     next_waypoint_index: int
-
-
-def _distance_xy(a: Vec3, b: Vec3) -> float:
-    return hypot(a.x-b.x, a.y-b.y)
-
-
-def _angle(value: float) -> float:
-    return (value + pi) % (2*pi) - pi
 
 
 def recover_lateral(state, *, repeated, origin, guard, can_traverse,

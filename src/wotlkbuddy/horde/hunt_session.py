@@ -116,7 +116,6 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
         capture=capture, driver=driver, guid=guid, quest_id=quest_id,
         started=started, max_seconds=max_seconds, now=now, sleep=sleep, log=log)
     guard, fresh, qlog = telemetry.guard, telemetry.fresh, telemetry.qlog
-    rest, buffs = telemetry.rest, telemetry.buffs
 
     navigate=wire_hunt_navigation(telemetry,routes,pid=pid,nav=nav,
         world_position=world_position,travel=travel)

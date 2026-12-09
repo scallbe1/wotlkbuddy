@@ -12,7 +12,7 @@ from math import ceil, floor
 from time import sleep as real_sleep
 from typing import Callable
 
-from wotlkbuddy.live.codec import (CELL, COLS, MAGIC, ROWS, ClientTelemetry,
+from wotlkbuddy.live.codec import (COLS, MAGIC, ROWS, ClientTelemetry,
                                    TelemetryError, decode_pixels, parse_payload)
 
 

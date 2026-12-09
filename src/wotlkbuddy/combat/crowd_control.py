@@ -8,9 +8,8 @@ from types import SimpleNamespace
 from time import monotonic
 
 from wotlkbuddy.combat import mob_roles
-from wotlkbuddy.combat.tactics import (CONTROL_RULES, ControlRule,
+from wotlkbuddy.combat.tactics import (CONTROL_RULES, ControlRule,  # noqa: F401 - re-exported
                                         control_rules, declared_intents)
-from wotlkbuddy.live.control import LiveControlError
 def recovery_needed(state):
     from wotlkbuddy.combat.controlled_recovery import recovery_needed as needed
     return needed(state)
@@ -528,8 +527,8 @@ def linked_focus(state, *, driver, fresh, log):
             # No cage left to reapply and health already spent. Walking into a
             # fresh mob is a second pull, not a cleanup: hold the damage so the
             # recovery window can be used first, and take the escort after.
-            log(f'Escort still live at low health; holding damage to recover '
-                f'rather than cleaning up')
+            log('Escort still live at low health; holding damage to recover '
+                'rather than cleaning up')
             return state, False
         log(f'Priority enemy defeated; releasing {fight.rule.spell} escort for cleanup')
         return state, True

@@ -8,20 +8,19 @@ any unexpected enemy, no progress, combat state or uncertain target aborts.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from math import hypot, isfinite
+from math import isfinite
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.interaction import navigate_with_status
-from wotlkbuddy.horde.profile import HordeProfile, QuestSpec
+from wotlkbuddy.horde.profile import HordeProfile
 from wotlkbuddy.horde.worlddata import (
     CreatureSpawnDatabase, Spawn, nearest_objective_spawns, distant_objective_spawns)
-from wotlkbuddy.live.codec import ClientTelemetry, QuestRecord
+from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import (
-    WorldPositionError, verified_live_position, verified_target_position)
-from wotlkbuddy.live.world_travel import validate_nav_path, follow_world_path
+    verified_live_position, verified_target_position)
+from wotlkbuddy.live.world_travel import follow_world_path
 
 
 class UnhittableMobError(LiveControlError):

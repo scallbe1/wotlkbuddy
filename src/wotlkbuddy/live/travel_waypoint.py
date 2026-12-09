@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import atan2, hypot, pi
+from math import atan2, pi
 
 from wotlkbuddy.live.control import LiveControlError, MovementInterrupted, TurnInterrupted
+from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
 
 
 @dataclass
@@ -13,14 +14,6 @@ class WaypointState:
     world: object
     moves: int
     turns: int
-
-
-def _distance_xy(a, b):
-    return hypot(a.x-b.x, a.y-b.y)
-
-
-def _angle(value):
-    return (value + pi) % (2*pi) - pi
 
 
 # A live-vs-mesh z disagreement is treated as a floor change unless the

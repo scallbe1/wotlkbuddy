@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from wotlkbuddy.engine.behavior import Context, Status
 from wotlkbuddy.game.types import Unit, Vec3, WorldSnapshot
-from wotlkbuddy.profiles.quest import MoveTo, Objective, PickUp, QuestNode, QuestProfile, TurnIn
+from wotlkbuddy.profiles.quest import MoveTo, Objective, PickUp, QuestProfile, TurnIn
 from wotlkbuddy.quests.model import QuestGamePort
 
 
@@ -33,10 +33,6 @@ class QuestBot:
             raise ValueError('Interaction distance and max_stall_ticks must be positive')
         if not self.profile.actions:
             raise ValueError('Quest profile must contain actions')
-
-    @property
-    def current_action(self) -> QuestNode | None:
-        return self.profile.actions[self.cursor] if self.cursor < len(self.profile.actions) else None
 
     def reset(self) -> None:
         self.cursor = 0

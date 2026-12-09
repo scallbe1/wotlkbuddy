@@ -808,7 +808,6 @@ def scan_and_clear_hostiles(
     pack_positions = []
     awareness=getattr(driver,'awareness',None)
     if awareness is not None:
-        origin=player_position.position
         state,enemies,unknown,candidates,blocked_nearby,pack_positions,stop=local_corridor_observation(
             state,player_position,path_ahead,driver=driver,awareness=awareness,fresh=fresh,
             blocked=blocked,detection_yards=detection_yards,corridor_yards=corridor_yards,

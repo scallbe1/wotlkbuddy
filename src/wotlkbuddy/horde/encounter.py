@@ -103,7 +103,6 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
     from wotlkbuddy.horde.elite_avoidance import unwinnable_enemy
     exceptional=any(unwinnable_enemy(player,m) for m in pack)
     unknown=any(m.level is None or m.level<=0 for m in pack)
-    offquest=sum(m.entry not in quest_entries for m in pack) if quest_entries else 0
     if exceptional:
         return PullPlan(False,pack,'rare/elite or stronger enemy in linked group')
     if len(pack)>3:

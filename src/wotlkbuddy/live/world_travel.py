@@ -16,23 +16,15 @@ from weakref import WeakKeyDictionary
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.travel_activity import TravelInput
-from wotlkbuddy.live.control import (KeyboardDriver, LiveControlError, _MOVEMENT_SCANCODES,
-    TaskInterrupted, MovementInterrupted, TurnInterrupted, TargetInterrupted)
+from wotlkbuddy.live.control import (KeyboardDriver, LiveControlError, TaskInterrupted, MovementInterrupted, TurnInterrupted, TargetInterrupted)
 from wotlkbuddy.live.world_position import WorldPosition
+from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
 
 
 # Same-process calibration applies only to a verified character/map and
 # the same physical keyboard driver. Future turns still check actual facing
 # deltas and stop on disagreement. Weak keys avoid retaining old drivers.
 _TURN_CALIBRATIONS = WeakKeyDictionary()
-
-
-def _distance_xy(a: Vec3, b: Vec3) -> float:
-    return hypot(a.x - b.x, a.y - b.y)
-
-
-def _angle(value: float) -> float:
-    return (value + pi) % (2 * pi) - pi
 
 
 def _finite(point: Vec3) -> bool:

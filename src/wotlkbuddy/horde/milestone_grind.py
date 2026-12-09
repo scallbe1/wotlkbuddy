@@ -9,9 +9,8 @@ from wotlkbuddy.horde.hunt_attack import observe_cast
 from wotlkbuddy.horde.hunt_navigation import navigate_hunt
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.horde.level_milestones import xp_advanced
-from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import follow_world_path
-from wotlkbuddy.live.world_position import verified_target_position, verified_live_position
+from wotlkbuddy.live.world_position import verified_live_position
 
 
 def eligible_grind_target(state, where, goal, driver):

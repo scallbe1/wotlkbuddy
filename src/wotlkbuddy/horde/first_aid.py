@@ -11,7 +11,7 @@ import json
 import os
 import re
 from time import time, sleep
-from typing import Callable, NamedTuple
+from typing import NamedTuple
 
 from wotlkbuddy.horde.npc_visit import visit_npc
 from wotlkbuddy.horde.service_travel import visit_service_npc

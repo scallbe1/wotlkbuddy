@@ -238,25 +238,11 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     """
     from pathlib import Path
     from wotlkbuddy.horde.gear import equip_mage_upgrades
-    from wotlkbuddy.horde.active_objectives import (
-        next_active_kill_quest, next_active_collect_quest)
-    from wotlkbuddy.horde.objective_diagnostics import unresolved_profile_objectives
-    from wotlkbuddy.horde.combat import hunt_kill_objectives
-    from wotlkbuddy.horde.gameobject_quests import (
-        next_active_gameobject_quest, execute_gameobject_quest)
-    from wotlkbuddy.horde.marla_prerequisite import collect_samuel_remains
     from wotlkbuddy.horde.return_turnin import return_and_turnin
-    from wotlkbuddy.horde.merchant import free_bag_space
     from wotlkbuddy.horde.quest_batching import choose_ready_turnin, deliver_with_deferral
-    from wotlkbuddy.horde.npc_catalog import (
-        nearby_service_npcs)
-    from wotlkbuddy.horde.npc_visit import visit_npc
     from wotlkbuddy.horde.quest_offers import accept_npc_offers
     from wotlkbuddy.horde.profile import load_horde_profile, choose_quest_profile
-    from wotlkbuddy.horde.training import train_available_mage_spells
-    from wotlkbuddy.horde.npc_service_turnin import turnin_ready_quests_at_npc
     from wotlkbuddy.live.status_hud import GoalActionHUD
-    from wotlkbuddy.horde.interaction import KeyboardQuestInput
     from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase, resolve_creature_spawns
     from wotlkbuddy.live.capture import capture_monitor
     from wotlkbuddy.live.world_position import verified_live_position
@@ -291,8 +277,6 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         time.sleep(args.countdown)
     from wotlkbuddy.horde.session_startup import prepare_phase
     from wotlkbuddy.horde.ranged_pull import ranged_approach_clear
-    from wotlkbuddy.combat.mage_hotbar import reconcile_mage_hotbar
-    from wotlkbuddy.horde.sustain import maintain_mage_supplies
     cap = lambda: capture_monitor(args.monitor)
     startup = prepare_phase(args, cap=cap, log=log)
     first, driver, pid, world = startup.first, startup.driver, startup.pid, startup.world
@@ -675,7 +659,6 @@ def _horde_quest_363(args: argparse.Namespace) -> None:
     direct steering on Deathknell's 2D zone map. No navmesh is inferred.
     """
     from wotlkbuddy.horde.profile import load_horde_profile, select_quest_profile
-    from wotlkbuddy.horde.delivery import plan_deathknell_delivery
     from wotlkbuddy.horde.interaction import KeyboardQuestInput
     from wotlkbuddy.horde.turnin import turnin_rude_awakening
     from wotlkbuddy.live.capture import capture_monitor
@@ -757,7 +740,6 @@ def _horde_nav_plan(args: argparse.Namespace) -> None:
                                             prepare_quest_corridor,
                                             resolve_creature_spawns)
     from wotlkbuddy.navigation.proxy import NavigationProxy
-    from wotlkbuddy.navigation.detour import DetourNavigator
     from pathlib import Path
     import sys as _sys
     if bool(args.nav_dll) != bool(args.python32):

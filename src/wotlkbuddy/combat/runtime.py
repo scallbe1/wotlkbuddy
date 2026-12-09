@@ -10,7 +10,7 @@ from time import sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.combat.rotation import (
-    Ability, CombatContext, DEFAULT_ROTATIONS, Rotation, RotationRule, choose_ability)
+    Ability, CombatContext, DEFAULT_ROTATIONS, Rotation, choose_ability)
 from wotlkbuddy.combat.profiles import class_profile
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError

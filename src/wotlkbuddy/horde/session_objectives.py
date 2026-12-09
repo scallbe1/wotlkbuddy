@@ -64,7 +64,6 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None,
         return None,None,None,None
     if trace is not None:
         trace.emit(quest_profile,state,current,target_quest,decision_log)
-    collecting = target_mode=='collect'
     return target_mode, target_quest, kill, collection
 
 

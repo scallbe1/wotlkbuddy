@@ -212,9 +212,7 @@ def receiver_route_is_blocked(exc):
 
 def deliver_with_deferral(args,deliver,**kwargs):
     """Defer a failed reward journey, never discard its completed journal entry."""
-    from wotlkbuddy.live.control import LiveControlError, TaskInterrupted
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
-    from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+    from wotlkbuddy.live.control import LiveControlError
     from wotlkbuddy.horde.return_turnin import DeliverySliceExpired
     from wotlkbuddy.horde.delivery_readiness import active_receiver_candidate
     resume=getattr(args,'_delivery_resume',None)

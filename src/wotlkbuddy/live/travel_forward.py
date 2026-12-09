@@ -1,19 +1,11 @@
 """Bounded continuous forward movement using passive position observations."""
 from __future__ import annotations
 
-from math import atan2, hypot, pi
+from math import atan2
 
-from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 from wotlkbuddy.live.travel_lookahead import corner_aim
-
-
-def _distance_xy(a: Vec3, b: Vec3) -> float:
-    return hypot(a.x-b.x, a.y-b.y)
-
-
-def _angle(value: float) -> float:
-    return (value + pi) % (2*pi) - pi
+from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
 
 
 def smooth_forward(before, waypoint, snapshot, *, guard, fast_observe,

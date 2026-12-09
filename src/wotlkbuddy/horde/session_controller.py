@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 from wotlkbuddy.live.console_log import log_console
 from dataclasses import dataclass, field

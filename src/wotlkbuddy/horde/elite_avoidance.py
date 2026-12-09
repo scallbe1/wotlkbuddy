@@ -91,11 +91,6 @@ def patrol_path_clear(path,patrols,*,radius=PATROL_CLEARANCE):
     return escaped or previous>start+.25
 
 
-def route_closes_on_patrol(position,origin,path):
-    """Allow a measured route that consistently moves away from danger."""
-    return bool(path and not patrol_path_clear((origin,*path),(position,)))
-
-
 def reject_patrol_corridor(driver,player,enemies,unknown,origin,path,log,*,map_id=None):
     dangerous=[m for m in (*enemies,*unknown) if patrol_relevant(player,m,origin)]
     for mob in dangerous:
