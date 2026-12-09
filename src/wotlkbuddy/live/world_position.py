@@ -260,7 +260,8 @@ def creature_relation(mob: NearbyCreature, *, race_token: str = '') -> str:
         return 'neutral'
     catalog = realm_factions()
     if catalog is not None:
-        return catalog.route_relation(mob.faction, mob.player_faction, race_token)
+        return catalog.route_relation(getattr(mob, 'faction', None),
+                                      getattr(mob, 'player_faction', None), race_token)
     if mob.faction in PASSIVE_FACTIONS:
         return 'neutral'
     if (mob.faction in HORDE_FRIENDLY_TEMPLATES
