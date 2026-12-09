@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wotlkbuddy"
-version = "0.61.0"
+dynamic = ["version"]
 description = "Python-first WotLK 3.3.5a experimental automation framework"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -38,3 +38,7 @@ pythonpath = ["src"]
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+
+[tool.setuptools.dynamic]
+# The single source of the version is wotlkbuddy/__init__.py.
+version = {attr = "wotlkbuddy.__version__"}
