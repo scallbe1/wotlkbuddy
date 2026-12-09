@@ -24,8 +24,12 @@ def chain_ready(catalog,rule,active,done,state):
         return False
     breadcrumb=int(req.get('BreadcrumbForQuestId',0))
     if breadcrumb:
-        # Absence from the bounded history packet is not proof of unrewarded.
-        if breadcrumb in active|done or dict(getattr(state,'quest_completions',())).get(breadcrumb) is not False:
+        # Refuse only what we know has moved on. The history packet is bounded,
+        # so absence proves nothing; demanding proof of "unrewarded" withheld
+        # every lead-in quest whose target the server never reported -- 35
+        # enabled ones in the level 8-25 band, including quest 428 at the
+        # Sepulcher.
+        if breadcrumb in active|done or dict(getattr(state,'quest_completions',())).get(breadcrumb) is True:
             return False
     return not bool(catalog.breadcrumbs.get(qid,set()) & active)
 
