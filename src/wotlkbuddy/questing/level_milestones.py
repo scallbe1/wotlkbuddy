@@ -1,6 +1,6 @@
 """Read explicitly paired native GrindArea/GrindTo directives.
 
-Only the curated Tirisfal profile is enabled. These directives supply level
+Only bundled, version-controlled profiles are read. These directives supply level
 bounds and search locations, never authority to attack an unverified creature.
 """
 from dataclasses import dataclass

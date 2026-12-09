@@ -7,7 +7,8 @@ from test_postquest_v021 import snap
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import DeathState, parse_payload
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.live.lua_corpse_position import resolve_lua_corpse, ZONE_SPANS
+from wotlkbuddy.live.lua_corpse_position import resolve_lua_corpse
+from wotlkbuddy.live.world_map_catalog import zone_span
 from wotlkbuddy.live.world_position import WorldPosition
 
 
@@ -17,7 +18,8 @@ def setup_marker():
     state = replace(base, player=player,
                     death_state=DeathState(True, False, False, 'Tirisfal', .41, .52))
     pos = WorldPosition(player.guid, 0, 1800, 1400, 90, 0, 1)
-    _, width, height = ZONE_SPANS['Tirisfal']
+    span = zone_span('Tirisfal')
+    width, height = span.width, span.height
     target = Vec3(pos.x-.02*height, pos.y-.01*width, 95)
     return state, pos, target
 
@@ -79,7 +81,7 @@ def test_deathknell_parent_selected_before_player_and_corpse_samples():
             tick.index("local px, py = GetPlayerMapPosition('player')") <
             tick.index('local cx, cy = GetCorpseMapPosition()'))
     # Never alias DeathknellStart coordinates to Tirisfal's scale.
-    assert 'DeathknellStart' not in ZONE_SPANS
+    assert zone_span('DeathknellStart') is None
 
 
 def test_unreachable_body_has_reachable_reclaim_ring():

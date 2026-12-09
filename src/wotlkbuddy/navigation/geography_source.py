@@ -17,6 +17,20 @@ def geography_directory():
     return None
 
 
+def bundled_archives(suffix):
+    """Geography archives shipped in datadb/realm-source whose names end in ``suffix``.
+
+    Archives are named for the region they cover; the code never names a
+    region itself, it uses whatever regions the checkout ships.
+    """
+    for parent in Path(__file__).resolve().parents:
+        root=parent/'datadb'/'realm-source'
+        archives=sorted(p for p in root.glob('*'+suffix) if p.is_file())
+        if archives:
+            return archives
+    return []
+
+
 def read_member(source, name, max_bytes):
     """Read a single bounded member from a directory or historical archive."""
     source=Path(source)
