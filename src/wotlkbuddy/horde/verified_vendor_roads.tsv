@@ -1,0 +1,8 @@
+# NPC entry<TAB>NPC name<TAB>level the road is walkable from<TAB>evidence
+# Road cost is our experience, not a realm fact: the game lets a level 16 mage
+# start the walk to Wallace the Blind, and the trip log shows what that means --
+# caster camps on the direct line and a Son of Arugal (entry 2529, level 24
+# elite) patrol whose exclusion band the route planner keeps demanding. A held
+# vendor is demoted, never deleted: he is still chosen when he is the only offer
+# for the potion, and when he is already within reach on a town errand.
+3534	Wallace the Blind	18	Direct road from central Silverpine passes Dalaran Apprentice camps and the Son of Arugal patrol; Edwin Harly (2140) sells the usable rank until the level band closes

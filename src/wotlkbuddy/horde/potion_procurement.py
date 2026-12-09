@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from time import monotonic,sleep as real_sleep
 
 from wotlkbuddy.horde.potion_catalog import HEALTH_RANKS,MANA_RANKS,catalog_path,load_catalog,local_suppliers
+from wotlkbuddy.horde import vendor_roads
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -230,7 +231,8 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     if not options:
         return 0
     if radius>policy.local_radius:
-        options=best_rank_first(options)
+        options=vendor_roads.open_first(best_rank_first(options),
+                                        level=state.player.level, log=log)
         held=', '.join(f'{k} potions: {(counts or {}).get(k,0)}' for k in kinds)
         log(f'Potion supply trip: {options[0][1]} at '
             f'{where.position.distance_to(options[0][0].position):.0f} yards ({held})')
