@@ -208,6 +208,30 @@ def _choose_live_profile(profiles_root, first, log):
         journal_quest_ids=tuple(q.quest_id for q in first.quests), log=log)
 
 
+def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, driver,
+                       location, pid, nav, db, hud, set_native_status,
+                       serialize_vendor_sale, report, log):
+    """Trainer, then sell and restock; the run-start visit does all three."""
+    from wotlkbuddy.questing.session_training import run_training_phases
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
+    town_start = getattr(args, '_town_start', False) is True
+    try:
+        run_training_phases(
+            args, quest_profile=quest_profile, profiles_root=profiles_root,
+            cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
+            hud=hud, set_native_status=set_native_status,
+            serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
+    except (EncounterRouteUnavailable, NpcTargetUnavailable) as exc:
+        # The run-start visit still sells and restocks without a trainer.
+        if not town_start:
+            raise
+        log(f'Run start: trainer visit skipped ({exc}); still selling and restocking')
+    if 'trained_spells' in report or town_start:
+        inventory.liquidate_in_town(profile=quest_profile, profiles_root=profiles_root,
+            pid=pid, cap=cap, driver=driver, nav=nav, db=db, log=log, start=town_start)
+
+
 def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     _emit_report: bool = True) -> dict:
     """Attended profile-driven quest pickup, Mage training and vendor routing.
@@ -353,15 +377,11 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                 driver=driver,nav=nav,db=db,pid=pid,hud=hud,
                 set_native_status=set_native_status,report=report,log=log)
 
-            from wotlkbuddy.questing.session_training import run_training_phases
-            run_training_phases(
-                args, quest_profile=quest_profile, profiles_root=profiles_root,
+            _training_and_town(
+                args, inventory=inventory, quest_profile=quest_profile, profiles_root=profiles_root,
                 cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
                 hud=hud, set_native_status=set_native_status,
                 serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
-            if 'trained_spells' in report:
-                inventory.liquidate_in_town(profile=quest_profile,profiles_root=profiles_root,
-                    pid=pid,cap=cap,driver=driver,nav=nav,db=db,log=log)
             delivered_ready_quest = bool(resumed_offer)
             if args.only in ('all', 'objectives', 'collect', 'objects', 'turnin') and not delivered_ready_quest:
                 state, current = location()
@@ -727,6 +747,8 @@ def _add_run_parser(sub):
                              help='Proactive ranged pull radius (12..35 yd); object awareness scans 50 yd')
     progression.add_argument('--max-cycles', type=int, default=80,
                              help='Bound continuous quest/offer stages (1..250)')
+    progression.add_argument('--no-town-start', dest='town_start', action='store_false',
+                             help='Skip the run-start town visit (sell, restock potions, train)')
     progression.add_argument('--auto-minutes', type=int, default=180,
                              help='Bound total continuous questing session (5..720)')
     progression.add_argument('--no-hud', action='store_true',

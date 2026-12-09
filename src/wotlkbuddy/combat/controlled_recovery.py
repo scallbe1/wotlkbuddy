@@ -7,6 +7,13 @@ RECOVERY_HEALTH=.40
 PROACTIVE_RECOVERY_HEALTH=.60
 CHANNEL_SECONDS=8
 CONTROL_MARGIN=3.
+# The cage-expiry grace LinkedFight.expires already includes.
+EXPIRY_GRACE=2.
+# Bandages heal every second of the channel, so a part channel still heals.
+# Start one whenever the cage has this long left; stop it a second before
+# the cage breaks so the next cast is ready when the mob wakes.
+MIN_CHANNEL_SECONDS=3.
+STOP_BEFORE_BREAK=1.
 
 
 def controlled_last(state,fight):
@@ -71,11 +78,17 @@ def recovery_valid(state,fight,driver,owner):
             and controlled_last(state,fight))
 
 
-def observe_bandage(state,fight,driver,fresh,log,*,now,valid=None,max_ticks=16):
+def channel_window(fight,now):
+    """Seconds of bandage channel that fit before the cage breaks."""
+    return min(CHANNEL_SECONDS,fight.expires-now()-EXPIRY_GRACE-STOP_BEFORE_BREAK)
+
+
+def observe_bandage(state,fight,driver,fresh,log,*,now,valid=None,max_ticks=16,
+                    seconds=CHANNEL_SECONDS):
     """No attacks or target changes during the channel; inspect each fresh frame."""
     before=state
     previous=state
-    deadline=now()+CHANNEL_SECONDS
+    deadline=now()+seconds
     valid=valid or (lambda s:recovery_valid(s,fight,driver,before.player.guid))
     for _ in range(max_ticks):
         state=fresh(previous,.5)
@@ -91,7 +104,7 @@ def observe_bandage(state,fight,driver,fresh,log,*,now,valid=None,max_ticks=16):
         previous=state
         if now()>=deadline or state.player.health>=state.player.max_health:
             break
-    if max_ticks<16 and valid(state):
+    if (max_ticks<16 or seconds<CHANNEL_SECONDS) and valid(state):
         driver.chat('/stopcasting')
     log(f'Controlled First Aid: observed HP {before.player.health}->{state.player.health}')
     return state
@@ -106,20 +119,19 @@ def recover_controlled(state,*,driver,fresh,log,now=monotonic):
     owner=state.player.guid
     if not recovery_valid(state,fight,driver,owner):
         return state,False
-    # Existing expires includes a 2-second control-expiry grace; subtract
-    # that plus margin before starting a full channel.
-    chosen=bandage_slot(state)
-    remaining=fight.expires-now()
     # A finished bandage is not a per-encounter allowance. bandage_slot()
     # already refuses while the Recently Bandaged aura is up, so a second
     # channel is permitted the moment the first one is genuinely over.
-    if chosen is None or remaining<CHANNEL_SECONDS+CONTROL_MARGIN+2:
+    # A part channel heals: never skip a bandage at low health just because
+    # the cage will not last the full eight seconds.
+    chosen=bandage_slot(state)
+    if chosen is None or channel_window(fight,now)<MIN_CHANNEL_SECONDS:
         if getattr(state,'recently_bandaged',None) is None:
             reason='Recently Bandaged telemetry missing; update addon'
         elif getattr(state,'recently_bandaged',None) is True:
             reason='Recently Bandaged active'
-        elif remaining<CHANNEL_SECONDS+CONTROL_MARGIN+2:
-            reason='insufficient remaining Polymorph time for full channel'
+        elif chosen is not None:
+            reason='Polymorph about to break; too little time to bandage'
         else:
             reason='no eligible bandage slot or player is casting'
         recovery_note(fight,reason,log)
@@ -130,17 +142,18 @@ def recover_controlled(state,*,driver,fresh,log,now=monotonic):
     confirmed,stable=wait_without_damage(state,fight,driver,fresh,log,owner=owner)
     if not stable:
         return confirmed,False
-    if (bandage_slot(confirmed)!=chosen
-            or fight.expires-now()<CHANNEL_SECONDS+CONTROL_MARGIN+2):
+    seconds=channel_window(fight,now)
+    if bandage_slot(confirmed)!=chosen or seconds<MIN_CHANNEL_SECONDS:
         recovery_note(fight,'bandage slot or control time changed before use',log)
         return confirmed,True
     recovery_note(fight,'health stable for one second; attempting First Aid despite nearby potential hostiles',log)
     bag,slot,item,_=chosen
     fight.bandage_attempted=True
+    part='' if seconds>=CHANNEL_SECONDS else f' for {seconds:.0f}s before Polymorph breaks'
     log(f'Controlled First Aid: self-bandaging with item {item} at HP '
-        f'{confirmed.player.health}/{confirmed.player.max_health}')
+        f'{confirmed.player.health}/{confirmed.player.max_health}{part}')
     driver.chat(f'/use [target=player] {bag} {slot}')
-    return observe_bandage(confirmed,fight,driver,fresh,log,now=now),True
+    return observe_bandage(confirmed,fight,driver,fresh,log,now=now,seconds=seconds),True
 
 
 def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic):

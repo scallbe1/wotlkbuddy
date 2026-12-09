@@ -31,7 +31,14 @@ def apply_tactics(state,*,reactive=False,**kwargs):
 
 def finish_exchange(state,**kwargs):
     from wotlkbuddy.combat.consumables import mark_potion_combat_end
-    if kwargs.get('driver') is not None:
-        mark_potion_combat_end(state,kwargs['driver'])
+    driver=kwargs.get('driver')
+    if driver is not None:
+        mark_potion_combat_end(state,driver)
+        # A crowd-control cage cannot outlive the fight it was cast in. A
+        # stale one made the next fight look like a caged pack, which held
+        # Frost Nova and refused Polymorph against two fresh attackers.
+        if (not getattr(state,'truncated',True) and not state.player.in_combat
+                and getattr(driver,'linked_fight',None) is not None):
+            driver.linked_fight=None
     runtime=live_class_runtime(getattr(getattr(state,'resources',None),'class_token',None))
     return runtime.finish_exchange(state,**kwargs) if runtime is not None else state

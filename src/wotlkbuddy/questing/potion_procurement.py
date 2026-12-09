@@ -11,9 +11,12 @@ from wotlkbuddy.questing.activity_priority_hud import activity_priority
 @dataclass(frozen=True)
 class PotionPolicy:
     minimum_level: int = 10
-    target: int = 3
-    replenish_below: int = 2
-    cash_percent: int = 10
+    # A potion has a two-minute cooldown, so a long run burns through a few
+    # per hour of hard fights. Any town visit tops the stack up to the target;
+    # away from town only an empty stack is worth a special trip.
+    target: int = 6
+    replenish_below: int = 6
+    cash_percent: int = 25
     reserve_copper: int = 1000
     visit_cooldown: int = 600
     # A failed errand is not a stocked bag. The long cooldown pays for a
@@ -243,9 +246,15 @@ def visit_potion_supplier(target,*,cap,driver,nav,db,pid,log,budget,kinds,policy
     return purchase[0][1] if purchase else 0
 
 
-def supply_radius(counts,kinds,*,town,policy):
-    """An empty reserve justifies a journey; a low one only a nearby errand."""
-    if town or counts is None or any(counts.get(k,0)>0 for k in kinds):
+def supply_radius(counts,kinds,*,town,policy,start=False):
+    """An empty reserve justifies a journey; a low one only a nearby errand.
+
+    The run-start town visit is the one time a stack that is merely short
+    is worth walking to the supplier for.
+    """
+    if start:
+        return policy.trip_radius
+    if town or counts is None or all(counts.get(k,0)>0 for k in kinds):
         return policy.local_radius
     return policy.trip_radius
 
@@ -270,7 +279,7 @@ def best_rank_first(options):
 
 
 def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAULT,now=monotonic,
-                            profile=None):
+                            profile=None,start=False):
     """Refill on a town errand, or travel to a supplier when a reserve is empty."""
     state=cap()
     kinds=refill_kinds(state,policy)
@@ -291,7 +300,7 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
         memory={}
         driver.potion_procurement_memory=memory
     owner=state.player.guid
-    if memory.get(owner,0)>now():
+    if not start and memory.get(owner,0)>now():
         return 0
     from wotlkbuddy.live.world_position import verified_live_position
     rows=load_catalog(catalog_path(db))
@@ -301,7 +310,7 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     if who!=pid:
         raise LiveControlError('WoW process changed before potion supplier visit')
     wanted=set((HEALTH_RANKS if 'health' in kinds else ())+(MANA_RANKS if 'mana' in kinds else ()))
-    radius=supply_radius(counts,kinds,town=town,policy=policy)
+    radius=supply_radius(counts,kinds,town=town,policy=policy,start=start)
     if radius>policy.local_radius and not healthy_enough_for_trip(state,policy):
         log(f'Potion supply trip deferred: health below {policy.trip_min_health_percent} percent')
         return 0

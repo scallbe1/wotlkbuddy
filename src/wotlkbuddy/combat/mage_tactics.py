@@ -47,6 +47,8 @@ STRAFE_SPEED = 7.
 # Frost Nova roots everything within this radius, so geometry checks use it to
 # separate the mobs the spell actually covers from mobs it cannot reach.
 NOVA_RADIUS = 8.
+# A rooted mob still swings at anything this close.
+MELEE_REACH = 5.
 
 
 def retreat_duration(distance,spacing=KITE_SPACING):
@@ -89,7 +91,10 @@ def retreat_geometry(state,driver,*,initial=False,excluded=()):
         spacing=RECOVERY_SPACING if needs_first_aid(state) else KITE_SPACING
         step=BACKPEDAL_SPEED*retreat_duration(origin.distance_to(target),spacing)+.4
         back=Vec3(origin.x-step*fx,origin.y-step*fy,origin.z)
-        back_separates=retreat_separates_group(state,driver,origin,back,enemies,unknown)
+        # Planning the first step happens before the Nova: every mob inside its
+        # radius will be rooted with the target, so only mobs outside it count.
+        back_separates=retreat_separates_group(state,driver,origin,back,enemies,unknown,
+                                               nova_planned=initial)
         if initial and not back_separates:
             return None
         if back_separates and 'backward' not in excluded and clear(origin,back):
@@ -100,14 +105,15 @@ def retreat_geometry(state,driver,*,initial=False,excluded=()):
             flank_step=STRAFE_SPEED*retreat_duration(origin.distance_to(target),spacing)+.4
             dest=Vec3(origin.x+flank_step*ux,origin.y+flank_step*uy,origin.z)
             if (key not in excluded and dest.distance_to(target)>origin.distance_to(target)+.25
-                    and retreat_separates_group(state,driver,origin,dest,enemies,unknown) and clear(origin,dest)):
+                    and retreat_separates_group(state,driver,origin,dest,enemies,unknown,nova_planned=initial)
+                    and clear(origin,dest)):
                 return where,target,key
         return None
     except (OSError,ValueError,RuntimeError,TimeoutError):
         return None
 
 
-def retreat_separates_group(state,driver,origin,dest,enemies,unknown):
+def retreat_separates_group(state,driver,origin,dest,enemies,unknown,*,nova_planned=False):
     """Allow planned adds only if each short step increases separation."""
     fight=getattr(driver,'linked_fight',None)
     # Frost Nova is centred on the caster, so while a root is observed on the
@@ -127,6 +133,12 @@ def retreat_separates_group(state,driver,origin,dest,enemies,unknown):
         if min(before,after)>16:
             continue
         if rooted and before<=NOVA_RADIUS:
+            continue
+        # Before the Nova: a mob inside its radius (a yard of margin, it can
+        # still shuffle) will be rooted with the target, so it is no reason to
+        # hold the spell -- unless the step walks back into its melee reach.
+        if (nova_planned and before<=NOVA_RADIUS-1.
+                and (after>=before or after>MELEE_REACH)):
             continue
         # Unplanned melee adds need not belong to a sheep encounter.
         reactive=not isinstance(fight,LinkedFight) and mob in enemies
