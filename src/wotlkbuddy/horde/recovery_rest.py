@@ -10,6 +10,12 @@ from wotlkbuddy.live.world_travel import follow_world_path
 
 from wotlkbuddy.combat.mage_buffs import restore_self_buff, maintain_travel_buffs
 
+# Recovery goals: enough to fight with, not a full bar before moving.
+HEALTH_GOAL = .90
+MANA_GOAL = .85
+SUPPLY_ROUNDS = 4
+
+
 def take_prepared_reclaim_exit(state,where,*,driver,nav,hazards,sample,defend,log):
     """Use the prevalidated escape immediately, before resting or buffing."""
     path=getattr(driver,'reclaim_escape_path',())
@@ -63,6 +69,52 @@ def food_heals_while_moving(state,guid,driver):
     if record is None or monotonic()-record[0]>HEALING_WINDOW_SECONDS:
         return False
     return state.player.health>=.5*max(1,state.player.max_health)
+
+
+def round_of_supplies(state, rounds, *, short, capture, driver, log, sleep, defend,
+                      limit=SUPPLY_ROUNDS):
+    """One consumable round toward the recovery goals.
+
+    Resurrection recovery restores resources and buffs, not optional reserves:
+    `restock=False` here means eat and drink what is in the bags, never shop.
+    Returns the state, the round count, and whether a round was used, which the
+    caller reads as 're-measure before doing anything else'.
+    """
+    if not short or rounds >= limit:
+        return state, rounds, False
+    rounds += 1
+    supply = state.mage_supplies
+    if rounds == 1 and supply:
+        for kind in ('food', 'water'):
+            if getattr(supply, 'knows_conjure_' + kind) is not True:
+                log(f'Conjure {kind.title()} not verified as learned; cannot cast it')
+    try:
+        state = maintain_mage_supplies(capture=capture, driver=driver, log=log,
+            sleep=sleep, health_goal=HEALTH_GOAL, mana_goal=MANA_GOAL, restock=False)
+    except LiveControlError:
+        state = capture()
+        if not state.player.in_combat:
+            raise
+        defend(state)
+        return state, rounds, True
+    # Allow natural regen between attempts when consumables unavailable.
+    sleep(1)
+    return state, rounds, True
+
+
+def supply_deficit_remains(state):
+    """Whether mana is still short of the recovery goal.
+
+    A buff is paid for out of the same pool the goal measures.  In one run
+    Arcane Intellect cost 92 mana and grew the pool from 720 to 825, which
+    moved the 85% target after the consumable budget was already spent, and he
+    stood for 25 seconds regenerating what one water restores in eight.  A
+    deficit the recovery loop created itself re-arms the drinks; the bounded
+    attempt loop, not the drink count, is what limits the episode.
+    """
+    resources = state.resources
+    return (resources is not None and
+            resources.mana < MANA_GOAL * max(1, resources.max_mana))
 
 
 def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
@@ -136,25 +188,10 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
         mana=state.resources.mana/max(1,state.resources.max_mana)
         buffs=state.mage_buffs
         missing=missing_self_buffs(state,buff_attempts)
-        supply=state.mage_supplies
-        # Resurrection recovery restores resources and buffs, not optional reserves.
-        if supply_rounds<4 and (hp<.90 or mana<.85):
-            supply_rounds+=1
-            if supply_rounds==1 and supply:
-                for kind in ('food','water'):
-                    if getattr(supply,'knows_conjure_'+kind) is not True:
-                        log(f'Conjure {kind.title()} not verified as learned; cannot cast it')
-            try:
-                state=maintain_mage_supplies(capture=capture,driver=driver,log=log,
-                    sleep=sleep,health_goal=.90,mana_goal=.85,restock=False)
-            except LiveControlError:
-                state=capture()
-                if not state.player.in_combat:
-                    raise
-                defend(state)
-                continue
-            # Allow natural regen between attempts when consumables unavailable.
-            sleep(1)
+        state,supply_rounds,used=round_of_supplies(state,supply_rounds,
+            short=(hp<HEALTH_GOAL or mana<MANA_GOAL),capture=capture,driver=driver,
+            log=log,sleep=sleep,defend=defend)
+        if used:
             continue
         if missing and mana>=.45:
             name,field=missing[0]
@@ -165,18 +202,20 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
             log(f'Restoring buff: {name} (attempt {buff_attempts[field]}/3)')
             state=restore_self_buff(state=state,capture=capture,driver=driver,
                                     name=name,field=field,sleep=sleep,log=log)
-            if not state.player.in_combat and not getattr(state.mage_buffs,field,False):
+            if not getattr(state.mage_buffs,field,False):
                 log(f'{name} not yet verified on player; reassessing mana, cooldown and nearby threats')
                 supply_rounds=0
+            elif supply_deficit_remains(state):
+                supply_rounds=0
             continue
-        if hp>=.90 and mana>=.85 and not missing:
+        if hp>=HEALTH_GOAL and mana>=MANA_GOAL and not missing:
             if buffs and buffs.knows_intellect and not buffs.intellect_active:
                 log('Recovery complete: resources and armor restored; Arcane Intellect deferred after retries')
             else:
                 log('Recovery complete: health, mana and learned buffs restored; resume questing')
             show_activity_priority(driver, 'clear')
             return state
-        if mana>=.85 and not missing and food_heals_while_moving(state,guid,driver):
+        if mana>=MANA_GOAL and not missing and food_heals_while_moving(state,guid,driver):
             log(f'Food is still healing: HP {state.player.health}/{state.player.max_health}; resuming questing')
             show_activity_priority(driver, 'clear')
             return state
