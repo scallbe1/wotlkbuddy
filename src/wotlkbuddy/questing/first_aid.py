@@ -121,6 +121,25 @@ FABRICS = ('Linen', 'Wool', 'Silk', 'Mageweave', 'Runecloth', 'Netherweave', 'Fr
 BANDAGE_RESERVE = 20
 
 
+def recipe_cost(rank):
+    """Cloth per bandage: heavy (even ranks) take two, plain ones take one."""
+    return 2 if rank % 2 == 0 else 1
+
+
+def craftable_rank(supply):
+    """Best learned bandage the bags have cloth for, or None.
+
+    Learning a higher rank keeps the lower ones, so linen can still become
+    Heavy Linen or Linen bandages after the wool recipe is learned.
+    """
+    best = getattr(supply, 'bandage_rank', -1)
+    cloth = getattr(supply, 'cloth_totals', ())
+    if not 1 <= best <= len(BANDAGE_IDS) or len(cloth) != 7:
+        return None
+    return next((rank for rank in range(best, 0, -1)
+                 if cloth[(rank-1)//2] >= recipe_cost(rank)), None)
+
+
 def bandage_recipe(rank):
     return ('Heavy ' if rank % 2 == 0 else '') + FABRICS[(rank-1)//2] + ' Bandage'
 
@@ -148,7 +167,7 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
     guid = state.player.guid
     for _ in range(max_casts):
         supply = state.mage_supplies
-        rank = getattr(supply, 'bandage_rank', -1)
+        rank = craftable_rank(supply) or -1
         if (not 1 <= rank <= len(BANDAGE_IDS) or len(supply.cloth_totals) != 7
                 or len(supply.bandage_totals) != 14
                 or supply.first_aid_open is not True or state.truncated
@@ -160,7 +179,7 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
         tier = (rank-1)//2
         before = supply.cloth_totals[tier]
         stock = supply.bandage_totals[rank-1]
-        cost = 2 if rank % 2 == 0 else 1
+        cost = recipe_cost(rank)
         if before < cost or (state.resources.free_bag_slots < 1 and stock % BANDAGE_RESERVE == 0):
             break
         if supply.first_aid_cap and supply.first_aid_skill >= supply.first_aid_cap and stock >= BANDAGE_RESERVE:
@@ -184,7 +203,8 @@ def crafting_opportunity(supply):
     totals=getattr(supply,'bandage_totals',())
     if not 1<=rank<=len(BANDAGE_IDS) or len(cloth)!=7 or len(totals)!=14:
         return True  # Preserve the initial recipe-discovery path.
-    if cloth[(rank-1)//2] < (2 if rank%2==0 else 1):
+    rank=craftable_rank(supply)
+    if rank is None:
         return False
     cap=getattr(supply,'first_aid_cap',0)
     skill=getattr(supply,'first_aid_skill',0)
@@ -222,7 +242,9 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
         else:
             log('First Aid: profession window or recipe list not verified; no crafting attempted')
             return state
-        log(f'First Aid: verified profession recipe {bandage_recipe(state.mage_supplies.bandage_rank)}')
+        craftable = craftable_rank(state.mage_supplies)
+        log(f'First Aid: best learned recipe {bandage_recipe(state.mage_supplies.bandage_rank)}; '
+            + (f'crafting {bandage_recipe(craftable)}' if craftable else 'no cloth for any learned recipe'))
         with activity_priority(driver, 'bandages'):
             state = craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
     finally:

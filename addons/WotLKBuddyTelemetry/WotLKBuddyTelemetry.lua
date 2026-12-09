@@ -170,8 +170,10 @@ SlashCmdList['WOTLKBUDDYCRAFT'] = function(message)
     local rank=tonumber(message)
     if not rank or rank~=math.floor(rank) or rank<1 or rank>14 or not firstAidVisible()
             or UnitCastingInfo('player') or UnitChannelInfo('player') then return end
-    local best,available=firstAidRecipes()
-    if rank==best and available[rank] and DoTradeSkill then
+    -- Any learned recipe the bags can pay for: linen still crafts after
+    -- the wool recipe is learned.
+    local _,available=firstAidRecipes()
+    if available[rank] and DoTradeSkill then
         DoTradeSkill(available[rank],1)
     end
 end

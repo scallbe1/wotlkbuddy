@@ -10,7 +10,8 @@ import ctypes
 import ntpath
 import os
 from ctypes import wintypes
-from typing import Protocol
+from time import monotonic, sleep as real_sleep
+from typing import Callable, Protocol
 
 
 # Set-1 scan codes used for the ordinary WoW WASD movement keys.
@@ -66,6 +67,41 @@ class KeyboardDriver(Protocol):
     def key_up(self, scan_code: int) -> None: ...
 
 
+# How long a run waits for the user to click back into WoW before it gives up.
+FOCUS_GRACE_SECONDS = 5.0
+FOCUS_POLL_SECONDS = 0.25
+
+
+def wait_for_foreground(foreground: Callable[[], bool], *, stop: Callable[[], bool],
+                        release: Callable[[], None], restore: Callable[[], None],
+                        grace: float = FOCUS_GRACE_SECONDS, log: Callable[[str], None] = lambda _: None,
+                        now: Callable[[], float] = monotonic,
+                        sleep: Callable[[float], None] = real_sleep) -> bool:
+    """Give the user a short grace period to bring WoW back to the front.
+
+    Held keys are released the moment focus is lost, so nothing keeps
+    walking while another window has the keyboard, and no other input is sent
+    until WoW is verified in front again. Escape ends the wait at once.
+    """
+    if foreground():
+        return True
+    release()
+    if stop():
+        return False
+    log(f'WoW lost focus; waiting up to {grace:g}s for it to return (Escape stops the run)')
+    deadline = now() + grace
+    while now() < deadline:
+        sleep(FOCUS_POLL_SECONDS)
+        if stop():
+            return False
+        if foreground():
+            log('WoW is back in front; continuing')
+            restore()
+            return True
+    log(f'WoW stayed in the background for {grace:g}s; stopping')
+    return False
+
+
 class _MOUSEINPUT(ctypes.Structure):
     _fields_ = [
         ('dx', wintypes.LONG), ('dy', wintypes.LONG),
@@ -101,6 +137,8 @@ class WindowsKeyboard:
     """SendInput with a strict check of the foreground process executable."""
 
     _escape_latched = False
+    # Shared by every instance: several drivers can press keys in one run.
+    _held: set[int] = set()
 
     def __init__(self) -> None:
         if os.name != 'nt':
@@ -127,6 +165,21 @@ class WindowsKeyboard:
         self._kernel32.CloseHandle.restype = wintypes.BOOL
 
     def wow_is_foreground(self) -> bool:
+        """True while WoW is in front, after a short grace period if it is not."""
+        from wotlkbuddy.live.console_log import log_console
+        return wait_for_foreground(self._wow_in_front_now, stop=self.emergency_stop_requested,
+                                   release=self._release_held, restore=self._restore_held,
+                                   log=log_console)
+
+    def _release_held(self) -> None:
+        for scan in sorted(WindowsKeyboard._held):
+            self._emit(scan, release=True)
+
+    def _restore_held(self) -> None:
+        for scan in sorted(WindowsKeyboard._held):
+            self._emit(scan, release=False)
+
+    def _wow_in_front_now(self) -> bool:
         hwnd = self._user32.GetForegroundWindow()
         if not hwnd:
             return False
@@ -162,7 +215,9 @@ class WindowsKeyboard:
 
     def key_down(self, scan_code: int) -> None:
         self._emit(scan_code, release=False)
+        WindowsKeyboard._held.add(scan_code)
 
     def key_up(self, scan_code: int) -> None:
+        WindowsKeyboard._held.discard(scan_code)
         self._emit(scan_code, release=True)
 

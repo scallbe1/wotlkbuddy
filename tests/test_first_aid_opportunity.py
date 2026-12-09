@@ -9,10 +9,14 @@ def supply(cloth,stock=20,skill=80,cap=150):
 
 
 def test_known_recipe_without_usable_cloth_does_not_open_profession():
-    for items in ((0,12,0,0,0,0,0),(1,12,0,0,0,0,0)):
-        s=NS(mage_supplies=supply(items))
-        assert not crafting_opportunity(s.mage_supplies)
-        assert craft_all_cloth(s,driver=None,log=lambda _:None,fresh=lambda *_:None) is s
+    # Wool is no use before the wool recipe is learned.
+    s=NS(mage_supplies=supply((0,12,0,0,0,0,0)))
+    assert not crafting_opportunity(s.mage_supplies)
+    assert craft_all_cloth(s,driver=None,log=lambda _:None,fresh=lambda *_:None) is s
+
+
+def test_one_linen_falls_back_to_the_plain_linen_recipe():
+    assert crafting_opportunity(supply((1,12,0,0,0,0,0)))
 
 
 def test_skill_cap_and_full_reserve_skip_but_shortage_or_skill_gain_allow_craft():
