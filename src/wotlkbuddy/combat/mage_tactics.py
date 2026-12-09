@@ -7,6 +7,7 @@ from math import cos, sin, hypot, isfinite
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
 from wotlkbuddy.combat.controlled_recovery import recovery_needed, recover_rooted, bandage_slot, recover_controlled
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
@@ -208,6 +209,16 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
         return state
     action=nova_ready(state,driver)
     if action is None:
+        return state
+    if mob_roles.is_caster(state.combat_target.entry_id):
+        # A root stops feet and not casting. Both Novas cast at the Dalaran
+        # Apprentices bought the apprentice another Fireball in return, at the
+        # cost of a global cooldown.  Emergency escape still uses the root:
+        # against a caster that is the one thing a root does -- it cannot
+        # follow while he walks back out of range.
+        if getattr(driver,'frost_nova_held_for_caster',None)!=state.combat_target.entry_id:
+            driver.frost_nova_held_for_caster=state.combat_target.entry_id
+            log('Frost Nova held: the attacker casts, and a root will not stop it')
         return state
     stamp=now()
     previous=getattr(driver,'last_frost_kite',None)

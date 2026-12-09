@@ -112,6 +112,27 @@ def test_a_live_sheep_inside_the_blast_holds_the_nova():
     assert not a.commands
 
 
+def test_a_caster_attacker_is_not_rooted_because_a_root_stops_feet_not_casting():
+    # Dalaran Apprentice 1867 casts Frostbolt on the player. Both Novas at the
+    # camp bought the apprentice another Fireball in return, and the melee case
+    # right below it must stay exactly as it was.
+    a=Arena()
+    original=a.state
+    def state():
+        s=original()
+        s.combat_target.entry_id=1867
+        return s
+    a.state=state
+    notes=[]
+    frost_kite(state(),driver=a.driver,fresh=lambda s,*args:state(),
+               log=notes.append,sleep=lambda _:None,now=lambda:100)
+    assert not a.commands
+    assert any('Frost Nova held' in note for note in notes)
+    melee=Arena()
+    melee.run()
+    assert melee.commands[:1]==['nova']
+
+
 def test_a_spent_sheep_no_longer_holds_the_nova():
     # Once the cage window has closed there is nothing left to protect, and the
     # root is worth more than a polymorph that is already gone.
