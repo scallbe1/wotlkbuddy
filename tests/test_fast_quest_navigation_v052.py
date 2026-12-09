@@ -6,7 +6,7 @@ import unittest
 from test_live_world_travel import SimGame
 from test_class_combat_runtime_v049 import state
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.interaction import KeyboardQuestInput, _TAB, _ENTER, _DIGITS
+from wotlkbuddy.questing.interaction import KeyboardQuestInput, _TAB, _ENTER, _DIGITS
 from wotlkbuddy.live.codec import ActionSpell
 from wotlkbuddy.combat.runtime import (
     require_verified_combat_key)
@@ -32,7 +32,7 @@ class DirectCombatKeys(unittest.TestCase):
 
     def test_chat_target_enemy_redirects_to_actual_tab_without_opening_chat(self):
         driver=self.driver()
-        with patch('wotlkbuddy.horde.interaction.real_sleep',lambda _:None):
+        with patch('wotlkbuddy.questing.interaction.real_sleep',lambda _:None):
             driver.chat('/targetenemy')
         self.assertEqual(driver.keyboard.events,
                          [('down',_TAB),('up',_TAB)])
@@ -41,7 +41,7 @@ class DirectCombatKeys(unittest.TestCase):
     def test_existing_verified_fireball_uses_digit_not_chat(self):
         driver=self.driver()
         s=replace(state(),fireball_key='3')
-        with patch('wotlkbuddy.horde.interaction.real_sleep',lambda _:None):
+        with patch('wotlkbuddy.questing.interaction.real_sleep',lambda _:None):
             driver.cast_fireball(s)
         self.assertEqual(driver.keyboard.events,
                          [('down',_DIGITS['3']),('up',_DIGITS['3'])])

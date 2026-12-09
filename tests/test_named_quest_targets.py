@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde.hunt_objective_state import seed_objective_names
-from wotlkbuddy.horde.awareness import ObjectAwareness
+from wotlkbuddy.questing.hunt_objective_state import seed_objective_names
+from wotlkbuddy.questing.awareness import ObjectAwareness
 
 
 def test_live_kill_journal_names_exact_quest_creature():

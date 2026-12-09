@@ -2,7 +2,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from wotlkbuddy.horde.level_milestones import quest_needs_milestone
+from wotlkbuddy.questing.level_milestones import quest_needs_milestone
 
 
 @pytest.mark.parametrize('quest_level,needs', [(2, False), (1, False), (3, True),

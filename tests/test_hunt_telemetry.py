@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.hunt_telemetry import HuntTelemetry
+from wotlkbuddy.questing.hunt_telemetry import HuntTelemetry
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -72,7 +72,7 @@ def test_journal_requires_exact_quest():
 
 
 def test_rest_never_starts_resource_actions_in_combat(monkeypatch):
-    from wotlkbuddy.horde import sustain
+    from wotlkbuddy.questing import sustain
     supplies = Mock()
     monkeypatch.setattr(sustain, 'maintain_mage_supplies', supplies)
     state = snapshot(in_combat=True)

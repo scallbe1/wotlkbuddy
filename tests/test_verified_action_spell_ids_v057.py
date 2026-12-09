@@ -6,7 +6,7 @@ import pytest
 from test_class_combat_runtime_v049 import state
 from wotlkbuddy.combat.runtime import (
     require_verified_combat_key, selected_action)
-from wotlkbuddy.horde.interaction import KeyboardQuestInput, _DIGITS
+from wotlkbuddy.questing.interaction import KeyboardQuestInput, _DIGITS
 from wotlkbuddy.live.codec import TelemetryError, parse_payload
 
 PLAYER=(b'P\tAarr\t0x000000000000025F\t4\t87\t87\t0\t0\t'

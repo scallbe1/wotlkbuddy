@@ -3,8 +3,8 @@ from unittest.mock import Mock,patch
 import pytest
 from test_postquest_v021 import snap
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.death_recovery import recover_corpse
-from wotlkbuddy.horde.resurrection_site import alternate_approach_path
+from wotlkbuddy.questing.death_recovery import recover_corpse
+from wotlkbuddy.questing.resurrection_site import alternate_approach_path
 from wotlkbuddy.live.codec import DeathState
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition
@@ -39,9 +39,9 @@ def test_partial_fence_replan_changes_reclaim_approach():
         where=site
         return Mock(stopped_reason='complete')
     nav=Mock()
-    with patch('wotlkbuddy.horde.death_recovery.follow_world_path',side_effect=travel), \
-        patch('wotlkbuddy.horde.death_recovery.approach_path',return_value=(start.position,old_site)), \
-        patch('wotlkbuddy.horde.death_recovery.alternate_approach_path',return_value=(fence.position,site.position)) as alternate:
+    with patch('wotlkbuddy.questing.death_recovery.follow_world_path',side_effect=travel), \
+        patch('wotlkbuddy.questing.death_recovery.approach_path',return_value=(start.position,old_site)), \
+        patch('wotlkbuddy.questing.death_recovery.alternate_approach_path',return_value=(fence.position,site.position)) as alternate:
         result=recover_corpse(sample=sample,driver=driver,nav=nav,known_corpse=(0,0,0,0),
             read_hazards=lambda *_:(),sleep=lambda _:None)
     assert alternate.call_args.args[2]==fence.position

@@ -7,9 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from wotlkbuddy.horde.profile import (HordeProfileError, condition_value,
-                                     load_horde_profile, select_profile_from_loader)
-from wotlkbuddy.horde.planner import plan_mage
+from wotlkbuddy.questing.profile import (ProfileError, condition_value,
+                                     load_questing_profile, select_profile_from_loader)
+from wotlkbuddy.questing.planner import plan_mage
 from wotlkbuddy.live.codec import (ClientTelemetry, PlayerRecord, PlayerResources,
                                   QuestRecord, TelemetryError,
                                   parse_payload)
@@ -72,7 +72,7 @@ class HordeParserTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name, 'Tirisfal.xml')
         self.path.write_text(TIRISFAL, encoding='utf-8')
-        self.profile = load_horde_profile(self.path)
+        self.profile = load_questing_profile(self.path)
 
     def test_quest_objectives_world_coords_vendors(self):
         p = self.profile
@@ -134,25 +134,24 @@ class HordeParserTests(unittest.TestCase):
             <CustomBehavior File="LoadProfile" ProfileName="foo" />
           </If>
         </QuestOrder></HBProfile>''')
-        with self.assertRaisesRegex(HordeProfileError, 'Unresolved'):
+        with self.assertRaisesRegex(ProfileError, 'Unresolved'):
             select_profile_from_loader(root, level=8)
 
-    def test_alliance_rejected(self):
+    def test_alliance_profile_loads(self):
         path = Path(self.tmp.name, 'Alliance', 'sample.xml')
         path.parent.mkdir()
         path.write_text(TIRISFAL)
-        with self.assertRaisesRegex(HordeProfileError, 'Alliance'):
-            load_horde_profile(path)
+        self.assertEqual(load_questing_profile(path).steps[1].entry, 1568)
 
     def test_missing_quest_order_fails(self):
         self.path.write_text('<HBProfile><Name>Broken</Name></HBProfile>')
-        with self.assertRaisesRegex(HordeProfileError, 'QuestOrder'):
-            load_horde_profile(self.path)
+        with self.assertRaisesRegex(ProfileError, 'QuestOrder'):
+            load_questing_profile(self.path)
 
     def test_invalid_coordinates_fail(self):
         self.path.write_text(TIRISFAL.replace('X="1671.89"', 'X="nan"'))
-        with self.assertRaisesRegex(HordeProfileError, 'Invalid world'):
-            load_horde_profile(self.path)
+        with self.assertRaisesRegex(ProfileError, 'Invalid world'):
+            load_questing_profile(self.path)
 
     def test_conditional_parser_no_arbitrary_execution(self):
         val = lambda expr, **kw: condition_value(expr, level=8, race='Undead', **kw)
@@ -174,7 +173,7 @@ class MagePlannerTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         path = Path(self.tmp.name, 'Starter.xml')
         path.write_text(TIRISFAL)
-        self.profile = load_horde_profile(path)
+        self.profile = load_questing_profile(path)
 
     def plan(self, state, **kw):
         return plan_mage(state, self.profile, world_map_id=0, **kw)
@@ -217,7 +216,9 @@ class MagePlannerTests(unittest.TestCase):
 
     def test_character_scope_enforced(self):
         self.assertEqual(self.plan(sample(class_token='WARRIOR')).action, 'WRONG_CLASS')
-        self.assertEqual(self.plan(sample(race_token='Human')).action, 'WRONG_FACTION')
+        self.assertNotIn(self.plan(sample(race_token='Human')).action,
+                         ('WRONG_CLASS', 'UNKNOWN_RACE'))
+        self.assertEqual(self.plan(sample(race_token='Pandaren')).action, 'UNKNOWN_RACE')
 
     def test_optional_resources_are_not_invented(self):
         s = ClientTelemetry(2, sample_player(), ())

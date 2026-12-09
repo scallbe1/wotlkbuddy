@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.death_hazards import DeathHazards,risky_receivers,objective_risky
+from wotlkbuddy.questing.death_hazards import DeathHazards,risky_receivers,objective_risky
 
 
 def test_death_cluster_is_character_map_floor_and_time_scoped():

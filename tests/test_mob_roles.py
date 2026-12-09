@@ -15,8 +15,8 @@ from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.combat.crowd_control import (
     CONTROL_RULES, healer_order, is_caster, is_healer, reactive_healer_pull)
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import Enemy
-from wotlkbuddy.horde.threat_scan import roster_threat_reaches_route
+from wotlkbuddy.questing.encounter import Enemy
+from wotlkbuddy.questing.threat_scan import roster_threat_reaches_route
 
 RULE = CONTROL_RULES['MAGE'][0]
 FRIAR = Enemy('friar', 1538, 'Scarlet Friar', Vec3(20, 14, 0), 12, 'normal', 186)

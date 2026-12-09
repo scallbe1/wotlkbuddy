@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.ghost_waypoints import GhostRecoveryMemory,RecoveryWaypoint,route_to_waypoint
+from wotlkbuddy.questing.ghost_waypoints import GhostRecoveryMemory,RecoveryWaypoint,route_to_waypoint
 from wotlkbuddy.live.lua_corpse_position import CorpseSurfaceUnavailable
 
 
@@ -37,7 +37,7 @@ def test_partial_path_must_be_independently_verified():
 
 def test_recovery_memory_survives_a_failed_session_invocation(monkeypatch):
     import pytest
-    from wotlkbuddy.horde import ghost_staging,ghost_waypoints
+    from wotlkbuddy.questing import ghost_staging,ghost_waypoints
     args=NS()
     state=NS(player=NS(guid='mage'),death_state=NS(corpse_map_name='Silverpine',
         corpse_map_x=.5,corpse_map_y=.4))
@@ -55,7 +55,7 @@ def test_recovery_memory_survives_a_failed_session_invocation(monkeypatch):
 
 def test_unattended_ghost_prefers_live_xyz_and_retains_exact_floor(monkeypatch):
     from test_lua_corpse_position import setup_marker
-    from wotlkbuddy.horde import ghost_staging,ghost_waypoints,session_checkpoint
+    from wotlkbuddy.questing import ghost_staging,ghost_waypoints,session_checkpoint
     from wotlkbuddy.live import corpse_position
     state,where,body=setup_marker()
     exact=(0,body.x,body.y,body.z)
@@ -76,7 +76,7 @@ def test_unattended_ghost_prefers_live_xyz_and_retains_exact_floor(monkeypatch):
 
 def test_unattended_ghost_rejects_wrong_cache_and_uses_checkpoint_or_mesh(monkeypatch):
     from test_lua_corpse_position import setup_marker
-    from wotlkbuddy.horde import ghost_staging,ghost_waypoints,session_checkpoint
+    from wotlkbuddy.questing import ghost_staging,ghost_waypoints,session_checkpoint
     from wotlkbuddy.live import corpse_position
     state,where,body=setup_marker()
     exact=(0,body.x,body.y,body.z)
@@ -94,7 +94,7 @@ def test_unattended_ghost_rejects_wrong_cache_and_uses_checkpoint_or_mesh(monkey
 
 def test_captured_body_bypasses_client_cache(monkeypatch):
     from test_lua_corpse_position import setup_marker
-    from wotlkbuddy.horde import ghost_staging,ghost_waypoints
+    from wotlkbuddy.questing import ghost_staging,ghost_waypoints
     from wotlkbuddy.live import corpse_position
     state,where,body=setup_marker()
     exact=(0,body.x,body.y,body.z)

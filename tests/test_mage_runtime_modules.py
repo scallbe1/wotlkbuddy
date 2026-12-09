@@ -5,7 +5,7 @@ from wotlkbuddy.combat.class_runtime import (
     live_class_runtime, combat_tactics, apply_tactics, finish_exchange)
 from wotlkbuddy.combat import mage_startup, mage_tactics, mage_supplies, mage_control_rest
 from wotlkbuddy.combat import frost_kite, control_rest
-from wotlkbuddy.horde import sustain, session_startup
+from wotlkbuddy.questing import sustain, session_startup
 
 
 def test_runtime_is_distinct_from_static_profile_and_supports_only_mage():

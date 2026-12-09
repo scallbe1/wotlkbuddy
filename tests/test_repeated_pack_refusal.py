@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import (Enemy, PullPlan, pack_is_winnable,
+from wotlkbuddy.questing.encounter import (Enemy, PullPlan, pack_is_winnable,
                                         repeated_pack_refusal, sheep_first_pull)
 
 

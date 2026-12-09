@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.worlddata import Spawn
-from wotlkbuddy.horde.realm_objectives import realm_objective_candidates
+from wotlkbuddy.questing.worlddata import Spawn
+from wotlkbuddy.questing.realm_objectives import realm_objective_candidates
 
 
 def test_native_candidate_slots_and_ambiguous_journal_are_not_executable(tmp_path):

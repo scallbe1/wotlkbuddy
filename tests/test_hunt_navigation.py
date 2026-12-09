@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_navigation import navigate_hunt
+from wotlkbuddy.questing.hunt_navigation import navigate_hunt
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -149,7 +149,7 @@ def test_target_loss_during_turn_hands_active_combat_back_to_caller():
 
 
 def test_repeated_target_loss_yields_objective_not_process_error():
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     initial,args=context(Vec3(0,0,0))
     target=Vec3(40,0,0)
     args['nav'].find_path.return_value=[Vec3(0,0,0),target]
@@ -161,7 +161,7 @@ def test_repeated_target_loss_yields_objective_not_process_error():
 
 
 def test_turn_verification_reports_range_loss_without_claiming_guid_changed():
-    from wotlkbuddy.horde.threat_scan import verify_turned_target
+    from wotlkbuddy.questing.threat_scan import verify_turned_target
     target=NS(entry_id=1538,dead=False,attackable=True,reaction=2,fireball_in_range=False)
     state=NS(player=NS(target_guid='same-guid'),combat_target=target)
     with pytest.raises(LiveControlError,match='expected GUID=same-guid, selected=same-guid.*fireball_in_range=False'):
@@ -207,7 +207,7 @@ def test_turn_failure_hands_aggro_to_defense_without_replanning():
 
 
 def test_repeated_failed_turn_defers_objective_not_fatal_navigation():
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     initial,args=context(Vec3(0,0,0))
     destination=Vec3(40,0,0)
     args['nav'].find_path.return_value=[Vec3(0,0,0),destination]
@@ -219,7 +219,7 @@ def test_repeated_failed_turn_defers_objective_not_fatal_navigation():
 
 
 def test_turn_recovery_does_not_swallow_focus_loss():
-    from wotlkbuddy.horde.hunt_navigation import travel_with_turn_recovery
+    from wotlkbuddy.questing.hunt_navigation import travel_with_turn_recovery
     travel=Mock(side_effect=LiveControlError('Escape pressed or WoW lost focus'))
     with pytest.raises(LiveControlError,match='lost focus'):
         travel_with_turn_recovery(travel,[],keyboard=Mock())
@@ -251,8 +251,8 @@ def test_typed_report_preserves_failure_category_and_invalidates_turn_cache():
 
 
 def test_changed_pull_window_does_not_record_geographic_hazard():
-    from wotlkbuddy.horde.threat_scan import _reject_corridor_pack
-    from wotlkbuddy.horde.encounter import PullPlan
+    from wotlkbuddy.questing.threat_scan import _reject_corridor_pack
+    from wotlkbuddy.questing.encounter import PullPlan
     driver=NS(dangerous_hunt_positions=[])
     player=NS(health=237,max_health=237)
     resources=NS(mana=673,max_mana=673)
@@ -264,7 +264,7 @@ def test_changed_pull_window_does_not_record_geographic_hazard():
 
 
 def test_target_acquisition_failure_does_not_record_geographic_hazard():
-    from wotlkbuddy.horde.threat_scan import acquire_travel_target
+    from wotlkbuddy.questing.threat_scan import acquire_travel_target
     driver=NS(dangerous_hunt_positions=[])
     state=NS(player=NS(target_guid='',in_combat=False))
     awareness=NS(acquire=lambda s,g,e:s)
@@ -282,7 +282,7 @@ def combat_target(entry=1554,*,in_range=True,dead=False,attackable=True,reaction
 
 def corridor_attempt(selected):
     """Name acquisition that lands on the other same-name creature."""
-    from wotlkbuddy.horde.threat_scan import acquire_travel_target
+    from wotlkbuddy.questing.threat_scan import acquire_travel_target
     driver=NS(dangerous_hunt_positions=[])
     messages=[]
     result=acquire_travel_target(NS(player=NS(target_guid='',in_combat=False)),

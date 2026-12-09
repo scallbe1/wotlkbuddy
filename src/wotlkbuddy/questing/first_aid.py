@@ -1,0 +1,386 @@
+"""First aid: one-shot learn visit, persistent knowledge and visit throttling.
+
+Sean supplies linen cloth; the bot must hold First Aid as a standing
+capability so bandages exist for the low-health healing window that the
+Polymorph recontrol policy creates. This module owns only the learn side;
+crafting and bandage use read the supplies telemetry directly.
+"""
+from dataclasses import asdict, dataclass
+from pathlib import Path
+import json
+import os
+import re
+from time import time, sleep
+from typing import NamedTuple
+
+from wotlkbuddy.questing.npc_visit import visit_npc
+from wotlkbuddy.questing.service_travel import visit_service_npc
+from wotlkbuddy.questing.training import train_available_mage_spells
+from wotlkbuddy.live.control import LiveControlError
+
+FIRST_AID_MIN_LEVEL = 5
+FIRST_AID_VISIT_RADIUS = 3500.0
+FIRST_AID_LOCAL_DETOUR_YARDS = 200.0
+FIRST_AID_RETRY_SECONDS = 1800.0
+# A finished trainer audit is trusted this many character levels. New
+# bandage ranks arrive with skill points (Journeyman at skill 50), and
+# skill grows with crafting, which grows with play; a few levels of play
+# is the cheapest honest re-trigger for "ask the trainer again".
+FIRST_AID_RECHECK_LEVELS = 4
+
+
+class TrainerCandidate(NamedTuple):
+    entry: int
+    name: str
+    source: str
+    position: object | None = None
+
+
+def _load_trainers():
+    rows = []
+    path = Path(__file__).with_name('verified_first_aid_trainers.tsv')
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if not line or line.startswith('#'):
+            continue
+        entry, name, source = line.split('\t')[:3]
+        rows.append(TrainerCandidate(int(entry), name, source))
+    return tuple(rows)
+
+
+FIRST_AID_TRAINERS = _load_trainers()
+
+
+@dataclass(frozen=True)
+class FirstAidMemory:
+    known: bool = False
+    last_visit: float = 0.0
+    # Character level at the last completed trainer audit (or the level
+    # that proved knowledge by crafting). A known=True audit is trusted
+    # within FIRST_AID_RECHECK_LEVELS levels; further levels re-verify,
+    # because new skill ranks arrive with skill gained by crafting.
+    level: int = 0
+    skill: int = 0
+    skill_observed: bool = False
+
+
+def memory_path(guid, name, root=None):
+    # GUID + name, no executable input or arbitrary path components.
+    token = re.sub(r'[^A-Za-z0-9_-]', '_', str(guid) + '_' + str(name))[:120]
+    return (Path(root) if root is not None
+            else Path.home() / '.wotlkbuddy' / 'first_aid') / (token + '.json')
+
+
+def load_memory(guid, name, root=None):
+    try:
+        raw = json.loads(memory_path(guid, name, root).read_text(encoding='utf-8'))
+        if raw['guid'] != guid or raw['name'] != name:
+            return None
+        return FirstAidMemory(bool(raw['goal']['known']),
+                              float(raw['goal']['last_visit']),
+                              int(raw['goal'].get('level', 0)),
+                              int(raw['goal'].get('skill', 0)),
+                              bool(raw['goal'].get('skill_observed', False)))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save_memory(guid, name, memory, root=None):
+    path = memory_path(guid, name, root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(
+        {'guid': guid, 'name': name, 'goal': asdict(memory)}, indent=2),
+        encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def first_aid_service(name, rank):
+    label = (name or '').strip().lower()
+    # A class trainer sells the skill as 'Apprentice First Aid'; the
+    # profession frame lists 'First Aid' and its recipes by product name.
+    # Full 3.3.5 recipe list (evowow npc=5759): every bandage rank plus
+    # Anti-Venom; skill gates decide what the frame marks available.
+    return (label in _FIRST_AID_RECIPE_NAMES or
+            label.endswith('first aid'))
+
+
+_FIRST_AID_RECIPE_NAMES = frozenset((
+    'linen bandage', 'heavy linen bandage', 'wool bandage',
+    'heavy wool bandage', 'silk bandage', 'heavy silk bandage',
+    'mageweave bandage', 'heavy mageweave bandage', 'runecloth bandage',
+    'heavy runecloth bandage', 'netherweave bandage', 'heavy netherweave bandage',
+    'frostweave bandage', 'heavy frostweave bandage', 'anti-venom',
+))
+
+
+CLOTH_IDS = (2589, 2592, 4306, 4338, 14047, 21877, 33470)
+BANDAGE_IDS = (1251, 2581, 3530, 3531, 6450, 6451, 8544, 8545,
+               14529, 14530, 21990, 21991, 34721, 34722)
+FABRICS = ('Linen', 'Wool', 'Silk', 'Mageweave', 'Runecloth', 'Netherweave', 'Frostweave')
+BANDAGE_RESERVE = 20
+
+
+def bandage_recipe(rank):
+    return ('Heavy ' if rank % 2 == 0 else '') + FABRICS[(rank-1)//2] + ' Bandage'
+
+
+def first_aid_sale_allowed(item, supply):
+    """None for unrelated items, otherwise a conservative whole-stack decision."""
+    if item.item_id not in CLOTH_IDS and item.item_id not in BANDAGE_IDS:
+        return None
+    rank = getattr(supply, 'bandage_rank', -1)
+    totals = getattr(supply, 'bandage_totals', ())
+    if not 1 <= rank <= len(BANDAGE_IDS) or len(totals) != len(BANDAGE_IDS):
+        return False
+    if item.item_id in CLOTH_IDS:
+        return CLOTH_IDS.index(item.item_id) < (rank-1)//2
+    index = BANDAGE_IDS.index(item.item_id)
+    if index >= rank:
+        return False  # Never discard better bandages found as loot.
+    if index == rank-1:
+        return totals[index]-item.quantity >= BANDAGE_RESERVE
+    return True  # A verified learned higher rank supersedes old bandages.
+
+
+def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
+    """Craft one native recipe at a time; verify materials and product."""
+    guid = state.player.guid
+    for _ in range(max_casts):
+        supply = state.mage_supplies
+        rank = getattr(supply, 'bandage_rank', -1)
+        if (not 1 <= rank <= len(BANDAGE_IDS) or len(supply.cloth_totals) != 7
+                or len(supply.bandage_totals) != 14
+                or supply.first_aid_open is not True or state.truncated
+                or state.player.guid != guid or state.player.dead or state.player.in_combat
+                or getattr(state, 'merchant_open', False) or getattr(state, 'trainer_open', False)
+                or getattr(state, 'loot_open', False)
+                or not driver.wow_is_foreground() or driver.emergency_stop_requested()):
+            break
+        tier = (rank-1)//2
+        before = supply.cloth_totals[tier]
+        stock = supply.bandage_totals[rank-1]
+        cost = 2 if rank % 2 == 0 else 1
+        if before < cost or (state.resources.free_bag_slots < 1 and stock % BANDAGE_RESERVE == 0):
+            break
+        if supply.first_aid_cap and supply.first_aid_skill >= supply.first_aid_cap and stock >= BANDAGE_RESERVE:
+            break
+        driver.chat(f'/wbtcraft {rank}')
+        state = fresh(state, 4.0)
+        after = state.mage_supplies
+        if (after is None or len(after.cloth_totals) != 7 or len(after.bandage_totals) != 14
+                or after.cloth_totals[tier] > before-cost or after.bandage_totals[rank-1] <= stock):
+            log(f'First Aid: {bandage_recipe(rank)} not verified; deferring further crafting')
+            break
+        log(f'First Aid: {bandage_recipe(rank)} stock {stock}->{after.bandage_totals[rank-1]}; '
+            f'skill {after.first_aid_skill}/{after.first_aid_cap}')
+    return state
+
+
+def crafting_opportunity(supply):
+    """Avoid opening the profession when known materials/skill cannot improve stock."""
+    rank=getattr(supply,'bandage_rank',-1)
+    cloth=getattr(supply,'cloth_totals',())
+    totals=getattr(supply,'bandage_totals',())
+    if not 1<=rank<=len(BANDAGE_IDS) or len(cloth)!=7 or len(totals)!=14:
+        return True  # Preserve the initial recipe-discovery path.
+    if cloth[(rank-1)//2] < (2 if rank%2==0 else 1):
+        return False
+    cap=getattr(supply,'first_aid_cap',0)
+    skill=getattr(supply,'first_aid_skill',0)
+    return not (cap>0 and skill>=cap and totals[rank-1]>=BANDAGE_RESERVE)
+
+
+def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
+                    memory_root=None, guid=None, name=None):
+    """Open the profession, observe the learned recipe, craft, then close."""
+    supply = state.mage_supplies
+    if (not crafting_opportunity(supply) or getattr(supply, 'first_aid_open', None) is None
+            or not (getattr(supply, 'first_aid_skill', 0) > 0
+                    or getattr(supply, 'bandage_rank', -1) > 0)
+            or not any(getattr(supply, 'cloth_totals', ()))
+            or state.resources.free_bag_slots < 1):
+        return state
+    owner = state.player.guid
+    def safe(s):
+        return (not s.truncated and s.player.guid == owner and not s.player.dead
+                and not s.player.in_combat and driver.wow_is_foreground()
+                and not driver.emergency_stop_requested())
+    if (not safe(state) or getattr(state, 'merchant_open', False)
+            or getattr(state, 'trainer_open', False) or getattr(state, 'loot_open', False)
+            or (getattr(state, 'dialog', None) and state.dialog.kind != 'none')):
+        return state
+    try:
+        driver.chat('/wbtcraft open')
+        for _ in range(5):
+            state = fresh(state, .5)
+            if not safe(state):
+                return state
+            if (state.mage_supplies and state.mage_supplies.first_aid_open is True
+                    and state.mage_supplies.bandage_rank > 0):
+                break
+        else:
+            log('First Aid: profession window or recipe list not verified; no crafting attempted')
+            return state
+        log(f'First Aid: verified profession recipe {bandage_recipe(state.mage_supplies.bandage_rank)}')
+        state = craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
+    finally:
+        if driver.wow_is_foreground() and not driver.emergency_stop_requested() and state.player.guid == owner:
+            driver.chat('/wbtcraft close')
+    return fresh(state, .3) if safe(state) else state
+
+
+def craft_at_safe_stop(state, *, capture, driver, log):
+    """Use a normal stationary quest-cycle window, with fresh identity checks."""
+    supply = getattr(state, 'mage_supplies', None)
+    if (getattr(supply, 'bandage_rank', -1) <= 0 and
+            not (getattr(supply, 'first_aid_skill', 0) > 0
+                 and getattr(supply, 'cloth_count', 0) > 0)):
+        return state
+    guid = state.player.guid
+
+    def safe(s):
+        return (not s.truncated and s.player.guid == guid and not s.player.dead
+                and not s.player.in_combat and s.resources is not None
+                and not s.merchant_open and not s.trainer_open and not s.loot_open
+                and (not s.dialog or s.dialog.kind == 'none')
+                and driver.wow_is_foreground() and not driver.emergency_stop_requested())
+
+    def fresh(previous, delay):
+        sleep(delay)
+        current = capture()
+        if not safe(current):
+            raise LiveControlError('First Aid interrupted by character, focus or UI state')
+        if current.sequence == previous.sequence:
+            raise LiveControlError('First Aid telemetry did not refresh')
+        return current
+
+    if not safe(state):
+        return state
+    try:
+        return craft_all_cloth(state, driver=driver, log=log, fresh=fresh, max_casts=12)
+    except (ValueError, LiveControlError) as exc:
+        log(f'First Aid: deferred at safe stop: {exc}')
+        return capture()
+
+
+def bandage_if_hurt(state, *, driver, log, fresh, threshold=0.30):
+    """Use one verified bandage when health is below threshold in a safe rest."""
+    supply = state.mage_supplies
+    if supply is None or supply.bandage_quantity <= 0:
+        return state
+    ratio = state.player.health / max(1, state.player.max_health)
+    if ratio >= threshold:
+        return state
+    if not (0 <= supply.bandage_bag <= 4 and 1 <= supply.bandage_slot <= 36
+            and supply.bandage_item_id > 0):
+        return state
+    log(f'First aid: bandaging at {ratio:.0%} health '
+        f'(bag {supply.bandage_bag} slot {supply.bandage_slot})')
+    driver.chat(f'/use {supply.bandage_bag} {supply.bandage_slot}')
+    after = fresh(state, 8.0)
+    if after.mage_supplies is None:
+        return state
+    if after.mage_supplies.bandage_quantity < supply.bandage_quantity:
+        log(f'First aid: bandage applied; health {state.player.health}->'
+            f'{after.player.health}')
+        return after
+    log('First aid: bandage use produced no verified count change; not repeating')
+    return after
+
+
+def first_aid_trainer(*, spawns, map_id, origin, radius=FIRST_AID_VISIT_RADIUS,
+                      trainers=FIRST_AID_TRAINERS):
+    """Nearest verified First Aid trainer spawn inside the detour radius."""
+    best = None
+    best_distance = None
+    for candidate in trainers:
+        for spawn in spawns.find(candidate.entry, map_id, 100):
+            distance = origin.distance_to(spawn.position)
+            if distance <= radius and (best_distance is None
+                                       or distance < best_distance):
+                best = candidate._replace(position=spawn.position)
+                best_distance = distance
+    return best
+
+
+def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
+                    set_native_status, report, log,
+                    memory_root=None, clock=time):
+    """Learn First Aid once from a verified trainer; never break questing."""
+    try:
+        state, current = location()
+        if state.player.level < FIRST_AID_MIN_LEVEL:
+            return
+        guid, name = state.player.guid, state.player.name
+        level = state.player.level
+        skill = getattr(getattr(state, 'mage_supplies', None), 'first_aid_skill', 0)
+        memory = load_memory(guid, name, memory_root)
+        if memory is not None:
+            if (memory.known and not memory.skill_observed and skill>1 and
+                    level-memory.level<FIRST_AID_RECHECK_LEVELS):
+                # Legacy audits stored a purchase Boolean instead of the
+                # actual profession skill. Repair once without visiting.
+                memory=FirstAidMemory(True,memory.last_visit,memory.level,skill,True)
+                save_memory(guid,name,memory,memory_root)
+            # An audit stands until the character has gained real levels:
+            # new bandage ranks arrive with skill, which tracks play time.
+            if (memory.known and
+                    level - memory.level < FIRST_AID_RECHECK_LEVELS and
+                    (not skill or skill-memory.skill < 10)):
+                return
+            if clock() - memory.last_visit < FIRST_AID_RETRY_SECONDS:
+                return
+        trainer = first_aid_trainer(spawns=db, map_id=current.map_id,
+                                    origin=current.position)
+        if trainer is None:
+            return
+        distance = current.position.distance_to(trainer.position)
+        automatic = (getattr(args, '_hunt_memory', None) is not None
+                     or getattr(args, '_continuous_training_check', False))
+        if automatic and distance > FIRST_AID_LOCAL_DETOUR_YARDS:
+            report['first_aid_deferred'] = {'trainer': trainer.name, 'distance_yards': round(distance),
+                                            'reason': 'optional town service outside local detour budget'}
+            log(f'First Aid priority: {trainer.name} is {distance:.0f}y away; '
+                'deferred until nearby quest travel reaches town')
+            return
+        set_native_status('train')
+        hud.set(goal=f'Learn First Aid at {trainer.name}',
+                action='Navigating to First Aid trainer')
+        log(f'First Aid visit: {trainer.name} ({trainer.entry}); '
+            f'{distance:.0f}y away; verified realm spawn')
+        services=[]
+
+        def service(result):
+            services.extend(train_available_mage_spells(
+                npc_name=trainer.name, npc_id=trainer.entry, capture=cap,
+                driver=driver, log=log, max_spells=4,
+                name_filter=first_aid_service))
+            return result
+
+        visit_service_npc(npc_name=trainer.name, npc_id=trainer.entry,
+                          pid=pid, capture=cap, driver=driver, nav=nav,
+                          spawns=db, visit=visit_npc,
+                          destination_hint=trainer.position, log=log,
+                          service=service)
+        report['first_aid_services'] = list(services)
+        # A trainer sells the skill as 'Apprentice First Aid'; the old
+        # startswith('first aid') check missed that exact string, so even a
+        # successful skill purchase never set known and the walk repeated.
+        purchased_skill = any('first aid' in str(item).lower() for item in services)
+        # A completed visit is proof for right now: it either bought
+        # something or the refreshed frame offered nothing learnable at the
+        # current skill. At level 5+ an unlearned character is ALWAYS
+        # offered Apprentice First Aid, so a silent frame means the skill
+        # is held; either way the audit stands until FIRST_AID_RECHECK_LEVELS.
+        save_memory(guid, name, FirstAidMemory(True, clock(), level, skill, skill>0),
+                    memory_root)
+        if purchased_skill:
+            log('First Aid skill purchased; linen bandage crafting policy active')
+        elif services:
+            log(f'First Aid trainer purchased: {", ".join(services)}')
+        else:
+            log('First Aid trainer had nothing learnable now; audit recorded, '
+                f'next check in {FIRST_AID_RECHECK_LEVELS} levels')
+    except (OSError, RuntimeError, ValueError, TimeoutError,
+            LiveControlError) as exc:
+        log(f'First Aid visit deferred: {exc}')

@@ -5,9 +5,9 @@ import pytest
 from wotlkbuddy.live.control import (
     LiveControlError, MovementInterrupted, CombatInterrupted,
     TargetInterrupted, SupplyInterrupted)
-from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure
-from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
-from wotlkbuddy.horde.quest_priority import defer_blocked_quest, active_deferrals
+from wotlkbuddy.questing.hunt_routes import recoverable_hunt_failure
+from wotlkbuddy.questing.aggro_recovery import recoverable_aggro_error
+from wotlkbuddy.questing.quest_priority import defer_blocked_quest, active_deferrals
 
 
 @pytest.mark.parametrize('error',[MovementInterrupted,TargetInterrupted])

@@ -1,5 +1,5 @@
-from wotlkbuddy.horde.training_goals import TrainingGoal,save_goal,load_goal
-from wotlkbuddy.horde.encounter import Enemy,assess_encounter
+from wotlkbuddy.questing.training_goals import TrainingGoal,save_goal,load_goal
+from wotlkbuddy.questing.encounter import Enemy,assess_encounter
 from wotlkbuddy.game.types import Vec3
 from types import SimpleNamespace
 

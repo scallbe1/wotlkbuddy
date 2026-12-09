@@ -100,9 +100,9 @@ revision `65e5a9879480cd34eb5b1bede11a63c7256858aa`, directory
 Download those four files at that revision to a directory, then run:
 
 ```sh
-python tools/import_quest_relations.py /path/to/sql --output src/wotlkbuddy/horde/QuestRelations.upstream.tsv
+python tools/import_quest_relations.py /path/to/sql --output src/wotlkbuddy/questing/QuestRelations.upstream.tsv
 python -m pip install -e .
-python tools/import_quest_objectives.py /path/to/sql/quest_template.sql --output src/wotlkbuddy/horde/QuestObjectives.upstream.tsv
+python tools/import_quest_objectives.py /path/to/sql/quest_template.sql --output src/wotlkbuddy/questing/QuestObjectives.upstream.tsv
 ```
 
 The importer reads numeric pairs without executing SQL. Output is sorted and

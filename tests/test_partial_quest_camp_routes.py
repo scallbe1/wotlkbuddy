@@ -2,10 +2,10 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_retry import HuntRouteState, handle_spawn_failure
-from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure
-from wotlkbuddy.horde.hunt_search import search_spawn_candidates
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.hunt_retry import HuntRouteState, handle_spawn_failure
+from wotlkbuddy.questing.hunt_routes import recoverable_hunt_failure
+from wotlkbuddy.questing.hunt_search import search_spawn_candidates
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.live.control import LiveControlError
 
 

@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from wotlkbuddy.horde.interaction import (
+from wotlkbuddy.questing.interaction import (
     KeyboardQuestInput, navigate_with_status)
 from wotlkbuddy.live.capture import capture_monitor
 from wotlkbuddy.live.codec import TelemetryError
@@ -102,9 +102,9 @@ def test_focus_loss_prevents_extra_hud_input():
 def test_controller_uses_real_destination_status_only_during_detour():
     root=Path(__file__).resolve().parents[1]
     code=lambda p:(root/p).read_text(encoding='utf-8')
-    combat=code('src/wotlkbuddy/horde/combat.py')
-    npc=code('src/wotlkbuddy/horde/npc_visit.py')
-    turn=code('src/wotlkbuddy/horde/return_turnin.py')
+    combat=code('src/wotlkbuddy/questing/combat.py')
+    npc=code('src/wotlkbuddy/questing/npc_visit.py')
+    turn=code('src/wotlkbuddy/questing/return_turnin.py')
     def assert_navigation_wrapper(source, kind, target=None, callback_name=None):
         tree = ast.parse(source)
         for call in ast.walk(tree):
@@ -201,11 +201,11 @@ def test_controller_uses_real_destination_status_only_during_detour():
             return
         pytest.fail(f'No navigation status wrapper for {kind}: {target}')
 
-    hunt_navigation=code('src/wotlkbuddy/horde/hunt_navigation.py')
+    hunt_navigation=code('src/wotlkbuddy/questing/hunt_navigation.py')
     assert_navigation_wrapper(hunt_navigation, 'enemies')
     # Follow the production delegation through the session wiring to the
     # service that owns the actual HUD-wrapped Detour call.
-    hunt_session=code('src/wotlkbuddy/horde/hunt_session.py')
+    hunt_session=code('src/wotlkbuddy/questing/hunt_session.py')
     def assert_calls(source, name):
         assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                    and node.func.id == name for node in ast.walk(ast.parse(source)))
@@ -301,7 +301,7 @@ def test_hunt_tactical_context_preserves_scoped_travel_wrapper(kind):
 
 
 def test_patrol_replans_do_not_emit_coordinate_chat():
-    from wotlkbuddy.horde.npc_visit import walk_npc_path,run_patrol_with_status
+    from wotlkbuddy.questing.npc_visit import walk_npc_path,run_patrol_with_status
     from wotlkbuddy.game.types import Vec3
     d=DisplayDriver()
     d.set_navigation_destination=Mock()
@@ -342,7 +342,7 @@ def test_phase_and_goal_are_one_bounded_command():
 
 def test_navigation_distance_coalesces_unchanged_and_small_updates(monkeypatch):
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde import interaction
+    from wotlkbuddy.questing import interaction
     d,_=driver()
     d.chat=Mock()
     clock=[1.]

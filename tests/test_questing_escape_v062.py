@@ -7,10 +7,10 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_navigation import camp_transit_legs
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
-from wotlkbuddy.horde.quest_priority import defer_blocked_quest
-from wotlkbuddy.horde.session_controller import QuestSession
+from wotlkbuddy.questing.hunt_navigation import camp_transit_legs
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.quest_priority import defer_blocked_quest
+from wotlkbuddy.questing.session_controller import QuestSession
 from wotlkbuddy.live.control import LiveControlError
 
 PARTIAL = 'Navmesh route does not reach the quest destination (partial path)'
@@ -106,10 +106,10 @@ def test_unrecoverable_hunt_failure_still_propagates_without_defer():
 
 
 def _controller(monkeypatch, guarded_results):
-    monkeypatch.setattr('wotlkbuddy.horde.session_controller.capture_monitor',
+    monkeypatch.setattr('wotlkbuddy.questing.session_controller.capture_monitor',
                         lambda _m: NS(truncated=False,
                                       player=NS(guid='player-aarr', dead=False)))
-    monkeypatch.setattr('wotlkbuddy.horde.session_controller.WindowsKeyboard',
+    monkeypatch.setattr('wotlkbuddy.questing.session_controller.WindowsKeyboard',
                         lambda: NS(emergency_stop_requested=lambda: False,
                                    wow_is_foreground=lambda: True))
     session = QuestSession(

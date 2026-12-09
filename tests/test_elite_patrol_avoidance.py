@@ -3,9 +3,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import Enemy,PullPlan,assess_encounter
-from wotlkbuddy.horde.elite_avoidance import reject_patrol_corridor,reject_selected_threat
-from wotlkbuddy.horde.threat_scan import _reject_corridor_pack
+from wotlkbuddy.questing.encounter import Enemy,PullPlan,assess_encounter
+from wotlkbuddy.questing.elite_avoidance import reject_patrol_corridor,reject_selected_threat
+from wotlkbuddy.questing.threat_scan import _reject_corridor_pack
 from wotlkbuddy.live.control import LiveControlError
 
 

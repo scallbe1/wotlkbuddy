@@ -35,6 +35,6 @@ py -3.12 -m wotlkbuddy horde-nav-deliver `
   --interact-key f --enable-input --countdown 5 --max-seconds 300
 ```
 
-Use the real paths for the DLL and 32-bit Python from your successful `horde-nav-plan` test. Focus WoW during countdown, supervise, and press Escape to abort. To use the original stop-on-first-wall behavior, add `--no-stuck-recovery`.
+Use the real paths for the DLL and 32-bit Python from your successful `nav-plan` test. Focus WoW during countdown, supervise, and press Escape to abort. To use the original stop-on-first-wall behavior, add `--no-stuck-recovery`.
 
 Recovery is simulated and unit-tested, **not yet proven against this particular wall**. If it stops again, retain the full `World travel` JSON and the printed recovery steps for a more precise terrain fix. Aggro still aborts instead of fighting; combat is a separate missing capability.

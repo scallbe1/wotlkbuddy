@@ -29,7 +29,7 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
         cooldown_ms=spell.cooldown_ms, usable=spell.usable,
         in_range=spell.in_range)
         for spell in snapshot.action_spells)
-    from wotlkbuddy.horde.encounter import neutral_quest_target
+    from wotlkbuddy.questing.encounter import neutral_quest_target
     authorized_neutral=quest_entry is not None and neutral_quest_target(snapshot,(quest_entry,))
     ctx = CombatContext(
         class_token=cls,

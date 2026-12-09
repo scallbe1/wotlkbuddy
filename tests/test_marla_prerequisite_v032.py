@@ -2,11 +2,11 @@
 from dataclasses import replace
 import unittest
 
-from wotlkbuddy.horde.marla_prerequisite import (
+from wotlkbuddy.questing.marla_prerequisite import (
     collect_samuel_remains, REMAINS_ITEM_ID,
     SAMUEL_FIPPS_ENTRY, SAMUEL_REFERENCE_POINT)
-from wotlkbuddy.horde.profile import (
-    HordeProfile,QuestSpec,ObjectiveSpec,OrderStep)
+from wotlkbuddy.questing.profile import (
+    QuestingProfile,QuestSpec,ObjectiveSpec,OrderStep)
 from wotlkbuddy.live.codec import QuestRecord,QuestObjective
 from wotlkbuddy.live.control import LiveControlError
 from test_postquest_v021 import snap
@@ -18,7 +18,7 @@ REAL=QuestRecord(Q,5,False,"Marla's Last Wish",
 
 
 def profile():
-    return HordeProfile(
+    return QuestingProfile(
         'Deathknell','test.xml',
         (QuestSpec(Q,"Marla's Last Wish",(
             ObjectiveSpec('UseObject',178090,1,(),()),)),),

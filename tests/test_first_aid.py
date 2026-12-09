@@ -2,7 +2,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import first_aid
+from wotlkbuddy.questing import first_aid
 from wotlkbuddy.live.control import LiveControlError
 
 

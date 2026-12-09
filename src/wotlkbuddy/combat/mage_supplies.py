@@ -9,7 +9,7 @@ from __future__ import annotations
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
-from wotlkbuddy.horde.first_aid import bandage_if_hurt, craft_all_cloth
+from wotlkbuddy.questing.first_aid import bandage_if_hurt, craft_all_cloth
 
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
@@ -219,7 +219,7 @@ def maintain_mage_supplies(
             'for verified conjuring and eating/drinking')
         return first
 
-    from wotlkbuddy.horde.activity_priority_hud import begin_resource_priority, restore_priority
+    from wotlkbuddy.questing.activity_priority_hud import begin_resource_priority, restore_priority
     previous_priority = begin_resource_priority(driver, first, health_goal, mana_goal, restock, reserve, log)
     session=SupplySession(capture=capture,driver=driver,guid=guid,sleep=sleep,log=log)
     state=first

@@ -5,11 +5,11 @@ from unittest.mock import patch
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.live.world_position import WorldPosition
-from wotlkbuddy.horde.combat import (creature_entry_from_guid, next_kill_objective,
+from wotlkbuddy.questing.combat import (creature_entry_from_guid, next_kill_objective,
                                      hunt_kill_objectives)
-from wotlkbuddy.horde.profile import (HordeProfile, QuestSpec, ObjectiveSpec,
+from wotlkbuddy.questing.profile import (QuestingProfile, QuestSpec, ObjectiveSpec,
                                      OrderStep)
 from wotlkbuddy.live.codec import (ClientTelemetry, CombatTarget, MageBuffState,
                                    PlayerRecord, PlayerResources, QuestRecord,
@@ -17,7 +17,7 @@ from wotlkbuddy.live.codec import (ClientTelemetry, CombatTarget, MageBuffState,
 from wotlkbuddy.live.control import LiveControlError
 
 
-PROFILE = HordeProfile('Undead Starter', 'Tirisfal.xml',
+PROFILE = QuestingProfile('Undead Starter', 'Tirisfal.xml',
     (QuestSpec(364,'The Mindless Ones', (
         ObjectiveSpec('KillMob', 1501, 5, (), (Vec3(1890,1470,88),)),
         ObjectiveSpec('KillMob', 1502, 5, (), (Vec3(1900,1490,88),)),
@@ -191,7 +191,7 @@ class CombatTests(unittest.TestCase):
         def no_target_location(snapshot):
             raise ValueError('No observed target XYZ')
 
-        with patch('wotlkbuddy.horde.combat.nearest_objective_spawns',
+        with patch('wotlkbuddy.questing.combat.nearest_objective_spawns',
                    return_value=locations):
             result = hunt_kill_objectives(
                 profile=PROFILE, quest_id=364, pid=77,
@@ -229,7 +229,7 @@ class CombatTests(unittest.TestCase):
         def position(snapshot):
             return (77, WorldPosition(snapshot.player.guid, 0, 0, 0, 0, 0, 0))
 
-        with patch('wotlkbuddy.horde.combat.nearest_objective_spawns',
+        with patch('wotlkbuddy.questing.combat.nearest_objective_spawns',
                    return_value=(Spawn(1501, 0, 40, 0, 0),
                                  Spawn(1501, 0, 65, 0, 0))):
             with self.assertRaisesRegex(LiveControlError,

@@ -2,8 +2,8 @@ from dataclasses import replace
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import Enemy
-from wotlkbuddy.horde.pull_windows import isolated_window, observe_isolated_pull
+from wotlkbuddy.questing.encounter import Enemy
+from wotlkbuddy.questing.pull_windows import isolated_window, observe_isolated_pull
 from wotlkbuddy.combat.crowd_control import controlled_pack_order
 
 

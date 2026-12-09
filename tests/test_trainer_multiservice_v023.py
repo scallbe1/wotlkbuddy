@@ -3,15 +3,15 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep
-from wotlkbuddy.horde.training import train_available_mage_spells
-from wotlkbuddy.horde.npc_service_turnin import turnin_ready_quests_at_npc
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
+from wotlkbuddy.questing.training import train_available_mage_spells
+from wotlkbuddy.questing.npc_service_turnin import turnin_ready_quests_at_npc
 from wotlkbuddy.live.codec import (
     GossipServiceOption, QuestDialog, QuestRecord, QuestObjective,
     TrainerService, parse_payload, TelemetryError,
 )
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from test_postquest_v021 import Clock, Driver, snap
 
 
@@ -21,7 +21,7 @@ TARGET_GUID = '0xF13000084C000001'
 
 
 def profile(name='Glyphic Scroll', npc_name='Isabella'):
-    return HordeProfile(
+    return QuestingProfile(
         'Any Horde profile', 'test.xml', (), (), (
             OrderStep('turnin', quest_id=3098, name=name,
                       entry=NPC_ENTRY, npc_name=npc_name),

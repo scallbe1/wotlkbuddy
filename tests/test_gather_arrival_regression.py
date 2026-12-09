@@ -2,9 +2,9 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.gameobject_quests import approach_loaded_object, object_probe_range
-from wotlkbuddy.horde.hunt_session import wire_hunt_services
-from wotlkbuddy.horde.combat import next_collect_objective
+from wotlkbuddy.questing.gameobject_quests import approach_loaded_object, object_probe_range
+from wotlkbuddy.questing.hunt_session import wire_hunt_services
+from wotlkbuddy.questing.combat import next_collect_objective
 from test_gameobject_close_range_v033 import Simulated
 from test_marla_prerequisite_v032 import ItemGame, profile, collect_samuel_remains
 

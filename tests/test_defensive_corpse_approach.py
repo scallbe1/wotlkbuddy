@@ -2,7 +2,7 @@
 from dataclasses import replace
 from types import SimpleNamespace as NS
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import encounter_loot
+from wotlkbuddy.questing import encounter_loot
 from test_horde_combat_v019 import snap
 
 GUID='0xF13000078F0040DD'

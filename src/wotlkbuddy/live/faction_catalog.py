@@ -17,7 +17,27 @@ RACE_FACTIONS = {
     'bloodelf': 914, 'draenei': 927,
 }
 HORDE = frozenset({'orc', 'scourge', 'undead', 'tauren', 'troll', 'bloodelf'})
+ALLIANCE_RACES = frozenset({'human', 'dwarf', 'nightelf', 'gnome', 'draenei'})
 PLAYER, ALLIANCE, HORDE_MASK = 1, 2, 4
+
+
+def faction_of(race):
+    """Return 'horde' or 'alliance' for a race name or client race token.
+
+    Unknown or missing races return None: callers decide how to fail closed
+    instead of assuming a faction.
+    """
+    key = (race or '').replace(' ', '').replace('_', '').casefold()
+    if key in HORDE:
+        return 'horde'
+    if key in ALLIANCE_RACES:
+        return 'alliance'
+    return None
+
+
+def character_team(state):
+    """Faction of the live character from its telemetry race token, or None."""
+    return faction_of(getattr(getattr(state, 'resources', None), 'race_token', ''))
 
 
 def dbc_rows(path, fields):

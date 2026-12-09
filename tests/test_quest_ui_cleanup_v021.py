@@ -4,13 +4,13 @@ from types import SimpleNamespace
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.quest_offers import accept_npc_offers
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep
-from wotlkbuddy.horde.npc_visit import visit_npc
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.quest_offers import accept_npc_offers
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
+from wotlkbuddy.questing.npc_visit import visit_npc
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.live.codec import QuestRecord, QuestDialog, AvailableQuestOption
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from test_postquest_v021 import snap, Clock, Driver
 
 
@@ -117,7 +117,7 @@ class QuestUiCleanupTests(unittest.TestCase):
         self.assertEqual(game.dialog, 'none')
         game.npc = 'Novice Elreth'
         game.direct_npcs.add('Novice Elreth')
-        elreth_profile = HordeProfile(
+        elreth_profile = QuestingProfile(
             'Undead starter', 'test.xml', (), (),
             (OrderStep('pickup', quest_id=376, name='The Damned',
                        entry=1661, npc_name='Novice Elreth'),), .2, 2, ())
@@ -137,7 +137,7 @@ class QuestUiCleanupTests(unittest.TestCase):
                 game.direct_npcs.add('Novice Elreth')
                 title = 'Other title' if mismatch == 'wrong-title' else 'The Damned'
                 entry = 999 if mismatch == 'wrong-npc' else 1661
-                profile = HordeProfile(
+                profile = QuestingProfile(
                     'Undead starter', 'test.xml', (), (),
                     (OrderStep('pickup', quest_id=376, name=title,
                                entry=entry, npc_name='Novice Elreth'),),
@@ -253,7 +253,7 @@ def test_arrens_last_direct_offer_returns_without_reopening():
         else:
             game.dialog='none'
     game.driver.on_interact=interact
-    profile=HordeProfile('Undead starter','test.xml',(),(),(
+    profile=QuestingProfile('Undead starter','test.xml',(),(),(
         OrderStep('pickup',quest_id=383,name='Vital Intelligence',entry=1570,npc_name='Executor Arren'),
         OrderStep('turnin',quest_id=383,name='Vital Intelligence',entry=1515,npc_name='Executor Zygand'),
     ),.2,2,())
@@ -275,14 +275,14 @@ def test_silent_npc_after_confirmed_menu_pickups_is_success():
 
 
 def test_repeated_quest_title_resolves_by_confirmed_chain_progress():
-    from wotlkbuddy.horde.quest_offers import matching_direct_offer
+    from wotlkbuddy.questing.quest_offers import matching_direct_offer
     game=Sim()
     game.npc='Apothecary Johaan'
     game.ids=dict(game.ids,**{'Apothecary Johaan':1518})
     game.offers=dict(game.offers,**{'Apothecary Johaan':((367,'A New Plague'),)})
     game.direct_npcs.add(game.npc)
     game.dialog='none'
-    profile=HordeProfile('Undead starter','test.xml',(),(),(
+    profile=QuestingProfile('Undead starter','test.xml',(),(),(
         OrderStep('pickup',quest_id=367,name='A New Plague',entry=1518,npc_name=game.npc),
         OrderStep('turnin',quest_id=367,name='A New Plague',entry=1518,npc_name=game.npc),
         OrderStep('pickup',quest_id=368,name='A New Plague',entry=1518,npc_name=game.npc),
@@ -308,7 +308,7 @@ def test_direct_offer_does_not_reopen_for_unobserved_future_pickup():
         calls.append(True)
         original()
     game.driver.on_interact=interact
-    profile=HordeProfile('Generic','test.xml',(),(),(
+    profile=QuestingProfile('Generic','test.xml',(),(),(
         OrderStep('pickup',quest_id=376,name='The Damned',entry=1661,npc_name=game.npc),
         OrderStep('pickup',quest_id=9999,name='Future offer',entry=1661,npc_name=game.npc),
     ),.2,2,())
@@ -325,7 +325,7 @@ def test_final_visible_profile_menu_offer_does_not_reopen_progress():
         calls.append(True)
         original()
     game.driver.on_interact=interact
-    profile=HordeProfile('Generic','test.xml',(),(),tuple(
+    profile=QuestingProfile('Generic','test.xml',(),(),tuple(
         OrderStep('pickup',quest_id=q,name=t,entry=game.ids[game.npc],npc_name=game.npc)
         for q,t in (*game.offers[game.npc],(9999,'Future offer'))),.2,2,())
     assert game.collect(profile=profile)==(3098,3901)

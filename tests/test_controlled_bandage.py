@@ -4,7 +4,7 @@ from wotlkbuddy.combat.controlled_recovery import recover_controlled
 from wotlkbuddy.combat.crowd_control import LinkedFight,protected_control_target
 from wotlkbuddy.combat.mage_profile import POLYMORPH_RULE
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import Enemy
+from wotlkbuddy.questing.encounter import Enemy
 
 
 BEAR=Enemy('bear',1778,'Bear',Vec3(8,0,0),13,'normal',267)
@@ -93,7 +93,7 @@ def test_bandage_status_decoder():
 
 
 def test_controlled_bandage_commands_pass_real_keyboard_filter():
-    from wotlkbuddy.horde.interaction import KeyboardQuestInput
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
     from unittest.mock import Mock
     import pytest
     keyboard=KeyboardQuestInput.__new__(KeyboardQuestInput)
@@ -114,7 +114,7 @@ def test_controlled_bandage_commands_pass_real_keyboard_filter():
 
 
 def test_controlled_recovery_reaches_keyboard_for_bandage_and_channel_cancel():
-    from wotlkbuddy.horde.interaction import KeyboardQuestInput
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
     from unittest.mock import Mock
     keyboard=KeyboardQuestInput.__new__(KeyboardQuestInput)
     keyboard._tap=Mock()

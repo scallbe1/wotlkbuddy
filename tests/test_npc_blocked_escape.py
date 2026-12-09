@@ -2,9 +2,9 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.npc_escape import escape_path, hazards_changed, retreat_from_blocked_visit
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
-from wotlkbuddy.horde import npc_visit
+from wotlkbuddy.questing.npc_escape import escape_path, hazards_changed, retreat_from_blocked_visit
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing import npc_visit
 
 
 class Mesh:

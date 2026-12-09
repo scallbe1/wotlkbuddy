@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde.quest_metadata import (
+from wotlkbuddy.questing.quest_metadata import (
     QuestCatalog, QuestMetadata, metadata_for,
 )
 
@@ -76,7 +76,7 @@ def test_custom_export_takes_precedence_and_legacy_format_still_works(tmp_path):
 
 
 def test_local_realm_catalog_defers_active_predecessor_and_wrong_class(tmp_path):
-    from wotlkbuddy.horde.quest_metadata import nearby_offer_eligible
+    from wotlkbuddy.questing.quest_metadata import nearby_offer_eligible
     db=NS(path=tmp_path/'CreatureSpawns.db')
     (tmp_path/'QuestMetadata.local.tsv').write_text(
         '101\t1\t5\t0\t0\t0\t100\t0\t2\t0\n'

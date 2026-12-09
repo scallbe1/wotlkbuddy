@@ -6,7 +6,7 @@ from wotlkbuddy.combat.crowd_control import (
     CONTROL_RULES, LinkedFight, control_action, cast_control,
     linked_focus, protected_control_target, fleeing_target, is_caster)
 from wotlkbuddy.combat.mage_hotbar import cleanup_plan
-from wotlkbuddy.horde.encounter import PullPlan
+from wotlkbuddy.questing.encounter import PullPlan
 from wotlkbuddy.live.codec import _parse_combat_target
 
 
@@ -123,7 +123,7 @@ def travel_pair():
 
 def test_turnin_corridor_can_control_pair_without_active_kill_objective():
     from wotlkbuddy.combat.crowd_control import prepare_linked_pull
-    from wotlkbuddy.horde.threat_scan import assess_corridor_pull
+    from wotlkbuddy.questing.threat_scan import assess_corridor_pull
     primary,escort=travel_pair()
     opening=state(primary)
     opening.player.health=opening.player.max_health=162
@@ -165,7 +165,7 @@ def test_control_rejection_explains_ineligible_creature_and_range():
 
 def test_corridor_context_is_restored_after_assessment_error():
     import pytest
-    from wotlkbuddy.horde.threat_scan import assess_corridor_pull
+    from wotlkbuddy.questing.threat_scan import assess_corridor_pull
     driver=NS(assessing_travel_corridor=False)
     def fail(*_):
         assert driver.assessing_travel_corridor is True
@@ -195,7 +195,7 @@ def test_collection_objective_can_use_opening_control():
 
 
 def test_approved_weaker_undead_pair_can_be_fought_without_polymorph():
-    from wotlkbuddy.horde.encounter import assess_linked_pull
+    from wotlkbuddy.questing.encounter import assess_linked_pull
     primary,escort=travel_pair()
     opening=state(primary,creature='Undead')
     opening.player.level=9
@@ -216,7 +216,7 @@ def test_approved_weaker_undead_pair_can_be_fought_without_polymorph():
 
 
 def test_level_ten_commits_to_two_level_six_undead_without_target_cycling():
-    from wotlkbuddy.horde.encounter import assess_encounter, assess_linked_pull
+    from wotlkbuddy.questing.encounter import assess_encounter, assess_linked_pull
     primary, escort = travel_pair()
     primary.entry = escort.entry = 1526
     primary.name = escort.name = 'Ravaged Corpse'
@@ -242,7 +242,7 @@ def test_level_ten_commits_to_two_level_six_undead_without_target_cycling():
 
 
 def test_decisive_weaker_pull_retains_resource_identity_and_encounter_guards():
-    from wotlkbuddy.horde.encounter import decisive_weaker_pull
+    from wotlkbuddy.questing.encounter import decisive_weaker_pull
     primary, escort = travel_pair()
     primary.level = escort.level = 6
     opening = state(primary, creature='Undead')
@@ -272,7 +272,7 @@ def test_a_known_caster_is_controlled_instead_of_traded_blows_with():
     pair counted as a clearly weaker pack, and the bot traded blows with a
     caster at full mana.  Knowing the cast is what opens the control path.
     """
-    from wotlkbuddy.horde.encounter import assess_encounter, assess_linked_pull
+    from wotlkbuddy.questing.encounter import assess_encounter, assess_linked_pull
     from wotlkbuddy.game.types import Vec3
     primary,escort=travel_pair()
     primary.entry,primary.level,primary.health=1522,8,143
@@ -293,7 +293,7 @@ def test_a_known_caster_is_controlled_instead_of_traded_blows_with():
 
 
 def test_descriptor_only_escort_needs_extra_level_advantage_and_known_primary():
-    from wotlkbuddy.horde.encounter import decisive_weaker_pull
+    from wotlkbuddy.questing.encounter import decisive_weaker_pull
     primary,escort=travel_pair()
     primary.level,escort.level=8,7
     primary.health,escort.health=143,137
@@ -332,7 +332,7 @@ def friar_pack():
 
 
 def test_arriving_escort_prefers_the_healer_within_the_arrival_window():
-    from wotlkbuddy.horde.encounter import arriving_escort
+    from wotlkbuddy.questing.encounter import arriving_escort
     from wotlkbuddy.game.types import Vec3
     primary,friar=friar_pack()
     zealot=NS(guid='z',entry=1537,name='Scarlet Zealot',level=10,
@@ -344,7 +344,7 @@ def test_arriving_escort_prefers_the_healer_within_the_arrival_window():
 
 
 def test_sheep_first_pull_controls_the_arriving_healer_before_damage():
-    from wotlkbuddy.horde.encounter import PullPlan, sheep_first_pull
+    from wotlkbuddy.questing.encounter import PullPlan, sheep_first_pull
     primary,friar=friar_pack()
     opening=state(primary)
     opening.player.level=10
@@ -369,7 +369,7 @@ def test_sheep_first_pull_controls_the_arriving_healer_before_damage():
 
 
 def test_healer_pair_never_falls_back_to_isolated_damage_when_sheep_fails():
-    from wotlkbuddy.horde.encounter import PullPlan, sheep_first_pull
+    from wotlkbuddy.questing.encounter import PullPlan, sheep_first_pull
     primary,friar=friar_pack()
     opening=state(primary)
     opening.player.level=10
@@ -390,7 +390,7 @@ def test_healer_pair_never_falls_back_to_isolated_damage_when_sheep_fails():
 
 
 def test_healer_pair_is_resource_gated_at_low_mana_without_touching_target():
-    from wotlkbuddy.horde.encounter import PullPlan, sheep_first_pull
+    from wotlkbuddy.questing.encounter import PullPlan, sheep_first_pull
     primary,friar=friar_pack()
     opening=state(primary)
     opening.player.health=opening.player.max_health=162
@@ -407,7 +407,7 @@ def test_healer_pair_is_resource_gated_at_low_mana_without_touching_target():
 
 def test_healer_selected_first_changes_to_verified_dps_and_continues_corridor():
     from time import monotonic
-    from wotlkbuddy.horde.threat_scan import assessed_damage_target
+    from wotlkbuddy.questing.threat_scan import assessed_damage_target
     from wotlkbuddy.combat.mage_tactics import healer_pair
     primary,friar=friar_pack()
     assert healer_pair((friar,primary))==(primary,friar)
@@ -426,8 +426,8 @@ def test_healer_selected_first_changes_to_verified_dps_and_continues_corridor():
 def test_quest_healer_uses_shared_dps_opener_without_assuming_credit(monkeypatch):
     from time import monotonic
     from unittest.mock import Mock
-    from wotlkbuddy.horde.hunt_engagement import controlled_quest_escort
-    from wotlkbuddy.horde import threat_scan
+    from wotlkbuddy.questing.hunt_engagement import controlled_quest_escort
+    from wotlkbuddy.questing import threat_scan
     primary,friar=friar_pack()
     opening=full_state(primary)
     opening.combat_target.fireball_in_range=True
@@ -450,7 +450,7 @@ def test_quest_healer_uses_shared_dps_opener_without_assuming_credit(monkeypatch
 def melrache_strength_fixture():
     """Exact primary plus descriptor-only bodyguards from run 20261204-050329."""
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde.encounter import Enemy, assess_encounter
+    from wotlkbuddy.questing.encounter import Enemy, assess_encounter
     primary=Enemy('captain',1665,'Captain Melrache',Vec3(25.3,0,0),12,'normal',247)
     guards=(Enemy('guard1',1660,'Scarlet Bodyguard',Vec3(26,2,0),8,'unknown',156),
             Enemy('guard2',1660,'Scarlet Bodyguard',Vec3(26,-2,0),8,'unknown',156))
@@ -466,7 +466,7 @@ def melrache_strength_fixture():
 
 
 def test_required_weaker_melee_trio_engages_without_mandatory_sheep():
-    from wotlkbuddy.horde.encounter import assess_linked_pull
+    from wotlkbuddy.questing.encounter import assess_linked_pull
     opening,primary,plan=melrache_strength_fixture()
     assert plan.allowed
     def unexpected(*_):
@@ -481,7 +481,7 @@ def test_required_weaker_melee_trio_engages_without_mandatory_sheep():
 
 def test_decisive_melee_trio_requires_strength_role_identity_and_resources():
     from dataclasses import replace
-    from wotlkbuddy.horde.encounter import decisive_weaker_pull
+    from wotlkbuddy.questing.encounter import decisive_weaker_pull
     opening,primary,plan=melrache_strength_fixture()
     driver=NS()
     def approved(candidate=plan,entries=(1665,)):
@@ -504,7 +504,7 @@ def test_decisive_melee_trio_requires_strength_role_identity_and_resources():
 
 
 def test_undead_same_template_escort_does_not_trigger_sheep_first():
-    from wotlkbuddy.horde.encounter import sheep_first_pull
+    from wotlkbuddy.questing.encounter import sheep_first_pull
     primary,escort=travel_pair()
     escort.entry=primary.entry
     opening=full_state(primary,creature='Undead')

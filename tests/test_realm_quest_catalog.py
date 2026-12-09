@@ -1,8 +1,8 @@
 from types import SimpleNamespace as NS
 import pytest
 
-from wotlkbuddy.horde.quest_metadata import metadata_for, catalog_giver_matches, nearby_offer_eligible
-from wotlkbuddy.horde.realm_quest_catalog import load_realm_catalog
+from wotlkbuddy.questing.quest_metadata import metadata_for, catalog_giver_matches, nearby_offer_eligible
+from wotlkbuddy.questing.realm_quest_catalog import load_realm_catalog
 
 
 def fixture(tmp_path,*,count=3):

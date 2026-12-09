@@ -1,9 +1,9 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import Enemy
-from wotlkbuddy.horde.objective_clearance import objective_pair_budget,objective_clearance_scope
-from wotlkbuddy.horde.threat_scan import entrance_scan_scope,weaker_corridor,corridor_pack_gate
+from wotlkbuddy.questing.encounter import Enemy
+from wotlkbuddy.questing.objective_clearance import objective_pair_budget,objective_clearance_scope
+from wotlkbuddy.questing.threat_scan import entrance_scan_scope,weaker_corridor,corridor_pack_gate
 
 
 def enemy(guid,x,level=11,classification='unknown'):

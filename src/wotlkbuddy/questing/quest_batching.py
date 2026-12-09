@@ -1,0 +1,262 @@
+"""Conservative geographic batching of independently eligible active quests."""
+from math import inf
+from time import monotonic
+from wotlkbuddy.questing.merchant import next_ready_profile_turnin
+from wotlkbuddy.questing.quest_priority import quest_ranker, active_deferrals
+
+LOCAL_OBJECTIVE_YARDS=120.
+REMOTE_RECEIVER_YARDS=350.
+MAX_PENDING_REWARDS=4
+
+
+def receiver_distance(profile,quest_id,origin):
+    steps=[s for s in profile.steps if s.kind=='turnin' and s.supported
+           and s.quest_id==quest_id and s.entry>0 and s.npc_name]
+    if len(steps)!=1 or steps[0].world_position is None:
+        return inf
+    return origin.distance_to(steps[0].world_position)
+
+
+def nearest_ready(profile,state,current,*,excluded=()):
+    # Unknown receiver locations preserve legacy XML precedence instead
+    # of assuming the NPC is distant or safe to skip.
+    return next_ready_profile_turnin(profile,state,excluded=excluded,rank=lambda q:
+        -1. if receiver_distance(profile,q.quest_id,current.position)==inf
+        else receiver_distance(profile,q.quest_id,current.position))
+
+
+def objective_distance(profile,candidate,current,state):
+    """Estimate locality, never bind an item to a journal row by position.
+
+    A multi-item collection selector may return a provisional first item until
+    the executor resolves GetItemInfo names. In that case consider other
+    source-backed items with an unfinished matching count as possible goals.
+    Actual item selection and combat remain subject to the existing name checks.
+    """
+    step=profile.steps[candidate.profile_step-1]
+    definition=next((q for q in profile.quests if q.quest_id==candidate.quest_id),None)
+    if definition is None:
+        return inf
+    if hasattr(candidate,'sources') and not candidate.sources:
+        return inf
+    entries={step.entry}
+    if hasattr(candidate,'sources') and step.objective_type=='CollectItem':
+        from wotlkbuddy.questing.combat import objective_progress
+        quest=next(q for q in state.quests if q.quest_id==candidate.quest_id)
+        pending=[q for q in quest.objectives if not q.done and q.kind.lower()=='item']
+        counts={p[1] for q in pending if (p:=objective_progress(q.description)) is not None}
+        # A positively name-bound selected item has a known destination.
+        tracked_id=getattr(state,'tracked_item_id',None)
+        tracked_name=getattr(state,'tracked_item_name',None)
+        selected_bound=(tracked_id==step.entry and tracked_name and any(
+            q.description.rpartition(':')[0].strip().casefold()==tracked_name.strip().casefold()
+            for q in pending))
+        if not selected_bound:
+            for spec in definition.objectives:
+                if (spec.kind!='CollectItem' or spec.count not in counts
+                        or not any(src.kind=='mob' for src in spec.sources)):
+                    continue
+                if spec.entry==tracked_id and tracked_name and not any(
+                        q.description.rpartition(':')[0].strip().casefold()==tracked_name.strip().casefold()
+                        for q in pending):
+                    continue
+                entries.add(spec.entry)
+    points=[p for spec in definition.objectives
+            if spec.kind==step.objective_type and spec.entry in entries
+            for p in spec.hotspots]
+    return min((current.position.distance_to(p) for p in points),default=inf)
+
+
+def batching_allowed(args,state):
+    return (getattr(args,'_continuous_training_check',False)
+            and args.only=='objectives' and len(state.quests)<23
+            and sum(q.complete for q in state.quests)<MAX_PENDING_REWARDS
+            and state.resources is not None and state.resources.free_bag_slots>2)
+
+
+def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
+    """Select a nearby actionable objective before a known remote receiver."""
+    if not batching_allowed(args,state):
+        return None
+    ready=ready or nearest_ready(profile,state,current)
+    if ready is None:
+        return None
+    distance=receiver_distance(profile,ready.quest_id,current.position)
+    if not REMOTE_RECEIVER_YARDS<=distance<inf:
+        return None
+    from wotlkbuddy.questing.session_objectives import select_objective
+    base=quest_ranker(profile,state,current)
+    deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
+    levels={q.quest_id:q.level for q in state.quests}
+    local_radius = 800. if distance > 1500. else LOCAL_OBJECTIVE_YARDS
+    def local(candidate):
+        return (candidate.quest_id not in deferred
+                and 0<levels.get(candidate.quest_id,0)<=state.player.level
+                and objective_distance(profile,candidate,current,state)<=local_radius)
+    def rank(candidate):
+        return (not local(candidate),*base(candidate))
+    messages=[]
+    diagnostics={'decision_log':messages.append} if decision_log is not None else {}
+    plan=select_objective(args,profile,state,current,rank_override=rank,**diagnostics)
+    candidate=plan[1]
+    if candidate is None or not local(candidate):
+        return None
+    if decision_log is not None:
+        decision_log(f'Quest decision: local objective before completed quest {ready.quest_id} '
+                     f'receiver {distance:.1f}y away')
+        for message in messages:
+            decision_log(message)
+    return plan
+
+
+def resume_ready_delivery(args,profile,state,*,log):
+    """Retain a progressing receiver across cycle boundaries, not across owners."""
+    memory=getattr(args,'_delivery_resume',None)
+    if not isinstance(memory,dict):
+        return None
+    owner=state.player.guid
+    qid=memory.get(owner)
+    if qid is None:
+        return None
+    if qid in active_delivery_deferrals(args,state):
+        memory.pop(owner,None)
+        return None
+    quest=next_ready_profile_turnin(profile,state,
+        excluded=tuple(q.quest_id for q in state.quests if q.quest_id!=qid))
+    if quest is None:
+        memory.pop(owner,None)
+        return None
+    log(f'Quest {qid}: resuming progressing delivery to original receiver before other quest work')
+    return quest
+
+
+def choose_ready_turnin(args,profile,state,current,*,log):
+    if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
+        return next_ready_profile_turnin(profile,state)
+    from wotlkbuddy.questing.death_hazards import risky_receivers
+    risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)
+    resumed=resume_ready_delivery(args,profile,state,log=log)
+    if resumed is not None and resumed.quest_id not in risky:
+        return resumed
+    excluded=set(active_delivery_deferrals(args,state))|risky
+    if risky:
+        log(f'Geographic death backoff: temporarily avoiding receivers {sorted(risky)}')
+    ready=nearest_ready(profile,state,current,excluded=excluded)
+    if ready is not None:
+        plan=local_batch_plan(args,profile,state,current,ready=ready)
+        if plan is not None:
+            candidate=plan[1]
+            log(f'Geographic quest batch: postponing {ready.title!r} receiver '
+                f'{receiver_distance(profile,ready.quest_id,current.position):.1f}y away; '
+                f'local quest {candidate.title!r}, nearest possible objective '
+                f'{objective_distance(profile,candidate,current,state):.1f}y away')
+            return None
+    if ready is not None:
+        distance=receiver_distance(profile,ready.quest_id,current.position)
+        log(f'Quest decision: completed quest {ready.title!r} ({ready.quest_id}); '
+            f'nearest eligible ready receiver (unknown receiver retains XML order), '
+            f'estimated distance {distance:.1f}y; no eligible local batching override')
+    return ready
+
+
+def postpone_completed_objective(args,profile,location,quest_id,report,log):
+    if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
+        return False
+    state,current=location()
+    if not any(q.quest_id==quest_id and q.complete for q in state.quests):
+        return False
+    plan=local_batch_plan(args,profile,state,current)
+    if plan is None:
+        return False
+    distance=receiver_distance(profile,quest_id,current.position)
+    if not REMOTE_RECEIVER_YARDS<=distance<inf:
+        return False
+    report['deferred_turnin']={'quest_id':quest_id,'next_local_quest_id':plan[1].quest_id}
+    log(f'Geographic quest batch: quest {quest_id} complete; keeping reward pending '
+        f'while finishing local quest {plan[1].quest_id}')
+    return True
+
+
+def active_delivery_deferrals(args,state,*,now=monotonic):
+    memory=getattr(args,'_delivery_deferrals',None)
+    if not isinstance(memory,dict):
+        return ()
+    owner=state.player.guid
+    ready={q.quest_id for q in state.quests}
+    active=[]
+    for key,expires in list(memory.items()):
+        if key[0]!=owner:
+            continue
+        if key[1] not in ready or expires<=now():
+            memory.pop(key,None)
+        else:
+            active.append(key[1])
+    return tuple(active)
+
+
+def receiver_route_is_blocked(exc):
+    """A delivery route that cannot be walked now, as opposed to one that only
+    needs resources first.  A resource-gated corridor refusal is the second: the
+    driver recovers water in place and re-approaches, so parking the reward was
+    what turned a drinkable pause into a walk away from the Dalaran crate camp
+    (run 20261209-132051: refusal +20m18.6s, abandonment +20m18.8s, drink
+    +20m33.2s)."""
+    from wotlkbuddy.live.control import TaskInterrupted
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
+    from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
+    if 'resource-gated corridor pack' in str(exc).lower():
+        return False
+    return (isinstance(exc, (TaskInterrupted, EncounterRouteUnavailable, NpcTargetUnavailable))
+            or recoverable_hunt_failure(exc))
+
+
+def deliver_with_deferral(args,deliver,**kwargs):
+    """Defer a failed reward journey, never discard its completed journal entry."""
+    from wotlkbuddy.live.control import LiveControlError
+    from wotlkbuddy.questing.return_turnin import DeliverySliceExpired
+    from wotlkbuddy.questing.delivery_readiness import active_receiver_candidate
+    resume=getattr(args,'_delivery_resume',None)
+    memory=getattr(args,'_delivery_deferrals',None)
+    if not isinstance(memory,dict):
+        return deliver(**kwargs)
+    initial=kwargs['capture']()
+    owner=initial.player.guid
+    qid=kwargs['quest_id']
+    try:
+        result=deliver(**kwargs)
+        if isinstance(resume,dict) and resume.get(owner)==qid:
+            resume.pop(owner,None)
+        return result
+    except DeliverySliceExpired:
+        state=kwargs['capture']()
+        driver=kwargs['driver']
+        if (not state.truncated and state.player.guid==owner and not state.player.dead
+                and not state.player.in_combat and not driver.emergency_stop_requested()
+                and driver.wow_is_foreground()
+                and active_receiver_candidate(kwargs['profile'],state,qid)):
+            memory.pop((owner,qid),None)
+            if isinstance(resume,dict):
+                resume[owner]=qid
+            kwargs['log'](f'Quest {qid}: delivery yielded with progress; retaining original receiver')
+        raise
+    except LiveControlError as exc:
+        if isinstance(resume,dict) and resume.get(owner)==qid:
+            resume.pop(owner,None)
+        blocked=receiver_route_is_blocked(exc)
+        driver=kwargs['driver']
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise
+        state=kwargs['capture']()
+        qid=kwargs['quest_id']
+        if (not state.truncated and state.player.guid==initial.player.guid and
+                (any(q.quest_id==qid and q.complete for q in state.quests)
+                 or (kwargs.get('profile') is not None and
+                     active_receiver_candidate(kwargs['profile'],state,qid)))):
+            if state.player.dead:
+                memory[(owner,qid)]=monotonic()+600.
+                kwargs['log'](f'Quest {qid}: verified death during delivery; preserving reward and trying other work for 600s')
+            elif blocked:
+                memory[(owner,qid)]=monotonic()+120.
+                kwargs['log'](f'Quest {qid}: receiver route blocked; preserving reward and trying other work for 120s')
+        raise
+

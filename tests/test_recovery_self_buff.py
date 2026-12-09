@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
-from wotlkbuddy.horde.recovery_rest import restore_self_buff
+from wotlkbuddy.questing.recovery_rest import restore_self_buff
 
 def state(seq, active=False, combat=False):
     return NS(sequence=seq,truncated=False,

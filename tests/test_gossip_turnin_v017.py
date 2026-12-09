@@ -4,8 +4,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from wotlkbuddy.horde.turnin import turnin_profile_quest
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.turnin import turnin_profile_quest
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.codec import QuestDialog, QuestMenuOption, TelemetryError, parse_payload
 from wotlkbuddy.live.capture import decode_bgra_frame, find_origin
 from test_horde_quest_turnin import Game, PROFILE

@@ -271,7 +271,7 @@ def resolve_lua_corpse(state, position, *, nav, log=lambda _:None, supervise=lam
         raise CorpseFloorAmbiguous(map_id,x,y)
     if candidates:
         point,path=candidates[0]
-        from wotlkbuddy.horde.resurrection_site import in_reclaim_ring
+        from wotlkbuddy.questing.resurrection_site import in_reclaim_ring
         for i,step in enumerate(path):
             if in_reclaim_ring(step,point):
                 return ResolvedCorpse(map_id,point.x,point.y,point.z,approaches=(path[:i+1],))

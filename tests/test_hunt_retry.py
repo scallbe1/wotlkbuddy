@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_retry import HuntRouteState, handle_spawn_failure, select_spawn_goal
+from wotlkbuddy.questing.hunt_retry import HuntRouteState, handle_spawn_failure, select_spawn_goal
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -92,13 +92,13 @@ def test_combat_during_failed_route_is_resolved_without_excluding_objective():
 
 
 def test_off_axis_combat_is_recoverable_at_session_boundary():
-    from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
+    from wotlkbuddy.questing.aggro_recovery import recoverable_aggro_error
     assert recoverable_aggro_error(LiveControlError('Combat began during off-axis navigation; refusing alternate routing'))
     assert not recoverable_aggro_error(LiveControlError('Cannot verify map/PID after interrupted navigation'))
 
 
 def test_loot_displacement_preserves_required_spawn_and_collision_budget():
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     routes=HuntRouteState(recently_visited={(1,2,3):1},navigation_mismatches=1)
     args=failure_context(routes=routes)
     with pytest.raises(EncounterRouteUnavailable,match='refreshing same objective'):
@@ -134,7 +134,7 @@ def test_navigation_preflight_aggro_already_ended_does_not_blacklist_spawn():
 
 
 def test_navigation_preflight_error_can_recover_at_session_boundary():
-    from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
+    from wotlkbuddy.questing.aggro_recovery import recoverable_aggro_error
     assert recoverable_aggro_error(LiveControlError(
         'Combat or death present; navigation is not a combat routine'))
     assert not recoverable_aggro_error(LiveControlError(
@@ -142,7 +142,7 @@ def test_navigation_preflight_error_can_recover_at_session_boundary():
 
 
 def test_exhausted_staging_search_follows_actual_detour(monkeypatch):
-    from wotlkbuddy.horde import hunt_retry
+    from wotlkbuddy.questing import hunt_retry
     state=NS(player=NS(in_combat=False))
     world=NS(map_id=0,position=Vec3(0,0,0))
     goal=Vec3(60,0,0)
@@ -162,7 +162,7 @@ def test_exhausted_staging_search_follows_actual_detour(monkeypatch):
 
 
 def test_aggro_interrupts_alternate_search_before_movement(monkeypatch):
-    from wotlkbuddy.horde import hunt_retry
+    from wotlkbuddy.questing import hunt_retry
     fighting=NS(player=NS(in_combat=True))
     world=NS(map_id=0,position=Vec3(0,0,0))
     def search(*args,guard,**kwargs):
@@ -179,7 +179,7 @@ def test_aggro_interrupts_alternate_search_before_movement(monkeypatch):
 
 
 def test_exhausted_wall_recovery_retries_another_spawn_then_defers():
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     args=failure_context()
     error=LiveControlError('Navigation stopped: Backtracked but fresh Detour route unavailable: Fresh route returns to blocked corridor or snaps away from actual position')
     handle_spawn_failure(error,**args)
@@ -192,8 +192,8 @@ def test_exhausted_wall_recovery_retries_another_spawn_then_defers():
 
 
 def test_remote_camp_bypass_uses_local_prefix_not_distant_goal(monkeypatch):
-    from wotlkbuddy.horde import hunt_retry
-    from wotlkbuddy.horde import hunt_routes
+    from wotlkbuddy.questing import hunt_retry
+    from wotlkbuddy.questing import hunt_routes
     start=Vec3(2800,1000,100)
     target=Vec3(3075,-529,100)
     state=NS(player=NS(in_combat=False))

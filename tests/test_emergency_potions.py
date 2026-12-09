@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.combat.consumables import emergency_heal, ready_healing_potion
-from wotlkbuddy.horde.merchant import safe_sale_candidates
+from wotlkbuddy.questing.merchant import safe_sale_candidates
 from wotlkbuddy.live.codec import MerchantItem
 
 

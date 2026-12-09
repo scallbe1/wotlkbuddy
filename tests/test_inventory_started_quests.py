@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 from wotlkbuddy.live.codec import parse_item_quest_starter, TelemetryError
-from wotlkbuddy.horde.item_quests import accept_item_quests
+from wotlkbuddy.questing.item_quests import accept_item_quests
 import pytest
 
 def test_item_starter_record():

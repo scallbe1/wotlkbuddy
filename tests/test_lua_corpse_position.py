@@ -133,7 +133,7 @@ def test_projection_beyond_bound_reports_distant_marker():
 
 
 def test_resolver_retains_exact_reclaim_route_for_navigation():
-    from wotlkbuddy.horde.death_recovery import choose_corpse_approach
+    from wotlkbuddy.questing.death_recovery import choose_corpse_approach
     from wotlkbuddy.live.lua_corpse_position import ResolvedCorpse
     from math import atan2,cos,sin
     state,pos,body=setup_marker()
@@ -162,7 +162,7 @@ def test_resolver_retains_exact_reclaim_route_for_navigation():
 
 
 def test_reclaim_route_from_stale_start_is_not_reused():
-    from wotlkbuddy.horde.death_recovery import choose_corpse_approach
+    from wotlkbuddy.questing.death_recovery import choose_corpse_approach
     state,pos,body=setup_marker()
     old=Vec3(pos.x+20,pos.y,pos.z)
     nav=Mock()
@@ -174,7 +174,7 @@ def test_reclaim_route_from_stale_start_is_not_reused():
 
 
 def test_long_connected_corpse_route_is_retained_instead_of_ghost_exploration():
-    from wotlkbuddy.horde.death_recovery import choose_corpse_approach
+    from wotlkbuddy.questing.death_recovery import choose_corpse_approach
     state,pos,body=setup_marker()
     # Marker is close in XY, but the connected mesh makes a long detour.
     corner=Vec3(pos.x+450,pos.y,pos.z)

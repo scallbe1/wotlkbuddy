@@ -37,7 +37,7 @@ panels, and completed-quest history independently.
 ## Prerequisites
 
 1. A 3.3.5a client with the telemetry addon installed; confirm
-   `horde-world-position --countdown 5` returns matching GUID/world XYZ.
+   `world-position --countdown 5` returns matching GUID/world XYZ.
 2. The external x86 **Navigation.dll** with a sibling **`mmaps/`** directory
    containing the matching terrain `.mmap` and `.mmtile` data. Likon69's
    CopilotBuddy prebuilt runtime states it includes these; they are **not**
@@ -66,7 +66,7 @@ C:\\Python312-32\\python.exe
 First validate the **read-only** live player-to-Sarvis path (no movement):
 
 ```powershell
-py -3.12 -m wotlkbuddy horde-nav-plan `
+py -3.12 -m wotlkbuddy nav-plan `
   --profiles-root "$HOME\Questing-profiles" `
   --race Undead --level 1 --quest-id 363 --map-id 0 `
   --live-player --countdown 5 `

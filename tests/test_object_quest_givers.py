@@ -8,9 +8,9 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import local_offers
-from wotlkbuddy.horde.npc_catalog import profile_object_givers
-from wotlkbuddy.horde.profile import load_horde_profile
+from wotlkbuddy.questing import local_offers
+from wotlkbuddy.questing.npc_catalog import profile_object_givers
+from wotlkbuddy.questing.profile import load_questing_profile
 from wotlkbuddy.live.control import LiveControlError
 
 POSTER = Vec3(2285.97, 288.693, 35.18)
@@ -46,7 +46,7 @@ def test_profile_parses_object_giver_type(tmp_path=None):
                     GiverId="14595" X="1" Y="2" Z="3"/>
           </QuestOrder>
         </HBProfile>''', encoding='utf-8')
-        profile = load_horde_profile(path)
+        profile = load_questing_profile(path)
         pickups = [s for s in profile.steps if s.kind == 'pickup']
         by_id = {s.quest_id: s for s in pickups}
         assert by_id[398].giver_type == 'object'
@@ -125,7 +125,7 @@ CALVIN = Vec3(2126.65, 1305.98, 53.99)
 
 
 def _continuous(monkeypatch, *, givers, offer, recovery_memory):
-    from wotlkbuddy.horde import missed_quests
+    from wotlkbuddy.questing import missed_quests
     state = _telemetry()
     where = NS(position=Vec3(2240., 240., 34.), map_id=0)
     visits, logs = [], []
@@ -185,7 +185,7 @@ def test_continuous_recovery_skipped_without_memory(monkeypatch):
 
 
 def test_resolve_spawn_object_giver_uses_step_position():
-    from wotlkbuddy.horde.npc_visit import resolve_npc_spawn
+    from wotlkbuddy.questing.npc_visit import resolve_npc_spawn
     world = NS(map_id=0, position=Vec3(2240., 240., 34.))
     dest = resolve_npc_spawn(None, world, 711, 'Wanted!', 240, POSTER,
                              object_giver=True)
@@ -195,7 +195,7 @@ def test_resolve_spawn_object_giver_uses_step_position():
 def test_recovery_offers_include_object_steps_without_spawn_db():
     # A poster pickup must reach catch-up using the step's own coordinates;
     # an empty spawn DB must not exclude it.
-    from wotlkbuddy.horde.missed_quests import recovery_offers
+    from wotlkbuddy.questing.missed_quests import recovery_offers
     profile = _profile([_poster_step()])
     state = _telemetry(quests=())
     current = NS(position=Vec3(2240., 240., 34.), map_id=0)
@@ -217,7 +217,7 @@ def test_object_visit_error_defers_without_killing_run(monkeypatch):
 
 
 def test_object_interact_opens_dialog_and_reports_telemetry():
-    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    from wotlkbuddy.questing.npc_visit import open_object_giver_dialog
     none_state = NS(truncated=False, dialog=NS(kind='none'),
                     player=NS(target_name='', target_guid=''))
     opened = NS(truncated=False, dialog=NS(kind='quest'), player=NS())
@@ -237,7 +237,7 @@ def test_object_interact_opens_dialog_and_reports_telemetry():
 
 
 def test_object_interact_gives_up_honestly_after_two_attempts():
-    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    from wotlkbuddy.questing.npc_visit import open_object_giver_dialog
     none_state = NS(truncated=False, dialog=NS(kind='none'),
                     player=NS(target_name='Rat', target_guid='0xF130000000000001'))
     interacts = []
@@ -254,7 +254,7 @@ def test_object_interact_gives_up_honestly_after_two_attempts():
 
 
 def test_object_interact_sweep_opens_dialog_after_direct_miss():
-    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    from wotlkbuddy.questing.npc_visit import open_object_giver_dialog
     none_state = NS(truncated=False, dialog=NS(kind='none'),
                     player=NS(target_name='', target_guid=''))
     opened = NS(truncated=False, dialog=NS(kind='quest'), player=NS())
@@ -274,7 +274,7 @@ def test_object_interact_sweep_opens_dialog_after_direct_miss():
 
 
 def test_object_cursor_click_opens_dialog_after_verified_hover():
-    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    from wotlkbuddy.questing.npc_visit import open_object_giver_dialog
     none_state = NS(truncated=False, dialog=NS(kind='none'),
                     mouse_world_name='', player=NS(target_name='',
                                                    target_guid=''))
@@ -306,7 +306,7 @@ def test_object_cursor_click_opens_dialog_after_verified_hover():
 
 
 def test_object_cursor_click_requires_two_consecutive_hovers():
-    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    from wotlkbuddy.questing.npc_visit import open_object_giver_dialog
     none_state = NS(truncated=False, dialog=NS(kind='none'),
                     mouse_world_name='', player=NS(target_name='',
                                                    target_guid=''))
@@ -336,7 +336,7 @@ def test_object_cursor_click_requires_two_consecutive_hovers():
 
 
 def test_accept_guard_trusts_object_targets_by_guid_series():
-    from wotlkbuddy.horde.quest_offers import accept_npc_offers
+    from wotlkbuddy.questing.quest_offers import accept_npc_offers
     import pytest
     # 3.3.5 telemetry cannot see a game-object target at all; object mode
     # must reach the dialog check with no target instead of failing identity.
@@ -356,7 +356,7 @@ def test_accept_guard_trusts_object_targets_by_guid_series():
 def test_object_detail_panel_counts_as_opened_dialog():
     # A single-offer poster opens QuestFrameDetailPanel directly, with no
     # gossip frame; 'detail' IS the opened dialog and must not be dismissed.
-    from wotlkbuddy.horde.npc_visit import open_object_giver_dialog
+    from wotlkbuddy.questing.npc_visit import open_object_giver_dialog
     none_state = NS(truncated=False, dialog=NS(kind='none'),
                     mouse_world_name='', player=NS(target_name='',
                                                    target_guid=''))
@@ -416,7 +416,7 @@ def test_object_detail_accepts_without_unit_target(monkeypatch):
     # player has no unit target, and the profile alone must authorize the
     # single AcceptQuest() for quest 398.
     from itertools import count
-    from wotlkbuddy.horde.quest_offers import accept_npc_offers
+    from wotlkbuddy.questing.quest_offers import accept_npc_offers
     detail = NS(kind='detail', quest_id=398, title='Wanted: Maggot Eye')
     journal_entry = NS(quest_id=398, title='Wanted: Maggot Eye')
     frames = [
@@ -442,7 +442,7 @@ def test_object_detail_accepts_without_unit_target(monkeypatch):
 
 
 def test_creature_detail_still_requires_target_identity():
-    from wotlkbuddy.horde.quest_offers import matching_direct_offer
+    from wotlkbuddy.questing.quest_offers import matching_direct_offer
     creature_step = NS(kind='pickup', giver_type='npc', supported=True,
                        entry=5759, npc_name='Nurse Neela', quest_id=100,
                        conditions=(), world_position=None,

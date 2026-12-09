@@ -1,7 +1,7 @@
 from dataclasses import replace
 import pytest
 from test_mage_sustain_threat_v041 import FakeSupplies
-from wotlkbuddy.horde.sustain import (maintain_mage_supplies,recover_after_encounter,
+from wotlkbuddy.questing.sustain import (maintain_mage_supplies,recover_after_encounter,
     SupplyCombatInterrupted)
 from wotlkbuddy.live.control import LiveControlError
 

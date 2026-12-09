@@ -119,12 +119,12 @@ new Python tests for each subsystem before connecting it to the live client.
 
 ## Retired milestone commands (2026-12)
 
-`horde-progress` now covers pickup, travel, combat and turn-in for any profile
+`run` now covers pickup, travel, combat and turn-in for any profile
 quest, using world XYZ and the navmesh. The early per-milestone commands it
 replaced were removed: the zone-map steering experiments (`live-probe`,
 `live-burst`, `live-heading`, `live-waypoint`, `live-route`, `live-record`,
 `route-from-trail`, `live-follow`) and the single-quest attended runs
 (`horde-quest-pickup`, `horde-next`, `horde-return-turnin`, `horde-quest-363`,
 `horde-nav-deliver`). The `*_V0x` milestone documents remain as history and
-may still mention them. The read-only diagnostics `horde-mage-plan` and
-`horde-nav-plan` are kept.
+may still mention them. The read-only diagnostics `mage-plan` and
+`nav-plan` are kept.

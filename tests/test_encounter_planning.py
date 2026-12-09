@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import Enemy,assess_encounter
+from wotlkbuddy.questing.encounter import Enemy,assess_encounter
 
 def mob(g,x,level=5,kind='normal',entry=1506):
     return Enemy(g,entry,g,Vec3(x,0,0),level,kind,75)
@@ -28,7 +28,7 @@ def test_single_quest_enemy_separate_from_other_pack():
 
 
 def test_level_eleven_approves_observed_five_seven_seven_pack():
-    from wotlkbuddy.horde.encounter import assess_linked_pull, weaker_pack_budget, Enemy
+    from wotlkbuddy.questing.encounter import assess_linked_pull, weaker_pack_budget, Enemy
     from types import SimpleNamespace as NS
     p=NS(level=11,health=192,max_health=192,dead=False,in_combat=False,target_guid='a')
     r=NS(mana=520,max_mana=520)
@@ -45,7 +45,7 @@ def test_level_eleven_approves_observed_five_seven_seven_pack():
 
 
 def test_weak_corridor_budget_rejects_elites_unknown_levels_and_large_groups():
-    from wotlkbuddy.horde.encounter import weaker_pack_budget
+    from wotlkbuddy.questing.encounter import weaker_pack_budget
     from dataclasses import replace
     p=SimpleNamespace(level=11,health=192,max_health=192)
     r=SimpleNamespace(mana=520,max_mana=520)
@@ -59,7 +59,7 @@ def test_weak_corridor_budget_rejects_elites_unknown_levels_and_large_groups():
 
 
 def test_weak_corridor_acquisition_failure_does_not_force_detour(monkeypatch):
-    from wotlkbuddy.horde import threat_scan
+    from wotlkbuddy.questing import threat_scan
     from wotlkbuddy.live.control import LiveControlError
     state=object()
     def fail(*a,**k):
@@ -78,7 +78,7 @@ def test_an_unselectable_caster_pack_holds_instead_of_becoming_a_pull(monkeypatc
     # advance that followed them.  Nothing controls a caster without a
     # selection, so the first failure costs a replan; the second one cannot
     # stop travel forever.
-    from wotlkbuddy.horde import threat_scan
+    from wotlkbuddy.questing import threat_scan
     from wotlkbuddy.live.control import LiveControlError, TargetInterrupted
     import pytest
     state = object()
@@ -102,7 +102,7 @@ def test_an_unselectable_caster_pack_holds_instead_of_becoming_a_pull(monkeypatc
 
 
 def test_weaker_pack_behind_geometry_can_advance_only_with_accounted_units():
-    from wotlkbuddy.horde.threat_scan import weaker_corridor
+    from wotlkbuddy.questing.threat_scan import weaker_corridor
     state=SimpleNamespace(player=SimpleNamespace(level=11,health=192,max_health=192),
                           resources=SimpleNamespace(mana=520,max_mana=520))
     enemies=(mob('a',12),mob('b',22))
@@ -121,7 +121,7 @@ def test_weaker_pack_behind_geometry_can_advance_only_with_accounted_units():
 
 def test_neutral_duskbat_is_authorized_only_for_active_quest_source():
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde.encounter import survey_pull
+    from wotlkbuddy.questing.encounter import survey_pull
     guid='0xF130000611000601'
     p=NS(guid='player',target_guid=guid,target_name='Greater Duskbat',level=11,
          health=192,max_health=192,in_combat=False)
@@ -144,7 +144,7 @@ def test_neutral_duskbat_is_authorized_only_for_active_quest_source():
 
 def test_neutral_objective_still_assesses_nearby_hostile_pack():
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde.encounter import survey_pull
+    from wotlkbuddy.questing.encounter import survey_pull
     guid='0xF130000611000601'
     p=NS(guid='player',target_guid=guid,target_name='Greater Duskbat',level=11,
          health=192,max_health=192,in_combat=False)
@@ -178,7 +178,7 @@ def test_neutral_quest_rotation_requires_exact_source_permission():
 
 def test_manageable_equal_level_pair_approved_but_risky_pair_rejected():
     from dataclasses import replace
-    from wotlkbuddy.horde.encounter import manageable_pair
+    from wotlkbuddy.questing.encounter import manageable_pair
     p=SimpleNamespace(level=11,health=192,max_health=192)
     r=SimpleNamespace(mana=450,max_mana=520)
     a=replace(mob('a',20,level=11),health=140)
@@ -193,7 +193,7 @@ def test_manageable_equal_level_pair_approved_but_risky_pair_rejected():
 
 def test_single_potential_hostile_can_be_approached_with_defense_armed():
     from dataclasses import replace
-    from wotlkbuddy.horde.threat_scan import weaker_corridor
+    from wotlkbuddy.questing.threat_scan import weaker_corridor
     p=SimpleNamespace(level=11,health=192,max_health=192)
     r=SimpleNamespace(mana=490,max_mana=520)
     state=SimpleNamespace(player=p,resources=r)
@@ -204,7 +204,7 @@ def test_single_potential_hostile_can_be_approached_with_defense_armed():
 
 
 def test_target_acquisition_failure_alone_does_not_remember_pack():
-    from wotlkbuddy.horde.threat_scan import acquire_travel_target
+    from wotlkbuddy.questing.threat_scan import acquire_travel_target
     state=SimpleNamespace(player=SimpleNamespace(target_guid='',in_combat=False))
     driver=SimpleNamespace(dangerous_hunt_positions=[])
     awareness=SimpleNamespace(acquire=lambda *a:state)
@@ -222,7 +222,7 @@ def test_target_acquisition_failure_alone_does_not_remember_pack():
 
 
 def test_close_objective_preserves_existing_manageable_trio_budget():
-    from wotlkbuddy.horde.threat_scan import weaker_corridor
+    from wotlkbuddy.questing.threat_scan import weaker_corridor
     state=SimpleNamespace(player=SimpleNamespace(level=14,health=237,max_health=237,
                                                 dead=False,in_combat=False),
                           resources=SimpleNamespace(mana=640,max_mana=673))

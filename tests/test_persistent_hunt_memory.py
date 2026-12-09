@@ -1,8 +1,8 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_terrain import HuntTerrain, attach_hunt_memory, retreat_candidates
-from wotlkbuddy.horde.hunt_routes import remember_pack
+from wotlkbuddy.questing.hunt_terrain import HuntTerrain, attach_hunt_memory, retreat_candidates
+from wotlkbuddy.questing.hunt_routes import remember_pack
 
 
 def test_phase_drivers_share_character_history_but_not_other_characters():
@@ -54,7 +54,7 @@ def test_retreat_uses_fallback_when_no_history_exists():
 
 
 def test_rejected_group_memory_survives_phase_not_map_or_character():
-    from wotlkbuddy.horde.rejected_encounters import remember_rejection,recent_rejection
+    from wotlkbuddy.questing.rejected_encounters import remember_rejection,recent_rejection
     memory={}
     first,second,other=NS(),NS(),NS()
     attach_hunt_memory(first,'A',memory)
@@ -73,7 +73,7 @@ def test_rejected_group_memory_survives_phase_not_map_or_character():
 
 
 def test_resource_only_rejection_is_not_persistent():
-    from wotlkbuddy.horde.rejected_encounters import remember_rejection
+    from wotlkbuddy.questing.rejected_encounters import remember_rejection
     driver=NS(rejected_encounters={})
     plan=NS(allowed=False,enemies=(NS(),NS()),reason='health or mana too low for a fresh pull')
     remember_rejection(driver,NS(map_id=1),plan,10.)

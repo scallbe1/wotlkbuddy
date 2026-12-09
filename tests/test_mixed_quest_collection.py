@@ -2,9 +2,9 @@
 from dataclasses import replace
 import pytest
 
-from wotlkbuddy.horde.active_objectives import next_active_collect_quest
-from wotlkbuddy.horde.combat import next_collect_objective
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep, QuestSpec, ObjectiveSpec, Source
+from wotlkbuddy.questing.active_objectives import next_active_collect_quest
+from wotlkbuddy.questing.combat import next_collect_objective
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep, QuestSpec, ObjectiveSpec, Source
 from wotlkbuddy.live.codec import QuestRecord, QuestObjective
 from wotlkbuddy.live.control import LiveControlError
 from test_horde_combat_v019 import snap as base_snap
@@ -20,7 +20,7 @@ def graverobbers():
     steps=tuple(OrderStep('objective',quest_id=358,name='Graverobbers',
                           entry=o.entry,objective_type=o.kind,count=o.count)
                 for o in specs)
-    profile=HordeProfile('Tirisfal','XML',(QuestSpec(358,'Graverobbers',specs),),
+    profile=QuestingProfile('Tirisfal','XML',(QuestSpec(358,'Graverobbers',specs),),
                          (),steps,.2,2,())
     quest=QuestRecord(358,8,False,'Graverobbers',(
         QuestObjective(1,True,'monster','Rot Hide Graverobber slain: 8/8'),
@@ -64,7 +64,7 @@ def test_missing_vendor_item_still_rejected():
 
 
 def test_collection_before_object_stage_and_handoff():
-    from wotlkbuddy.horde.gameobject_quests import next_active_gameobject_quest
+    from wotlkbuddy.questing.gameobject_quests import next_active_gameobject_quest
     from wotlkbuddy.game.types import Vec3
     profile,state=graverobbers()
     item=profile.quests[0].objectives[-1]

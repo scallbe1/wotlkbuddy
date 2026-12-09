@@ -39,3 +39,40 @@ def test_new_and_previously_small_functions_cannot_exceed_limit():
 def test_duplicate_definition_cannot_hide_larger_span():
     source = "def f():\n    x = 1\n    return x\ndef f():\n    pass\n"
     assert inventory("module.py", source) == {"module.py:f": 3}
+
+
+carry_renames = CHECKER["carry_renames"]
+oversized_bodies = CHECKER["oversized_bodies"]
+
+
+def big_function(name, extra=0, word="step"):
+    lines = [f"    {word}_{i} = {i}" for i in range(limit + extra)]
+    return f"def {name}():\n" + "\n".join(lines) + "\n"
+
+
+def test_moved_file_keeps_its_allowance_but_still_cannot_grow():
+    old = big_function("run")
+    before = inventory("old/mod.py", old)
+    bodies = oversized_bodies("old/mod.py", old)
+    for extra, allowed in ((0, True), (1, False)):
+        new = big_function("run", extra)
+        after = inventory("new/mod.py", new)
+        carried = carry_renames(before, bodies, after, oversized_bodies("new/mod.py", new),
+                                {"old/mod.py": "new/mod.py"})
+        assert (not violations(carried, after)) is allowed
+
+
+def test_renamed_function_with_same_body_keeps_its_allowance():
+    old, new = big_function("horde_run"), big_function("run")
+    before, after = inventory("m.py", old), inventory("m.py", new)
+    carried = carry_renames(before, oversized_bodies("m.py", old),
+                            after, oversized_bodies("m.py", new), {})
+    assert not violations(carried, after)
+
+
+def test_unrelated_new_function_does_not_inherit_removed_debt():
+    old, new = big_function("old_run"), big_function("other", word="different")
+    before, after = inventory("m.py", old), inventory("m.py", new)
+    carried = carry_renames(before, oversized_bodies("m.py", old),
+                            after, oversized_bodies("m.py", new), {})
+    assert violations(carried, after)

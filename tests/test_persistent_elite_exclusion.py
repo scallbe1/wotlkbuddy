@@ -1,10 +1,10 @@
 from types import SimpleNamespace as NS
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.elite_avoidance import (
+from wotlkbuddy.questing.elite_avoidance import (
     remember_patrol,remembered_patrols,patrol_path_clear,reject_patrol_corridor)
-from wotlkbuddy.horde.hunt_routes import detour_around_encounters
-from wotlkbuddy.horde.threat_scan import reject_unsafe_corridor
+from wotlkbuddy.questing.hunt_routes import detour_around_encounters
+from wotlkbuddy.questing.threat_scan import reject_unsafe_corridor
 from wotlkbuddy.live.control import LiveControlError
 
 

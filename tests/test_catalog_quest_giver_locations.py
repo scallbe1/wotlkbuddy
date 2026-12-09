@@ -2,9 +2,9 @@ from dataclasses import replace
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.missed_quests import recovery_offers
-from wotlkbuddy.horde.npc_catalog import nearby_profile_quest_givers, quest_giver_position
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep
+from wotlkbuddy.questing.missed_quests import recovery_offers
+from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers, quest_giver_position
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
 
 
 def setup(tmp_path, relation='900001\tcreature\tstarter\t900002\n'):
@@ -12,7 +12,7 @@ def setup(tmp_path, relation='900001\tcreature\tstarter\t900002\n'):
     (tmp_path / 'QuestMetadata.local.tsv').write_text(
         '900001\t1\t5\t0\t0\t0\t0\t0\t2\n', encoding='utf8')
     step = OrderStep('pickup', 900001, 'Synthetic', 900002, npc_name='Known profile giver')
-    profile = HordeProfile('Synthetic', 'profile.xml', (), (), (step,), .2, 2, ())
+    profile = QuestingProfile('Synthetic', 'profile.xml', (), (), (step,), .2, 2, ())
     state = NS(truncated=False, player=NS(guid='player', level=10, dead=False, in_combat=False),
                resources=NS(race_token='Scourge', class_token='MAGE'), quests=(), quest_completions=())
     current = NS(map_id=1, position=Vec3(0, 0, 0))

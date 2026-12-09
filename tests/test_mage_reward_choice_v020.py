@@ -2,9 +2,9 @@
 from dataclasses import replace
 import unittest
 
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep
-from wotlkbuddy.horde.turnin import select_mage_reward, select_vendor_reward, turnin_profile_quest
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
+from wotlkbuddy.questing.turnin import select_mage_reward, select_vendor_reward, turnin_profile_quest
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.codec import (
     QuestRecord, QuestRewardChoice, QuestDialog,
     TelemetryError, parse_payload,
@@ -14,7 +14,7 @@ from test_horde_quest_turnin import Game
 
 GLOVES = QuestRewardChoice(1, 'Flax Gloves', True, 'INVTYPE_HAND', 5, 3275)
 CLOAK = QuestRewardChoice(2, 'Battered Cloak', True, 'INVTYPE_CLOAK', 5, 11847)
-PROFILE = HordeProfile('Tirisfal', 'test.xml', (), (), (
+PROFILE = QuestingProfile('Tirisfal', 'test.xml', (), (), (
     OrderStep('turnin', quest_id=364, name='The Mindless Ones',
               entry=1569, npc_name='Shadow Priest Sarvis'),
 ), .2, 2, ())

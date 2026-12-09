@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_routes import detour_around_encounters
-from wotlkbuddy.horde.route_diagnostics import planning_status
+from wotlkbuddy.questing.hunt_routes import detour_around_encounters
+from wotlkbuddy.questing.route_diagnostics import planning_status
 
 
 def test_direct_route_logs_planning_without_changing_route():

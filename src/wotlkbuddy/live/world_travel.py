@@ -19,6 +19,7 @@ from wotlkbuddy.live.travel_activity import TravelInput
 from wotlkbuddy.live.control import (KeyboardDriver, LiveControlError, TaskInterrupted, MovementInterrupted, TurnInterrupted, TargetInterrupted)
 from wotlkbuddy.live.world_position import WorldPosition
 from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
+from wotlkbuddy.live.faction_catalog import faction_of
 
 
 # Same-process calibration applies only to a verified character/map and
@@ -235,8 +236,8 @@ def follow_world_path(
     guid = player.guid
     if not guid or first.truncated or first.resources is None or \
             first.resources.class_token.upper() != 'MAGE' or \
-            first.resources.race_token.lower() not in ('scourge', 'undead', 'orc', 'troll', 'bloodelf'):
-        raise LiveControlError('Live Horde Mage telemetry required before world navigation')
+            faction_of(first.resources.race_token) is None:
+        raise LiveControlError('Live Mage telemetry required before world navigation')
     if expected_quest_id is not None and not any(
             q.quest_id == expected_quest_id for q in first.quests):
         raise LiveControlError(f'Quest {expected_quest_id} not active; refusing to navigate')

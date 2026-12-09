@@ -12,12 +12,12 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
-from wotlkbuddy.horde.encounter import Enemy, PullPlan
-from wotlkbuddy.horde.hunt_retry import HuntRouteState, handle_spawn_failure
-from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
-from wotlkbuddy.horde.sustain import recover_after_encounter
-from wotlkbuddy.horde.threat_scan import scan_and_clear_hostiles
+from wotlkbuddy.questing.encounter import Enemy, PullPlan
+from wotlkbuddy.questing.hunt_retry import HuntRouteState, handle_spawn_failure
+from wotlkbuddy.questing.hunt_routes import recoverable_hunt_failure
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.sustain import recover_after_encounter
+from wotlkbuddy.questing.threat_scan import scan_and_clear_hostiles
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition
 from wotlkbuddy.game.types import Vec3

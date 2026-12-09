@@ -3,15 +3,15 @@ from argparse import Namespace
 from types import SimpleNamespace as NS
 from pathlib import Path
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import load_horde_profile
-from wotlkbuddy.horde.quest_batching import choose_ready_turnin, local_batch_plan
+from wotlkbuddy.questing.profile import load_questing_profile
+from wotlkbuddy.questing.quest_batching import choose_ready_turnin, local_batch_plan
 from wotlkbuddy.live.codec import QuestRecord,QuestObjective
 from test_postquest_v021 import snap
 
 
 def fixture():
     root=Path(__file__).resolve().parents[1]
-    profile=load_horde_profile(root/'src/wotlkbuddy/profiles/Horde/Starter/Tirisfal-Glades-1-12.xml')
+    profile=load_questing_profile(root/'src/wotlkbuddy/profiles/Horde/Starter/Tirisfal-Glades-1-12.xml')
     base=snap()
     family=QuestRecord(354,11,False,'Deaths in the Family',(
         QuestObjective(1,True,'item',"Nissa's Remains: 1/1"),QuestObjective(2,True,'item',"Gregor's Remains: 1/1"),
@@ -31,7 +31,7 @@ def test_agamand_mills_finishes_thurman_before_remote_letter():
     # Item names are not yet resolved: the collection selector proposes
     # the first item for tracking, not an authorized combat target.
     assert objective.item_id==2828
-    from wotlkbuddy.horde.quest_batching import objective_distance
+    from wotlkbuddy.questing.quest_batching import objective_distance
     assert objective_distance(profile,objective,current,state)<40
     # Name binding for completed items is still handled by the executor.
     # The planner must not infer item identity from journal row ordering.
@@ -40,7 +40,7 @@ def test_agamand_mills_finishes_thurman_before_remote_letter():
 
 def test_no_batch_when_local_quest_deferred_or_journal_near_capacity():
     from time import monotonic
-    from wotlkbuddy.horde.quest_priority import quest_progress
+    from wotlkbuddy.questing.quest_priority import quest_progress
     profile,state,current,args=fixture()
     args._quest_deferrals={(state.player.guid,354):(monotonic()+120,11,quest_progress(state.quests[0]))}
     assert choose_ready_turnin(args,profile,state,current,log=lambda _:None).quest_id==361
@@ -68,8 +68,8 @@ def test_completed_local_batch_report_continues_without_offer_phase():
 
 def test_progressing_delivery_yield_retains_receiver_and_bypasses_local_batch():
     import pytest
-    from wotlkbuddy.horde.quest_batching import deliver_with_deferral
-    from wotlkbuddy.horde.return_turnin import DeliverySliceExpired
+    from wotlkbuddy.questing.quest_batching import deliver_with_deferral
+    from wotlkbuddy.questing.return_turnin import DeliverySliceExpired
     profile,state,current,args=fixture()
     state=replace(state,player=replace(state.player,dead=False,in_combat=False))
     args._delivery_deferrals={}
@@ -93,8 +93,8 @@ def test_progressing_delivery_yield_retains_receiver_and_bypasses_local_batch():
 
 def test_genuine_delivery_obstruction_clears_resume_and_keeps_deferral():
     import pytest
-    from wotlkbuddy.horde.quest_batching import deliver_with_deferral
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.quest_batching import deliver_with_deferral
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     profile,state,current,args=fixture()
     state=replace(state,player=replace(state.player,dead=False,in_combat=False))
     args._delivery_deferrals={}

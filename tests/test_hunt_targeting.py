@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_targeting import acquire_hunt_target
+from wotlkbuddy.questing.hunt_targeting import acquire_hunt_target
 
 
 def snapshot(guid='', entry=123, *, combat=False, attackable=True, dead=False):
@@ -112,7 +112,7 @@ def test_ramp_target_requires_connected_walkable_route(connected):
 
 @pytest.mark.parametrize('height',[9.,-9.])
 def test_complete_ramp_route_not_rejected_by_sidestep_raycast_limit(height):
-    from wotlkbuddy.horde.hunt_height_staging import target_height_reachable
+    from wotlkbuddy.questing.hunt_height_staging import target_height_reachable
     origin=Vec3(0,0,0)
     target=Vec3(25,0,height)
     nav=Mock()

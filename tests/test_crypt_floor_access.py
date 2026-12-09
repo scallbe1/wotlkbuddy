@@ -3,8 +3,8 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import camp_access
-from wotlkbuddy.horde.hunt_retry import HuntRouteState
+from wotlkbuddy.questing import camp_access
+from wotlkbuddy.questing.hunt_retry import HuntRouteState
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -67,7 +67,7 @@ def test_interruption_after_measured_descent_reobserves_without_retreat(monkeypa
 
 
 def test_entrance_does_not_reuse_empty_suffix_after_partial_floor_stage(monkeypatch):
-    from wotlkbuddy.horde.entrance_model import EntranceMemory,choose_route
+    from wotlkbuddy.questing.entrance_model import EntranceMemory,choose_route
     where=NS(map_id=0,position=START)
     memory=EntranceMemory(0,1658,'boss',SPAWN,pending_path=(START,))
     # The live query yields a partial route and no alternative complete route.

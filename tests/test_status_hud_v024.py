@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from wotlkbuddy.live.status_hud import (
     GoalActionHUD, action_from_progress, _clean)
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 
 
 class GoalActionHudTests(unittest.TestCase):

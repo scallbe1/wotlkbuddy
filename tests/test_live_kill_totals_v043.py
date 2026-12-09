@@ -5,15 +5,15 @@ source profile supplies 8+5; the mob entries are still 1504 and 1505.
 import unittest
 
 from test_postquest_v021 import snap
-from wotlkbuddy.horde.active_objectives import next_active_kill_quest
-from wotlkbuddy.horde.combat import next_kill_objective, objective_progress
-from wotlkbuddy.horde.profile import (
-    HordeProfile, ObjectiveSpec, OrderStep, QuestSpec)
+from wotlkbuddy.questing.active_objectives import next_active_kill_quest
+from wotlkbuddy.questing.combat import next_kill_objective, objective_progress
+from wotlkbuddy.questing.profile import (
+    QuestingProfile, ObjectiveSpec, OrderStep, QuestSpec)
 from wotlkbuddy.live.codec import QuestObjective, QuestRecord
 
 
 def night_web_profile(*, second_entry=1505):
-    return HordeProfile(
+    return QuestingProfile(
         'Undead starter', 'Tirisfal.xml',
         (QuestSpec(380, "Night Web's Hollow", (
             ObjectiveSpec('KillMob', 1504, 8, (), ()),

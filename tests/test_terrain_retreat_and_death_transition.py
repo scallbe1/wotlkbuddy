@@ -3,9 +3,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.death_recovery import wait_death_transition
-from wotlkbuddy.horde.hunt_terrain import HuntTerrain
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.death_recovery import wait_death_transition
+from wotlkbuddy.questing.hunt_terrain import HuntTerrain
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.codec import TelemetryError
 
 

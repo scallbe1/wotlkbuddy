@@ -2,8 +2,8 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import hunt_retry
-from wotlkbuddy.horde.encounter import Enemy, PullPlan
+from wotlkbuddy.questing import hunt_retry
+from wotlkbuddy.questing.encounter import Enemy, PullPlan
 from wotlkbuddy.combat.crowd_control import verified_uncontrolled_pair
 
 

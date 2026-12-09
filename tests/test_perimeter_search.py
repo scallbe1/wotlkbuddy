@@ -2,7 +2,7 @@ from math import atan2
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.perimeter_search import PerimeterSearch, perimeter_reposition
+from wotlkbuddy.questing.perimeter_search import PerimeterSearch, perimeter_reposition
 
 
 class HouseMesh:
@@ -20,7 +20,7 @@ class HouseMesh:
 
 
 def test_consecutive_sectors_find_doorway_from_south(monkeypatch):
-    from wotlkbuddy.horde import perimeter_search
+    from wotlkbuddy.questing import perimeter_search
     monkeypatch.setattr(perimeter_search,'firing_perch_risky',lambda *_:False)
     nav=HouseMesh()
     target=Vec3(0,0,0)
@@ -41,7 +41,7 @@ def test_consecutive_sectors_find_doorway_from_south(monkeypatch):
 
 
 def test_blocked_side_reverses_and_does_not_repeat_visited_sector(monkeypatch):
-    from wotlkbuddy.horde import perimeter_search
+    from wotlkbuddy.questing import perimeter_search
     monkeypatch.setattr(perimeter_search,'firing_perch_risky',lambda *_:False)
     class Mesh(HouseMesh):
         def nearest_point(self, map_id, point):
@@ -56,7 +56,7 @@ def test_blocked_side_reverses_and_does_not_repeat_visited_sector(monkeypatch):
 
 
 def test_perimeter_walk_reacquires_target_after_corridor_guard_clear(monkeypatch):
-    from wotlkbuddy.horde import perimeter_search
+    from wotlkbuddy.questing import perimeter_search
     monkeypatch.setattr(perimeter_search,'firing_perch_risky',lambda *_:False)
     origin=Vec3(0,-24,0)
     current=[origin]
@@ -85,7 +85,7 @@ def test_perimeter_walk_reacquires_target_after_corridor_guard_clear(monkeypatch
 
 
 def test_live_perimeter_prefers_collision_route_and_preserves_guard_clear(monkeypatch):
-    from wotlkbuddy.horde import perimeter_search as perimeter
+    from wotlkbuddy.questing import perimeter_search as perimeter
     origin=Vec3(0,-24,0)
     target=Vec3(0,0,0)
     point=Vec3(12,0,0)
@@ -124,7 +124,7 @@ def test_live_perimeter_prefers_collision_route_and_preserves_guard_clear(monkey
 
 
 def test_exhausted_static_search_is_not_repeated_without_movement(monkeypatch):
-    from wotlkbuddy.horde import perimeter_search as perimeter
+    from wotlkbuddy.questing import perimeter_search as perimeter
     target=Vec3(0,0,0)
     origin=Vec3(0,-24,0)
     where=NS(map_id=0,position=origin)

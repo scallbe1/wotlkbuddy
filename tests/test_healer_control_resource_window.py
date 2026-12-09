@@ -7,7 +7,7 @@ from wotlkbuddy.combat.crowd_control import (
 from wotlkbuddy.combat.control_rest import (
     rest_with_controlled_healer, finish_controlled_healer)
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import Enemy
+from wotlkbuddy.questing.encounter import Enemy
 
 FRIAR=Enemy('friar',1538,'Scarlet Friar',Vec3(20,0,0),10,'normal',186)
 FRIAR2=Enemy('friar2',1538,'Scarlet Friar',Vec3(21,0,0),10,'normal',186)

@@ -2,7 +2,7 @@ from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.taxi_network import TaxiNetwork,TaxiNode,TaxiEdge
-from wotlkbuddy.horde.transport_choices import travel_choices,choose_transport
+from wotlkbuddy.questing.transport_choices import travel_choices,choose_transport
 
 
 def test_flight_wins_when_available_and_hearth_can_win():

@@ -2,14 +2,14 @@
 from dataclasses import replace
 import unittest
 
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep
-from wotlkbuddy.horde.turnin import turnin_profile_quest
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
+from wotlkbuddy.questing.turnin import turnin_profile_quest
 from wotlkbuddy.live.codec import (PlayerRecord, PlayerResources, ClientTelemetry,
                                    QuestRecord, QuestDialog, QuestObjective,
                                    TelemetryError, parse_payload)
 from wotlkbuddy.live.control import LiveControlError
 
-PROFILE = HordeProfile('Tirisfal', 'Horde/Tirisfal.xml', (), (),
+PROFILE = QuestingProfile('Tirisfal', 'Horde/Tirisfal.xml', (), (),
     (OrderStep('pickup', quest_id=363, name='Rude Awakening', entry=1568,
                npc_name='Undertaker Mordo'),
      OrderStep('turnin', quest_id=363, name='Rude Awakening', entry=1569,

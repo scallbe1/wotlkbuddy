@@ -60,7 +60,7 @@ This update changes both Python and WoW addon telemetry. After merging:
     py -3.12 -m pip install -e ".[live,dev]"
     py -3.12 -m wotlkbuddy install-addon --wow-dir "C:\Games\world of warcraft 3.3.5a hd"
 
-In WoW: /reload. Run the existing `horde-progress --only objectives`
+In WoW: /reload. Run the existing `run --only objectives`
 command or replace the mode with `--only turnin` to test just the
 vendor/ready-reward recovery. Keep the nav DLL, x86 Python, spawn DB
 and profile root arguments. This is an attended one-quest workflow;

@@ -131,12 +131,12 @@ class WorldPositionTests(unittest.TestCase):
     def test_cli_help_diagnostic_no_input_and_nav_plan_flag(self):
         out = StringIO()
         with redirect_stdout(out), self.assertRaises(SystemExit) as cm:
-            main(['horde-world-position', '--help'])
+            main(['world-position', '--help'])
         self.assertEqual(cm.exception.code, 0)
         self.assertIn('--pid', out.getvalue())
         out = StringIO()
         with redirect_stdout(out), self.assertRaises(SystemExit) as cm:
-            main(['horde-nav-plan', '--help'])
+            main(['nav-plan', '--help'])
         self.assertEqual(cm.exception.code, 0)
         self.assertIn('--live-player', out.getvalue())
         with patch('wotlkbuddy.live.capture.capture_monitor', return_value=snapshot()), \
@@ -144,7 +144,7 @@ class WorldPositionTests(unittest.TestCase):
                    return_value=(77, observe_world_position(FakeMemory(), expected_guid=snapshot().player.guid))):
             out = StringIO()
             with redirect_stdout(out):
-                self.assertEqual(main(['horde-world-position', '--countdown', '0']), 0)
+                self.assertEqual(main(['world-position', '--countdown', '0']), 0)
             self.assertIn('"status": "WORLD_XYZ_OBSERVED_READ_ONLY"', out.getvalue())
             self.assertIn('"guid_matched": true', out.getvalue())
             self.assertIn('"ready_to_walk": false', out.getvalue())
@@ -159,10 +159,10 @@ class LiveNavPlanTests(unittest.TestCase):
         from pathlib import Path
         import sqlite3
         from contextlib import closing
-        from wotlkbuddy.horde.profile import HordeProfile, OrderStep
+        from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
         from wotlkbuddy.live.world_position import WorldPosition
 
-        profile = HordeProfile('Tirisfal', 'UndeadStarter.xml', (), (), (
+        profile = QuestingProfile('Tirisfal', 'UndeadStarter.xml', (), (), (
             OrderStep('pickup', quest_id=363, name='Rude Awakening', entry=1568,
                       npc_name='Undertaker Mordo', world_position=Vec3(1671.89,1678.29,120.802)),
             OrderStep('turnin', quest_id=363, name='Rude Awakening', entry=1569,
@@ -186,14 +186,14 @@ class LiveNavPlanTests(unittest.TestCase):
                 conn.execute('INSERT INTO spawns VALUES (1568,0,1671.89,1678.29,120.802)')
                 conn.execute('INSERT INTO spawns VALUES (1569,0,1843.32,1639.9,97.8113)')
             world=WorldPosition(snapshot().player.guid,0,1693.5,1663.25,122.75,1.1,2)
-            with patch('wotlkbuddy.horde.profile.select_profile_from_loader',return_value=dbpath), \
-                 patch('wotlkbuddy.horde.profile.load_horde_profile',return_value=profile), \
+            with patch('wotlkbuddy.questing.profile.select_profile_from_loader',return_value=dbpath), \
+                 patch('wotlkbuddy.questing.profile.load_questing_profile',return_value=profile), \
                  patch('wotlkbuddy.live.capture.capture_monitor',return_value=snapshot()), \
                  patch('wotlkbuddy.live.world_position.verified_live_position',return_value=(77,world)), \
                  patch('wotlkbuddy.navigation.proxy.NavigationProxy',return_value=nav):
                 out=StringIO()
                 with redirect_stdout(out):
-                    self.assertEqual(main(['horde-nav-plan','--profiles-root',tmp,
+                    self.assertEqual(main(['nav-plan','--profiles-root',tmp,
                                      '--spawns-db',str(dbpath),'--level','1','--quest-id','363',
                                      '--map-id','0','--live-player','--countdown','0',
                                      '--nav-dll',str(dbpath),'--python32','python32.exe']),0)

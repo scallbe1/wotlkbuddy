@@ -6,9 +6,9 @@ import unittest
 from unittest import mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.gameobject_quests import (
+from wotlkbuddy.questing.gameobject_quests import (
     next_active_gameobject_quest, execute_gameobject_quest)
-from wotlkbuddy.horde.profile import load_horde_profile
+from wotlkbuddy.questing.profile import load_questing_profile
 from wotlkbuddy.live.codec import (
     QuestRecord, QuestObjective)
 from wotlkbuddy.live.control import LiveControlError
@@ -55,7 +55,7 @@ def profile():
               <Objective QuestId="6395" QuestName="Marla's Last Wish"
                          Type="UseObject" ObjectId="178090" UseCount="1"/>
             </QuestOrder></HBProfile>""",encoding='utf8')
-        return load_horde_profile(path)
+        return load_questing_profile(path)
 
 
 class FakeNav:
@@ -211,7 +211,7 @@ class GameObjectQuestTests(unittest.TestCase):
         self.assertEqual(game.clicks,0)
 
     def test_unknown_object_with_no_source_name_not_routable(self):
-        from wotlkbuddy.horde.gameobject_quests import SPECIAL_OBJECT_NAMES
+        from wotlkbuddy.questing.gameobject_quests import SPECIAL_OBJECT_NAMES
         self.assertNotIn(999999,SPECIAL_OBJECT_NAMES)
 
 
@@ -221,7 +221,7 @@ if __name__=='__main__':
 
 def test_repeatable_collection_uses_nearest_live_exact_source_outside_hotspots():
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde.gameobject_quests import eligible_objects
+    from wotlkbuddy.questing.gameobject_quests import eligible_objects
     origin=Vec3(100,200,30)
     goal=NS(object_id=375,objective_type='CollectItem',required_count=10,
             hotspots=(Vec3(170,200,30),))
@@ -239,7 +239,7 @@ def test_repeatable_collection_uses_nearest_live_exact_source_outside_hotspots()
 
 def test_visited_pumpkin_does_not_exhaust_whole_hotspot():
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde.gameobject_quests import mark_exhausted_hotspots
+    from wotlkbuddy.questing.gameobject_quests import mark_exhausted_hotspots
     goal=NS(object_id=375,objective_type='CollectItem',required_count=10,hotspots=(POS,))
     visited_hotspots=set()
     mark_exhausted_hotspots(goal,(VisibleGameObject(1,375,POS),),{1},visited_hotspots)
@@ -249,8 +249,8 @@ def test_visited_pumpkin_does_not_exhaust_whole_hotspot():
 def test_incomplete_pumpkin_sweep_is_retryable():
     import pytest
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde.gameobject_quests import exhausted_object_search
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.gameobject_quests import exhausted_object_search
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     goal=NS(object_id=375,object_name='Tirisfal Pumpkin',objective_type='CollectItem',required_count=10)
     logs=[]
     with pytest.raises(EncounterRouteUnavailable,match='refresh live objects and respawns'):
@@ -278,11 +278,11 @@ class CatalogObjectSourceTests(unittest.TestCase):
               <Objective QuestId="3902" QuestName="Scavenging Deathknell"
                          Type="CollectItem" ItemId="11127" CollectCount="2"/>
             </QuestOrder></HBProfile>""", encoding='utf8')
-            return load_horde_profile(path)
+            return load_questing_profile(path)
 
     def test_xml_source_wins_and_catalog_is_not_consulted(self):
         game = Game()
-        with mock.patch('wotlkbuddy.horde.quest_loot.gameobject_sources_for_item',
+        with mock.patch('wotlkbuddy.questing.quest_loot.gameobject_sources_for_item',
                         side_effect=AssertionError('catalog consulted')):
             goal = next_active_gameobject_quest(profile(), game.capture(), map_id=0)
         self.assertEqual(goal.object_id, BOX_ID)
@@ -290,7 +290,7 @@ class CatalogObjectSourceTests(unittest.TestCase):
 
     def test_catalog_supplies_single_named_object(self):
         game = Game()
-        with mock.patch('wotlkbuddy.horde.quest_loot.gameobject_sources_for_item',
+        with mock.patch('wotlkbuddy.questing.quest_loot.gameobject_sources_for_item',
                         return_value=((164662, 'Equipment Boxes'),)):
             goal = next_active_gameobject_quest(
                 self.profile(source=False), game.capture(), map_id=0)
@@ -301,7 +301,7 @@ class CatalogObjectSourceTests(unittest.TestCase):
     def test_ambiguous_or_missing_catalog_keeps_the_gap_contract(self):
         game = Game()
         for value in ((), ((164662, 'Equipment Boxes'), (164663, 'Other Box'))):
-            with mock.patch('wotlkbuddy.horde.quest_loot.gameobject_sources_for_item',
+            with mock.patch('wotlkbuddy.questing.quest_loot.gameobject_sources_for_item',
                             return_value=value):
                 self.assertIsNone(next_active_gameobject_quest(
                     self.profile(source=False), game.capture(), map_id=0))

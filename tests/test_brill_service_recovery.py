@@ -1,6 +1,6 @@
 """Regression for refreshing live trainer services."""
 from types import SimpleNamespace as NS
-from wotlkbuddy.horde.training import refresh_trainer_services
+from wotlkbuddy.questing.training import refresh_trainer_services
 from wotlkbuddy.live.codec import TrainerService
 
 

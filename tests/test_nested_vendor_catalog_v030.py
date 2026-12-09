@@ -9,10 +9,10 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import (
-    load_horde_vendor_catalog, load_horde_profile, HordeProfileError)
-from wotlkbuddy.horde.npc_catalog import nearby_service_npcs
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.profile import (
+    load_vendor_catalog, load_questing_profile, ProfileError)
+from wotlkbuddy.questing.npc_catalog import nearby_service_npcs
+from wotlkbuddy.questing.worlddata import Spawn
 
 
 ORIGIN=Vec3(1847.0, 1638.0, 96.0)
@@ -52,9 +52,9 @@ class NestedCatalogTests(unittest.TestCase):
             xml(root/'Profile v3'/'Alliance'/'Bad.xml', vendors=(
                 '<Vendor Name="Wrong Faction Vendor" Entry="4455" '
                 'Type="Food" X="1847" Y="1638" Z="96" />'))
-            p=load_horde_profile(selected)
+            p=load_questing_profile(selected)
             self.assertFalse((root/'Horde').exists())
-            sources=load_horde_vendor_catalog(
+            sources=load_vendor_catalog(
                 root,selected_profile_path=p.source_path)
             self.assertEqual({v.entry for v in sources},{1234,31415})
             found=nearby_service_npcs(
@@ -68,7 +68,7 @@ class NestedCatalogTests(unittest.TestCase):
             self.assertEqual([(x.name,x.entry) for x in found],
                              [('Local Source Vendor',31415)])
             self.assertEqual(
-                found[0].source,'local Horde XML vendor catalog')
+                found[0].source,'local profile XML vendor catalog')
 
     def test_curated_vendor_identity_needs_local_spawn_db_and_map(self):
         with TemporaryDirectory() as tmp:
@@ -77,7 +77,7 @@ class NestedCatalogTests(unittest.TestCase):
             xml(selected, vendors=(
                 '<Vendor Name="Brill Seller" Entry="1234" Type="Repair" '
                 'X="2256" Y="350" Z="40" />'))
-            p=load_horde_profile(selected)
+            p=load_questing_profile(selected)
             found=nearby_service_npcs(
                 profile=p, spawns=Db({
                     (2115,0):(Vec3(1846,1640,96),),
@@ -99,7 +99,7 @@ class NestedCatalogTests(unittest.TestCase):
             root=Path(tmp)
             selected=root/'Profile v3'/'Horde'/'starter.xml'
             xml(selected)
-            p=load_horde_profile(selected)
+            p=load_questing_profile(selected)
             found=nearby_service_npcs(
                 profile=p,spawns=Db({
                     (2115,0):(Vec3(1840,1638,96),
@@ -117,8 +117,8 @@ class NestedCatalogTests(unittest.TestCase):
             with TemporaryDirectory() as external:
                 outside=Path(external)/'Horde'/'other.xml'
                 xml(outside)
-                with self.assertRaises(HordeProfileError):
-                    load_horde_vendor_catalog(
+                with self.assertRaises(ProfileError):
+                    load_vendor_catalog(
                         root,selected_profile_path=outside)
 
 

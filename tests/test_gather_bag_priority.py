@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.bag_pressure import BagSpaceRequired, recover_hunt_bag_space
+from wotlkbuddy.questing.bag_pressure import BagSpaceRequired, recover_hunt_bag_space
 from test_gameobject_quests_v032 import Game
 
 

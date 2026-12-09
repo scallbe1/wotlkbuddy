@@ -2,8 +2,8 @@
 import sqlite3
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.import_server_spawns import import_spawns
-from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase
+from wotlkbuddy.questing.import_server_spawns import import_spawns
+from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase
 
 
 def test_authoritative_server_spawns_work_for_any_entry_and_map(tmp_path):
@@ -46,7 +46,7 @@ def test_empty_export_is_rejected(tmp_path):
 
 
 def test_server_snapshot_resolves_unique_moved_spawn_not_ambiguous(tmp_path):
-    from wotlkbuddy.horde.npc_catalog import _verified_spawn
+    from wotlkbuddy.questing.npc_catalog import _verified_spawn
     source=tmp_path/'world.tsv'
     dest=tmp_path/'world.db'
     source.write_text('9999\t0\t100\t0\t0\n'

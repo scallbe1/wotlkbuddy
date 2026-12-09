@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_navigation import navigate_hunt
+from wotlkbuddy.questing.hunt_navigation import navigate_hunt
 from wotlkbuddy.live.control import LiveControlError
 
 

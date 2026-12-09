@@ -47,11 +47,11 @@ In WoW: type /reload and /wbt show. Verify with:
 
 First check and equip Flax Gloves (only when better):
 
-    py -3.12 -m wotlkbuddy horde-progress --only gear --enable-input --countdown 5
+    py -3.12 -m wotlkbuddy run --only gear --enable-input --countdown 5
 
 Then collect new quests:
 
-    py -3.12 -m wotlkbuddy horde-progress --only quests   --nav-dll "$HOME\CopilotNav\Navigation.dll"   --python32 "$HOME\Python312-32\python.exe"   --spawns-db "$HOME\CopilotBuddy\datadb\CreatureSpawns.db"   --interact-key f --enable-input --countdown 5
+    py -3.12 -m wotlkbuddy run --only quests   --nav-dll "$HOME\CopilotNav\Navigation.dll"   --python32 "$HOME\Python312-32\python.exe"   --spawns-db "$HOME\CopilotBuddy\datadb\CreatureSpawns.db"   --interact-key f --enable-input --countdown 5
 
 For the trainer, change --only quests to --only train. After validating all
 three stages, omit --only to run gear, quest pickup and training together.

@@ -34,7 +34,7 @@ The public Likon69 Horde starter profile defines both item sources and nearby ho
 If the selected XML lacks nested Mob source IDs (or a valid Quest
 objective declaration), the bot **does not guess**. The next-step
 read-only output now contains `collection_sources.mob_source_ids` and
-`ready_to_farm`. `horde-progress` returns an explicit
+`ready_to_farm`. `run` returns an explicit
 `missing_item_mob_sources` status without issuing combat commands.
 A plain CreatureSpawns.db contains positions, not item-drop relations.
 Use a trusted loot-source database/profiles with explicit item->mob
@@ -66,7 +66,7 @@ step in one attended session:
       --spawns-db "$HOME\CopilotBuddy\datadb\CreatureSpawns.db" `
       --interact-key f --enable-input --enable-combat --countdown 5
 
-Alternatively use the existing `horde-progress --only objectives` command.
+Alternatively use the existing `run --only objectives` command.
 Both paths remain bounded: default 40 max kills for CollectItem objectives
 and 900 seconds max, configurable with `--collect-max-kills` and
 `--max-seconds`. A missing source, unexpected mob or unverified loot fails

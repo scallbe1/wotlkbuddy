@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde import session_objectives as service
+from wotlkbuddy.questing import session_objectives as service
 
 
 @pytest.mark.parametrize("mode,steps,expected", [

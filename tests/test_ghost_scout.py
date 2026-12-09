@@ -1,4 +1,4 @@
-from wotlkbuddy.horde.ghost_scout import GhostScout
+from wotlkbuddy.questing.ghost_scout import GhostScout
 
 
 def test_only_recent_exact_neutral_or_friendly_guids_are_excluded():

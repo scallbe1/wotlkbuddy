@@ -3,8 +3,8 @@ from dataclasses import replace
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.combat import hunt_kill_objectives
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.combat import hunt_kill_objectives
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.world_position import WorldPosition
 from wotlkbuddy.live.control import _MOVEMENT_SCANCODES
 from test_horde_combat_v019 import FakeGame, PROFILE, Nav

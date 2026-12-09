@@ -1,9 +1,9 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.threat_scan import entrance_scan_scope, reacquired_corridor_candidate
-from wotlkbuddy.horde.entrance_model import EntranceMemory, move_entrance, next_stage
-from wotlkbuddy.horde.hunt_terrain import HuntTerrain
+from wotlkbuddy.questing.threat_scan import entrance_scan_scope, reacquired_corridor_candidate
+from wotlkbuddy.questing.entrance_model import EntranceMemory, move_entrance, next_stage
+from wotlkbuddy.questing.hunt_terrain import HuntTerrain
 from wotlkbuddy.live.control import LiveControlError
 
 

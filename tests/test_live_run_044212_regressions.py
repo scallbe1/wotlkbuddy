@@ -1,10 +1,10 @@
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
-from wotlkbuddy.horde.hunt_retry import retreat_improves_clearance
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.hunt_retry import retreat_improves_clearance
 from wotlkbuddy.live.world_position import PositionDiscontinuity
 from test_hearthstone_service_rides import state, location, FakeDriver, FakeClock, scripted, Ride
-from wotlkbuddy.horde.hearth import ride_hearthstone
+from wotlkbuddy.questing.hearth import ride_hearthstone
 
 
 def test_potion_purchase_passes_actual_keyboard_whitelist():

@@ -4,8 +4,8 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.recorded_corridors import recorded_corridors, verified_passage
-from wotlkbuddy.horde.hunt_navigation import plan_hunt_legs, travel_hunt_legs
+from wotlkbuddy.questing.recorded_corridors import recorded_corridors, verified_passage
+from wotlkbuddy.questing.hunt_navigation import plan_hunt_legs, travel_hunt_legs
 from wotlkbuddy.live.control import LiveControlError
 
 

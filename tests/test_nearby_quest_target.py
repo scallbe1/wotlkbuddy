@@ -3,9 +3,9 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.entrance_model import EntranceMemory, advance_entrance
-from wotlkbuddy.horde.hunt_terrain import HuntTerrain
-from wotlkbuddy.horde.hunt_targeting import acquire_hunt_target
+from wotlkbuddy.questing.entrance_model import EntranceMemory, advance_entrance
+from wotlkbuddy.questing.hunt_terrain import HuntTerrain
+from wotlkbuddy.questing.hunt_targeting import acquire_hunt_target
 
 
 def mob(guid, x, z=0):

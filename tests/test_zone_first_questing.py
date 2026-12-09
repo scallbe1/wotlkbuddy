@@ -4,9 +4,9 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.interaction import _NPC_NAME
-from wotlkbuddy.horde.npc_catalog import nearby_profile_quest_givers
-from wotlkbuddy.horde.quest_priority import describe_priority, quest_ranker
+from wotlkbuddy.questing.interaction import _NPC_NAME
+from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers
+from wotlkbuddy.questing.quest_priority import describe_priority, quest_ranker
 
 
 def _steps(n=8):
@@ -52,7 +52,7 @@ def test_priority_line_states_the_zone_verdict():
 
 
 def test_recovery_lists_in_zone_givers_first():
-    from wotlkbuddy.horde.missed_quests import recovery_offers
+    from wotlkbuddy.questing.missed_quests import recovery_offers
     far_step = NS(kind='pickup', giver_type='object', supported=True,
                   entry=200, npc_name='Far Giver', quest_id=2, conditions=(),
                   world_position=Vec3(100, 0, 0), name='Far Quest')
@@ -94,7 +94,7 @@ def test_nearby_sweep_states_why_a_local_giver_was_skipped():
 
 
 def test_target_command_for_wanted_is_typeable():
-    from wotlkbuddy.horde.interaction import _SPECIAL
+    from wotlkbuddy.questing.interaction import _SPECIAL
     command = '/targetexact Wanted!'
     assert all(ch.isalpha() and ch.isascii() or ch.isdigit() or ch in _SPECIAL
                for ch in command)

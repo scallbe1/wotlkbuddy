@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.resurrection_site import acceptable_site,plan_resurrection_sites,approach_path,nearby_threats
+from wotlkbuddy.questing.resurrection_site import acceptable_site,plan_resurrection_sites,approach_path,nearby_threats
 
 
 def test_selects_reachable_offset_away_from_hostile_spawns():
@@ -61,7 +61,7 @@ def test_zero_threat_sites_rank_before_one_threat_sites():
 
 def test_patrol_window_waits_at_current_position_until_no_enemy_remains():
     from types import SimpleNamespace
-    from wotlkbuddy.horde.resurrection_site import watch_reclaim_window
+    from wotlkbuddy.questing.resurrection_site import watch_reclaim_window
     corpse=Vec3(0,0,0)
     site=Vec3(32,0,0)
     fixed=Vec3(34,0,0)
@@ -85,7 +85,7 @@ def test_patrol_window_waits_at_current_position_until_no_enemy_remains():
 
 def test_two_stationary_enemies_never_authorize_reclaim():
     from types import SimpleNamespace
-    from wotlkbuddy.horde.resurrection_site import watch_reclaim_window
+    from wotlkbuddy.questing.resurrection_site import watch_reclaim_window
     corpse=Vec3(0,0,0)
     site=Vec3(32,0,0)
     state=SimpleNamespace(player=SimpleNamespace(dead=True),
@@ -102,7 +102,7 @@ def test_two_stationary_enemies_never_authorize_reclaim():
 
 
 def test_long_detour_reduces_local_aggro_estimate_but_unknown_path_does_not():
-    from wotlkbuddy.horde.resurrection_site import local_reclaim_threats
+    from wotlkbuddy.questing.resurrection_site import local_reclaim_threats
     site=Vec3(32,0,0)
     enemy=Vec3(45,0,0)
     nav=Mock()
@@ -113,7 +113,7 @@ def test_long_detour_reduces_local_aggro_estimate_but_unknown_path_does_not():
 
 
 def test_rest_route_moves_away_from_single_enemy():
-    from wotlkbuddy.horde.resurrection_site import plan_rest_site
+    from wotlkbuddy.questing.resurrection_site import plan_rest_site
     nav=Mock()
     nav.nearest_point.side_effect=lambda _,p:p
     nav.find_path.side_effect=lambda _,a,b:[a,b]
@@ -125,7 +125,7 @@ def test_rest_route_moves_away_from_single_enemy():
 
 
 def test_reclaim_range_is_a_3d_sphere_not_a_same_floor_ring():
-    from wotlkbuddy.horde.resurrection_site import in_reclaim_ring
+    from wotlkbuddy.questing.resurrection_site import in_reclaim_ring
     corpse=Vec3(0,0,0)
     assert in_reclaim_ring(Vec3(25,0,28),corpse)
     assert in_reclaim_ring(Vec3(25,0,-28),corpse)
@@ -161,7 +161,7 @@ def test_upper_floor_route_hint_still_requires_complete_reachable_path():
 
 
 def test_reclaim_route_samples_include_outer_shell_crossing():
-    from wotlkbuddy.horde.resurrection_site import reclaim_route_samples
+    from wotlkbuddy.questing.resurrection_site import reclaim_route_samples
     corpse=Vec3(0,0,0)
     path=(Vec3(32,0,28),Vec3(18,0,28))
     samples=tuple(reclaim_route_samples(path,corpse))
@@ -171,7 +171,7 @@ def test_reclaim_route_samples_include_outer_shell_crossing():
 
 def test_upper_floor_reclaim_requires_live_ready_and_no_local_attackers():
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde.resurrection_site import watch_reclaim_window
+    from wotlkbuddy.questing.resurrection_site import watch_reclaim_window
     corpse=Vec3(0,0,0)
     upper=Vec3(24,0,28)
     state=NS(player=NS(dead=True),death_state=NS(ghost=True,retrieve_ready=False))

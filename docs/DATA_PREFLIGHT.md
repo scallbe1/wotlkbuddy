@@ -1,7 +1,7 @@
 # Continuous progression data preflight
 
 The CLI checks the active spawn database and data alongside it before the
-continuous progression countdown. Use `horde-progress --only continuous
+continuous progression countdown. Use `run --only continuous
 --check-data` with the usual profile, DLL, Python and spawn arguments to audit
 without gameplay input. The normal resolver may retrieve the pinned spawn DB
 if no explicit path or local snapshot exists.

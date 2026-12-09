@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
-from wotlkbuddy.horde.attacker_diagnostics import observe_attacker_frames
+from wotlkbuddy.questing.attacker_diagnostics import observe_attacker_frames
 
 
 def frame(entry,level,hp,maximum,rank,name,*,attacks=True,serial=1):

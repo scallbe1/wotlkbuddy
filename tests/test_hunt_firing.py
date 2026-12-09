@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_firing import recover_firing_position, plan_firing_route
+from wotlkbuddy.questing.hunt_firing import recover_firing_position, plan_firing_route
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -69,7 +69,7 @@ def test_short_firing_route_uses_validated_detour_segment():
 
 
 def test_short_firing_position_rejects_known_mesh_edge(monkeypatch):
-    from wotlkbuddy.horde import hunt_firing,los_recovery
+    from wotlkbuddy.questing import hunt_firing,los_recovery
     start=Vec3(0,0,0)
     player=NS(x=0,y=0,z=0,position=start,map_id=7)
     nav=Mock()
@@ -118,7 +118,7 @@ def test_required_pair_first_approach_closes_more_than_tiny_step():
 
 def test_native_short_raycast_contract_applies_to_ramp_and_close_building():
     from math import hypot
-    from wotlkbuddy.horde.ranged_pull import short_path_clear
+    from wotlkbuddy.questing.ranged_pull import short_path_clear
     nav=Mock()
     nav.segment_clear.side_effect=lambda _,a,b: hypot(a.x-b.x,a.y-b.y)<=2.6 and abs(a.z-b.z)<=2.
     nav.nearest_point.side_effect=lambda _,point:point

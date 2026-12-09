@@ -1,9 +1,9 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.entrance_model import (
+from wotlkbuddy.questing.entrance_model import (
     EntranceMemory, choose_route, next_stage, ready_position, move_entrance)
-from wotlkbuddy.horde.hunt_terrain import HuntTerrain
+from wotlkbuddy.questing.hunt_terrain import HuntTerrain
 
 
 class RampMesh:
@@ -70,9 +70,9 @@ def test_entrance_does_not_advance_toward_recently_rejected_required_group():
     from time import monotonic
     import pytest
     from unittest.mock import Mock
-    from wotlkbuddy.horde.entrance_model import advance_entrance
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
-    from wotlkbuddy.horde.rejected_encounters import remember_rejection
+    from wotlkbuddy.questing.entrance_model import advance_entrance
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.rejected_encounters import remember_rejection
     where=NS(map_id=7,position=Vec3(0,0,0))
     primary=NS(entry=42,guid='required',health=100,position=Vec3(25,0,0))
     add=NS(entry=43,guid='escort',health=100,position=Vec3(24,2,0))
@@ -92,7 +92,7 @@ def test_entrance_stage_rejects_route_into_other_remembered_group():
     from time import monotonic
     from unittest.mock import Mock
     import pytest
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     start=Vec3(0,0,0)
     where=NS(map_id=7,position=start,x=0,y=0,z=0)
     target=Vec3(30,0,0)
@@ -129,7 +129,7 @@ def test_stationary_threat_veto_does_not_retry_identical_entrance_forever():
 
 
 def test_tactical_veto_expires_without_poisoning_physical_memory(monkeypatch):
-    from wotlkbuddy.horde import entrance_model
+    from wotlkbuddy.questing import entrance_model
     clock=[100.]
     monkeypatch.setattr(entrance_model,'monotonic',lambda:clock[0])
     start=Vec3(0,0,0)
@@ -143,7 +143,7 @@ def test_tactical_veto_expires_without_poisoning_physical_memory(monkeypatch):
 
 
 def test_access_sections_follow_mesh_not_direct_bearing():
-    from wotlkbuddy.horde.entrance_model import access_sections,next_stage
+    from wotlkbuddy.questing.entrance_model import access_sections,next_stage
     path=(Vec3(0,0,0),Vec3(3,0,0),Vec3(3,3,2),Vec3(3,6,4),Vec3(0,9,4))
     sections=access_sections(path)
     assert sections[1][2]>0.35
@@ -153,7 +153,7 @@ def test_access_sections_follow_mesh_not_direct_bearing():
 
 
 def test_entrance_guard_clearance_prefers_outer_guard_over_boss():
-    from wotlkbuddy.horde.threat_scan import entrance_guard_order
+    from wotlkbuddy.questing.threat_scan import entrance_guard_order
     origin=Vec3(0,0,0)
     path=(Vec3(10,0,0),Vec3(10,10,3))
     enemies=[NS(guid='boss',position=Vec3(10,10,3)),
@@ -165,7 +165,7 @@ def test_entrance_guard_clearance_prefers_outer_guard_over_boss():
 
 
 def test_suspend_resume_entrance_retains_measured_history_not_stale_route(monkeypatch):
-    from wotlkbuddy.horde import hunt_terrain
+    from wotlkbuddy.questing import hunt_terrain
     clock=[100.]
     monkeypatch.setattr(hunt_terrain,'monotonic',lambda:clock[0])
     origin=Vec3(0,0,0)
@@ -185,7 +185,7 @@ def test_suspend_resume_entrance_retains_measured_history_not_stale_route(monkey
 
 
 def test_entrance_archive_expires_and_rejects_moved_spawn(monkeypatch):
-    from wotlkbuddy.horde import hunt_terrain
+    from wotlkbuddy.questing import hunt_terrain
     clock=[100.]
     monkeypatch.setattr(hunt_terrain,'monotonic',lambda:clock[0])
     origin=Vec3(0,0,0)
@@ -200,7 +200,7 @@ def test_entrance_archive_expires_and_rejects_moved_spawn(monkeypatch):
 
 
 def test_withdrawal_prefers_previous_approach_ground():
-    from wotlkbuddy.horde.entrance_model import withdrawal_route
+    from wotlkbuddy.questing.entrance_model import withdrawal_route
     origin=Vec3(20,0,0)
     outer=Vec3(0,0,0)
     inner=Vec3(12,0,0)
@@ -216,7 +216,7 @@ def test_withdrawal_prefers_previous_approach_ground():
 
 
 def test_withdrawal_requires_complete_mesh_route_and_same_map():
-    from wotlkbuddy.horde.entrance_model import withdrawal_route
+    from wotlkbuddy.questing.entrance_model import withdrawal_route
     origin=Vec3(20,0,0)
     memory=EntranceMemory(7,42,'required',Vec3(30,0,0),reached=[Vec3(0,0,0)])
     nav=NS(find_path=lambda map_id,start,end:(start,Vec3(16,0,0)))
@@ -225,7 +225,7 @@ def test_withdrawal_requires_complete_mesh_route_and_same_map():
 
 
 def test_fatal_entrance_evidence_survives_archive_expiry_and_spawn_guid_change(monkeypatch):
-    from wotlkbuddy.horde import hunt_terrain
+    from wotlkbuddy.questing import hunt_terrain
     # Recorded approach and corpse positions from the repeated failed
     # Tirisfal assault, used only as regression fixtures.
     start=Vec3(2165.56,-504.46,79.79)
@@ -253,7 +253,7 @@ def test_fatal_entrance_evidence_survives_archive_expiry_and_spawn_guid_change(m
 
 
 def test_entrance_search_rejects_lethal_shortest_and_retained_paths():
-    from wotlkbuddy.horde.hunt_routes import path_avoids_pack
+    from wotlkbuddy.questing.hunt_routes import path_avoids_pack
     start,target=Vec3(0,-30,0),Vec3(0,0,0)
     failed=Vec3(0,-10,0)
     class Mesh:
@@ -272,7 +272,7 @@ def test_entrance_search_rejects_lethal_shortest_and_retained_paths():
 
 
 def test_entrance_scan_keeps_full_ranged_budget_and_connected_suffix():
-    from wotlkbuddy.horde.threat_scan import entrance_scan_scope, entrance_guard_order
+    from wotlkbuddy.questing.threat_scan import entrance_scan_scope, entrance_guard_order
     origin=Vec3(0,0,0)
     stage=Vec3(7,0,0)
     bend=Vec3(7,10,-2)
@@ -289,7 +289,7 @@ def test_entrance_scan_keeps_full_ranged_budget_and_connected_suffix():
 
 
 def test_entrance_never_walks_into_four_unpulled_guards():
-    from wotlkbuddy.horde.threat_scan import require_safe_entrance_step
+    from wotlkbuddy.questing.threat_scan import require_safe_entrance_step
     from wotlkbuddy.live.control import TargetInterrupted
     import pytest
     origin=Vec3(0,0,0)
@@ -304,7 +304,7 @@ def test_entrance_never_walks_into_four_unpulled_guards():
 
 
 def test_measured_descent_xy_with_two_yard_mesh_offset_replans_not_collision(monkeypatch):
-    from wotlkbuddy.horde import entrance_model
+    from wotlkbuddy.questing import entrance_model
     origin=Vec3(3038.33,682.41,66.74)
     stage=Vec3(3041.75,677.68,66.18)
     actual=Vec3(3041.79,677.55,64.24)
@@ -324,7 +324,7 @@ def test_measured_descent_xy_with_two_yard_mesh_offset_replans_not_collision(mon
 
 
 def test_stalled_final_approach_offers_exact_ranged_target_and_tilts(monkeypatch):
-    from wotlkbuddy.horde import entrance_model
+    from wotlkbuddy.questing import entrance_model
     from unittest.mock import Mock
     origin=Vec3(0,0,64.24)
     target=Vec3(30.66,0,59.04)
@@ -349,7 +349,7 @@ def test_stalled_final_approach_offers_exact_ranged_target_and_tilts(monkeypatch
 
 
 def test_local_firing_step_is_verified_short_connected_progress():
-    from wotlkbuddy.horde.entrance_model import local_firing_step
+    from wotlkbuddy.questing.entrance_model import local_firing_step
     origin=Vec3(0,0,64)
     target=Vec3(31,0,59)
     where=NS(map_id=0,position=origin)

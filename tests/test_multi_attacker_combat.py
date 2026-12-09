@@ -4,7 +4,7 @@ from dataclasses import replace
 from test_collect_items_v028 import CollectionGame, ITEMS, MOBS, QID, profile
 from test_horde_combat_v019 import Nav
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.combat import hunt_kill_objectives
+from wotlkbuddy.questing.combat import hunt_kill_objectives
 from wotlkbuddy.live.world_position import WorldPosition
 
 

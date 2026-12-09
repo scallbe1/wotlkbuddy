@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from test_postquest_v021 import snap
-from wotlkbuddy.horde.death_recovery import recover_corpse
+from wotlkbuddy.questing.death_recovery import recover_corpse
 from wotlkbuddy.live.codec import DeathState, parse_payload
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition
@@ -49,10 +49,10 @@ def test_recovery_uses_body_not_graveyard_coordinates():
 
     nav = Mock()
     nav.find_path.return_value = [graveyard.position, site.position]
-    with patch('wotlkbuddy.horde.death_recovery.follow_world_path', side_effect=travel), \
-            patch('wotlkbuddy.horde.death_recovery.approach_path',
+    with patch('wotlkbuddy.questing.death_recovery.follow_world_path', side_effect=travel), \
+            patch('wotlkbuddy.questing.death_recovery.approach_path',
                   return_value=(graveyard.position, site.position)), \
-            patch('wotlkbuddy.horde.death_recovery.plan_resurrection_sites',
+            patch('wotlkbuddy.questing.death_recovery.plan_resurrection_sites',
                   return_value=[(site.position, ())]):
         result = recover_corpse(sample=sample, driver=driver, nav=nav,
                                 read_hazards=lambda *_: (), sleep=lambda _: None)
@@ -121,10 +121,10 @@ def test_released_ghost_uses_client_corpse_reader_without_releasing_again():
     nav = Mock()
     nav.find_path.return_value = [ghost.position, site.position]
     reader = Mock(return_value=(0, 1800, 1400, 90))
-    with patch('wotlkbuddy.horde.death_recovery.follow_world_path', side_effect=travel), \
-            patch('wotlkbuddy.horde.death_recovery.approach_path',
+    with patch('wotlkbuddy.questing.death_recovery.follow_world_path', side_effect=travel), \
+            patch('wotlkbuddy.questing.death_recovery.approach_path',
                   return_value=(ghost.position, site.position)), \
-            patch('wotlkbuddy.horde.death_recovery.plan_resurrection_sites',
+            patch('wotlkbuddy.questing.death_recovery.plan_resurrection_sites',
                   return_value=[(site.position, ())]):
         result = recover_corpse(sample=sample, driver=driver, nav=nav,
                                 read_corpse=reader, read_hazards=lambda *_: (), sleep=lambda _: None)
@@ -178,9 +178,9 @@ def test_ghost_replans_from_measured_floor_after_height_mismatch():
 
     nav = Mock()
     nav.find_path.side_effect=lambda _,a,b:[a,b]
-    with patch('wotlkbuddy.horde.death_recovery.follow_world_path',side_effect=travel), \
-            patch('wotlkbuddy.horde.death_recovery.approach_path',side_effect=approach), \
-            patch('wotlkbuddy.horde.death_recovery.plan_resurrection_sites',
+    with patch('wotlkbuddy.questing.death_recovery.follow_world_path',side_effect=travel), \
+            patch('wotlkbuddy.questing.death_recovery.approach_path',side_effect=approach), \
+            patch('wotlkbuddy.questing.death_recovery.plan_resurrection_sites',
                   return_value=[(site.position,())]):
         result=recover_corpse(sample=sample,driver=driver,nav=nav,
             known_corpse=(0,corpse.x,corpse.y,corpse.z),
@@ -231,10 +231,10 @@ def test_ghost_rejected_collision_route_uses_alternate_reclaim_approach():
 
     nav = Mock()
     nav.find_path.side_effect=lambda _,a,b:[a,b]
-    with patch('wotlkbuddy.horde.death_recovery.follow_world_path',side_effect=travel), \
-            patch('wotlkbuddy.horde.death_recovery.approach_path',
+    with patch('wotlkbuddy.questing.death_recovery.follow_world_path',side_effect=travel), \
+            patch('wotlkbuddy.questing.death_recovery.approach_path',
                   return_value=(start.position,original)), \
-            patch('wotlkbuddy.horde.death_recovery.alternate_approach_path',
+            patch('wotlkbuddy.questing.death_recovery.alternate_approach_path',
                   return_value=(blocked.position,site.position)) as alternate:
         result=recover_corpse(sample=sample,driver=driver,nav=nav,
             known_corpse=(0,corpse.x,corpse.y,corpse.z),
@@ -252,14 +252,14 @@ def test_ghost_rejected_collision_route_uses_alternate_reclaim_approach():
     'Defense lost player identity, telemetry or input focus',
 ])
 def test_ghost_recovery_does_not_retry_nonterrain_safety_failures(reason):
-    from wotlkbuddy.horde.death_recovery import _ghost_terrain_failure
+    from wotlkbuddy.questing.death_recovery import _ghost_terrain_failure
     assert _ghost_terrain_failure(reason) == (False,False)
 
 
 def test_long_ghost_route_is_walked_in_contiguous_bounded_segments(monkeypatch):
     from types import SimpleNamespace as NS
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde import death_recovery
+    from wotlkbuddy.questing import death_recovery
     from wotlkbuddy.live.world_travel import validate_nav_path
     path=tuple(Vec3(i*5.,0,30.) for i in range(301))
     walked=[]
@@ -279,7 +279,7 @@ def test_long_ghost_route_is_walked_in_contiguous_bounded_segments(monkeypatch):
 def test_ghost_route_returns_failed_slice_without_replaying_suffix(monkeypatch):
     from types import SimpleNamespace as NS
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde import death_recovery
+    from wotlkbuddy.questing import death_recovery
     from unittest.mock import Mock
     path=tuple(Vec3(i*5.,0,30.) for i in range(301))
     result=NS(stopped_reason='complete')
@@ -331,7 +331,7 @@ def test_crypt_recovery_resurrects_above_body_without_descending_again():
     nav.find_path.side_effect=lambda _,a,b:[a,upper,lower,b] if b==corpse else [a,b]
     driver.chat.side_effect=chat
     enemies=(Vec3(3025,670,62),Vec3(3021,665,62),Vec3(3030,675,62))
-    with patch('wotlkbuddy.horde.death_recovery.follow_world_path',side_effect=travel):
+    with patch('wotlkbuddy.questing.death_recovery.follow_world_path',side_effect=travel):
         result=recover_corpse(sample=sample,driver=driver,nav=nav,
             known_corpse=(0,corpse.x,corpse.y,corpse.z),
             read_hazards=lambda *_:enemies,sleep=lambda _:None)

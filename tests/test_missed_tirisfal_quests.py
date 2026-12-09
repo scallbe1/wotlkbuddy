@@ -1,9 +1,9 @@
 """Generic catch-up: no zone, race, class or quest-ID whitelist."""
 from types import SimpleNamespace as NS
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import HordeProfile,OrderStep,load_horde_profile,native_profiles_root
-from wotlkbuddy.horde.missed_quests import recovery_offers
-from wotlkbuddy.horde.quest_metadata import QuestCatalog,QuestMetadata,read_quest_metadata
+from wotlkbuddy.questing.profile import QuestingProfile,OrderStep,load_questing_profile,native_profiles_root
+from wotlkbuddy.questing.missed_quests import recovery_offers
+from wotlkbuddy.questing.quest_metadata import QuestCatalog,QuestMetadata,read_quest_metadata
 
 
 def fixture():
@@ -17,7 +17,7 @@ def fixture():
                 for qid,entry,distance,conditions in ((701,1,300,('Me.Class == WoWClass.Druid',)),
                     (702,2,50,()),(703,3,250,()),(704,4,80,()),
                     (705,5,700,()),(706,6,70,('Me.Race == WoWRace.Undead',))))
-    profile=HordeProfile('Arbitrary starter','imported.xml',(),(),steps+(
+    profile=QuestingProfile('Arbitrary starter','imported.xml',(),(),steps+(
         OrderStep('objective',900,'Active quest'),),.2,2,())
     points={step.entry:step.world_position for step in steps}
     class DB:
@@ -57,7 +57,7 @@ def test_without_metadata_uses_earlier_profile_opportunities_not_whitelist():
 
 
 def test_calvin_followup_is_not_excluded_by_quest_id():
-    p=load_horde_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
+    p=load_questing_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
     step=next(s for s in p.steps if s.kind=='pickup' and s.quest_id==590)
     s=NS(truncated=False,player=NS(guid='p',level=12,dead=False,in_combat=False),
          resources=NS(class_token='MAGE',race_token='Scourge'),

@@ -3,16 +3,16 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde.delivery_readiness import can_visit_receiver
-from wotlkbuddy.horde.merchant import next_ready_profile_turnin
-from wotlkbuddy.horde.profile import load_horde_profile
-from wotlkbuddy.horde.return_turnin import return_and_turnin
+from wotlkbuddy.questing.delivery_readiness import can_visit_receiver
+from wotlkbuddy.questing.merchant import next_ready_profile_turnin
+from wotlkbuddy.questing.profile import load_questing_profile
+from wotlkbuddy.questing.return_turnin import return_and_turnin
 from wotlkbuddy.live.codec import QuestRecord, QuestObjective
 from test_horde_return_turnin_v020 import snapshot, FakeDriver, FakeNav, FakeDb, START
 
 
 def native_profile():
-    return load_horde_profile(Path(__file__).resolve().parents[1] /
+    return load_questing_profile(Path(__file__).resolve().parents[1] /
         'src/wotlkbuddy/profiles/Horde/Starter/Tirisfal-Glades-1-12.xml')
 
 
@@ -53,8 +53,8 @@ def test_empty_journal_objectives_do_not_authorize_combat_quest_delivery():
 
 def test_objective_free_delivery_deferral_survives_false_complete_flag():
     import pytest
-    from wotlkbuddy.horde.quest_batching import deliver_with_deferral, active_delivery_deferrals, choose_ready_turnin
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.quest_batching import deliver_with_deferral, active_delivery_deferrals, choose_ready_turnin
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     profile=native_profile()
     quest=QuestRecord(363,1,False,'Rude Awakening')
     state=replace(snapshot(),quests=(quest,))
@@ -71,7 +71,7 @@ def test_objective_free_delivery_deferral_survives_false_complete_flag():
 
 def test_delivery_death_triggers_longer_backoff():
     import pytest
-    from wotlkbuddy.horde.quest_batching import deliver_with_deferral, active_delivery_deferrals
+    from wotlkbuddy.questing.quest_batching import deliver_with_deferral, active_delivery_deferrals
     from wotlkbuddy.live.control import LiveControlError
     from time import monotonic
     profile=native_profile()

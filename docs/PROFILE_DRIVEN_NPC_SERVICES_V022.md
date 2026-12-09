@@ -1,7 +1,7 @@
 # v0.22 — Profile-driven NPC and service discovery
 
 The player has verified end-to-end combat, turn-in, and new quest acceptance.
-The next step removes the hardcoded NPC list in `horde-progress`.
+The next step removes the hardcoded NPC list in `run`.
 
 ## Data sources
 
@@ -30,7 +30,7 @@ replaces the fixed Sarvis/Elreth loop. The existing gossip and direct-detail
 quest verification routines remain responsible for acceptance.
 
 For bag management, the profile `MinFreeBagSlots` threshold now determines
-whether `horde-progress --only all` visits the nearest data-defined merchant.
+whether `run --only all` visits the nearest data-defined merchant.
 There is an explicit `--only vendor` test stage. **Visiting a merchant is
 not selling inventory**: this version stops rather than claiming the bags were
 emptied. Automatic selling needs read-only merchant/item data and protected
@@ -49,7 +49,7 @@ In PowerShell:
 
 To test quest-giver discovery (the names are sourced from your active XML):
 
-    py -3.12 -m wotlkbuddy horde-progress --only quests `
+    py -3.12 -m wotlkbuddy run --only quests `
       --profiles-root "$HOME\Questing-profiles" `
       --nav-dll "$HOME\CopilotNav\Navigation.dll" `
       --python32 "$HOME\Python312-32\python.exe" `

@@ -2,9 +2,9 @@
 from dataclasses import replace
 import unittest
 
-from wotlkbuddy.horde.active_objectives import next_active_kill_quest
-from wotlkbuddy.horde.profile import (
-    HordeProfile, OrderStep, QuestSpec, ObjectiveSpec)
+from wotlkbuddy.questing.active_objectives import next_active_kill_quest
+from wotlkbuddy.questing.profile import (
+    QuestingProfile, OrderStep, QuestSpec, ObjectiveSpec)
 from wotlkbuddy.live.codec import QuestRecord, QuestObjective
 from wotlkbuddy.live.control import LiveControlError
 from test_postquest_v021 import snap
@@ -21,7 +21,7 @@ def active(qid, title, kind='monster', done=False):
 
 
 def profile(*, conditions=()):
-    return HordeProfile(
+    return QuestingProfile(
         'Test source profile', 'horde.xml',
         (quest_spec(376, 'The Damned', 'CollectItem', 2858),
          quest_spec(3901, 'Rattling the Rattlecages', 'KillMob', 1890),

@@ -3,9 +3,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import HordeProfile, VendorSpec
-from wotlkbuddy.horde.service_travel import service_candidates, visit_service_npc
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.profile import QuestingProfile, VendorSpec
+from wotlkbuddy.questing.service_travel import service_candidates, visit_service_npc
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 
 
 ORIGIN=Vec3(2121.21,-550.36,73.02)
@@ -13,7 +13,7 @@ TOWN=Vec3(2259.73,275.571,34.8637)
 
 
 def test_catalog_expands_to_verified_distant_repair_vendor():
-    profile=HordeProfile('test','',(),(VendorSpec('Test repair',2118,'repair',TOWN),),
+    profile=QuestingProfile('test','',(),(VendorSpec('Test repair',2118,'repair',TOWN),),
                          (),.2,2,())
     db=NS(find=lambda entry,map_id,limit:[NS(position=TOWN)])
     rows=service_candidates(profile=profile,spawns=db,origin=ORIGIN,map_id=0,
@@ -77,7 +77,7 @@ def test_service_hook_runs_before_town_bind_and_skips_retarget(monkeypatch):
         assert opts['retarget'] is None
         return state
 
-    import wotlkbuddy.horde.service_travel as service_travel_module
+    import wotlkbuddy.questing.service_travel as service_travel_module
     monkeypatch.setattr(service_travel_module, 'after_town_service', bind)
     result = visit_service_npc(**dict(kwargs, driver=driver), visit=visit,
                                transit=transit, service=service)

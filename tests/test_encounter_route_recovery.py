@@ -1,6 +1,6 @@
 """Offline regression coverage for rejected pulls during NPC travel."""
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_routes import (detour_around_encounters,
+from wotlkbuddy.questing.hunt_routes import (detour_around_encounters,
     path_avoids_pack, unsafe_route_encounter)
 
 
@@ -49,7 +49,7 @@ def test_blocked_mesh_does_not_invent_shortcut():
 
 def test_detour_search_propagates_aggro_immediately():
     import pytest
-    from wotlkbuddy.horde.hunt_routes import RouteCombatInterrupted
+    from wotlkbuddy.questing.hunt_routes import RouteCombatInterrupted
     calls=[]
     def guard():
         calls.append(True)
@@ -62,7 +62,7 @@ def test_detour_search_propagates_aggro_immediately():
 
 
 def test_detour_wait_error_enters_live_aggro_recovery():
-    from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
+    from wotlkbuddy.questing.aggro_recovery import recoverable_aggro_error
     from wotlkbuddy.live.control import LiveControlError
     assert recoverable_aggro_error(LiveControlError(
         'Aggro/combat detected during encounter detour wait'))

@@ -1,7 +1,7 @@
 """Bounded in-combat First Aid while the last attacker is confirmed controlled."""
 from time import monotonic
 
-from wotlkbuddy.horde.first_aid import BANDAGE_IDS
+from wotlkbuddy.questing.first_aid import BANDAGE_IDS
 
 RECOVERY_HEALTH=.40
 PROACTIVE_RECOVERY_HEALTH=.60

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from upstream_sql import read_rows, REVISION
-from wotlkbuddy.horde.quest_requirements import load_quest_requirements
+from wotlkbuddy.questing.quest_requirements import load_quest_requirements
 
 SOURCES = {
     'creature_template': '899a56b0f5d7bac6536a48e038acb23ba8a70812',

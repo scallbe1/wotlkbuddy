@@ -1,7 +1,7 @@
 """Verify repair readiness, wallet/durability evidence and deferred attempts."""
 from types import SimpleNamespace as NS
 import pytest
-from wotlkbuddy.horde.repair import repair_at_merchant, maintain_equipment, repair_threshold
+from wotlkbuddy.questing.repair import repair_at_merchant, maintain_equipment, repair_threshold
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -76,7 +76,7 @@ def test_healthy_and_unaffordable_equipment_policy():
 def test_half_durability_does_not_trigger_distant_repair_trip(monkeypatch):
     from unittest.mock import Mock
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde import repair
+    from wotlkbuddy.questing import repair
     m=Merchant()
     m.durability=50
     where=NS(position=Vec3(0,0,0),map_id=0)

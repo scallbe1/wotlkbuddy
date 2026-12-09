@@ -2,8 +2,8 @@ from argparse import Namespace
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.combat.mage_hotbar import MAGE_ACTIONS, FROST_REQUIRED_LEVELS
-from wotlkbuddy.horde.session_training import missing_frost_requires_check
-from wotlkbuddy.horde.training import trainer_purchase_priority
+from wotlkbuddy.questing.session_training import missing_frost_requires_check
+from wotlkbuddy.questing.training import trainer_purchase_priority
 
 
 def test_missing_frost_overrides_stale_empty_budget_only_in_automatic_phase():
@@ -42,7 +42,7 @@ def test_fire_blast_and_polymorph_override_stale_trainer_audit():
 
 def test_level_14_old_damage_ranks_override_completed_training():
     from wotlkbuddy.combat.mage_hotbar import outdated_damage_ranks
-    from wotlkbuddy.horde.session_training import rank_training_due
+    from wotlkbuddy.questing.session_training import rank_training_due
     state=NS(player=NS(level=14),resources=NS(money_copper=1000),
              action_spells=(NS(name='Fire Blast',spell_id=2136),
                             NS(name='Frostbolt',spell_id=205),

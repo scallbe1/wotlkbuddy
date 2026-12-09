@@ -12,13 +12,13 @@ from unittest.mock import patch
 from dataclasses import replace
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep
-from wotlkbuddy.horde.worlddata import (CreatureSpawnDatabase,
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
+from wotlkbuddy.questing.worlddata import (CreatureSpawnDatabase,
                                          prepare_quest_corridor, distance_world)
 from wotlkbuddy.cli import main
 
 
-PROFILE = HordeProfile('Undead Starter', 'Horde/Tirisfal.xml', (), (), (
+PROFILE = QuestingProfile('Undead Starter', 'Horde/Tirisfal.xml', (), (), (
     OrderStep('pickup', quest_id=363, name='Rude Awakening', entry=1568,
               npc_name='Undertaker Mordo', world_position=Vec3(1671.89,1678.29,120.802)),
     OrderStep('turnin', quest_id=363, name='Rude Awakening', entry=1569,
@@ -96,10 +96,10 @@ class WorldDataTests(unittest.TestCase):
         import json
         from io import StringIO
         out=StringIO()
-        with (patch('wotlkbuddy.horde.profile.select_profile_from_loader',return_value=Path('fixture.xml')),
-              patch('wotlkbuddy.horde.profile.load_horde_profile',return_value=PROFILE),
+        with (patch('wotlkbuddy.questing.profile.select_profile_from_loader',return_value=Path('fixture.xml')),
+              patch('wotlkbuddy.questing.profile.load_questing_profile',return_value=PROFILE),
               patch('sys.stdout',out)):
-            self.assertEqual(main(['horde-nav-plan','--profiles-root',self.tmp.name,
+            self.assertEqual(main(['nav-plan','--profiles-root',self.tmp.name,
                                    '--spawns-db',str(self.db_file)]),0)
         doc=json.loads(out.getvalue())
         self.assertEqual(doc['route_kind'],'NPC_WORLD_XYZ_REFERENCE_ONLY_NOT_PLAYER_NAVIGATION')

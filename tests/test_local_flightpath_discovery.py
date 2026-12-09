@@ -3,9 +3,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import flightpath_discovery
-from wotlkbuddy.horde.flightmasters import Flightmaster
-from wotlkbuddy.horde.flightpath_discovery import select_local_node
+from wotlkbuddy.questing import flightpath_discovery
+from wotlkbuddy.questing.flightmasters import Flightmaster
+from wotlkbuddy.questing.flightpath_discovery import select_local_node
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -42,7 +42,7 @@ def sweep_world(monkeypatch, nodes, spawns, learn=None):
     """The sweep against a fake network and a fake measured-spawn database."""
     state = NS(truncated=False, dialog=NS(kind='none'),
                taxi=NS(riding=False, visible=False),
-               resources=NS(mana=100, max_mana=100),
+               resources=NS(mana=100, max_mana=100, race_token='Scourge'),
                player=NS(guid='owner', health=300, max_health=300, dead=False,
                          in_combat=False, zone_name='Silverpine Forest'))
     where = NS(map_id=0, position=Vec3(0, 0, 0))
@@ -125,7 +125,7 @@ def test_the_zone_sweep_waits_for_a_healthy_quiet_moment(monkeypatch):
 
 def visit_targets(monkeypatch):
     """Which door a flightmaster visit walks through."""
-    from wotlkbuddy.horde import npc_visit, service_travel
+    from wotlkbuddy.questing import npc_visit, service_travel
 
     calls = []
     monkeypatch.setattr(flightpath_discovery, 'observe_flightmaster',
@@ -162,7 +162,7 @@ def test_an_unreachable_flightmaster_defers_rather_than_stopping_the_phase(monke
     # Live: 'No verified nearby spawn of Karos Razok (2226)' ended the objective
     # phase every cycle, so a run with no other executable objective just stood
     # there. An optional errand that cannot be done is not a reason to stop.
-    from wotlkbuddy.horde import npc_visit
+    from wotlkbuddy.questing import npc_visit
 
     calls, candidate, known, network = visit_targets(monkeypatch)
     state = sweep_state()
@@ -188,6 +188,6 @@ def test_an_unreachable_flightmaster_defers_rather_than_stopping_the_phase(monke
 def sweep_state():
     return NS(truncated=False, dialog=NS(kind='none'),
               taxi=NS(riding=False, visible=False),
-              resources=NS(mana=100, max_mana=100),
+              resources=NS(mana=100, max_mana=100, race_token='Scourge'),
               player=NS(guid='owner', health=300, max_health=300, dead=False,
                         in_combat=False, zone_name='Silverpine Forest'))

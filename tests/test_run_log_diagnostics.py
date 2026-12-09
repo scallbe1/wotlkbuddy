@@ -86,7 +86,7 @@ class AutoUseSaleGiveUp(unittest.TestCase):
             resources=SimpleNamespace(money_copper=money))
 
     def test_gone_unpaid_early(self):
-        from wotlkbuddy.horde.merchant import _observe_sale
+        from wotlkbuddy.questing.merchant import _observe_sale
         clock = {'t': 0.0}
         frames = [self._frame(held=False, money=1000, sequence=seq)
                   for seq in range(2, 400)]

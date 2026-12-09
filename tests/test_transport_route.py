@@ -2,8 +2,8 @@ import pytest
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.transport_route import transport_edges, TransportRequired
 from wotlkbuddy.live.world_travel import validate_nav_path
-from wotlkbuddy.horde.npc_visit import verified_npc_route
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.npc_visit import verified_npc_route
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 
 
 @pytest.mark.parametrize('reverse',[False,True])

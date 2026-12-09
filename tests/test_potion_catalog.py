@@ -2,8 +2,8 @@ import sqlite3
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.potion_catalog import load_catalog,local_suppliers
-from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase, Spawn
+from wotlkbuddy.questing.potion_catalog import load_catalog,local_suppliers
+from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, Spawn
 
 
 def test_local_catalog_only_usable_local_suppliers(tmp_path):

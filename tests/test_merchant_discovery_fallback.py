@@ -1,18 +1,18 @@
 from types import SimpleNamespace as NS
 import pytest
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import npc_catalog, merchant
-from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing import npc_catalog, merchant
+from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
+from wotlkbuddy.questing.worlddata import Spawn
 
 
 def test_merchants_combine_catalogs_and_rank_by_distance(monkeypatch):
     def spec(entry,name,x):
         return NS(entry=entry,name=name,kind='vendor',world_position=Vec3(x,0,0))
     profile=NS(vendors=(spec(3547,'Hamlin Atkins',40),),source_path='profile.xml')
-    monkeypatch.setattr(npc_catalog,'load_horde_vendor_catalog',
+    monkeypatch.setattr(npc_catalog,'load_vendor_catalog',
         lambda *args,**kwargs:(spec(2135,'Abe Winters',20),))
     monkeypatch.setattr(npc_catalog,'_curated_vendor_identities',
         lambda:((2118,'Abigail Shiel','general'),))
@@ -45,7 +45,7 @@ def test_unselectable_merchant_falls_back_to_another(monkeypatch,failure):
 
 
 def test_overlong_route_does_not_prevent_later_merchant_selection(monkeypatch):
-    from wotlkbuddy.horde.npc_visit import verified_npc_route
+    from wotlkbuddy.questing.npc_visit import verified_npc_route
     state=NS(truncated=False,player=NS(guid='player',dead=False,in_combat=False),
              resources=NS(free_bag_slots=1),merchant_open=False,dialog=None)
     driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
@@ -68,7 +68,7 @@ def test_overlong_route_does_not_prevent_later_merchant_selection(monkeypatch):
 
 
 def test_all_rejected_merchants_return_recoverable_route_unavailability(monkeypatch):
-    from wotlkbuddy.horde.npc_visit import verified_npc_route
+    from wotlkbuddy.questing.npc_visit import verified_npc_route
     state=NS(truncated=False,player=NS(guid='player',dead=False,in_combat=False),
              resources=NS(free_bag_slots=1),merchant_open=False,dialog=None)
     driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
@@ -87,7 +87,7 @@ def test_all_rejected_merchants_return_recoverable_route_unavailability(monkeypa
 
 
 def test_invalid_live_coordinates_still_fail_closed():
-    from wotlkbuddy.horde.npc_visit import verified_npc_route
+    from wotlkbuddy.questing.npc_visit import verified_npc_route
     from wotlkbuddy.live.control import LiveControlError
     origin=Vec3(float('nan'),0,0)
     dest=Vec3(351,0,0)

@@ -4,9 +4,9 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import local_offers
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
-from wotlkbuddy.horde.npc_visit import verified_npc_route
+from wotlkbuddy.questing import local_offers
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.npc_visit import verified_npc_route
 
 
 def test_partial_npc_path_is_recoverable():
@@ -53,7 +53,7 @@ def test_journal_reserve_prevents_more_local_pickups(monkeypatch):
 
 
 def test_empty_offer_has_longer_cooldown():
-    from wotlkbuddy.horde.missed_quests import offer_retry_due
+    from wotlkbuddy.questing.missed_quests import offer_retry_due
     player=NS(guid='p',level=11)
     memory={('p',11,10666):100.,('no_offer','p',11,10666):100.}
     assert not offer_retry_due(memory,player,10666,400.)
@@ -63,7 +63,7 @@ def test_empty_offer_has_longer_cooldown():
 
 
 def test_active_journal_does_not_trigger_remote_opportunistic_pickup(monkeypatch):
-    from wotlkbuddy.horde import missed_quests
+    from wotlkbuddy.questing import missed_quests
     state=NS(player=NS(guid='player',level=5),quests=[NS(quest_id=371)])
     where=NS(position=Vec3(0,0,0),map_id=0)
     candidate=NS(giver=NS(distance=900))
@@ -82,7 +82,7 @@ def test_active_journal_does_not_trigger_remote_opportunistic_pickup(monkeypatch
 
 
 def test_active_predecessor_is_a_temporary_discovery_hint():
-    from wotlkbuddy.horde.quest_metadata import QuestMetadata, active_predecessor_pending
+    from wotlkbuddy.questing.quest_metadata import QuestMetadata, active_predecessor_pending
     rule = QuestMetadata(3902, 2, 3, 0, 690, 0, 376, 0, 2)
     assert active_predecessor_pending(rule, {376}, set())
     assert not active_predecessor_pending(rule, set(), {376})
@@ -98,7 +98,7 @@ def test_empty_offer_shared_cooldown_between_objective_and_offer_phases(monkeypa
     visit=Mock(return_value=None)
     monkeypatch.setattr(local_offers,'visit_npc',visit)
     monkeypatch.setattr(local_offers,'accept_npc_offers',lambda **kw:())
-    from wotlkbuddy.horde import missed_quests
+    from wotlkbuddy.questing import missed_quests
     monkeypatch.setattr(missed_quests,'recovery_offers',lambda *a,**kw:())
     monkeypatch.setattr(local_offers,'plan_recovery_offer',lambda *a,**kw:None)
     memory={}

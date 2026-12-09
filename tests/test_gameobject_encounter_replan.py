@@ -2,7 +2,7 @@
 from types import SimpleNamespace as NS
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.gameobject_quests import navigate_object_destination
+from wotlkbuddy.questing.gameobject_quests import navigate_object_destination
 from wotlkbuddy.live.control import LiveControlError
 
 REASON='Threat scan changed player position; fresh Detour replan is required'
@@ -44,7 +44,7 @@ def test_gameobject_travel_reanchors_only_known_displacement(reason):
 
 
 def test_distant_pumpkin_hotspot_not_mistaken_for_exhausted():
-    from wotlkbuddy.horde.gameobject_quests import next_object_hotspot
+    from wotlkbuddy.questing.gameobject_quests import next_object_hotspot
     origin=Vec3(2428.47,357.53,33.88)
     spots=(Vec3(2259.64,1430.03,33.45),Vec3(2265.59,1354.08,33.33))
     assert next_object_hotspot(spots,set(),origin)==(1,spots[1])
@@ -78,7 +78,7 @@ def test_distant_object_route_uses_bounded_segments():
 
 
 def test_object_unsafe_encounter_uses_safe_detour(monkeypatch):
-    from wotlkbuddy.horde import gameobject_quests as module
+    from wotlkbuddy.questing import gameobject_quests as module
     from time import monotonic
     state=NS(player=NS(guid='owner',dead=False,in_combat=False),truncated=False,
              quests=[NS(quest_id=365)])
@@ -113,8 +113,8 @@ def test_object_unsafe_encounter_uses_safe_detour(monkeypatch):
 
 
 def test_object_unavailable_encounter_is_retryable():
-    from wotlkbuddy.horde.gameobject_quests import recover_object_encounter
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.gameobject_quests import recover_object_encounter
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     with pytest.raises(EncounterRouteUnavailable,match='next continuous cycle'):
         recover_object_encounter(NS(),None,0,NS(position=Vec3(0,0,0)),Vec3(50,0,0),
             sample=lambda:None,guard=lambda s:None,log=lambda s:None)
@@ -122,7 +122,7 @@ def test_object_unavailable_encounter_is_retryable():
 
 def test_possible_pack_retreats_then_routes_to_original_hotspot(monkeypatch):
     from time import monotonic
-    from wotlkbuddy.horde import gameobject_quests as module
+    from wotlkbuddy.questing import gameobject_quests as module
     state=NS(player=NS(guid='owner',dead=False,in_combat=False),truncated=False,
              quests=[NS(quest_id=365)])
     origin=Vec3(0,0,0)
@@ -163,7 +163,7 @@ def test_possible_pack_retreats_then_routes_to_original_hotspot(monkeypatch):
 
 def test_restart_inside_pack_uses_generated_escape_before_detour(monkeypatch):
     from time import monotonic
-    from wotlkbuddy.horde import gameobject_quests as module
+    from wotlkbuddy.questing import gameobject_quests as module
     state=NS(player=NS(guid='owner',dead=False,in_combat=False),truncated=False,
              quests=[NS(quest_id=365)])
     origin=Vec3(0,0,0)
@@ -196,7 +196,7 @@ def test_restart_inside_pack_uses_generated_escape_before_detour(monkeypatch):
 
 
 def test_invalid_nearest_point_never_becomes_escape_destination():
-    from wotlkbuddy.horde.gameobject_quests import escape_candidates
+    from wotlkbuddy.questing.gameobject_quests import escape_candidates
     origin=Vec3(0,0,0)
     nav=NS(nearest_point=lambda m,p:Vec3(0,1e30,float('nan')))
     assert list(escape_candidates(nav,0,origin,[Vec3(10,0,0)],lambda:None))==[]

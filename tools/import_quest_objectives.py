@@ -5,7 +5,7 @@ import hashlib
 from pathlib import Path
 import re
 
-from wotlkbuddy.horde.quest_requirements import COLUMNS, requirements_from_values
+from wotlkbuddy.questing.quest_requirements import COLUMNS, requirements_from_values
 
 QUEST_BLOB = '9ebf71c00c7be4be350c614b05797e87effc1557'
 

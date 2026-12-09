@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.combat import hunt_kill_objectives
-from wotlkbuddy.horde.profile import HordeProfile, QuestSpec, ObjectiveSpec, OrderStep
-from wotlkbuddy.horde.worlddata import Spawn
-from wotlkbuddy.horde.marla_prerequisite import SAMUEL_REFERENCE_POINT
+from wotlkbuddy.questing.combat import hunt_kill_objectives
+from wotlkbuddy.questing.profile import QuestingProfile, QuestSpec, ObjectiveSpec, OrderStep
+from wotlkbuddy.questing.worlddata import Spawn
+from wotlkbuddy.questing.marla_prerequisite import SAMUEL_REFERENCE_POINT
 from wotlkbuddy.live.codec import QuestRecord, QuestObjective
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition
@@ -24,7 +24,7 @@ QID=364
 ENTRY=1501
 LANDMARK=Vec3(40.,0.,0.)
 
-PROFILE=HordeProfile(
+PROFILE=QuestingProfile(
     'Simulated camp', 'test.xml',
     (QuestSpec(QID,'The Mindless Ones',(
         ObjectiveSpec('KillMob',ENTRY,5,(),(LANDMARK,)),)),),

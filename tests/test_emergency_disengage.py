@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.emergency_disengage import escape_candidates,verified_escape_step
+from wotlkbuddy.questing.emergency_disengage import escape_candidates,verified_escape_step
 
 
 def enemy(guid,x,y=0):

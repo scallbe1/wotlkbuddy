@@ -1,5 +1,5 @@
 from types import SimpleNamespace as NS
-from wotlkbuddy.horde.trainer_eligibility import eligible_trainers,remember_empty_trainer
+from wotlkbuddy.questing.trainer_eligibility import eligible_trainers,remember_empty_trainer
 
 
 def test_starter_trainer_has_no_new_rank_at_level_14(tmp_path):
@@ -33,7 +33,7 @@ def test_old_fire_blast_rank_selects_trainer_that_actually_offers_upgrade(tmp_pa
 
 
 def test_essential_training_can_take_long_verified_route():
-    from wotlkbuddy.horde.trainer_eligibility import training_route_acceptable
+    from wotlkbuddy.questing.trainer_eligibility import training_route_acceptable
     class Point:
         def __init__(self,x):
             self.x=x

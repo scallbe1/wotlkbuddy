@@ -1,9 +1,9 @@
 from types import SimpleNamespace as NS
 from xml.etree import ElementTree as ET
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.patrol_interception import intercept_point, intercept_patrol
-from wotlkbuddy.horde.npc_patrol import patrol_intercept_required
-from wotlkbuddy.horde.realm_quest_catalog import RealmQuestCatalog
+from wotlkbuddy.questing.patrol_interception import intercept_point, intercept_patrol
+from wotlkbuddy.questing.npc_patrol import patrol_intercept_required
+from wotlkbuddy.questing.realm_quest_catalog import RealmQuestCatalog
 
 
 def test_predict_forward_crossing_and_do_not_stop_on_every_sighting():
@@ -20,7 +20,7 @@ def test_predict_forward_crossing_and_do_not_stop_on_every_sighting():
 
 
 def test_wait_at_crossing_then_interact_without_replanning(monkeypatch):
-    import wotlkbuddy.horde.patrol_interception as pi
+    import wotlkbuddy.questing.patrol_interception as pi
     points=(Vec3(0,0,0),Vec3(40,0,0),Vec3(80,0,0),Vec3(80,40,0),Vec3(0,40,0))
     clock=[0.]
     pos=[Vec3(48,10,0)]

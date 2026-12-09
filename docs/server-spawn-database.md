@@ -33,7 +33,7 @@ Export only the world creature positions; no accounts, characters or credentials
 Transfer the TSV to the client and run from the project checkout:
 
 ```powershell
-py -3.12 -m wotlkbuddy.horde.import_server_spawns "$HOME\server-spawns.tsv" "$HOME\ServerCreatureSpawns.db"
+py -3.12 -m wotlkbuddy.questing.import_server_spawns "$HOME\server-spawns.tsv" "$HOME\ServerCreatureSpawns.db"
 ```
 
 For a custom server, use the existing option in your normal command:

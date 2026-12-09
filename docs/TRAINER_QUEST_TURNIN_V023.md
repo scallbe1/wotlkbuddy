@@ -27,7 +27,7 @@ This changes the Lua addon and Python; reinstall the addon and reload WoW:
     py -3.12 -m pip install -e ".[live,dev]"
     py -3.12 -m wotlkbuddy install-addon --wow-dir "C:\Games\world of warcraft 3.3.5a hd"
 
-In WoW use /reload and /wbt show. Then run the existing horde-progress --only train
+In WoW use /reload and /wbt show. Then run the existing run --only train
 command with the same profiles root, navmesh DLL, x86 Python and spawn DB arguments.
 
 The output includes trainer_quest_turnins (verified quest IDs, if any), and

@@ -62,7 +62,7 @@ This update **does** change Lua addon code. After merging PR #47:
     py -3.12 -m wotlkbuddy install-addon --wow-dir "C:\Games\world of warcraft 3.3.5a hd"
 
 In WoW: /reload. Then /wbthud show to inspect the game-native panel.
-The standard horde-progress --only objectives command remains the same.
+The standard run --only objectives command remains the same.
 
 Current scope: the bot handles one supported KillMob quest per attended
 run, then turns in and checks equipment. Item collection/use-object

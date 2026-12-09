@@ -1,7 +1,7 @@
 import sqlite3
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase,nearest_objective_spawns,distant_objective_spawns
-from wotlkbuddy.horde.return_turnin import delivery_legs
+from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase,nearest_objective_spawns,distant_objective_spawns
+from wotlkbuddy.questing.return_turnin import delivery_legs
 from wotlkbuddy.live.world_travel import validate_nav_path
 
 def test_scarlet_warrior_search_uses_remote_xml_hotspots(tmp_path):
@@ -35,8 +35,8 @@ def test_hunt_executor_actually_routes_to_remote_camp(monkeypatch):
     """Exercise the real call site, not only the isolated route helpers."""
     from types import SimpleNamespace
     from test_horde_combat_v019 import FakeGame, PROFILE, Nav
-    from wotlkbuddy.horde import combat
-    from wotlkbuddy.horde.worlddata import Spawn
+    from wotlkbuddy.questing import combat
+    from wotlkbuddy.questing.worlddata import Spawn
     from wotlkbuddy.live.world_position import WorldPosition
     import pytest
 
