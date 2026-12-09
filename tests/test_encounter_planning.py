@@ -73,6 +73,34 @@ def test_weak_corridor_acquisition_failure_does_not_force_detour(monkeypatch):
         threat_scan.acquire_travel_target(state,[(20,'a',1935)],weak=False,**args)
 
 
+def test_an_unselectable_caster_pack_holds_instead_of_becoming_a_pull(monkeypatch):
+    # The camp death: two Dalaran Apprentices, two empty Tab cycles, and the
+    # advance that followed them.  Nothing controls a caster without a
+    # selection, so the first failure costs a replan; the second one cannot
+    # stop travel forever.
+    from wotlkbuddy.horde import threat_scan
+    from wotlkbuddy.live.control import LiveControlError, TargetInterrupted
+    import pytest
+    state = object()
+    def fail(*a, **k):
+        raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')
+    monkeypatch.setattr(threat_scan, 'acquire_corridor_target', fail)
+    notes = []
+    args = dict(awareness=object(), driver=SimpleNamespace(), fresh=lambda s: s,
+                max_targets=7, pack_positions=[], log=notes.append)
+    with pytest.raises(TargetInterrupted):
+        threat_scan.acquire_travel_target(state, [(20, 'a', 1867)], weak=True, **args)
+    assert any('holding for a fresh approach' in note for note in notes)
+    assert threat_scan.acquire_travel_target(state, [(20, 'a', 1867)],
+                                            weak=True, **args) == (state, None, None)
+    assert any('advancing with reactive defense' in note for note in notes)
+    # A caster outside its own aggro circle is no reason to stop walking.
+    notes.clear()
+    assert threat_scan.acquire_travel_target(state, [(40, 'b', 1867)],
+                                             weak=True, **args) == (state, None, None)
+    assert not any('holding for a fresh approach' in note for note in notes)
+
+
 def test_weaker_pack_behind_geometry_can_advance_only_with_accounted_units():
     from wotlkbuddy.horde.threat_scan import weaker_corridor
     state=SimpleNamespace(player=SimpleNamespace(level=11,health=192,max_health=192),
