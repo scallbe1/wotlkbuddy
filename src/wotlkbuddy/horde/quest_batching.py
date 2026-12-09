@@ -194,6 +194,22 @@ def active_delivery_deferrals(args,state,*,now=monotonic):
     return tuple(active)
 
 
+def receiver_route_is_blocked(exc):
+    """A delivery route that cannot be walked now, as opposed to one that only
+    needs resources first.  A resource-gated corridor refusal is the second: the
+    driver recovers water in place and re-approaches, so parking the reward was
+    what turned a drinkable pause into a walk away from the Dalaran crate camp
+    (run 20261209-132051: refusal +20m18.6s, abandonment +20m18.8s, drink
+    +20m33.2s)."""
+    from wotlkbuddy.live.control import TaskInterrupted
+    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
+    from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+    if 'resource-gated corridor pack' in str(exc).lower():
+        return False
+    return (isinstance(exc, (TaskInterrupted, EncounterRouteUnavailable, NpcTargetUnavailable))
+            or recoverable_hunt_failure(exc))
+
+
 def deliver_with_deferral(args,deliver,**kwargs):
     """Defer a failed reward journey, never discard its completed journal entry."""
     from wotlkbuddy.live.control import LiveControlError, TaskInterrupted
@@ -228,8 +244,7 @@ def deliver_with_deferral(args,deliver,**kwargs):
     except LiveControlError as exc:
         if isinstance(resume,dict) and resume.get(owner)==qid:
             resume.pop(owner,None)
-        blocked=(isinstance(exc,(TaskInterrupted,EncounterRouteUnavailable,NpcTargetUnavailable))
-                 or recoverable_hunt_failure(exc))
+        blocked=receiver_route_is_blocked(exc)
         driver=kwargs['driver']
         if driver.emergency_stop_requested() or not driver.wow_is_foreground():
             raise

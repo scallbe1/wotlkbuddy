@@ -53,7 +53,25 @@ def wire_hunt_navigation(telemetry, routes, *, pid, nav, world_position, travel)
     from wotlkbuddy.horde.hunt_navigation import navigate_hunt
     from wotlkbuddy.horde.elite_evacuation import hunt_move_with_evacuation
     driver=telemetry.driver
-    driver.recover_corridor_resources=lambda state:telemetry.rest(state,full=True)
+    def recover_corridor_resources(state):
+        # A camp that only blocked current mana is cleared by drinking, not by
+        # sitting.  Conjured water heals while standing and the corridor gate
+        # re-checks hostiles on the next pass; in the level 17 run
+        # 20261209-132051 the Dalaran crate route was refused 13 times at mana
+        # 477/850 and water was consumed 15 seconds after the objective was
+        # abandoned.  A full rest stays the fallback for the case where
+        # consumables genuinely cannot close the gap.
+        from time import sleep
+        from wotlkbuddy.horde.recovery_rest import (HEALTH_GOAL, MANA_GOAL,
+                                                      round_of_supplies)
+        state, _, _ = round_of_supplies(state, 0, short=True,
+            capture=telemetry.capture, driver=driver, log=telemetry.log,
+            sleep=sleep, defend=lambda current: current)
+        current = telemetry.capture()
+        low_health = current.player.health < HEALTH_GOAL * max(1, current.player.max_health)
+        low_mana = current.resources.mana < MANA_GOAL * max(1, current.resources.max_mana)
+        return telemetry.rest(state, full=True) if (low_health or low_mana) else state
+    driver.recover_corridor_resources = recover_corridor_resources
 
     def run(current,dest,**options):
         return navigate_hunt(current,dest,pid=pid,guid=telemetry.guid,quest_id=telemetry.quest_id,
