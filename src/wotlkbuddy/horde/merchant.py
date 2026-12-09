@@ -86,7 +86,11 @@ def safe_sale_candidates(
 
     Grey junk, ordinary white stock and unused low-rarity equipment are eligible.
     Vendor-priced white food and drink are eligible; healing/mana potions,
-    bag containers and rare/epic items stay.
+    equipped bag containers and rare/epic items stay. A bag carried inside
+    another bag is eligible: all four bag slots are already worn, so a spare
+    is paying rent in a slot. The vendor refuses a filled bag, and the sale
+    loop verifies each transaction by freed space, so that guess costs one
+    skipped row rather than a lost item.
     Slumber Sand (3434) is explicitly eligible as unused vendor stock unless
     protected by the profile or quest flags.
     """
@@ -122,7 +126,9 @@ def safe_sale_candidates(
                 item.quality==2 and item.equip_loc=='VENDOR_RECIPE') or (
                 0 < item.quality <= 2 and item.equip_loc.startswith('INVTYPE_')
                 and item.equip_loc not in ('INVTYPE_BAG', 'INVTYPE_AMMO',
-                                           'INVTYPE_QUIVER', 'INVTYPE_TABARD')):
+                                           'INVTYPE_QUIVER', 'INVTYPE_TABARD')) or (
+                item.equip_loc == 'INVTYPE_BAG' and item.quality <= 1
+                and item.bag >= 0):
             allowed.append(item)
     return tuple(allowed)
 

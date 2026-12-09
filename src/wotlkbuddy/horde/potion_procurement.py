@@ -201,7 +201,7 @@ def buy_from_potion_vendor(state,*,npc_name,npc_id,cap,driver,log,budget,kinds,
 
 
 def visit_potion_supplier(target,*,cap,driver,nav,db,pid,log,budget,kinds,policy=DEFAULT,
-    now=monotonic,sleep=real_sleep):
+    now=monotonic,sleep=real_sleep,profile=None):
     """Travel to a known supplier, buy, then bind at the inn beside it.
 
     An empty reserve can mean a real journey, so this uses the same staged
@@ -218,7 +218,24 @@ def visit_potion_supplier(target,*,cap,driver,nav,db,pid,log,budget,kinds,policy
                                       driver=driver,log=log,budget=budget,kinds=kinds,
                                       policy=policy,sleep=sleep,now=now)
         purchase.append(result)
-        return result[0]
+        # A trip that bought potions reached a merchant on purpose. The junk we
+        # are carrying is worth selling at the same window, and a later empty-
+        # bag emergency is a worse time to be standing at a vendor.
+        return sell_at_the_vendor_we_came_to(state,name,spawn.entry) if result[1] else result[0]
+    def sell_at_the_vendor_we_came_to(state,name,entry):
+        from wotlkbuddy.horde.merchant import MerchantUnavailable,sell_at_verified_merchant
+        if profile is None:
+            return state
+        try:
+            sale=sell_at_verified_merchant(npc_name=name,npc_id=entry,profile=profile,
+                                           capture=cap,driver=driver,sleep=sleep,now=now,log=log)
+        except (MerchantUnavailable,LiveControlError) as exc:
+            log(f'Vendor sale skipped at {name}: {exc}')
+            return cap()
+        log(f'Vendor sale at {name}: {len(sale.items_sold)} item(s), '
+            f'{sale.copper_received}c gained, free bag slots '
+            f'{sale.before_free} -> {sale.after_free}')
+        return cap()
     visit_service_npc(npc_name=name,npc_id=spawn.entry,pid=pid,capture=cap,driver=driver,
                       nav=nav,spawns=db,visit=visit_npc,destination_hint=spawn.position,
                       log=log,now=now,sleep=sleep,service=service)
@@ -251,7 +268,8 @@ def best_rank_first(options):
     return tuple(sorted(options,key=lambda t:(-best(t),t[0].entry)))
 
 
-def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAULT,now=monotonic):
+def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAULT,now=monotonic,
+                            profile=None):
     """Refill on a town errand, or travel to a supplier when a reserve is empty."""
     state=cap()
     kinds=refill_kinds(state,policy)
@@ -304,7 +322,7 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
             break
         try:
             spent+=visit_potion_supplier(target,cap=cap,driver=driver,nav=nav,db=db,pid=pid,
-                        log=log,budget=budget-spent,kinds=kinds,policy=policy)
+                        log=log,budget=budget-spent,kinds=kinds,policy=policy,profile=profile)
         except (NpcTargetUnavailable,EncounterRouteUnavailable) as exc:
             # An empty reserve is a priority, not an errand to abandon: a blocked
             # route to the best vendor means the next usable rank, not a walk
