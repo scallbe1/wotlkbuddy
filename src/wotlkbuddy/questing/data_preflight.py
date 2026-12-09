@@ -114,8 +114,8 @@ def optional_catalogs(directory):
     from wotlkbuddy.questing.realm_object_spawns import load_points
     from wotlkbuddy.live.faction_catalog import FactionCatalog
     from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
-    faction_dir = Path(os.environ.get('WOTLKBUDDY_DBC_DIR') or
-                       Path.home()/'CopilotBuddy'/'datadb').expanduser()
+    from wotlkbuddy.live.faction_catalog import faction_source
+    faction_dir = faction_source()
     shipped = sorted((directory/'realm-source').glob('*-collision-geography.tar.gz'))
     collision = Path(os.environ.get('WOTLKBUDDY_COLLISION_ARCHIVE') or
                      (shipped[0] if shipped else

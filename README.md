@@ -207,7 +207,6 @@ py -3.12 -m wotlkbuddy run `
   --profiles-root "$HOME\Questing-profiles" `
   --nav-dll "$HOME\CopilotNav\Navigation.dll" `
   --python32 "$HOME\Python312-32\python.exe" `
-  --spawns-db "$HOME\CopilotBuddy\datadb\CreatureSpawns.db" `
   --interact-key f `
   --scan-yards 35 `
   --max-cycles 80 `
@@ -215,6 +214,8 @@ py -3.12 -m wotlkbuddy run `
   --enable-input `
   --countdown 5
 ```
+
+Run from your clone of this repository. Without `--spawns-db`, the bot uses `datadb/` in the repo for the spawn database and every realm export next to it; see [local setup](docs/LOCAL_SETUP.md) for what lives outside the repo.
 
 Switch to WoW during the countdown. Verify the interaction binding and spell bar. Run supervised sessions; Escape or Ctrl+C stops the controller.
 
