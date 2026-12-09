@@ -76,6 +76,21 @@ def quest_giver_position(spawns, step, *, map_id, origin, radius):
                            anchor=step.world_position, radius=radius)
 
 
+def _offer_block_reason(metadata,step,rule,telemetry,in_journal,completed):
+    """Why the catalog declined this giver, in the log's words.
+
+    One umbrella message made a run of skipped quests unanswerable: a giver
+    missing from the relation index and a level gate looked identical.
+    """
+    from wotlkbuddy.horde.quest_metadata import nearby_offer_eligible,catalog_giver_matches
+    if not catalog_giver_matches(metadata,step):
+        return 'this giver is not the realm starter for that quest'
+    if not nearby_offer_eligible(rule,telemetry,metadata=metadata,active=in_journal,
+                                 done=completed):
+        return 'realm level/race/class or an unverified chain or breadcrumb link'
+    return None
+
+
 def nearby_profile_quest_givers(
     *, profile: HordeProfile, telemetry: ClientTelemetry, spawns,
     origin: Vec3, map_id: int, radius: float = 160, note=None,
@@ -126,8 +141,9 @@ def nearby_profile_quest_givers(
                 for prior in profile.steps[:index]):
             _skip(step, 'earlier quest from this giver not turned in yet (no quest metadata)')
             continue
-        if not catalog_giver_matches(metadata,step) or not nearby_offer_eligible(rule, telemetry, metadata=metadata, active=in_journal, done=completed):
-            _skip(step, 'realm level/race/class or active prerequisite says not eligible now')
+        reason=_offer_block_reason(metadata,step,rule,telemetry,in_journal,completed)
+        if reason is not None:
+            _skip(step, reason)
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,
