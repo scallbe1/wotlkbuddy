@@ -251,12 +251,11 @@ PASSIVE_CRITTERS = frozenset({4075, 32820})  # Rat, Wild Turkey
 # Frostwolf Clan 1215: faction group 4, friend mask 4, enemy mask 2
 # (AzerothCore FactionTemplate reference; observed on realm entry 15106).
 HORDE_FRIENDLY_TEMPLATES = frozenset({68, 71, 83, 714, 1215})
-HORDE_RACE_TOKENS = frozenset({'orc', 'scourge', 'undead', 'tauren', 'troll', 'bloodelf'})
 
 
 def creature_relation(mob: NearbyCreature, *, race_token: str = '') -> str:
     """Shared route hint; an installed realm catalog supersedes legacy sets."""
-    from wotlkbuddy.live.faction_catalog import realm_factions
+    from wotlkbuddy.live.faction_catalog import faction_of, realm_factions
     if mob.entry in PASSIVE_CRITTERS and mob.faction in (None, 0):
         return 'neutral'
     catalog = realm_factions()
@@ -265,7 +264,7 @@ def creature_relation(mob: NearbyCreature, *, race_token: str = '') -> str:
     if mob.faction in PASSIVE_FACTIONS:
         return 'neutral'
     if (mob.faction in HORDE_FRIENDLY_TEMPLATES
-            and race_token.lower() in HORDE_RACE_TOKENS):
+            and faction_of(race_token) == 'horde'):
         return 'friendly'
     if mob.faction in HOSTILE_PLAYER_FACTIONS:
         return 'hostile'

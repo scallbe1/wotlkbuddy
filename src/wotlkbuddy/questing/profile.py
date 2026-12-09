@@ -42,6 +42,21 @@ def _faction_directory_of(path: Path, root: Path) -> str | None:
     return None
 
 
+def faction_tree_of(path: str | Path) -> str | None:
+    """'Horde' or 'Alliance' when ``path`` lies in such a profile tree."""
+    resolved = Path(path).resolve()
+    return _faction_directory_of(resolved, Path(resolved.anchor))
+
+
+def faction_profiles(faction: str, profiles_root: str | Path) -> list[Path]:
+    """Bundled, then external, profile files in one faction's tree."""
+    paths = sorted((native_profiles_root() / faction).glob('**/*.xml'))
+    root = Path(profiles_root).expanduser().resolve()
+    if root.is_dir():
+        paths += sorted(root.glob(f'**/{faction}/**/*.xml'))
+    return paths
+
+
 @dataclass(frozen=True)
 class Source:
     kind: str
@@ -379,7 +394,7 @@ _TOKEN = re.compile(r'\s*(\&\&|\|\||==|!=|<=|>=|[()!<>]|[A-Za-z_][\w.]*|\d+)')
 _UNKNOWN = object()
 
 
-def condition_value(expression: str, *, level: int, race: str = 'Undead',
+def condition_value(expression: str, *, level: int, race: str,
                     class_name: str = 'Mage', map_id: int | None = None,
                     active_quests: set[int] | None = None,
                     completed_quests: set[int] | None = None) -> bool | None:
@@ -415,7 +430,8 @@ def condition_value(expression: str, *, level: int, race: str = 'Undead',
         word = pop()
         if word.isdigit():
             return int(word)
-        values = {'Me.Level': level, 'Me.Class': class_name, 'Me.Race': race,
+        values = {'Me.Level': level, 'Me.Class': class_name or _UNKNOWN,
+                  'Me.Race': race or _UNKNOWN,
                   'Me.IsHorde': (_UNKNOWN if faction is None else faction == 'horde'),
                   'Me.IsAlliance': (_UNKNOWN if faction is None else faction == 'alliance'),
                   'Me.MapId': map_id if map_id is not None else _UNKNOWN,
@@ -486,14 +502,12 @@ def native_profiles_root() -> Path:
 
 
 def select_quest_profile(profiles_root: str | Path, *, level: int,
-                         race: str = 'Undead', class_name: str = 'Mage') -> Path:
-    """Prefer a curated native route; fall back to the imported loader."""
-    if 1 <= level <= 12 and race.casefold() == 'undead' and class_name.casefold() == 'mage':
-        root = native_profiles_root().resolve()
-        path = (root / 'Horde' / 'Starter' / 'Tirisfal-Glades-1-12.xml').resolve()
-        if not path.is_relative_to(root) or not path.is_file():
-            raise ProfileError('Installed native Tirisfal profile missing; reinstall WotLKBuddy')
-        return path
+                         race: str, class_name: str = 'Mage') -> Path:
+    """Prefer a bundled profile the native Auto-Loader assigns; else the user's."""
+    native = select_profile_from_loader(native_profiles_root(), level=level, race=race,
+                                        class_name=class_name, required=False)
+    if native is not None:
+        return native
     return select_profile_from_loader(profiles_root, level=level, race=race,
                                       class_name=class_name)
 
@@ -519,16 +533,10 @@ def journal_loyal_profile(chosen: Path, journal_quest_ids,
     if not journal or (_profile_quest_ids(chosen) & journal):
         return None
     # Only the chosen profile's own faction tree can hold the character's quests.
-    faction = _faction_directory_of(Path(chosen).resolve(), Path(Path(chosen).anchor))
+    faction = faction_tree_of(chosen)
     if faction is None:
         return None
-    candidates = []
-    if faction == 'Horde':
-        candidates.append(native_profiles_root() / 'Horde' / 'Starter' /
-                          'Tirisfal-Glades-1-12.xml')
-    root = Path(profiles_root).resolve()
-    if root.is_dir():
-        candidates += sorted(root.glob(f'**/{faction}/**/*.xml'))
+    candidates = faction_profiles(faction, profiles_root)
     best: Path | None = None
     best_hits = 0
     for path in candidates:
@@ -539,7 +547,7 @@ def journal_loyal_profile(chosen: Path, journal_quest_ids,
 
 
 def choose_quest_profile(profiles_root: str | Path, *, level: int,
-                         race: str = 'Undead', class_name: str = 'Mage',
+                         race: str, class_name: str = 'Mage',
                          journal_quest_ids=(), log=None) -> Path:
     """Level-band profile, overridden by loyalty to the live journal."""
     chosen = select_quest_profile(profiles_root, level=level, race=race,
@@ -554,7 +562,8 @@ def choose_quest_profile(profiles_root: str | Path, *, level: int,
 
 
 def select_profile_from_loader(profiles_root: str | Path, *, level: int,
-                               race: str = 'Undead', class_name: str = 'Mage') -> Path:
+                               race: str, class_name: str = 'Mage',
+                               required: bool = True) -> Path | None:
     """Follow the *first* LoadProfile match in CopilotBuddy Auto-Loader.
 
     No profile expression code is run; only our tiny conditions grammar. Never
@@ -613,6 +622,6 @@ def select_profile_from_loader(profiles_root: str | Path, *, level: int,
     for node in quest_order:
         if found is None:
             walk(node)
-    if found is None:
+    if found is None and required:
         raise ProfileError(f'No matching {faction} {race} {class_name} profile at level {level}')
     return found

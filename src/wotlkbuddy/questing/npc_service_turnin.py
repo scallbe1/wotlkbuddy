@@ -15,7 +15,7 @@ from wotlkbuddy.questing.dialog_cleanup import dismiss_quest_dialog
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.combat import creature_entry_from_guid
-from wotlkbuddy.questing.quest_metadata import condition_identity
+from wotlkbuddy.questing.quest_metadata import character_tokens
 
 
 def turnin_ready_quests_at_npc(
@@ -64,7 +64,7 @@ def turnin_ready_quests_at_npc(
             log(f'{npc_name}: quest {quest.quest_id} is not ready for turn-in')
             continue
         completed = {qid for qid, done in state.quest_completions if done}
-        race, cls = condition_identity(state)
+        race, cls = character_tokens(state)
         values = [condition_value(
             expr, level=state.player.level, race=race, class_name=cls,
             active_quests=set(quests), completed_quests=completed)

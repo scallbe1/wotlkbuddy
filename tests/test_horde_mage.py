@@ -135,7 +135,7 @@ class HordeParserTests(unittest.TestCase):
           </If>
         </QuestOrder></HBProfile>''')
         with self.assertRaisesRegex(ProfileError, 'Unresolved'):
-            select_profile_from_loader(root, level=8)
+            select_profile_from_loader(root, level=8, race='Undead')
 
     def test_alliance_profile_loads(self):
         path = Path(self.tmp.name, 'Alliance', 'sample.xml')
@@ -176,7 +176,7 @@ class MagePlannerTests(unittest.TestCase):
         self.profile = load_questing_profile(path)
 
     def plan(self, state, **kw):
-        return plan_mage(state, self.profile, world_map_id=0, **kw)
+        return plan_mage(state, self.profile, world_map_id=0, **{'race': 'Undead', **kw})
 
     def test_priorities_are_death_combat_health_mana_bags_durability_talents(self):
         tests = [(dict(dead=True, combat=True, hp=10), 'RECOVER_DEATH'),
@@ -205,7 +205,7 @@ class MagePlannerTests(unittest.TestCase):
         self.assertEqual(self.plan(state).action, 'QUEST_NOT_READY')
 
     def test_unknown_condition_is_explicit(self):
-        d = plan_mage(sample(), self.profile)
+        d = plan_mage(sample(), self.profile, race='Undead')
         self.assertEqual(d.action, 'CONDITION_UNKNOWN')
 
     def test_profile_uses_world_coordinates_not_zone_percentages(self):

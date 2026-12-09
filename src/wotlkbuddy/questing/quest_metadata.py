@@ -22,16 +22,6 @@ def character_tokens(state):
             normalized(cls,CLASSES))
 
 
-def condition_identity(state):
-    """Race and class for profile conditions, from live telemetry.
-
-    Live telemetry always carries both. Synthetic states without them keep the
-    historical Undead Mage values so offline fixtures behave as before.
-    """
-    race,cls=character_tokens(state)
-    return race or 'Undead', cls or 'Mage'
-
-
 @dataclass(frozen=True)
 class QuestMetadata:
     quest_id: int

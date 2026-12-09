@@ -99,7 +99,7 @@ class WorldDataTests(unittest.TestCase):
         with (patch('wotlkbuddy.questing.profile.select_profile_from_loader',return_value=Path('fixture.xml')),
               patch('wotlkbuddy.questing.profile.load_questing_profile',return_value=PROFILE),
               patch('sys.stdout',out)):
-            self.assertEqual(main(['nav-plan','--profiles-root',self.tmp.name,
+            self.assertEqual(main(['nav-plan','--race','Undead','--profiles-root',self.tmp.name,
                                    '--spawns-db',str(self.db_file)]),0)
         doc=json.loads(out.getvalue())
         self.assertEqual(doc['route_kind'],'NPC_WORLD_XYZ_REFERENCE_ONLY_NOT_PLAYER_NAVIGATION')
