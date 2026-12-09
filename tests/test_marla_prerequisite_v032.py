@@ -2,9 +2,17 @@
 from dataclasses import replace
 import unittest
 
-from wotlkbuddy.questing.marla_prerequisite import (
-    collect_samuel_remains, REMAINS_ITEM_ID,
-    SAMUEL_FIPPS_ENTRY, SAMUEL_REFERENCE_POINT)
+from functools import partial
+
+from wotlkbuddy.questing.object_prerequisites import (
+    collect_prerequisite_item, prerequisite_for)
+
+# Marla's Grave (quest 6395, object 178090) is a row of object_prerequisites.tsv.
+MARLA = prerequisite_for(6395, 178090)
+REMAINS_ITEM_ID = MARLA.item_id
+SAMUEL_FIPPS_ENTRY = MARLA.source_entry
+SAMUEL_REFERENCE_POINT = MARLA.landmark
+collect_samuel_remains = partial(collect_prerequisite_item, MARLA)
 from wotlkbuddy.questing.profile import (
     QuestingProfile,QuestSpec,ObjectiveSpec,OrderStep)
 from wotlkbuddy.live.codec import QuestRecord,QuestObjective

@@ -211,8 +211,8 @@ class GameObjectQuestTests(unittest.TestCase):
         self.assertEqual(game.clicks,0)
 
     def test_unknown_object_with_no_source_name_not_routable(self):
-        from wotlkbuddy.questing.gameobject_quests import SPECIAL_OBJECT_NAMES
-        self.assertNotIn(999999,SPECIAL_OBJECT_NAMES)
+        from wotlkbuddy.questing.object_prerequisites import object_name
+        self.assertEqual(object_name(999999),'')
 
 
 if __name__=='__main__':

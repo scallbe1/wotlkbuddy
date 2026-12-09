@@ -1,0 +1,7 @@
+# UseObject objectives that only work while the character carries an item the
+# imported quest data does not list. One row per (quest, object).
+# The landmark is an externally sourced search point near the item's source
+# creature, used only to navigate when no local spawn is known; it is never
+# proof that the creature is there. Leave the four landmark columns empty if none.
+# Columns: quest TAB object entry TAB object name TAB item entry TAB item name TAB item count TAB source creature entry TAB source creature name TAB landmark map TAB landmark x TAB landmark y TAB landmark z TAB source URL
+6395	178090	Marla's Grave	16333	Samuel's Remains	1	1919	Samuel Fipps	0	1982.90	1376.01	63.05	https://www.wowforeverfriends.org/npcs/1919/

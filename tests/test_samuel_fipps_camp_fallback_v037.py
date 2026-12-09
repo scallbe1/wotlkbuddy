@@ -13,7 +13,9 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.combat import hunt_kill_objectives
 from wotlkbuddy.questing.profile import QuestingProfile, QuestSpec, ObjectiveSpec, OrderStep
 from wotlkbuddy.questing.worlddata import Spawn
-from wotlkbuddy.questing.marla_prerequisite import SAMUEL_REFERENCE_POINT
+from wotlkbuddy.questing.object_prerequisites import prerequisite_for
+
+SAMUEL_REFERENCE_POINT = prerequisite_for(6395, 178090).landmark
 from wotlkbuddy.live.codec import QuestRecord, QuestObjective
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition
