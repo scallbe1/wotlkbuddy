@@ -20,13 +20,12 @@ git log origin/main..HEAD   # commits not on GitHub
 git status --ignored datadb # data files git is not tracking
 ```
 
-## Realm exports: commit these
+## Realm exports: in the repository
 
-The bot looks for these next to the spawn database it uses. With
-`--spawns-db "$HOME\CopilotBuddy\datadb\CreatureSpawns.db"` (the old README
-example) that means `CopilotBuddy\datadb`, not the repo. Without `--spawns-db`
-it uses `datadb\` in the repo. Copy any that exist into the repo's `datadb\`
-and commit them:
+These were exported from the live realm and lived only in the home machine's
+clone (`wotlkbuddy-v05\datadb`) until December 2026. They are now committed
+in `datadb\`, next to `CreatureSpawns.db`, which is where the bot looks for
+them when `--spawns-db` is not given:
 
 | File | Needed for | Made by |
 |---|---|---|
@@ -35,22 +34,12 @@ and commit them:
 | `PotionVendors.local.tsv` | Potion trips (**required**) | `tools/export_potion_vendors.sql` |
 | `CreaturePatrols.local.tsv` | Elite patrol avoidance | `tools/export_creature_patrols.sql` |
 | `QuestObjectSpawns.realm.tsv` | Quest object spawn hints | realm export |
-| `QuestLoot.local.json` | Realm quest-loot overrides | `tools/import_quest_loot.py` |
-| `QuestScripts.local.json` | Realm quest-script overrides | `tools/import_quest_scripts.py` |
+| `QuestCatalog.realm.xml` | Realm quest catalog | realm export |
+| `realm-source\tirisfal-collision-geography.tar.gz` | Static collision (opt-in) | `tools/export_collision_geography.py` |
 
-From the home machine:
-
-```powershell
-cd <your clone>
-Copy-Item "$HOME\CopilotBuddy\datadb\*.local.tsv","$HOME\CopilotBuddy\datadb\*.local.json","$HOME\CopilotBuddy\datadb\*.realm.tsv" datadb\ -ErrorAction SilentlyContinue
-git status datadb
-git add datadb
-git commit -m "Add realm exports used by live runs"
-git push
-```
-
-`py -3.12 -m wotlkbuddy run --only continuous --check-data ...` lists any
-required export that is still missing.
+When you re-export one of these, copy it into the repo's `datadb\` and
+commit it. `py -3.12 -m wotlkbuddy run --only continuous --check-data ...`
+lists any required export that is missing.
 
 ## Large binaries: back up outside git
 
