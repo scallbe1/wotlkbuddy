@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde import first_aid, knowledge_audit
+from wotlkbuddy.horde import first_aid, knowledge_audit, training_goals
 
 
 def scene(level, hotbar):
@@ -18,6 +18,12 @@ BAR = tuple((index, 'spell', 100 + index, name) for index, name in enumerate(
     ['Fireball', 'Fire Blast', 'Frostbolt', 'Polymorph', 'Frost Nova',
      'Frost Armor', 'Arcane Intellect', 'Conjure Water', 'Conjure Food'],
     start=1))
+
+
+def clean_audit_at(level):
+    """A finished trainer visit that recorded nothing outstanding."""
+    return training_goals.TrainingGoal(level, 0, 4, (), 'Trainer', 1, 0,
+                                       (0.0, 0.0, 0.0), 0.0)
 
 
 class KnowledgeAuditTests(unittest.TestCase):
@@ -64,6 +70,20 @@ class KnowledgeAuditTests(unittest.TestCase):
                               first_aid.FirstAidMemory(True, 0.0, 8), self.tmp)
         text = self.audit(scene(13, BAR))
         self.assertIn('aged out; recheck due', text)
+
+    def test_a_clean_trainer_audit_ages_out_with_levels(self):
+        # Sean's log: the memo read 'no ranks outstanding per level 14 audit'
+        # while the character stood at 16.  Mage ranks arrive at even levels, so
+        # a clean sheet two levels old proves nothing and must not read as clear.
+        training_goals.save_goal('GUID-1', 'Aarr', clean_audit_at(14), self.tmp)
+        text = self.audit(scene(16, BAR))
+        self.assertIn('clean per level 14 audit, aged out at level 16', text)
+        self.assertIn('trainer visit runs when due', text)
+
+    def test_a_clean_audit_at_the_previous_even_level_still_counts(self):
+        training_goals.save_goal('GUID-1', 'Aarr', clean_audit_at(14), self.tmp)
+        text = self.audit(scene(15, BAR))
+        self.assertIn('no ranks outstanding per level 14 audit', text)
 
     def test_a_broken_audit_never_raises(self):
         knowledge_audit.startup_audit(None, log=self.logs.append,
