@@ -22,6 +22,11 @@ class PotionPolicy:
     local_radius: int = 120
     trip_radius: int = 1800
     trip_min_health_percent: int = 60
+    # A merchant's offer list arrives with the container dump, which competes
+    # for the shared frame budget. Wait for it by time; a frame count is too
+    # few on a slow stream and wasted on a stalled one.
+    shop_wait_seconds: int = 3
+    shop_wait_passes: int = 24
 
 
 DEFAULT=PotionPolicy()
@@ -60,6 +65,56 @@ def choose_offer(state,kinds,budget,policy=DEFAULT):
         if options:
             return max(options,key=lambda o:(ranks.index(o.item),-o.price,-o.index))
     return None
+
+
+def decline_reason(state,kinds,budget,policy=DEFAULT):
+    """Why the open shop produced no offer, or '' when it produced one.
+
+    A vendor visit that buys nothing has to say so. The alternative is a
+    closed window in the log with no way to tell an empty purse from a shop
+    list that never arrived.
+    """
+    if choose_offer(state,kinds,budget,policy) is not None:
+        return ''
+    obs=getattr(state,'potion_inventory',None)
+    counts=inventory_counts(state)
+    if obs is None or counts is None:
+        return 'bag contents not observed yet'
+    if not obs.shop_complete:
+        return 'merchant contents not observed yet'
+    if not state.merchant_open:
+        return 'merchant window is not open'
+    if state.resources is None:
+        return 'character resources not observed yet'
+    if state.player.level<policy.minimum_level:
+        return f'potions start at level {policy.minimum_level}'
+    free=state.resources.free_bag_slots
+    if free<2:
+        return f'only {free} free bag slots'
+    affordable=min(budget,state.resources.money_copper-policy.reserve_copper)
+    if affordable<1:
+        return 'the purse is at its reserve'
+    wanted=[k for k in kinds if counts.get(k,policy.target)<policy.target]
+    if not wanted:
+        return 'already carrying enough potions'
+    names={'health':'healing potion','mana':'mana potion'}
+    blockers=[]
+    for offer in obs.offers:
+        for kind in wanted:
+            ranks=HEALTH_RANKS if kind=='health' else MANA_RANKS
+            if offer.item not in ranks:
+                continue
+            title=f'{names[kind]} {offer.item}'
+            if offer.level>state.player.level:
+                blockers.append(f'{title} requires level {offer.level}')
+            elif not offer.usable:
+                blockers.append(f'{title} cannot be used by this character')
+            elif offer.stock==0:
+                blockers.append(f'{title} is out of stock')
+            elif not 0<offer.price<=affordable:
+                blockers.append(f'{title} costs {offer.price}c above the '
+                                f'{affordable}c spend limit')
+    return '; '.join(dict.fromkeys(blockers)) or 'no potion of that kind on the shelf'
 
 
 def item_count(state,item):
@@ -121,13 +176,20 @@ def buy_from_potion_vendor(state,*,npc_name,npc_id,cap,driver,log,budget,kinds,
     spent=0
     try:
         state=open_purchase_window(state,driver=driver,fresh=fresh)
-        for _ in range(5):
+        deadline=now()+policy.shop_wait_seconds
+        for _ in range(policy.shop_wait_passes):
             obs=getattr(state,'potion_inventory',None)
             if obs is not None and obs.bag_complete and obs.shop_complete:
+                break
+            if now()>=deadline:
                 break
             state=fresh(state)
         state,spent=refill_open_shop(state,driver=driver,fresh=fresh,log=log,
                                budget=budget,kinds=kinds,policy=policy)
+        if spent==0:
+            reason=decline_reason(state,kinds,budget,policy)
+            if reason:
+                log(f'Potion purchase declined at {npc_name}: {reason}')
     finally:
         observed=cap()
         guard(observed)
