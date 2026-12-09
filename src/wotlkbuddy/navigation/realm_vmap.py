@@ -14,7 +14,7 @@ from collections import defaultdict
 from itertools import product
 import os
 import tarfile
-from wotlkbuddy.navigation.geography_source import geography_directory, read_member
+from wotlkbuddy.navigation.geography_source import bundled_archives, geography_directory, read_member
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.realm_terrain import GRID, grid_coordinates
@@ -327,8 +327,5 @@ def default_vmap_atlas():
     root=geography_directory()
     if root is not None and (root/'vmaps').is_dir() and (root/'mmaps').is_dir():
         return VmapAtlas(root)
-    for parent in Path(__file__).resolve().parents:
-        source=parent/'datadb'/'realm-source'/'tirisfal-collision-geography.tar.gz'
-        if source.is_file():
-            return VmapAtlas(source)
-    return None
+    archives=bundled_archives('-collision-geography.tar.gz')
+    return VmapAtlas(archives[0]) if archives else None

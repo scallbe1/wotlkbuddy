@@ -9,10 +9,9 @@ from math import floor, hypot, ceil, isfinite
 from pathlib import Path
 from struct import unpack_from, calcsize, error as StructError
 import tarfile
-from wotlkbuddy.navigation.geography_source import geography_directory, read_member
+from wotlkbuddy.navigation.geography_source import bundled_archives, geography_directory, read_member
 
 GRID = 1600 / 3
-ARCHIVE = 'deathknell-geography.tar.gz'
 MAX_TILE = 1_000_000
 
 
@@ -82,15 +81,20 @@ class TerrainTile:
 
 class TerrainAtlas:
     def __init__(self, archive):
-        self.archive=Path(archive)
+        sources=archive if isinstance(archive,(list,tuple)) else [archive]
+        self.archives=tuple(Path(source) for source in sources)
+        self.archive=self.archives[0]
 
     @lru_cache(maxsize=32)
     def tile(self, map_id, ix, iy):
-        try:
-            return TerrainTile(read_member(self.archive,
-                f'maps/{map_id:03d}{ix:02d}{iy:02d}.map',MAX_TILE))
-        except (OSError, KeyError, ValueError, StructError, tarfile.TarError):
-            return None
+        """The first source that covers this tile; regional archives do not overlap."""
+        for source in self.archives:
+            try:
+                return TerrainTile(read_member(source,
+                    f'maps/{map_id:03d}{ix:02d}{iy:02d}.map',MAX_TILE))
+            except (OSError, KeyError, ValueError, StructError, tarfile.TarError):
+                continue
+        return None
 
     def height(self, map_id, x, y):
         coords=grid_coordinates(x,y)
@@ -106,13 +110,10 @@ def default_atlas():
     root=geography_directory()
     if root is not None and (root/'maps').is_dir():
         return TerrainAtlas(root)
-    # Source checkout data is optional; installed packages and other zones
-    # keep the existing validated navigation behaviour.
-    for parent in Path(__file__).resolve().parents:
-        path=parent/'datadb'/'realm-source'/ARCHIVE
-        if path.is_file():
-            return TerrainAtlas(path)
-    return None
+    # Source checkout data is optional; installed packages and uncovered
+    # zones keep the existing validated navigation behaviour.
+    archives=bundled_archives('-geography.tar.gz')
+    return TerrainAtlas(archives) if archives else None
 
 
 def exposed_slope(atlas, map_id, start, end):

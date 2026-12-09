@@ -116,8 +116,10 @@ def optional_catalogs(directory):
     from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
     faction_dir = Path(os.environ.get('WOTLKBUDDY_DBC_DIR') or
                        Path.home()/'CopilotBuddy'/'datadb').expanduser()
+    shipped = sorted((directory/'realm-source').glob('*-collision-geography.tar.gz'))
     collision = Path(os.environ.get('WOTLKBUDDY_COLLISION_ARCHIVE') or
-                     directory/'realm-source'/'tirisfal-collision-geography.tar.gz').expanduser()
+                     (shipped[0] if shipped else
+                      directory/'realm-source'/'collision-geography.tar.gz')).expanduser()
     def object_points(p):
         stat = p.stat()
         return nonempty(load_points(p, stat.st_mtime_ns, stat.st_size))

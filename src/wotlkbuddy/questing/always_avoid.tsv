@@ -1,0 +1,3 @@
+# Creatures the bot must never pull, by entry. Operator policy, not realm data.
+# Columns: entry TAB name TAB reason
+2529	Son of Arugal	Never an acceptable pull

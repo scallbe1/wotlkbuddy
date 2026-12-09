@@ -3,12 +3,27 @@ from functools import lru_cache
 from math import ceil, hypot, isfinite
 import csv
 import gzip
+from pathlib import Path
 import re
 
 from wotlkbuddy.game.types import Vec3
 
-# Explicit operator policy: Son of Arugal is never an acceptable pull.
-ALWAYS_AVOID = frozenset({2529})
+
+def _always_avoid():
+    """Operator policy: creature entries never acceptable to pull (always_avoid.tsv)."""
+    path = Path(__file__).with_name('always_avoid.tsv')
+    entries = set()
+    if path.is_file():
+        for line in path.read_text(encoding='utf-8').splitlines():
+            field = line.split('\t', 1)[0].strip()
+            if field and not field.startswith('#'):
+                if not field.isdecimal() or not 0 < int(field) < 2**24:
+                    raise ValueError(f'always_avoid.tsv: invalid creature entry {field!r}')
+                entries.add(int(field))
+    return frozenset(entries)
+
+
+ALWAYS_AVOID = _always_avoid()
 STEP = 12.
 
 

@@ -15,6 +15,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.capture import TransientFrameUnavailable
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.world_map_catalog import town_map
 
 HEARTH_ITEM_ID = 6948
 INN_OPTION_KINDS = frozenset({'inn', 'innkeeper'})
@@ -45,29 +46,35 @@ class HearthRideUnavailable(LiveControlError):
 INNKEEPERS_TSV = 'verified_town_innkeepers.tsv'
 
 
-def verified_innkeepers() -> tuple[tuple[int, str], ...]:
-    """Realm-verified innkeeper identities, same TSV discipline as vendors."""
+def _innkeeper_rows() -> tuple[tuple[int, str, str], ...]:
+    """(entry, name, observed bind name or '') rows from the verified TSV."""
     path = Path(__file__).with_name(INNKEEPERS_TSV)
     if not path.is_file():
         return ()
     seen: set[int] = set()
-    entries: list[tuple[int, str]] = []
+    entries: list[tuple[int, str, str]] = []
     for line in path.read_text(encoding='utf-8').splitlines():
         if not line.strip() or line.startswith('#'):
             continue
         fields = line.split('\t')
-        if len(fields) != 4:
+        if len(fields) not in (4, 5):
             continue
-        raw_id, name, role, source_url = fields
+        raw_id, name, role, source_url = fields[:4]
+        bind_name = fields[4].strip() if len(fields) == 5 else ''
         if (not raw_id.isdecimal() or not source_url.startswith('https://')
-                or role != 'inn' or not 1 <= len(name) <= 80):
+                or role != 'inn' or not 1 <= len(name) <= 80 or len(bind_name) > 80):
             continue
         entry = int(raw_id)
         if not 0 < entry < 2**24 or entry in seen:
             continue
         seen.add(entry)
-        entries.append((entry, name))
+        entries.append((entry, name, bind_name))
     return tuple(entries)
+
+
+def verified_innkeepers() -> tuple[tuple[int, str], ...]:
+    """Realm-verified innkeeper identities, same TSV discipline as vendors."""
+    return tuple((entry, name) for entry, name, _ in _innkeeper_rows())
 
 
 def town_innkeeper(spawns, *, origin, map_id: int, radius: float):
@@ -108,7 +115,7 @@ def _frame_bind_matches(hearth, memory: dict, map_id: int) -> bool:
         return False
     if hearth.bind_map_id is not None:
         return hearth.bind_map_id == memory.get('bind_map') == map_id
-    return _BIND_TOWN_MAPS.get((hearth.bind_name or '').strip().lower()) == map_id
+    return _bind_town_map(hearth.bind_name or '') == map_id
 
 
 def _ready(state: ClientTelemetry, memory: dict, map_id: int) -> bool:
@@ -230,27 +237,20 @@ TOWN_BIND_RADIUS = 200.0
 BIND_RETRY_SECONDS = 600.0
 
 # The 3.3.5 client reports the home bind as a subzone name via
-# GetBindLocation (e.g. 'Brill'). This table resolves the towns this bot
-# actually binds in; an unknown town still counts as BOUND (never re-walk
-# the innkeeper for it) but is never assumed as a ride destination.
-# Lower-cased keys.
-_BIND_TOWN_MAPS = {
-    'brill': 0, "gallows' end tavern": 0,
-    'the undercity': 0, 'undercity': 0, 'tarren mill': 0,
-    "grom'gol base camp": 0, 'the sepulcher': 0, 'hammerfall': 0,
-    'splintertree post': 1, 'the crossroads': 1, 'ratchet': 1,
-    'stonetalon peak': 1, 'thunder bluff': 1, 'freewind post': 1,
-    'sun rock retreat': 1, 'bloodhoof village': 1, 'camp taurajo': 1,
-    'camp mojache': 1, 'orgrimmar': 1, 'razor hill': 1, 'gadgetzan': 1,
-}
+# GetBindLocation. Its continent comes from the realm's AreaTable DBC; a name
+# that is unknown or used on several continents still counts as BOUND (never
+# re-walk the innkeeper for it) but is never assumed as a ride destination.
+def _bind_town_map(bind_name: str) -> int | None:
+    return town_map(bind_name)
 
-# Innkeepers whose hearth must carry a specific town name, keyed by
-# creature entry. Sean's rule: the stone belongs next to the quests. The
-# value is the string this realm's GetBindLocation reports for that inn —
-# observed live (run 20261129-172314: Innkeeper Renee's inn reports
-# "Gallows' End Tavern"; Brill is the surrounding zone, not the bind
-# string). Never fill these from prose; verify on the realm first.
-_EXPECTED_BIND_TOWNS = {5688: "gallows' end tavern"}
+
+# An innkeeper's expected GetBindLocation string lives in the optional fifth
+# column of the verified innkeeper TSV. It is observed live on the realm,
+# never filled from prose: the inn's subzone, not the surrounding town, is
+# what the client reports.
+def _expected_bind_name(inn_entry: int) -> str | None:
+    return next((bind.casefold() for entry, _, bind in _innkeeper_rows()
+                 if entry == inn_entry and bind), None)
 
 
 def bind_matches_inn(hearth, inn_entry: int) -> bool:
@@ -259,7 +259,7 @@ def bind_matches_inn(hearth, inn_entry: int) -> bool:
     Lets town service skip a bind walk that would only re-bind the stone
     where it provably already is; an unknown inn has no expectation, so it
     keeps the old walk-on-suspicion behavior."""
-    expected = _EXPECTED_BIND_TOWNS.get(inn_entry)
+    expected = _expected_bind_name(inn_entry)
     if expected is None or hearth is None:
         return False
     return (hearth.bind_name or '').strip().lower() == expected
@@ -308,7 +308,7 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
     inn = town_innkeeper(spawns, origin=here.position, map_id=here.map_id,
                          radius=radius)
     bind_name = (hearth.bind_name or '').strip()
-    expected = _EXPECTED_BIND_TOWNS.get(inn['entry']) if inn else None
+    expected = _expected_bind_name(inn['entry']) if inn else None
     if hearth.bind_map_id is not None or bind_name:
         if (inn is not None and expected is not None
                 and bind_name.lower() != expected
@@ -324,7 +324,7 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
                 inn is not None and expected is not None and
                 bind_name.lower() == expected) else inn['entry'])
             bound_map = (hearth.bind_map_id if hearth.bind_map_id is not None
-                         else _BIND_TOWN_MAPS.get(bind_name.lower()))
+                         else _bind_town_map(bind_name))
             if bound_map is not None:
                 memory['bind_map'] = bound_map
                 log(f'Hearthstone already bound to map {bound_map}'

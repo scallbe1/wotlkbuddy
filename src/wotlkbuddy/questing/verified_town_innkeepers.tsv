@@ -1,4 +1,4 @@
-# Entry TAB NPC name TAB role TAB verified source URL
+# Entry TAB NPC name TAB role TAB verified source URL [TAB GetBindLocation string observed live at this inn]
 # Innkeepers confirmed spawning on this realm (acore_world.creature) whose
 # gossip menu carries "Make this inn your home." (acore_world.gossip_menu_option,
 # OptionText matched; menus 1296/348). Settlement names come from the nearest
@@ -10,7 +10,7 @@
 # left out on purpose: a row here only permits a bind walk where he already
 # stands, so it must never point into an enemy camp.
 2388	Innkeeper Shay	inn	https://www.wowhead.com/wotlk/npc=2388/inkeeper-shay
-5688	Innkeeper Renee	inn	https://www.wowhead.com/wotlk/npc=5688/inkeeper-renee
+5688	Innkeeper Renee	inn	https://www.wowhead.com/wotlk/npc=5688/inkeeper-renee	Gallows' End Tavern
 6739	Innkeeper Bates	inn	https://www.wowhead.com/wotlk/npc=6739/innkeeper-bates
 6741	Innkeeper Norman	inn	https://www.wowhead.com/wotlk/npc=6741/inkeeper-norman
 6746	Innkeeper Pala	inn	https://www.wowhead.com/wotlk/npc=6746/innkeeper-pala
