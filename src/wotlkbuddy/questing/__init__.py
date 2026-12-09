@@ -1,4 +1,4 @@
-"""Horde quest-profile import and Mage planning. Planning only, no live input."""
+"""Quest-profile import, questing services and Mage planning for either faction."""
 
 from wotlkbuddy.questing.profile import load_questing_profile
 from wotlkbuddy.questing.planner import plan_mage
