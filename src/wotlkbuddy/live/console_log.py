@@ -34,6 +34,8 @@ def category_color(line: str) -> str:
     text=line.lower()
     if text.startswith('error:') or 'critical health' in text or 'verified death' in text:
         return '91'
+    if text.startswith('priority '):
+        return '97'
     if any(word in text for word in ('deferred:', 'not confirmed', 'target skipped',
             'unsafe encounter', 'wall/collision', 'avoiding', 'stopped:', 'no observable',
             'incomplete detour', 'combat recovery', 'unresolved aggro', 'excluding',

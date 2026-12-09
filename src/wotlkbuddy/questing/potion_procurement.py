@@ -5,6 +5,7 @@ from time import monotonic,sleep as real_sleep
 from wotlkbuddy.questing.potion_catalog import HEALTH_RANKS,MANA_RANKS,catalog_path,load_catalog,local_suppliers
 from wotlkbuddy.questing import vendor_roads
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.activity_priority_hud import activity_priority
 
 
 @dataclass(frozen=True)
@@ -293,8 +294,6 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     if memory.get(owner,0)>now():
         return 0
     from wotlkbuddy.live.world_position import verified_live_position
-    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
-    from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
     rows=load_catalog(catalog_path(db))
     if not rows:
         return 0
@@ -317,6 +316,23 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
         log(f'Potion supply trip: {options[0][1]} at '
             f'{where.position.distance_to(options[0][0].position):.0f} yards ({held})')
     spent=0
+    with activity_priority(driver,'potions',where.position.distance_to(options[0][0].position),
+                           detail=', '.join(kinds)):
+        spent=_visit_suppliers(options,spent,budget,cap=cap,driver=driver,nav=nav,db=db,
+                               pid=pid,log=log,kinds=kinds,policy=policy,profile=profile)
+    # The long cooldown pays for a completed errand. It used to be stamped
+    # before the walk started, so dying on the road or finding a shelf empty
+    # silenced the next attempt for ten minutes -- and a mage with no healing
+    # potions that is about to die again is exactly when the trip matters. A
+    # trip cut short by combat never reaches this line at all, so it is retried
+    # on the next safe pass.
+    memory[owner]=now()+(policy.visit_cooldown if spent else policy.retry_cooldown)
+    return spent
+
+
+def _visit_suppliers(options,spent,budget,*,cap,driver,nav,db,pid,log,kinds,policy,profile):
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
     for target in options[:3]:
         if spent>=budget:
             break
@@ -332,11 +348,4 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
         counts=inventory_counts(cap())
         if counts is None or all(counts.get(k,policy.target)>=policy.target for k in kinds):
             break
-    # The long cooldown pays for a completed errand. It used to be stamped
-    # before the walk started, so dying on the road or finding a shelf empty
-    # silenced the next attempt for ten minutes -- and a mage with no healing
-    # potions that is about to die again is exactly when the trip matters. A
-    # trip cut short by combat never reaches this line at all, so it is retried
-    # on the next safe pass.
-    memory[owner]=now()+(policy.visit_cooldown if spent else policy.retry_cooldown)
     return spent

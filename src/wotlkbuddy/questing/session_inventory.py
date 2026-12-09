@@ -13,6 +13,7 @@ from wotlkbuddy.questing.merchant import free_bag_space
 from wotlkbuddy.questing.encounter_loot import loot_encounter
 from wotlkbuddy.questing.bag_pressure import BagSpaceBlocked, MIN_PULL_FREE_SLOTS
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 
 
 @dataclass
@@ -48,6 +49,8 @@ class SessionInventory:
         hud.set(goal='Free bag space for loot and quest rewards',
                 action='Finding safe non-quest items to sell')
         set_native_status('vendor')
+        show_activity_priority(driver, 'vendor',
+                               detail=f'{state.resources.free_bag_slots} free slots, want {minimum}')
         try:
             sold = free_bag_space(
                 profile=quest_profile, profiles_root=profiles_root,

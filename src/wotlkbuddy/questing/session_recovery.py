@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from wotlkbuddy.live.console_log import log_console
+from wotlkbuddy.questing.activity_priority_hud import priority_text
 
 
 def loot_after_settled_aggro(state,*,cap,driver,pid,log):
@@ -54,7 +55,8 @@ def settle_live_encounter(args,first,cap):
         target_position=lambda s:verified_target_position(s,pid=recovery_pid),
         log=log_console)
     bind_combat_awareness(recovery_driver,pid=recovery_pid,cap=cap,log=log_console)
-    log_console('Priority 2: defend; Quest phase interrupted by unresolved aggro; keeping control until combat clears or death is verified')
+    log_console(priority_text('combat', detail='quest phase interrupted by unresolved aggro')
+                + '; keeping control until combat clears or death is verified')
     def look(current):
         from wotlkbuddy.questing.ranged_pull import turn_in_place
         return turn_in_place(current,capture=cap,driver=recovery_driver,
@@ -145,7 +147,7 @@ def recover_death(args: argparse.Namespace, *, original_error=None) -> dict:
     clear_dead_encounter(args,first)
     if first.death_state is not None and not first.death_state.ghost:
         args._ghost_waypoint_recovery=None
-    log_console('Priority 1: become alive; Verified death; starting corpse recovery')
+    log_console(priority_text('dead', detail='verified death; starting corpse recovery'))
     if not args.nav_dll or not args.python32:
         raise ValueError('Corpse recovery needs --nav-dll and --python32')
     dll = Path(args.nav_dll).expanduser().resolve()

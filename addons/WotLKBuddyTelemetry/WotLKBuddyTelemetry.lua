@@ -2261,16 +2261,25 @@ priorityText:SetWidth(352)
 priorityText:SetJustifyH('LEFT')
 priorityText:SetText('')
 local priorityLabels = {
-    resources='3 - Restore health / mana and buffs',
-    preparation='3 - Character readiness checks',
-    maintenance='4 - Inventory / equipment service',
-    training='5 - Due class training', firstaid='5 - First Aid service',
-    objective='6 - Active quest objective', delivery='6 - Quest reward / delivery',
-    pickup='6 - Eligible quest offer'
+    resources='3 Recover: Restore health, mana and buffs',
+    preparation='4 Get ready: Check spells and hotbar',
+    talents='4 Get ready: Spend talent points',
+    training='4 Get ready: Learn class spells',
+    firstaid='4 Get ready: Learn First Aid',
+    bandages='4 Get ready: Craft bandages',
+    gear='4 Get ready: Equip upgrades',
+    repair='4 Get ready: Repair equipment',
+    vendor='4 Get ready: Free bag space',
+    potions='4 Get ready: Buy potions',
+    hearth='4 Get ready: Set hearthstone',
+    flightpath='4 Get ready: Learn flight path',
+    pickup='5 Quest: Accept quests',
+    objective='5 Quest: Work quest objectives',
+    delivery='5 Quest: Turn in quests',
 }
 local phasePriority = {
     hunt='objective', turnin='delivery', quests='pickup',
-    train='training', gear='maintenance', vendor='maintenance'
+    train='training', gear='gear', vendor='vendor'
 }
 local selectedPriority = ''
 local function clearActivityPriority()
@@ -2280,17 +2289,18 @@ end
 local function updateActivityPriority(phase, dead, combat, looting)
     local value = selectedPriority
     if dead then
-        value = '1 - Become alive: safely recover corpse'
+        value = '1 Stay alive: Recover corpse safely'
     elseif combat then
-        value = '2 - Resolve active combat / defend'
+        value = '2 Combat: Defend and win the fight'
     elseif looting then
-        value = '4 - Loot verified encounter'
+        value = '2 Combat: Loot the fight'
     elseif value == '' and phasePriority[phase] then
         value = priorityLabels[phasePriority[phase]]
     elseif value == '' and phase == 'idle' then
-        value = 'Waiting / refreshing plan'
+        value = 'Idle: waiting / refreshing plan'
     end
-    priorityText:SetText(value == '' and '' or 'Priority: '..value)
+    priorityText:SetText(value == '' and '' or
+        (string.match(value, '^%d') and 'Priority '..value or value))
 end
 SLASH_WOTLKBUDDYPRIORITY1='/wbtpriority'
 SlashCmdList['WOTLKBUDDYPRIORITY']=function(message)
