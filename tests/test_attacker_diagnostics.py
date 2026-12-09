@@ -33,7 +33,7 @@ def test_attacker_diagnostics_reports_new_verified_attackers_and_realm_abilities
     assert fresh.call_count==4
 
 
-def test_unknown_role_is_not_falsely_reported_as_melee():
+def test_an_unrostered_mob_reports_the_assumption_being_made():
     log=[]
     observe_attacker_frames(Mock(),frame(999999,None,100,100,'','Unknown'),log.append)
-    assert 'role=unknown' in log[0] and 'realm abilities=unknown' in log[0]
+    assert 'role=melee (assumed)' in log[0] and 'realm abilities=unknown' in log[0]

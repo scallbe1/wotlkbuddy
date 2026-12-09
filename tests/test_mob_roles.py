@@ -7,6 +7,8 @@ Frostbolt (ranged caster despite priest class), the Vanguard casts only
 Defensive Stance and Shield Bash (melee), and the camp entries all report
 creature_template.detection_range 18.
 """
+import importlib.util
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.combat import mob_roles
@@ -20,6 +22,8 @@ RULE = CONTROL_RULES['MAGE'][0]
 FRIAR = Enemy('friar', 1538, 'Scarlet Friar', Vec3(20, 14, 0), 12, 'normal', 186)
 NEOPHYTE = Enemy('neophyte', 1539, 'Scarlet Neophyte', Vec3(21, 15, 0), 12, 'normal', 198)
 VANGUARD = Enemy('vanguard', 1540, 'Scarlet Vanguard', Vec3(20, 3, 0), 12, 'normal', 240)
+DALARAN = Enemy('apprentice', 1867, 'Dalaran Apprentice', Vec3(-30, 1320, 60),
+                13, 'normal', 241)
 
 
 def frame(enemy, *, combat=False, aura=(), ):
@@ -83,3 +87,37 @@ def test_detection_circle_across_the_route_blocks_a_deferred_pull():
     assert roster_threat_reaches_route(1538, Vec3(20, 14, 0), origin, path)
     assert not roster_threat_reaches_route(1538, Vec3(20, 25, 0), origin, path)
     assert not roster_threat_reaches_route(999999, Vec3(20, 14, 0), origin, path)
+
+
+def builder():
+    """The build rule itself: a role is derived from the realm, never typed in."""
+    filename = Path(__file__).resolve().parents[1] / 'tools/build_mob_roles.py'
+    spec = importlib.util.spec_from_file_location('mob_role_builder', filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_cast_counts_against_a_mob_only_when_it_lands_on_someone_else():
+    build = builder()
+    assert build.classify('Frostbolt', 2) == 'caster'         # cast on top aggro
+    assert build.classify('Frost Armor', 1) == 'melee'        # a self-buff is not a caster
+    assert build.classify('Fire Shot', 2) == 'ranged'         # a hunter stays a hunter
+    assert build.classify('Fireball Volley', 2) == 'caster'   # a mage volley is not a shot
+    assert build.classify('Hammer of Justice', 7) == 'melee'  # 'ice' hides in 'Justice'
+    assert build.classify('Lesser Heal', 1) == 'healer'
+
+
+def test_silverpine_mobs_carry_their_realm_roles():
+    assert mob_roles.role_of(1867) == 'caster'    # Frostbolt, not a melee mage
+    assert mob_roles.detection_yards(1867) == 18.0
+    assert is_caster(DALARAN)
+    for entry in (1797, 1891, 1894, 1895, 1924, 1525, 1538, 1674):
+        assert mob_roles.known_capabilities(entry) is not None, entry
+
+
+def test_the_roster_covers_every_continent_not_where_it_was_first_built():
+    # The realm's lowest entry on each continent, plus Outland: a rebuild that
+    # reintroduces a coordinate box -- the original bug -- fails right here.
+    for entry in (3, 40, 193, 385, 620, 1150, 21878):
+        assert mob_roles.known_capabilities(entry) is not None, entry

@@ -208,7 +208,7 @@ def test_cave_gate_retains_actual_danger_rejection(change):
             crowd_limit=2,weak=weak,driver=driver,pack_positions=positions,detection_yards=35)
 
 
-@pytest.mark.parametrize('step,blocked_count',[(4,1),(6,2)])
+@pytest.mark.parametrize('step,blocked_count',[(4,2),(6,2)])
 def test_logged_tomb_bend_recovers_here_and_preserves_forward_route(step,blocked_count):
     from wotlkbuddy.horde.threat_scan import local_corridor_observation,weaker_corridor,corridor_pack
     from unittest.mock import Mock
@@ -230,8 +230,9 @@ def test_logged_tomb_bend_recovers_here_and_preserves_forward_route(step,blocked
         fresh=lambda s,*a:s,blocked=set(),detection_yards=35,corridor_yards=12,
         direct_path_clear=lambda a,b:False,log=lambda _:None)
     driver.recover_corridor_resources.assert_called_once()
-    # A guard outside the immediate 12y corridor still counts toward
-    # encounter strength when it is within 24y of the player.
+    # The realm gives Rotting Ancestor an 18-yard detection circle, so at either
+    # step both guards' circles cross the route still ahead: a guard that will
+    # pull itself as Detour walks past counts toward encounter strength.
     assert not stop and not candidates and len(behind)==blocked_count
     assert corridor_pack(observed,points,where.position)==pack
     assert weaker_corridor(result,observed,unknown,points,driver,origin=where.position)

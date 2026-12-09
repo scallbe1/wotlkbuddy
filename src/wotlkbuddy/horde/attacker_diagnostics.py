@@ -19,7 +19,10 @@ def attacker_description(state):
     maximum=getattr(target,'max_health',None)
     capability=known_capabilities(target.entry_id)
     if capability is None:
-        role, detection, abilities='unknown','unknown','unknown (not in realm roster)'
+        # The runtime treats an absent roster entry as melee at 20 yards, so say
+        # that: 'unknown' read as 'no idea', when the risk is the assumption.
+        role, detection='melee (assumed)','20y (default)'
+        abilities='unknown (not in realm roster)'
     else:
         role, radius, spells=capability
         detection=f'{radius:g}y'
