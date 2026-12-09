@@ -140,3 +140,33 @@ def test_a_finished_bandage_may_be_channeled_again_in_the_same_fight():
     result, handled = recover_controlled(frame(), driver=driver,
         fresh=lambda *_: next(frames), log=lambda _: None, now=lambda: 0)
     assert handled and '/use [target=player] 0 14' in commands
+
+
+def test_part_channel_bandages_when_the_sheep_will_not_last_eight_seconds():
+    # Live: 41% health, sheep 9s from breaking; the bot waited it out and was
+    # hit again. A part channel still heals every second it runs.
+    driver,commands=setup()
+    driver.linked_fight.expires=9.
+    clock=[0.]
+    def fresh(previous,delay=.5):
+        clock[0]+=delay
+        return frame(min(200,previous.player.health+15),seq=previous.sequence+1,
+                     bandaged=clock[0]>1.1,qty=19 if clock[0]>1.1 else 20)
+    logs=[]
+    result,handled=recover_controlled(frame(hp=90),driver=driver,fresh=fresh,
+        log=logs.append,now=lambda:clock[0])
+    assert handled and result.player.health>90
+    assert commands==['/stopattack','/use [target=player] 0 14','/stopcasting']
+    assert any('before Polymorph breaks' in line for line in logs)
+    # The channel ends a second before the cage breaks (2s grace + 1s).
+    assert clock[0]<=9.-2.-1.+.5
+
+
+def test_too_little_cage_time_still_waits():
+    driver,commands=setup()
+    driver.linked_fight.expires=5.5
+    logs=[]
+    _,handled=recover_controlled(frame(hp=90),driver=driver,
+        fresh=lambda *_:frame(hp=90,seq=2),log=logs.append,now=lambda:0)
+    assert handled and not commands
+    assert any('too little time to bandage' in line for line in logs)

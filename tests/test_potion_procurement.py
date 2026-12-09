@@ -22,7 +22,9 @@ def frame(level=13,*,health=1,mana=1,cash=10000,mana_user=True,offers=()):
 def test_level_threshold_reserve_usable_rank_and_mana_class():
     offers=(offer(1,858,40),offer(2,929,100,12),offer(3,3385,50,14),offer(4,2455,30,5))
     assert refill_kinds(frame(9))==()
-    assert refill_kinds(frame(health=2,mana=2))==()
+    assert refill_kinds(frame(health=6,mana=6))==()
+    # Three potions is no longer a full stack: any town visit tops it up.
+    assert refill_kinds(frame(health=3,mana=6))==('health',)
     assert refill_kinds(frame(mana_user=False))==('health',)
     s=frame(offers=offers)
     assert choose_offer(s,refill_kinds(s),100).item==929
@@ -41,6 +43,14 @@ def test_purchase_verifies_exact_item_and_cash_and_fills_target():
                     fresh=lambda _:next(frames),log=lambda _:None,budget=40,kinds=('health',))
     assert spent==40 and end is after
     assert commands==['/wbtbuypotion 1 858 40 0xF130000001000001 1000']
+
+
+def test_run_start_walks_to_a_supplier_even_for_a_short_stack():
+    assert supply_radius({'health':3},('health',),town=True,policy=DEFAULT,start=True)==DEFAULT.trip_radius
+
+
+def test_an_empty_healing_stack_justifies_a_trip_even_with_mana_potions():
+    assert supply_radius({'health':0,'mana':3},('health','mana'),town=False,policy=DEFAULT)==DEFAULT.trip_radius
 
 
 def test_only_an_empty_reserve_justifies_a_supply_trip():

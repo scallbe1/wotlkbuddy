@@ -288,9 +288,16 @@ def craft_at_safe_stop(state, *, capture, driver, log):
 
 
 def bandage_if_hurt(state, *, driver, log, fresh, threshold=0.30):
-    """Use one verified bandage when health is below threshold in a safe rest."""
+    """Use one verified bandage when health is below threshold in a safe rest.
+
+    Out of combat, food heals for free. A bandage here starts the 60-second
+    Recently Bandaged debuff, which then blocks the bandage the next fight may
+    need, so bandages are only for a rest with no food in the bags.
+    """
     supply = state.mage_supplies
     if supply is None or supply.bandage_quantity <= 0:
+        return state
+    if getattr(supply, 'food_count', 0) > 0:
         return state
     ratio = state.player.health / max(1, state.player.max_health)
     if ratio >= threshold:

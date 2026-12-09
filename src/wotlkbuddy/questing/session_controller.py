@@ -402,7 +402,27 @@ class QuestSession:
         finally:
             self.activity.finish()
 
+    def town_start(self) -> None:
+        """Sell, restock potions and train before the first quest cycle."""
+        log_console('Run start: visiting town to sell, restock potions and train before questing')
+        self.args._town_start = True
+        try:
+            report = self.guarded_phase('train', 0) if self.identity else self.phase('train')
+        except LiveControlError as exc:
+            if self.identity and (explicit_stop(exc) or WindowsKeyboard().emergency_stop_requested()):
+                raise
+            log_console(f'Run-start town visit unavailable: {exc}; questing instead')
+            report = None
+        finally:
+            self.args._town_start = False
+        if report is not None:
+            self.steps.append({'cycle': 0, 'action': 'town_start',
+                               'trained_spells': report.get('trained_spells', ()),
+                               'potion_purchase_copper': report.get('potion_purchase_copper', 0)})
+
     def _run_cycles(self) -> dict:
+        if getattr(self.args, 'town_start', False) is True:
+            self.town_start()
         for cycle in range(1, self.args.max_cycles + 1):
             if self.time_expired():
                 self.reason = 'time_limit'

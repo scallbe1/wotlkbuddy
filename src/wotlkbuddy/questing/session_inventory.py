@@ -68,8 +68,14 @@ class SessionInventory:
         return result
 
 
-    def liquidate_in_town(self, *, profile, profiles_root, pid, cap, driver, nav, db, log):
-        """A completed town errand authorizes a short local sale, not a return trip."""
+    def liquidate_in_town(self, *, profile, profiles_root, pid, cap, driver, nav, db, log,
+                          start=False):
+        """A completed town errand authorizes a short local sale, not a return trip.
+
+        The run-start visit is the exception: it may walk to the nearest
+        merchant and potion supplier, because starting a run with full bags and
+        a short potion stack is how the first hard fight goes wrong.
+        """
         from wotlkbuddy.questing.merchant import estimated_vendor_copper
         state=cap()
         if (state.truncated or state.player.dead or state.player.in_combat
@@ -81,9 +87,9 @@ class SessionInventory:
         if (estimated_vendor_copper(state,profile) or 0)>0:
             sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
                 capture=cap,driver=driver,nav=nav,spawns=db,min_free_slots=1,
-                force_sale=True,local_only=True,log=log)
+                force_sale=True,local_only=not start,log=log)
         self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,town=True,
-                             profile=profile)
+                             profile=profile,start=start)
         return self.record_sale(sale)
 
     def replenish_potions(self,**kwargs):
