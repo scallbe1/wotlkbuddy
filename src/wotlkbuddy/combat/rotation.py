@@ -44,7 +44,7 @@ class CombatContext:
     target_debuffs: frozenset[str] = frozenset()
 
 
-from wotlkbuddy.combat.profile_types import RotationRule, Rotation
+from wotlkbuddy.combat.profile_types import RotationRule, Rotation  # noqa: F401 - re-exported
 from wotlkbuddy.combat.profiles import PROFILES
 
 DEFAULT_ROTATIONS = {token:profile.rotation for token,profile in PROFILES.items()}

@@ -21,7 +21,7 @@ class PhaseStartup:
 
 
 # Compatibility for callers of the previous Mage-only startup helper.
-from wotlkbuddy.combat.mage_startup import prepare_travel_resources
+from wotlkbuddy.combat.mage_startup import prepare_travel_resources  # noqa: F401 - re-exported
 from wotlkbuddy.combat.class_runtime import live_class_runtime
 
 

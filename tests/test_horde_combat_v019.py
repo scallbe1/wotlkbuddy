@@ -1,6 +1,5 @@
 """Offline tests for profile-driven Mage combat. No real client input."""
 from dataclasses import replace
-from dataclasses import dataclass
 from types import SimpleNamespace
 from unittest.mock import patch
 import unittest

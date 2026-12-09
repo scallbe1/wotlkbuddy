@@ -1,5 +1,4 @@
 """Generic catch-up: no zone, race, class or quest-ID whitelist."""
-from dataclasses import replace
 from types import SimpleNamespace as NS
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.profile import HordeProfile,OrderStep,load_horde_profile,native_profiles_root

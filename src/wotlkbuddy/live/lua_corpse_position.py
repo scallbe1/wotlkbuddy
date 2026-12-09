@@ -118,10 +118,6 @@ def reachable_surface_path(nav,map_id,origin,point):
         return None
 
 
-def reachable_surface(nav,map_id,origin,point):
-    return bool(reachable_surface_path(nav,map_id,origin,point))
-
-
 def projected_surface(nav,map_id,desired):
     point=nav.nearest_point(map_id,desired)
     if (point is not None and all(isfinite(v) for v in (point.x,point.y,point.z))

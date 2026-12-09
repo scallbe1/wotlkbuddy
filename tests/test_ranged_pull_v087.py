@@ -1,7 +1,6 @@
 from dataclasses import replace
 from unittest.mock import Mock
 
-from test_mage_sustain_threat_v041 import FakeThreat
 from test_postquest_v021 import snap
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.ranged_pull import ranged_approach_clear

@@ -2,7 +2,6 @@
 kill totals differ from imported Horde XML. Quest 380 uses 10+8 live but the
 source profile supplies 8+5; the mob entries are still 1504 and 1505.
 """
-from dataclasses import replace
 import unittest
 
 from test_postquest_v021 import snap

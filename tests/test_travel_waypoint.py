@@ -1,4 +1,5 @@
 """Waypoint execution preserves measured movement and recovery boundaries."""
+from dataclasses import dataclass
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
@@ -6,7 +7,16 @@ import pytest
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.live.travel_waypoint import WaypointState, execute_waypoint
+from wotlkbuddy.live.travel_waypoint import execute_waypoint
+
+
+@dataclass
+class WaypointState:
+    """Minimal stand-in for the travel session state execute_waypoint mutates."""
+    current: object
+    world: object
+    moves: int
+    turns: int
 
 
 def position(x=0, y=0, z=0, facing=0):

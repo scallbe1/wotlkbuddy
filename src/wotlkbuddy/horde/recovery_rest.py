@@ -8,7 +8,7 @@ from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.world_travel import follow_world_path
 
 
-from wotlkbuddy.combat.mage_buffs import restore_self_buff, maintain_travel_buffs
+from wotlkbuddy.combat.mage_buffs import restore_self_buff, maintain_travel_buffs  # noqa: F401 - re-exported
 
 # Recovery goals: enough to fight with, not a full bar before moving.
 HEALTH_GOAL = .90

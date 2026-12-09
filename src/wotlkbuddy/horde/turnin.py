@@ -436,14 +436,3 @@ def turnin_profile_quest(
                   'XP/level gain plus verified follow-up was confirmed; no reward retry',
                   target=True, dialog=True, submitted=True)
 
-
-def turnin_rude_awakening(profile: HordeProfile, *, capture: Callable[[], ClientTelemetry],
-                           driver: QuestInput, character: str | None = None,
-                           expected_guid: str | None = None, timeout: float = 8.0,
-                           sleep: Callable[[float], None] = real_sleep,
-                           now: Callable[[], float] = monotonic,
-                           progress: Callable[[str], None] | None = None) -> QuestTurninReport:
-    """Legacy quest-363 adapter; new callers use the profile-driven function."""
-    return turnin_profile_quest(profile, quest_id=363, capture=capture, driver=driver,
-                               character=character, expected_guid=expected_guid,
-                               timeout=timeout, sleep=sleep, now=now, progress=progress)

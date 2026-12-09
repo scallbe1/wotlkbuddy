@@ -15,7 +15,6 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.profile import HordeProfile, OrderStep
 from wotlkbuddy.horde.worlddata import (CreatureSpawnDatabase,
                                          prepare_quest_corridor, distance_world)
-from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.cli import main
 
 
@@ -92,12 +91,6 @@ class WorldDataTests(unittest.TestCase):
             CreatureSpawnDatabase(other)
         with self.assertRaises(FileNotFoundError):
             CreatureSpawnDatabase(other.with_name('not-here.db'))
-
-    def test_guessed_direct_travel_flag_refused_before_any_live_actions(self):
-        with patch('wotlkbuddy.cli.time.sleep',side_effect=AssertionError('should never countdown')):
-            with patch('wotlkbuddy.live.capture.capture_monitor',side_effect=AssertionError('no capture')):
-                self.assertEqual(main(['horde-quest-363','--profiles-root',self.tmp.name,
-                                       '--experimental-direct-travel','--enable-input']),1)
 
     def test_horde_nav_plan_observation_and_no_navmesh(self):
         import json

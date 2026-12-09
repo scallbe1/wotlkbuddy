@@ -1,26 +1,10 @@
 """Execute one validated waypoint with measured movement and bounded recovery."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from math import atan2, hypot, pi
+from math import atan2, pi
 
 from wotlkbuddy.live.control import LiveControlError, MovementInterrupted, TurnInterrupted
-
-
-@dataclass
-class WaypointState:
-    current: object
-    world: object
-    moves: int
-    turns: int
-
-
-def _distance_xy(a, b):
-    return hypot(a.x-b.x, a.y-b.y)
-
-
-def _angle(value):
-    return (value + pi) % (2*pi) - pi
+from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
 
 
 # A live-vs-mesh z disagreement is treated as a floor change unless the

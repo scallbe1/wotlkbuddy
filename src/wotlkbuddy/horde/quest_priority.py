@@ -49,16 +49,6 @@ def _zone_anchor(profile):
     return (median(xs), median(ys))
 
 
-def zone_distance(profile, points):
-    """Nearest hotspot distance from the profile's zone anchor; inf if unknown."""
-    anchor = _zone_anchor(profile)
-    if anchor is None or not points:
-        return inf
-    ax, ay = anchor
-    return min(((point.x - ax) ** 2 + (point.y - ay) ** 2) ** 0.5
-               for point in points)
-
-
 def zone_farthest(profile, points):
     """Farthest point distance from the profile's zone anchor; inf if unknown."""
     anchor = _zone_anchor(profile)

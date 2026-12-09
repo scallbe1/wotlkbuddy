@@ -1,5 +1,4 @@
 from types import SimpleNamespace as NS
-from unittest.mock import Mock
 import pytest
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.elite_avoidance import (

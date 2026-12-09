@@ -1,5 +1,5 @@
 """Drain the combat-log corpse queue at encounter boundaries, regardless of quest."""
-from math import hypot, atan2, cos, sin, pi
+from math import atan2, cos, sin, pi
 from time import monotonic, sleep as real_sleep
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError

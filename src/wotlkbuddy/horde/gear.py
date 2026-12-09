@@ -161,7 +161,7 @@ def equip_mage_upgrades(
                 f'{_item_human(worn.name or f"item {worn.item_id}", worn.item_level, worn.stats, worn.score)}')
         verdict = (f'better than worn (mage score {worn.score})' if worn and candidate.score != worn.score
                    else 'replaces empty slot' if worn is None
-                   else f'equal score at higher item level than worn')
+                   else 'equal score at higher item level than worn')
         log(f'Found {kind} {_item_human(candidate.name, candidate.item_level, candidate.stats, candidate.score)}: '
             f'{verdict}, equipping')
         state,success=equip_verified_candidate(candidate,verified,capture=capture,driver=driver,

@@ -14,7 +14,7 @@ from wotlkbuddy.live.codec import TelemetryError
 
 from wotlkbuddy.live.world_travel import report_needs_replan, follow_world_path, validate_nav_path
 from wotlkbuddy.horde.resurrection_site import (
-    APPROACH_DISTANCE, MAX_OFFSET, MAX_RECLAIM_THREATS, acceptable_site, approach_path, alternate_approach_path, clearance,
+    APPROACH_DISTANCE, MAX_OFFSET, acceptable_site, approach_path, alternate_approach_path, clearance,
     in_reclaim_ring, local_reclaim_threats, plan_resurrection_sites,
     watch_reclaim_window, reclaim_window_ok, reclaim_escape_path, reclaim_site_rank, reclaim_route_samples)
 

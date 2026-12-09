@@ -1,5 +1,4 @@
 """Verified 3.3.5a UI button selection regression, no WoW input is sent."""
-from dataclasses import replace
 from pathlib import Path
 import unittest
 from unittest.mock import patch

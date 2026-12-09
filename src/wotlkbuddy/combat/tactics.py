@@ -18,8 +18,8 @@ one) without changing the engine: a Priest at level 12 has no crowd
 control at all — its plan is absorb, focus-fire the healer, and heal —
 and it must not inherit mage logic merely because both wear cloth.
 """
-from wotlkbuddy.combat.profile_types import ControlRule
-from wotlkbuddy.combat.mage_profile import POLYMORPH_RULE
+from wotlkbuddy.combat.profile_types import ControlRule  # noqa: F401 - re-exported
+from wotlkbuddy.combat.mage_profile import POLYMORPH_RULE  # noqa: F401 - re-exported
 from wotlkbuddy.combat.profiles import PROFILES
 
 # Ability -> control rule. Selection iterates this map against observed

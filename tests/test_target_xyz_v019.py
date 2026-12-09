@@ -5,7 +5,6 @@ from test_live_world_position import FakeMemory, GUID
 from wotlkbuddy.live.world_position import (observe_target_position,
                                               WorldPositionError,
                                               WORLD_POSITION_OFFSET)
-from wotlkbuddy.game.types import Vec3
 
 
 class TargetPositionTests(unittest.TestCase):

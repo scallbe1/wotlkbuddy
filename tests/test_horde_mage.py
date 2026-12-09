@@ -11,7 +11,7 @@ from wotlkbuddy.horde.profile import (HordeProfileError, condition_value,
                                      load_horde_profile, select_profile_from_loader)
 from wotlkbuddy.horde.planner import plan_mage
 from wotlkbuddy.live.codec import (ClientTelemetry, PlayerRecord, PlayerResources,
-                                  QuestRecord, QuestObjective, TelemetryError,
+                                  QuestRecord, TelemetryError,
                                   parse_payload)
 
 

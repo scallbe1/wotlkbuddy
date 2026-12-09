@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from wotlkbuddy.horde.turnin import turnin_rude_awakening
+from wotlkbuddy.horde.turnin import turnin_profile_quest
 from wotlkbuddy.horde.interaction import KeyboardQuestInput
 from wotlkbuddy.live.codec import QuestDialog, QuestMenuOption, TelemetryError, parse_payload
 from wotlkbuddy.live.capture import decode_bgra_frame, find_origin
@@ -59,7 +59,7 @@ class GossipGame(Game):
 
 
 def run(game):
-    return turnin_rude_awakening(PROFILE, capture=game.capture, driver=game,
+    return turnin_profile_quest(PROFILE, quest_id=363, capture=game.capture, driver=game,
                                  sleep=game.sleep, now=lambda: game.time, timeout=2)
 
 
@@ -173,7 +173,7 @@ class GossipTurninTests(unittest.TestCase):
                 driver.chat(command)
 
     def test_bottom_left_marker_decodes_with_existing_auto_finder(self):
-        from wotlkbuddy.live.codec import COLS, ROWS, CELL
+        from wotlkbuddy.live.codec import ROWS, CELL
         width, height = 520, 260
         origin = (12, height - 12 - ROWS*CELL)
         shot = screenshot(P+Q, origin=origin, size=(width,height))

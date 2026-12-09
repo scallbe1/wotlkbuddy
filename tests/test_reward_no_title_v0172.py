@@ -2,7 +2,6 @@
 
 No game is launched; synthetic telemetry is tied to the current player's GUID.
 """
-from dataclasses import replace
 import unittest
 from unittest.mock import patch
 

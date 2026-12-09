@@ -24,7 +24,7 @@ new Python tests for each subsystem before connecting it to the live client.
 | `Bots/DungeonBuddy/` | `bots/` | Not started |
 | `Bots/BGBuddy/` | `bots/` | Not started |
 | `Bots/Gatherbuddy/` | `bots/` | Not started |
-| `Styx/Loaders/SourceCompiler.cs` | `engine/plugins.py` | Trusted-Python file import only |
+| `Styx/Loaders/SourceCompiler.cs` | none yet | Not started: an unused trusted-file loader was removed; add one alongside the plugin port |
 | `UI/*.xaml` | `ui/desktop.py` | Basic PySide6 simulator UI |
 | `bin/.../Routines/` | planned `routines/` | Not started: combat routines |
 | `bin/.../Plugins/` | planned `plugins/` | Not started: third-party plugin port |
@@ -115,3 +115,16 @@ new Python tests for each subsystem before connecting it to the live client.
   wrong window, changed map/character and unexpected position drift.
 - Result is apparent 2D map-screen heading. No world-coordinate navigation,
   autonomous steering, obstacle awareness or live QuestGamePort yet.
+
+
+## Retired milestone commands (2026-12)
+
+`horde-progress` now covers pickup, travel, combat and turn-in for any profile
+quest, using world XYZ and the navmesh. The early per-milestone commands it
+replaced were removed: the zone-map steering experiments (`live-probe`,
+`live-burst`, `live-heading`, `live-waypoint`, `live-route`, `live-record`,
+`route-from-trail`, `live-follow`) and the single-quest attended runs
+(`horde-quest-pickup`, `horde-next`, `horde-return-turnin`, `horde-quest-363`,
+`horde-nav-deliver`). The `*_V0x` milestone documents remain as history and
+may still mention them. The read-only diagnostics `horde-mage-plan` and
+`horde-nav-plan` are kept.

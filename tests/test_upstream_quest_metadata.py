@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.horde.quest_metadata import (
-    QuestCatalog, QuestMetadata, metadata_for, quest_eligible,
+    QuestCatalog, QuestMetadata, metadata_for,
 )
 
 

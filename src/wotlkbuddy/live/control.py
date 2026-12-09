@@ -9,12 +9,9 @@ from __future__ import annotations
 import ctypes
 import ntpath
 import os
-import time
 from ctypes import wintypes
-from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Protocol
 
-from wotlkbuddy.live.codec import ClientTelemetry
 
 # Set-1 scan codes used for the ordinary WoW WASD movement keys.
 # The user must keep the default WoW movement key bindings for this test.
@@ -59,10 +56,6 @@ class CombatInterrupted(TaskInterrupted):
 
 class SupplyInterrupted(TaskInterrupted):
     """A resource preparation attempt needs another strategy."""
-
-
-class InteractionInterrupted(TaskInterrupted):
-    """A verified NPC or inventory interaction needs fresh observations."""
 
 
 class KeyboardDriver(Protocol):
@@ -173,94 +166,3 @@ class WindowsKeyboard:
     def key_up(self, scan_code: int) -> None:
         self._emit(scan_code, release=True)
 
-
-@dataclass(frozen=True, slots=True)
-class MovementProbeResult:
-    key: str
-    duration: float
-    character: str
-    zone: str
-    before_sequence: int
-    after_sequence: int
-    before_map_x: float
-    before_map_y: float
-    after_map_x: float
-    after_map_y: float
-    dx: float
-    dy: float
-    observed_map_movement: bool
-
-
-def _validate_telemetry(data: ClientTelemetry) -> None:
-    p = data.player
-    if data.truncated:
-        raise LiveControlError('Quest telemetry is truncated; refusing movement probe')
-    if p.dead or p.health <= 0:
-        raise LiveControlError('Character is dead; refusing movement probe')
-    if p.in_combat:
-        raise LiveControlError('Character is in combat; refusing movement probe')
-    if p.continent <= 0 or p.map_zone <= 0:
-        raise LiveControlError('WoW map context is not available; refusing movement probe')
-    if not (0 < p.map_x < 1 and 0 < p.map_y < 1):
-        raise LiveControlError('Position is outside the current zone map; refusing movement probe')
-    if not p.guid or not p.name:
-        raise LiveControlError('Player identity is unavailable; refusing movement probe')
-
-
-def probe_movement(
-    *,
-    key: str,
-    duration: float,
-    capture: Callable[[], ClientTelemetry],
-    keyboard: KeyboardDriver,
-    sleep: Callable[[float], None] = time.sleep,
-) -> MovementProbeResult:
-    """Pulse one movement key once, with zero retry of the keypress.
-
-    The caller must explicitly opt in via the CLI. Capture/validation errors
-    never cause extra keypresses. The key-up event is always attempted after
-    a successful key-down, even during KeyboardInterrupt.
-    """
-    if key not in _MOVEMENT_SCANCODES:
-        raise ValueError('Unsupported key; choose forward/backward/turn-left/turn-right')
-    if not 0.05 <= duration <= 0.30:
-        raise ValueError('Pulse duration must be between 0.05 and 0.30 seconds')
-    if not keyboard.wow_is_foreground():
-        raise LiveControlError('WoW must be the active foreground window')
-    before = capture()
-    _validate_telemetry(before)
-    if not keyboard.wow_is_foreground():
-        raise LiveControlError('WoW lost focus; no input sent')
-
-    code = _MOVEMENT_SCANCODES[key]
-    keyboard.key_down(code)
-    try:
-        sleep(duration)
-    finally:
-        keyboard.key_up(code)
-
-    # Wait for the addon to publish its next frame (nominally 0.5 seconds).
-    # Never repeat the movement pulse when telemetry is stale or corrupt.
-    after = None
-    for _ in range(4):
-        sleep(0.55)
-        if not keyboard.wow_is_foreground():
-            raise LiveControlError('WoW lost focus after keypress; probe aborted')
-        candidate = capture()
-        if candidate.sequence != before.sequence:
-            after = candidate
-            break
-    if after is None:
-        raise LiveControlError('No refreshed telemetry received after movement')
-    _validate_telemetry(after)
-    p0, p1 = before.player, after.player
-    if p0.guid != p1.guid or p0.continent != p1.continent or p0.map_zone != p1.map_zone:
-        raise LiveControlError('Character or map changed during probe; cannot compare coordinates')
-    dx, dy = p1.map_x - p0.map_x, p1.map_y - p0.map_y
-    return MovementProbeResult(
-        key=key, duration=duration, character=p1.name, zone=p1.zone_name,
-        before_sequence=before.sequence, after_sequence=after.sequence,
-        before_map_x=p0.map_x, before_map_y=p0.map_y,
-        after_map_x=p1.map_x, after_map_y=p1.map_y, dx=dx, dy=dy,
-        observed_map_movement=abs(dx) > 0.00001 or abs(dy) > 0.00001,
-    )

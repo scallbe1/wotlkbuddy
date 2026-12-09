@@ -3,7 +3,6 @@
 Regression verifies zero movement/turn when the exact corpse is within loot
 range, and a short stop-before-corpse Detour route when it remains farther away.
 """
-from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 

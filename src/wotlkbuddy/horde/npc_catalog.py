@@ -102,7 +102,7 @@ def nearby_profile_quest_givers(
     """
     if not 30 <= radius <= 600:
         raise ValueError('Quest-giver discovery radius out of bounds')
-    from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for,nearby_offer_eligible,catalog_giver_matches
+    from wotlkbuddy.horde.quest_metadata import character_tokens,metadata_for
     race,cls=character_tokens(telemetry)
     metadata=metadata_for(spawns)
     in_journal = {q.quest_id for q in telemetry.quests}

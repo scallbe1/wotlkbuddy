@@ -17,7 +17,6 @@ from wotlkbuddy.horde.combat import hunt_kill_objectives
 from wotlkbuddy.horde.profile import (
     HordeProfile, ObjectiveSpec, OrderStep, QuestSpec, Source)
 from wotlkbuddy.horde.worlddata import Spawn
-from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import QuestObjective, QuestRecord
 from wotlkbuddy.live.control import LiveControlError
 

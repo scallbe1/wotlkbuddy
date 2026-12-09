@@ -11,7 +11,7 @@ from argparse import Namespace
 from unittest.mock import patch
 import unittest
 
-from test_npc_catalog_v022 import Db, ORIGIN, make_profile, pickup
+from test_npc_catalog_v022 import Db, ORIGIN, pickup
 from test_postquest_v021 import snap
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.profile import OrderStep, QuestSpec, ObjectiveSpec

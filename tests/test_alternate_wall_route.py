@@ -1,5 +1,4 @@
 """Simulated repeated door/wall route regression (no live input)."""
-from math import pi
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.world_travel import alternate_wall_route,route_reuses_collision
 

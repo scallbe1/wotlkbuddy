@@ -307,7 +307,6 @@ def observe_nearby_creature_details(memory: MemoryReader, *, expected_guid: str,
     manager = memory.read_u32(root + MANAGER_POINTER_OFFSET)
     current = memory.read_u32(manager + FIRST_OBJECT_OFFSET)
     seen = set()
-    positions = []
     own_faction = None
     creatures = []
     while current and not current & 1:

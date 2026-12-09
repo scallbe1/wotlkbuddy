@@ -163,23 +163,6 @@ class CreatureSpawnDatabase:
         source = local if local.is_file() else self.path.with_name('CreaturePatrols.tsv')
         return load_patrol(source, entry, map_id, anchor)
 
-    def recovery_waypoints(self,map_id,center,entries,*,radius=1600):
-        """Same-map quest NPC spawn references across terrain elevations."""
-        if not 0<=map_id<=9999 or not 1<=radius<=2000:
-            raise ValueError('Invalid recovery waypoint bounds')
-        rows=self._conn.execute(
-            'SELECT entry,x,y,z FROM spawns WHERE map_id=? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?',
-            (map_id,center.x-radius,center.x+radius,center.y-radius,center.y+radius))
-        points=[]
-        for entry,x,y,z in rows:
-            if entry not in entries or not all(isfinite(float(v)) for v in (x,y,z)):
-                continue
-            spawn=Spawn(int(entry),map_id,float(x),float(y),float(z))
-            if spawn.position.distance_to(center)<=radius:
-                points.append(spawn)
-        return tuple(sorted(points,key=lambda p:p.position.distance_to(center))[:300])
-
-
     def nearby(self, map_id: int, center: Vec3, radius: float = 80,
                *, z_band: float = 12) -> tuple[Spawn, ...]:
         """Conservative local creature-density evidence; not a live hostility list.

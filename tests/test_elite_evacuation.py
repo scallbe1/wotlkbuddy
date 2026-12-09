@@ -1,10 +1,9 @@
 from types import SimpleNamespace as NS
-from unittest.mock import Mock
 import pytest
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.elite_avoidance import remember_patrol,remembered_patrols
 from wotlkbuddy.horde.elite_evacuation import (
-    EliteEvacuation,evacuation_path,hunt_move_with_evacuation,patrol_scan_gate)
+    EliteEvacuation,hunt_move_with_evacuation,patrol_scan_gate)
 from wotlkbuddy.live.control import LiveControlError
 
 

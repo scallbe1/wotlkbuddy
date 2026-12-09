@@ -1,6 +1,5 @@
 """Startup data validation is independent of game telemetry or keyboard input."""
 from argparse import Namespace
-from pathlib import Path
 import sqlite3
 from unittest.mock import patch
 

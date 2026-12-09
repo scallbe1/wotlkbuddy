@@ -35,9 +35,6 @@ class QuestMetadata:
     quest_type: int
     next_quest: int = 0
 
-    def permits(self,state,active,done):
-        return self.character_eligible(state) and self.previous_ready(active,done)
-
     def character_eligible(self,state,*,recommended_level=True):
         level=state.player.level
         race,_cls=character_tokens(state)
@@ -52,12 +49,6 @@ class QuestMetadata:
                 and (not self.maximum or level<=self.maximum)
                 and (not recommended_level or self.level<=0 or self.level<=level)
                 and mask_allows(self.races,race,RACES))
-
-    def previous_ready(self,active,done):
-        return (self.previous==0 or
-                (self.previous>0 and self.previous in done) or
-                (self.previous<0 and -self.previous in active))
-
 
 class QuestCatalog(dict):
     """Index reverse NextQuestID links and exclusive groups once per snapshot."""

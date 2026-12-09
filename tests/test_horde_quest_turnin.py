@@ -3,7 +3,7 @@ from dataclasses import replace
 import unittest
 
 from wotlkbuddy.horde.profile import HordeProfile, OrderStep
-from wotlkbuddy.horde.turnin import turnin_rude_awakening
+from wotlkbuddy.horde.turnin import turnin_profile_quest
 from wotlkbuddy.live.codec import (PlayerRecord, PlayerResources, ClientTelemetry,
                                    QuestRecord, QuestDialog, QuestObjective,
                                    TelemetryError, parse_payload)
@@ -70,7 +70,7 @@ class Game:
 
 
 def run(g, profile=PROFILE):
-    return turnin_rude_awakening(profile, capture=g.capture, driver=g,
+    return turnin_profile_quest(profile, quest_id=363, capture=g.capture, driver=g,
                                  sleep=g.sleep, now=lambda: g.time, timeout=2)
 
 
@@ -151,7 +151,7 @@ class TurninTests(unittest.TestCase):
         self.assertEqual(g.commands, [])
         g=Game()
         with self.assertRaisesRegex(LiveControlError,'Character identity'):
-            turnin_rude_awakening(PROFILE,capture=g.capture,driver=g,character='Inka')
+            turnin_profile_quest(PROFILE, quest_id=363, capture=g.capture,driver=g,character='Inka')
 
     def test_new_character_guid_is_pinned_and_name_is_optional(self):
         g = Game()
@@ -161,7 +161,7 @@ class TurninTests(unittest.TestCase):
         self.assertEqual(good.character, 'BrandNewMage')
         g = Game()
         with self.assertRaisesRegex(LiveControlError, 'Character identity'):
-            turnin_rude_awakening(PROFILE, capture=g.capture, driver=g,
+            turnin_profile_quest(PROFILE, quest_id=363, capture=g.capture, driver=g,
                                   expected_guid='DELETED_CHARACTER_GUID')
         self.assertEqual(g.commands, [])
 

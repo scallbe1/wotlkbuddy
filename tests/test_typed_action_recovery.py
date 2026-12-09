@@ -4,7 +4,7 @@ import pytest
 
 from wotlkbuddy.live.control import (
     LiveControlError, MovementInterrupted, CombatInterrupted,
-    TargetInterrupted, SupplyInterrupted, InteractionInterrupted)
+    TargetInterrupted, SupplyInterrupted)
 from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure
 from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
 from wotlkbuddy.horde.quest_priority import defer_blocked_quest, active_deferrals
@@ -21,7 +21,7 @@ def test_combat_recovery_does_not_depend_on_message(error):
 
 
 @pytest.mark.parametrize('error',[MovementInterrupted,TargetInterrupted,CombatInterrupted,
-                                  SupplyInterrupted,InteractionInterrupted])
+                                  SupplyInterrupted])
 def test_task_failure_defers_objective_without_permanent_blacklist(error):
     state=NS(player=NS(guid='p',level=11),quests=(
         NS(quest_id=42,complete=False,objectives=()),),action_spells=())

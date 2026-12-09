@@ -1,4 +1,3 @@
-from math import hypot
 import sqlite3
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase,nearest_objective_spawns,distant_objective_spawns
@@ -39,7 +38,6 @@ def test_hunt_executor_actually_routes_to_remote_camp(monkeypatch):
     from wotlkbuddy.horde import combat
     from wotlkbuddy.horde.worlddata import Spawn
     from wotlkbuddy.live.world_position import WorldPosition
-    from wotlkbuddy.live.control import LiveControlError
     import pytest
 
     class Game(FakeGame):

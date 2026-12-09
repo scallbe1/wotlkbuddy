@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot
 from time import monotonic
 from typing import Callable
 
@@ -11,10 +10,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition
 from wotlkbuddy.live.travel_state import TravelSessionState
-
-
-def _distance_xy(a, b):
-    return hypot(a.x-b.x, a.y-b.y)
+from wotlkbuddy.live.geometry import distance_xy as _distance_xy
 
 
 @dataclass
