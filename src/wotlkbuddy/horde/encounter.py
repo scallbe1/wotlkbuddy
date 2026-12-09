@@ -223,6 +223,40 @@ def control_pack_members(seeds,enemies):
     return tuple(group.values())
 
 
+def repeated_pack_refusal(driver, pack):
+    """True on the second and later consecutive refusal at the identical pack.
+
+    A refusal that stops navigation with no alternative strands the session:
+    three Dalaran apprentices by the Dalaran Crate refused escort control 38
+    times in 3.5 minutes, so the mage neither fought, advanced, nor opened the
+    quest object behind them.  The first refusal keeps the caution; the second
+    opens the fight and leaves the adds to reactive crowd control, which the
+    log already proves works ('Reactive crowd control: Polymorph on additional
+    attacker').  Keyed by creature identity so a camp that gains or loses a
+    mob starts cautious again.
+    """
+    key = tuple(sorted(e.guid for e in pack))
+    seen = getattr(driver, 'sheep_first_refusals', None)
+    if seen is None:
+        seen = set()
+        driver.sheep_first_refusals = seen
+    if key in seen:
+        return True
+    seen.clear()
+    seen.add(key)
+    return False
+
+
+def pack_is_winnable(state, pack):
+    """Ordinary mobs at least one level below the player, with resources to spare."""
+    resources = state.resources
+    return bool(resources is not None
+                and all(e.classification == 'normal' for e in pack)
+                and state.player.level >= max(e.level for e in pack) + 1
+                and state.player.health >= .80 * state.player.max_health
+                and resources.mana >= .60 * resources.max_mana)
+
+
 def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
                      quest_entries, log, unknown=()):
     """Open a required isolated pull by controlling the escort that will join it.
@@ -246,8 +280,13 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
     if len(pack)>2 or any(m.guid not in {e.guid for e in pack} and
                           any(m.position.distance_to(e.position)<=16 for e in pack)
                           for m in unknown):
+        reason='escort control would expand the linked group'
+        if repeated_pack_refusal(driver,pack) and pack_is_winnable(state,pack):
+            log(f'Sheep-first declined twice at the same pack of {len(pack)}; opening the fight '
+                'with reactive control rather than stopping the route again')
+            return state,PullPlan(True,pack,reason+'; repeated refusal, reactive control')
         log(f'Sheep-first rejected: escort has additional potential linked allies; complete pack {[(e.entry,e.guid) for e in pack]}')
-        return state,PullPlan(False,pack,'escort control would expand the linked group')
+        return state,PullPlan(False,pack,reason)
     tactics=combat_tactics(state)
     mandatory_control=bool(tactics is not None and tactics.healer_pair((primary,escort)))
     if not mandatory_control and not control_candidate(state,escort,control_rules(state,driver)):
