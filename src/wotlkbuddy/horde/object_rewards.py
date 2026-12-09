@@ -74,6 +74,52 @@ def reward_open_object(step,*,initial,capture,driver,log,now=monotonic,pause=sle
         completion_evidence='server_history')
 
 
+def receiver_completes_objective(catalog,quest_id,entry):
+    """True when the receiver object is the place this quest resolves.
+
+    A quest with no tracked counters whose receiver is a gameobject completes
+    on the spot -- quest 477 at the Dalaran Crate has no ender anywhere in the
+    realm and is auto-complete -- so demanding a complete journal entry before
+    walking there is a request that can never be satisfied, and the session
+    circled 611 yards away from the crate for 16 cycles.
+    """
+    node=getattr(catalog,'records',{}).get(quest_id)
+    if node is None:
+        return False
+    if 'no_numeric_objective' not in node.attrib.get('objectiveKinds',''):
+        return False
+    receiver=node.find('Receiver')
+    return bool(receiver is not None and receiver.attrib.get('kind')=='gameobject'
+                and int(receiver.attrib.get('entry',0))==entry)
+
+
+def receiver_block_reason(state,*,quest_id,step,owner,driver,completes_on_delivery):
+    """Why the object receiver cannot be attempted on this frame, or '' if it can.
+
+    The old guard raised one message for seven conditions, which turned a
+    livelock into a guess.
+    """
+    if state.truncated:
+        return 'frame contents incomplete'
+    if not owner or state.player.guid!=owner:
+        return 'player identity changed'
+    if state.player.dead:
+        return 'player is dead'
+    if state.player.in_combat:
+        return 'combat started'
+    if driver.emergency_stop_requested():
+        return 'emergency stop requested'
+    if not driver.wow_is_foreground():
+        return 'WoW is not foreground'
+    row=next((q for q in state.quests
+              if q.quest_id==quest_id and q.title==step.name),None)
+    if row is None:
+        return f'quest {quest_id} is not in the journal'
+    if not row.complete and not completes_on_delivery:
+        return f'quest {quest_id} is not complete in the journal'
+    return ''
+
+
 def dispatch_object_delivery(npc_delivery):
     @wraps(npc_delivery)
     def dispatch(**kwargs):
@@ -82,7 +128,13 @@ def dispatch_object_delivery(npc_delivery):
                    and s.quest_id==kwargs['quest_id'] and s.supported
                    and s.giver_type=='object' and s.world_position is not None]
             if len(steps)==1:
-                return execute_object_delivery(steps[0],**kwargs)
+                from wotlkbuddy.horde.quest_metadata import metadata_for
+                return execute_object_delivery(
+                    steps[0],
+                    completes_on_delivery=receiver_completes_objective(
+                        metadata_for(kwargs.get('spawns')),kwargs['quest_id'],
+                        steps[0].entry),
+                    **kwargs)
         return npc_delivery(**kwargs)
     return dispatch
 
@@ -90,7 +142,8 @@ def dispatch_object_delivery(npc_delivery):
 def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
                             spawns,max_seconds=450,log=lambda _:None,
                             world_position=None,travel=None,turnin=None,
-                            observe_objects=None,mouse=None):
+                            observe_objects=None,mouse=None,
+                            completes_on_delivery=False):
     """Reuse the object route executor, then double-confirm exact GO and tooltip."""
     from wotlkbuddy.horde.gameobject_quests import (navigate_object_destination,
         approach_loaded_object,object_probe_range)
@@ -105,10 +158,10 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
     owner=first.player.guid
     started=monotonic()
     def guard(s):
-        if (s.truncated or s.player.guid!=owner or s.player.dead or s.player.in_combat
-                or not owner or not any(q.quest_id==quest_id and q.title==step.name and q.complete for q in s.quests)
-                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
-            raise LiveControlError('Unsafe or incomplete gameobject receiver state')
+        reason=receiver_block_reason(s,quest_id=quest_id,step=step,owner=owner,driver=driver,
+                                     completes_on_delivery=completes_on_delivery)
+        if reason:
+            raise LiveControlError(f'GameObject receiver unavailable: {reason}')
     def fresh(s,delay=.2):
         for _ in range(8):
             sleep(delay)
