@@ -1,8 +1,10 @@
 from types import SimpleNamespace as NS
 
+import pytest
+
 from wotlkbuddy.combat.crowd_control import (
     CONTROL_RULES, LinkedFight, control_action, cast_control,
-    linked_focus, protected_control_target, fleeing_target)
+    linked_focus, protected_control_target, fleeing_target, is_caster)
 from wotlkbuddy.combat.mage_hotbar import cleanup_plan
 from wotlkbuddy.horde.encounter import PullPlan
 from wotlkbuddy.live.codec import _parse_combat_target
@@ -234,7 +236,13 @@ def test_decisive_weaker_pull_retains_resource_identity_and_encounter_guards():
     assert not decisive_weaker_pull(opening, plan, primary, driver, ())
 
 
-def test_observed_bonecaster_and_unknown_rank_weaker_escort_do_not_trigger_control():
+def test_a_known_caster_is_controlled_instead_of_traded_blows_with():
+    """Darkeye Bonecaster 1522 casts Frostbolt on the player.
+
+    Before the roster covered Tirisfal that read as an unknown melee mob, this
+    pair counted as a clearly weaker pack, and the bot traded blows with a
+    caster at full mana.  Knowing the cast is what opens the control path.
+    """
     from wotlkbuddy.horde.encounter import assess_encounter, assess_linked_pull
     from wotlkbuddy.game.types import Vec3
     primary,escort=travel_pair()
@@ -246,12 +254,13 @@ def test_observed_bonecaster_and_unknown_rank_weaker_escort_do_not_trigger_contr
     opening.resources=NS(class_token='MAGE',mana=520,max_mana=520)
     plan=assess_encounter(opening.player,opening.resources,Vec3(0,0,0),primary,(primary,escort))
     assert plan.allowed
-    def unexpected(*_):
-        raise AssertionError('Approved weaker pair must not cycle targets or attempt control')
-    driver=NS(assessing_travel_corridor=True,chat=unexpected,target_objective_name=unexpected)
-    result,approved=assess_linked_pull(opening,plan,primary,driver,
-        NS(_fresh=unexpected),(),lambda _:None)
-    assert result is opening and approved is plan
+    assert any(is_caster(enemy) for enemy in plan.enemies)
+    def attempted(*_):
+        raise AssertionError('control attempted')
+    driver=NS(assessing_travel_corridor=True,chat=attempted,target_objective_name=attempted)
+    with pytest.raises(AssertionError, match='control attempted'):
+        assess_linked_pull(opening,plan,primary,driver,
+                           NS(_fresh=attempted),(),lambda _:None)
 
 
 def test_descriptor_only_escort_needs_extra_level_advantage_and_known_primary():

@@ -2,7 +2,9 @@
 
 The data file ``mob_roles.tsv`` sits next to this module and is regenerated
 by ``tools/build_mob_roles.py`` from the realm database plus the deployed
-client's Spell.dbc -- never hand-edited, never copied from a wiki.  Roles:
+client's Spell.dbc -- never hand-edited, never copied from a wiki.  It carries
+a row for every creature the realm spawns, on every continent, because a roster
+built for one zone silently turns every mob elsewhere into a guess.  Roles:
 ``healer`` (casts a heal), ``caster`` (casts a hostile spell), ``ranged``
 (ranged physical attacker), ``melee`` (everything else).  Entries missing
 from the roster default to melee with no measured detection radius.
