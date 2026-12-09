@@ -2,7 +2,7 @@
 
 A Python bot that quests and levels a character in World of Warcraft: Wrath of the Lich King 3.3.5a (build 12340). It is experimental and intended for authorized private-server testing.
 
-Status: active development, pre-alpha. The live test character is an Undead Mage. Current development version: 0.1.0 (version numbering was reset from 0.61 in December 2026; the project is not near a release).
+Status: active development, pre-alpha. The live test character is an Undead Mage. Current development version: 0.1.0
 
 ## Mission
 
