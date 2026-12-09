@@ -1,0 +1,83 @@
+entry	name	item	required_level	price	stock
+844	Antonio Perelli	858	3	100	2
+958	Dawn Brightstar	858	3	100	3
+958	Dawn Brightstar	2455	5	40	2
+983	Thultazor	3928	35	1000	2
+983	Thultazor	6149	31	480	1
+1257	Keldric Boucher	858	3	100	3
+1307	Charys Yserian	929	12	300	3
+1307	Charys Yserian	3385	14	120	2
+1453	Dewin Shimmerdawn	929	12	300	2
+1457	Samor Festivus	929	12	300	2
+2140	Edwin Harly	858	3	100	3
+2380	Nandar Branson	1710	21	500	2
+2380	Nandar Branson	3827	22	480	2
+2480	Bro'kin	1710	21	500	3
+2480	Bro'kin	3827	22	480	2
+2481	Bliztik	929	12	300	3
+2481	Bliztik	3385	14	120	3
+2805	Deneb Walker	929	12	300	2
+2805	Deneb Walker	3385	14	120	2
+2812	Drovnar Strongbrew	1710	21	500	1
+2812	Drovnar Strongbrew	3827	22	480	2
+2848	Glyx Brewright	1710	21	500	3
+2848	Glyx Brewright	3827	22	480	2
+3134	Kzixx	929	12	300	3
+3134	Kzixx	3385	14	120	2
+3534	Wallace the Blind	929	12	300	2
+3548	Selina Weston	858	3	100	2
+3658	Lizzarik	858	3	100	3
+3658	Lizzarik	2455	5	40	3
+3956	Harklan Moongrove	929	12	300	2
+3956	Harklan Moongrove	3385	14	120	3
+4083	Jeeda	929	12	300	2
+4083	Jeeda	3385	14	120	3
+4878	Montarr	929	12	300	3
+4899	Uma Bartulm	1710	21	500	1
+4899	Uma Bartulm	3827	22	480	2
+8157	Logannas	3928	35	1000	1
+8157	Logannas	6149	31	480	1
+8158	Bronk	3928	35	1000	1
+8158	Bronk	6149	31	480	2
+8177	Rartar	3928	35	1000	2
+8177	Rartar	6149	31	480	2
+8178	Nina Lightbrew	3928	35	1000	2
+8178	Nina Lightbrew	6149	31	480	2
+8305	Kixxle	929	12	300	1
+11188	Evie Whirlbrew	3928	35	1000	1
+11188	Evie Whirlbrew	6149	31	480	2
+13476	Balai Lok'Wein	929	12	300	2
+13476	Balai Lok'Wein	3385	14	120	2
+14847	Professor Thaddeus Paleo	858	3	100	2
+14847	Professor Thaddeus Paleo	3385	14	120	3
+14847	Professor Thaddeus Paleo	3928	35	1000	1
+14847	Professor Thaddeus Paleo	13443	41	1600	1
+14847	Professor Thaddeus Paleo	22829	55	20000	2
+14847	Professor Thaddeus Paleo	22832	55	20000	2
+14847	Professor Thaddeus Paleo	33447	70	24000	2
+16612	Velanni	2455	5	40	2
+16706	Musal	2455	5	40	3
+18810	Otonambusi	929	12	300	2
+18810	Otonambusi	6149	31	480	2
+18905	Innkeeper Bazil Olof'tazun	3928	35	1000	1
+18905	Innkeeper Bazil Olof'tazun	6149	31	480	2
+18906	Caregiver Ophera Windfury	6149	31	480	2
+18908	Innkeeper Kerp	3928	35	1000	1
+18908	Innkeeper Kerp	6149	31	480	1
+19837	Daga Ramba	13444	49	6000	2
+19837	Daga Ramba	13446	45	4000	1
+20092	Dealer Hazzin	13444	49	6000	1
+20092	Dealer Hazzin	13446	45	4000	2
+20989	Dealer Sadaqat	13444	49	6000	2
+20989	Dealer Sadaqat	13446	45	4000	3
+20989	Dealer Sadaqat	22829	55	20000	2
+20989	Dealer Sadaqat	22832	55	20000	2
+28715	Endora Moorehead	13443	41	1600	3
+28715	Endora Moorehead	22832	55	20000	3
+28715	Endora Moorehead	33448	70	24000	3
+29537	Darahir	13443	41	1600	2
+29537	Darahir	22832	55	20000	3
+29537	Darahir	33448	70	24000	1
+29628	Angelique Butler	13446	45	4000	3
+29628	Angelique Butler	22829	55	20000	3
+29628	Angelique Butler	33447	70	24000	3
