@@ -50,8 +50,11 @@ def _trainer_line(state, memory_root) -> str:
             f'{name} Rank {rank} (spell {sid})' for name,(rank,sid) in gaps.items())
     elif goal is None:
         detail = 'no trainer audit recorded; even-level sync will run'
-    elif not goal.pending:
+    elif goal.clean_audit_holds(state.player.level):
         detail = f'no ranks outstanding per level {goal.level} audit'
+    elif not goal.pending:
+        detail = (f'clean per level {goal.level} audit, aged out at level '
+                  f'{state.player.level}; trainer visit runs when due')
     else:
         detail = (f'{len(goal.pending)} rank(s) outstanding since level '
                   f'{goal.level} audit: '

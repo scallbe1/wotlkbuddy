@@ -32,7 +32,8 @@ def training_priority(args, *, cap, quest_profile, log):
     if resale is not None:
         log(f'Verified spare vendor loot estimate: {resale}c; cash {budget_state.resources.money_copper}c')
     if training_goal is not None:
-        log(training_goal.describe(budget_state.resources.money_copper))
+        log(training_goal.describe(budget_state.resources.money_copper,
+                                   budget_state.player.level))
     training_due = (getattr(args,'_continuous_training_check',False) and
                     budget_state.player.level>=4 and
                     (training_goal is None or training_goal.due(budget_state.player.level,
@@ -41,9 +42,8 @@ def training_priority(args, *, cap, quest_profile, log):
     # Standard WotLK Mage spell ranks are learned at even levels. Do not
     # travel back solely for a fresh odd level after a completed even-level
     # inspection; retain pending purchases and explicit training requests.
-    if (training_due and training_goal is not None and not training_goal.pending and
-            budget_state.player.level % 2 == 1 and
-            training_goal.level == budget_state.player.level-1):
+    if (training_due and training_goal is not None and
+            training_goal.clean_audit_holds(budget_state.player.level)):
         training_due=False
         log('Trainer already checked at previous even level; deferring automatic visit')
     if training_goal is not None and not training_due and training_goal.pending:

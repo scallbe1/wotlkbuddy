@@ -41,8 +41,22 @@ class TrainingGoal:
             return vendor_copper>0 and (cash+vendor_copper>=self.next_cost or free_slots<=self.free_slots-2)
         return free_slots<=self.free_slots-2
 
-    def describe(self,cash):
+    def clean_audit_holds(self,level):
+        """Whether a finished trainer visit still proves anything at `level`.
+
+        Standard WotLK Mage ranks are learned at even levels, so a visit at the
+        previous even level holds through the odd level and no further.  Kept
+        here because the audit, the startup log and the travel decision must
+        age the same memo the same way.
+        """
+        return not self.pending and (level == self.level or
+            (level % 2 == 1 and self.level == level - 1))
+
+    def describe(self,cash,level=None):
         if not self.pending:
+            if level is not None and not self.clean_audit_holds(level):
+                return (f'Training checked at level {self.level} and aged out at '
+                        f'level {level}; ranks learned since are unverified')
             return f'Training checked at level {self.level}; no observed available ranks outstanding'
         return (f'Training priority: {len(self.pending)} outstanding rank(s), '
                 f'cash {cash}c, next {self.next_cost}c, short {max(0,self.next_cost-cash)}c, '
