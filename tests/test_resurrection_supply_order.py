@@ -77,7 +77,7 @@ def test_a_buff_that_empties_the_pool_reattends_to_the_drinks(monkeypatch):
 
         def state(self):
             return NS(truncated=False,
-                      player=NS(guid=GUID, dead=False, in_combat=False, target_guid='',
+                      player=NS(name='Tras', guid=GUID, dead=False, in_combat=False, target_guid='',
                                 health=332, max_health=332),
                       resources=NS(mana=self.mana, max_mana=self.max_mana),
                       mage_buffs=NS(knows_frost_armor=True, armor_active=True,
