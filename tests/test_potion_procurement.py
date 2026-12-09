@@ -2,8 +2,8 @@ from types import SimpleNamespace as NS
 
 from wotlkbuddy.horde.potion_catalog import PotionVendor
 from wotlkbuddy.horde.potion_procurement import (DEFAULT,best_rank_first,
-    choose_offer,healthy_enough_for_trip,refill_kinds,refill_open_shop,
-    supply_radius,visit_potion_supplier)
+    buy_from_potion_vendor,choose_offer,decline_reason,healthy_enough_for_trip,
+    refill_kinds,refill_open_shop,supply_radius,visit_potion_supplier)
 
 
 def offer(index,item,price,level=3,stock=-1):
@@ -271,3 +271,85 @@ def test_a_held_vendor_road_yields_to_the_open_one(monkeypatch):
         nav=NS(), db=NS(), pid=1, log=lambda _: None, now=Clock())
     assert attempts == ['Wallace the Blind', 'Edwin Harly']
     assert spent == 400
+
+
+def test_decline_reason_stays_quiet_when_the_shop_can_serve_us():
+    assert decline_reason(frame(health=0, offers=[offer(1, 858, 100)]),
+                          ('health',), 5000) == ''
+
+
+def test_decline_reason_names_the_shelf_condition():
+    assert decline_reason(frame(health=0, offers=[offer(1, 858, 100, stock=0)]),
+                          ('health',), 5000) == 'healing potion 858 is out of stock'
+    assert decline_reason(frame(health=0, offers=[offer(1, 929, 300, level=30)]),
+                          ('health',), 5000, DEFAULT) == 'healing potion 929 requires level 30'
+    assert 'above the 50c spend limit' in decline_reason(
+        frame(health=0, offers=[offer(1, 858, 100)]), ('health',), 50)
+
+
+class ShopWorld:
+    """One merchant's telemetry, a clock the sleeps advance, and a close button."""
+
+    def __init__(self, *, shop_complete, offers=(), cash=20000, free_slots=10):
+        self.template = NS(
+            truncated=False, merchant_open=True, trainer_open=False, loot_open=False,
+            dialog=NS(kind='none'),
+            player=NS(level=16, guid='owner', health=200, max_health=317, dead=False,
+                      in_combat=False, target_guid='0xF13000085C000001',
+                      target_name='Edwin Harly'),
+            resources=NS(money_copper=cash, free_bag_slots=free_slots, class_token='MAGE'),
+            potion_inventory=NS(bag_complete=True, shop_complete=shop_complete,
+                                uses_mana=True, stacks=(), offers=tuple(offers)))
+        self.sequence = 0
+        self.commands = []
+        self.clock = 1000.0
+
+    def capture(self):
+        self.sequence += 1
+        return NS(sequence=self.sequence, **vars(self.template))
+
+    def sleep(self, seconds):
+        self.clock += seconds
+
+    def now(self):
+        return self.clock
+
+    def emergency_stop_requested(self):
+        return False
+
+    def wow_is_foreground(self):
+        return True
+
+    def chat(self, text):
+        self.commands.append(text)
+        if text == '/click MerchantFrameCloseButton':
+            self.template.merchant_open = False
+
+
+def buy_at_edwin(world, budget, monkeypatch):
+    from wotlkbuddy.horde import quest_vendor
+    monkeypatch.setattr(quest_vendor, 'open_purchase_window',
+                        lambda state, *, driver, fresh: state)
+    notes = []
+    _, spent = buy_from_potion_vendor(world.capture(), npc_name='Edwin Harly', npc_id=2140,
+                                      cap=world.capture, driver=world, log=notes.append,
+                                      budget=budget, kinds=('health',),
+                                      sleep=world.sleep, now=world.now)
+    return spent, notes
+
+
+def test_a_shop_we_cannot_read_yet_says_why_it_sold_nothing(monkeypatch):
+    world = ShopWorld(shop_complete=False)
+    spent, notes = buy_at_edwin(world, 5000, monkeypatch)
+    assert spent == 0
+    assert any('Potion purchase declined at Edwin Harly: merchant contents not '
+               'observed yet' in note for note in notes)
+    assert world.commands[-1] == '/click MerchantFrameCloseButton'
+
+
+def test_a_price_we_cannot_reach_is_named_in_stead_of_silence(monkeypatch):
+    world = ShopWorld(shop_complete=True, offers=[offer(1, 858, 100)])
+    spent, notes = buy_at_edwin(world, 50, monkeypatch)
+    assert spent == 0
+    assert any('healing potion 858 costs 100c above the 50c spend limit' in note
+               for note in notes)
