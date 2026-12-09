@@ -443,6 +443,48 @@ def require_safe_entrance_step(driver,enemies,origin,path,log):
         raise TargetInterrupted('Entrance guard clearance: fresh Detour replan required before entering pack')
 
 
+CASTER_ACQUIRE_HOLD_SECONDS = 30.0
+
+
+def hold_for_unselectable_caster(candidates, driver, log):
+    """A caster pack that cannot be selected is not a pack that can be pulled.
+
+    Every tool that makes a weak walk-up survivable -- pen one caster, root
+    the melee -- needs a selection first, and a root never stopped a Fireball.
+    Hold once per mob, so a transient Tab failure costs a replan instead of a
+    fight, while a mob that stays unselectable cannot stop travel forever.
+    """
+    from time import monotonic
+    now = monotonic()
+    near = []
+    for distance, guid, entry in candidates:
+        if not mob_roles.is_caster(entry):
+            continue
+        radius = (mob_roles.detection_yards(entry)
+                  or mob_roles.default_detection_yards()) + 2.0
+        if distance <= radius:
+            near.append((distance, guid, entry, radius))
+    if not near:
+        return
+    holds = getattr(driver, 'caster_acquire_holds', None)
+    if holds is None:
+        try:
+            holds = driver.caster_acquire_holds = {}
+        except AttributeError:
+            holds = {}  # A driver that cannot remember holds every caster, conservatively.
+    for distance, guid, entry, radius in near:
+        if now - holds.get(guid, 0.0) < CASTER_ACQUIRE_HOLD_SECONDS:
+            log(f'Caster {entry} still unselectable at {distance:.0f} y; '
+                'advancing with reactive defense')
+            return
+        holds[guid] = now
+        log(f'Unselectable caster {entry} at {distance:.0f} y inside its '
+            f'{radius:.0f} y circle; holding for a fresh approach rather than '
+            'walking into a pull we cannot control')
+        raise TargetInterrupted(
+            'Unselectable caster pack ahead; fresh approach required before entering')
+
+
 def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,pack_positions,log,weak):
     distance,guid,entry=candidates[0]
     try:
@@ -453,6 +495,7 @@ def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,
         if not weak or str(exc)!='Unsafe encounter: could not acquire exact discovered hostile GUID':
             raise
         current=fresh(state)
+        hold_for_unselectable_caster(candidates,driver,log)
         log('Manageable corridor encounter: target not yet acquired; advancing on verified route for closer acquisition or defensive combat; no danger marker recorded')
         return current,None,None
 
