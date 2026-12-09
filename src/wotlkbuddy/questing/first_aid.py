@@ -17,6 +17,7 @@ from wotlkbuddy.questing.npc_visit import visit_npc
 from wotlkbuddy.questing.service_travel import visit_service_npc
 from wotlkbuddy.questing.training import train_available_mage_spells
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.activity_priority_hud import activity_priority, show_activity_priority
 
 FIRST_AID_MIN_LEVEL = 5
 FIRST_AID_VISIT_RADIUS = 3500.0
@@ -222,7 +223,8 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
             log('First Aid: profession window or recipe list not verified; no crafting attempted')
             return state
         log(f'First Aid: verified profession recipe {bandage_recipe(state.mage_supplies.bandage_rank)}')
-        state = craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
+        with activity_priority(driver, 'bandages'):
+            state = craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
     finally:
         if driver.wow_is_foreground() and not driver.emergency_stop_requested() and state.player.guid == owner:
             driver.chat('/wbtcraft close')
@@ -344,6 +346,7 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
                 'deferred until nearby quest travel reaches town')
             return
         set_native_status('train')
+        show_activity_priority(driver, 'firstaid', distance, detail=trainer.name)
         hud.set(goal=f'Learn First Aid at {trainer.name}',
                 action='Navigating to First Aid trainer')
         log(f'First Aid visit: {trainer.name} ({trainer.entry}); '

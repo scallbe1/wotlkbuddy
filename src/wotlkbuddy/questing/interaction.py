@@ -326,8 +326,8 @@ class KeyboardQuestInput:
 
     def set_priority_status(self, kind: str, yards: int | None = None) -> None:
         """A bounded priority reason and initial distance, never a movement order."""
-        if kind not in ('objective', 'delivery', 'pickup', 'training', 'firstaid',
-                         'resources', 'preparation', 'maintenance', 'clear'):
+        from wotlkbuddy.questing.activity_priority_hud import ACTIVITIES
+        if kind != 'clear' and kind not in ACTIVITIES:
             raise ValueError('Invalid HUD priority kind')
         if yards is not None and (type(yards) is not int or not 0 <= yards <= 999999):
             raise ValueError('Invalid HUD priority distance')

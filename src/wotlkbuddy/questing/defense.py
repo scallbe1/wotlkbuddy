@@ -15,6 +15,7 @@ from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
 from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
 from wotlkbuddy.combat.class_runtime import apply_tactics
 from wotlkbuddy.questing.attacker_diagnostics import observe_attacker_frames
+from wotlkbuddy.questing.activity_priority_hud import priority_text
 
 # Spells the rotation can select that resolve without a cast bar. They must
 # not inherit the Fireball wait, which idles out the cast budget on a beat
@@ -222,7 +223,7 @@ def defend_against_aggro(
         raise LiveControlError('Living Mage telemetry required for defense')
     if not initial.player.in_combat:
         return initial
-    log('Priority 2: defending against verified active combat; suspend quest work')
+    log(priority_text('combat', detail='verified active combat; quest work suspended'))
     guard = lambda s: guard_defense(s,guid,driver)
 
     from functools import partial

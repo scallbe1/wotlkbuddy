@@ -30,7 +30,13 @@ def prepare_travel_resources(*,cap,driver,log):
 def prepare_character(*,cap,driver,log):
     from wotlkbuddy.combat.character import progress_dps_talents
     from wotlkbuddy.combat.mage_hotbar import reconcile_mage_hotbar
-    progress_dps_talents(capture=cap,driver=driver,log=log,max_points=1)
+    from wotlkbuddy.questing.activity_priority_hud import activity_priority
+    points=getattr(getattr(cap(),'resources',None),'unspent_talent_points',0)
+    if type(points) is int and points>0:
+        with activity_priority(driver,'talents',detail=f'{points} unspent'):
+            progress_dps_talents(capture=cap,driver=driver,log=log,max_points=1)
+    else:
+        progress_dps_talents(capture=cap,driver=driver,log=log,max_points=1)
     reconcile_mage_hotbar(capture=cap,driver=driver,log=log)
     return cap()
 

@@ -68,3 +68,83 @@ def test_resource_recovery_restores_previous_quest_priority():
     state.player.health=100
     assert begin_resource_priority(driver,state,.70,.45,False,4,Mock()) is None
     driver.set_priority_status.assert_not_called()
+
+
+# --- One priority model for the HUD, the console and the run log ---------------
+
+import re
+from pathlib import Path
+
+from wotlkbuddy.questing import activity_priority_hud as aph
+
+ADDON = Path(__file__).resolve().parents[1] / 'addons/WotLKBuddyTelemetry/WotLKBuddyTelemetry.lua'
+
+
+def addon_section():
+    text = ADDON.read_text(encoding='utf-8')
+    return text[text.index('-- BEGIN HUD ACTIVITY PRIORITY'):text.index('-- END HUD ACTIVITY PRIORITY')]
+
+
+def test_addon_labels_match_the_python_priority_table():
+    section = addon_section()
+    table = section[section.index('local priorityLabels = {'):section.index('}', section.index('local priorityLabels = {'))]
+    labels = dict(re.findall(r"^\s+(\w+)='([^']+)',$", table, re.M))
+    assert labels == {kind: aph.priority_label(kind) for kind in aph.ACTIVITIES}
+    for kind in aph.CLIENT_ACTIVITIES:
+        assert f"value = '{aph.priority_label(kind)}'" in section
+
+
+def test_every_tier_is_named_and_activities_use_known_tiers():
+    assert sorted(aph.TIERS) == [1, 2, 3, 4, 5]
+    for tier, label in {**aph.ACTIVITIES, **aph.CLIENT_ACTIVITIES}.values():
+        assert tier in aph.TIERS and label
+
+
+def test_priority_changes_are_logged_once_with_detail_and_distance(monkeypatch):
+    lines = []
+    monkeypatch.setattr(aph, 'log_priority', lines.append)
+    driver = NS(set_priority_status=Mock())
+    aph.show_activity_priority(driver, 'repair', 120.4, detail='Oliver Dwor')
+    aph.show_activity_priority(driver, 'repair', 80, detail='Oliver Dwor')
+    aph.show_activity_priority(driver, 'potions', None, detail='health')
+    assert lines == ['Priority 4 Get ready: Repair equipment (Oliver Dwor) | start ~120 yd',
+                     'Priority 4 Get ready: Buy potions (health)']
+
+
+def test_activity_priority_returns_to_previous_status(monkeypatch):
+    monkeypatch.setattr(aph, 'log_priority', lambda _: None)
+    driver = NS(_hud_priority=('objective', 42), set_priority_status=Mock())
+    with aph.activity_priority(driver, 'bandages'):
+        pass
+    assert [c.args for c in driver.set_priority_status.call_args_list] == [
+        ('bandages', None), ('objective', 42)]
+
+
+def test_restores_priority_only_when_the_function_changed_it(monkeypatch):
+    monkeypatch.setattr(aph, 'log_priority', lambda _: None)
+    driver = NS(_hud_priority=('objective', 42))
+    def publish(kind, yards):
+        driver._hud_priority = None if kind == 'clear' else (kind, yards)
+    driver.set_priority_status = Mock(side_effect=publish)
+
+    @aph.restores_priority
+    def equip(*, driver, change):
+        if change:
+            aph.show_activity_priority(driver, 'gear', detail='Robe')
+        return change
+
+    assert equip(driver=driver, change=False) is False
+    driver.set_priority_status.assert_not_called()
+    assert equip(driver=driver, change=True) is True
+    assert [c.args for c in driver.set_priority_status.call_args_list] == [
+        ('gear', None), ('objective', 42)]
+
+
+def test_driver_accepts_every_readiness_kind():
+    driver = KeyboardQuestInput.__new__(KeyboardQuestInput)
+    driver.chat = Mock()
+    driver.wow_is_foreground = lambda: True
+    driver.emergency_stop_requested = lambda: False
+    for kind in aph.ACTIVITIES:
+        driver.set_priority_status(kind)
+    assert len(driver.chat.call_args_list) == len(aph.ACTIVITIES)

@@ -9,6 +9,7 @@ from time import monotonic, sleep as real_sleep
 from typing import Callable
 from wotlkbuddy.live.codec import ClientTelemetry, BagArmor
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.activity_priority_hud import restores_priority, show_activity_priority
 
 SLOT_NAMES = {1: 'head', 3: 'shoulders', 5: 'chest', 6: 'waist', 7: 'legs',
               8: 'feet', 9: 'wrists', 10: 'hands', 15: 'back', 16: 'main hand'}
@@ -100,6 +101,7 @@ def equip_verified_candidate(candidate,verified,*,capture,driver,check,sleep,now
     return before,False
 
 
+@restores_priority
 def equip_mage_upgrades(
     *, capture: Callable[[], ClientTelemetry], driver,
     max_equips: int = 6, sleep: Callable[[float], None] = real_sleep,
@@ -162,6 +164,7 @@ def equip_mage_upgrades(
         verdict = (f'better than worn (mage score {worn.score})' if worn and candidate.score != worn.score
                    else 'replaces empty slot' if worn is None
                    else 'equal score at higher item level than worn')
+        show_activity_priority(driver,'gear',detail=candidate.name)
         log(f'Found {kind} {_item_human(candidate.name, candidate.item_level, candidate.stats, candidate.score)}: '
             f'{verdict}, equipping')
         state,success=equip_verified_candidate(candidate,verified,capture=capture,driver=driver,
