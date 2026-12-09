@@ -1,4 +1,4 @@
-from math import atan2, pi
+from math import atan2
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3

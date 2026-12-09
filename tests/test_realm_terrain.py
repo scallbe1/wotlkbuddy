@@ -1,5 +1,4 @@
 """Test the realm terrain decoder against synthetic and uploaded tiles."""
-from pathlib import Path
 from struct import pack
 from types import SimpleNamespace
 
@@ -7,7 +6,7 @@ import pytest
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.realm_terrain import (
-    TerrainTile, TerrainAtlas, grid_coordinates, exposed_slope, default_atlas,
+    TerrainTile, grid_coordinates, exposed_slope, default_atlas,
 )
 
 

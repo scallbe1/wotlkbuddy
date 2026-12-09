@@ -4,12 +4,12 @@ from unittest.mock import patch
 import unittest
 
 from test_live_world_travel import SimGame
-from test_class_combat_runtime_v049 import state, HotbarGame
+from test_class_combat_runtime_v049 import state
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.interaction import KeyboardQuestInput, _TAB, _ENTER, _DIGITS
 from wotlkbuddy.live.codec import ActionSpell
 from wotlkbuddy.combat.runtime import (
-    provision_rotation_hotbar, require_verified_combat_key)
+    require_verified_combat_key)
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 from wotlkbuddy.live.world_travel import follow_world_path
 
@@ -58,15 +58,6 @@ class DirectCombatKeys(unittest.TestCase):
         require_verified_combat_key(state(actions=(
             ActionSpell(2,133,'Fireball',True,True,0),)))
         require_verified_combat_key(replace(state(),fireball_key='4'))
-
-    def test_auto_provision_fireball_first_when_one_slot_remains(self):
-        game=HotbarGame()
-        result=provision_rotation_hotbar(
-            capture=game.capture,driver=game,sleep=game.sleep)
-        self.assertEqual(result,('Fireball',))
-        self.assertEqual(game.commands[0],'/wbtability Fireball')
-        self.assertIn(('place',3,1),game.commands)
-
 
 class ContinuousGame(SimGame):
     def __init__(self,**kwargs):

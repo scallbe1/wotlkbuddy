@@ -18,7 +18,6 @@ import sqlite3
 from urllib.parse import quote
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import HordeProfile
 
 
 # The repository's server-derived snapshot is the default. Installed wheels
@@ -191,71 +190,6 @@ class CreatureSpawnDatabase:
 
 def distance_world(first: Vec3, second: Vec3) -> float:
     return dist((first.x, first.y, first.z), (second.x, second.y, second.z))
-
-
-@dataclass(frozen=True)
-class QuestCorridor:
-    quest_id: int
-    map_id: int
-    giver_name: str
-    giver_entry: int
-    giver_xyz: Vec3
-    turnin_name: str
-    turnin_entry: int
-    turnin_xyz: Vec3
-    giver_db_distance: float | None = None
-    turnin_db_distance: float | None = None
-    giver_db_xyz: Vec3 | None = None
-    turnin_db_xyz: Vec3 | None = None
-    giver_spawns: int = 0
-    turnin_spawns: int = 0
-
-    def to_dict(self) -> dict:
-        return {'quest_id': self.quest_id, 'map_id': self.map_id,
-                'giver': {'name': self.giver_name, 'entry': self.giver_entry,
-                          'world_xyz': [self.giver_xyz.x, self.giver_xyz.y, self.giver_xyz.z],
-                          'spawn_count': self.giver_spawns,
-                          'nearest_db_distance_yards': self.giver_db_distance,
-                          'nearest_db_world_xyz': ([self.giver_db_xyz.x, self.giver_db_xyz.y,
-                                                    self.giver_db_xyz.z] if self.giver_db_xyz else None)},
-                'turnin': {'name': self.turnin_name, 'entry': self.turnin_entry,
-                           'world_xyz': [self.turnin_xyz.x, self.turnin_xyz.y, self.turnin_xyz.z],
-                           'spawn_count': self.turnin_spawns,
-                           'nearest_db_distance_yards': self.turnin_db_distance,
-                           'nearest_db_world_xyz': ([self.turnin_db_xyz.x, self.turnin_db_xyz.y,
-                                                     self.turnin_db_xyz.z] if self.turnin_db_xyz else None)}}
-
-
-def prepare_quest_corridor(profile: HordeProfile, db: CreatureSpawnDatabase,
-                           quest_id: int, map_id: int = 0) -> QuestCorridor:
-    """Produce a *reference* NPC-to-NPC route request, not the player's position.
-
-    Never overwrite profile coordinates with ambiguous spawns. Multiple
-    identical NPC entries can exist across the map. Report nearest-distance
-    evidence and let a navmesh planner validate traversability independently.
-    """
-    pickup = next((s for s in profile.steps if s.kind == 'pickup' and
-                   s.quest_id == quest_id and s.world_position and s.npc_name), None)
-    turnin = next((s for s in profile.steps if s.kind == 'turnin' and
-                   s.quest_id == quest_id and s.world_position and s.npc_name), None)
-    if pickup is None or turnin is None:
-        raise ValueError(f'Quest {quest_id} has no complete pickup/turn-in world XYZ in profile')
-    givens = db.find(pickup.entry, map_id)
-    turns = db.find(turnin.entry, map_id)
-    def nearest(points: tuple[Spawn, ...], position: Vec3) -> Spawn | None:
-        return min(points, key=lambda s: distance_world(s.position, position), default=None)
-    giver_match = nearest(givens, pickup.world_position)
-    turnin_match = nearest(turns, turnin.world_position)
-    return QuestCorridor(quest_id, map_id, pickup.npc_name, pickup.entry,
-                         pickup.world_position, turnin.npc_name, turnin.entry,
-                         turnin.world_position,
-                         (distance_world(giver_match.position, pickup.world_position)
-                          if giver_match is not None else None),
-                         (distance_world(turnin_match.position, turnin.world_position)
-                          if turnin_match is not None else None),
-                         giver_match.position if giver_match is not None else None,
-                         turnin_match.position if turnin_match is not None else None,
-                         len(givens), len(turns))
 
 
 def nearest_objective_spawns(db: CreatureSpawnDatabase, *, entry: int, map_id: int,

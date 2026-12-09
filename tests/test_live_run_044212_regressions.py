@@ -1,4 +1,3 @@
-from types import SimpleNamespace as NS
 import pytest
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.interaction import KeyboardQuestInput

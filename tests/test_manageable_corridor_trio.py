@@ -129,7 +129,6 @@ def test_larger_census_does_not_turn_distant_enemies_into_linked_pack():
 @pytest.mark.parametrize('mana,count',[(491,2),(502,2),(563,3)])
 def test_crypt_ordinary_guard_acquisition_failure_does_not_block_movement(mana,count):
     from wotlkbuddy.horde.threat_scan import weaker_corridor,acquire_travel_target
-    from unittest.mock import Mock
     state,enemies=ancestor_scenario()
     enemies=tuple(replace(e,classification='normal',level=9 if i==0 else 10,
                           health=176 if i==0 else 198) for i,e in enumerate(enemies[:count]))

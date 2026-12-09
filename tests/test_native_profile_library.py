@@ -1,5 +1,4 @@
 """Native profiles are authoritative for migrated routes, not external overrides."""
-from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest

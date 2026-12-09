@@ -3,7 +3,7 @@ from dataclasses import replace
 import unittest
 
 from wotlkbuddy.horde.merchant import (
-    safe_sale_candidates, sell_at_verified_merchant,
+    sell_at_verified_merchant,
     next_ready_profile_turnin)
 from wotlkbuddy.horde.profile import (
     HordeProfile, QuestSpec, ObjectiveSpec, OrderStep)

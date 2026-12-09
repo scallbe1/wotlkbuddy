@@ -1,11 +1,7 @@
 """Detour-path-only world movement tests; never send actual WoW keypresses."""
-from contextlib import redirect_stdout
-from io import StringIO
 from math import cos, sin
-from unittest.mock import patch
 import unittest
 
-from wotlkbuddy.cli import main
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import PlayerRecord, PlayerResources, QuestRecord, ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
@@ -158,88 +154,10 @@ class WorldTravelTests(unittest.TestCase):
                          len([k for k in game.keys if k[0]=='up']))
 
 
-class CLIWorldNavTests(unittest.TestCase):
-    def test_declines_unarmed_navigation_before_client_or_file_open(self):
-        out=StringIO()
-        with redirect_stdout(out),self.assertRaises(SystemExit) as cm:
-            main(['horde-nav-deliver','--help'])
-        self.assertEqual(cm.exception.code,0)
-        self.assertIn('--enable-input',out.getvalue())
-        with patch('wotlkbuddy.live.capture.capture_monitor',side_effect=AssertionError('must not observe')):
-            self.assertEqual(main(['horde-nav-deliver','--profiles-root','X',
-                                   '--nav-dll','Z','--python32','Y','--countdown','2']),1)
-
-
 if __name__=='__main__':unittest.main()
 
 class LiveNavDeliverIntegrationTests(unittest.TestCase):
     """Mock native worker and client; exercise CLI hand-off with no real input."""
-
-    def _run_cli(self, *, partial=False):
-        from pathlib import Path
-        from tempfile import TemporaryDirectory
-        from types import SimpleNamespace
-        from unittest.mock import Mock
-        from wotlkbuddy.horde.worlddata import QuestCorridor
-        game=SimGame()
-        start=Vec3(game.x,game.y,game.z)
-        end=Vec3(18,33,140)
-        class DB:
-            def __init__(self, path): self.path=path
-            def __enter__(self): return self
-            def __exit__(self,*_):pass
-        class Navigation:
-            asked=None
-            def __init__(self,*_): pass
-            def __enter__(self): return self
-            def __exit__(self,*_): pass
-            def ping(self): return True
-            def find_path(self,map_id,source,target):
-                self.asked=(map_id,source,target)
-                return ([source,Vec3(100,100,999)] if partial else
-                        [source,Vec3(12,27,140),target])
-        nav=Navigation()
-        def game_cap(monitor): return game.sample()[0]
-        def read_world(snapshot,*,pid=None): return (77,game.sample()[1])
-        follow=Mock(return_value=SimpleNamespace(stopped_reason='complete',
-                                                   to_dict=lambda: {'stopped_reason':'complete'}))
-        turnin=Mock(return_value=SimpleNamespace(status='turned_in',
-                                                  to_dict=lambda:{'status':'turned_in',
-                                                                  'history_confirmed':True}))
-        driver=Mock(return_value=game)
-        with TemporaryDirectory() as tmp:
-            folder=Path(tmp)
-            dll=folder/'Navigation.dll'
-            dll.write_bytes(b'NAV')
-            (folder/'mmaps').mkdir()
-            python32=folder/'python32.exe'
-            python32.write_bytes(b'PY')
-            from wotlkbuddy.cli import main
-            with patch('wotlkbuddy.live.capture.capture_monitor', side_effect=game_cap), \
-                 patch('wotlkbuddy.live.world_position.verified_live_position',
-                       side_effect=read_world), \
-                 patch('wotlkbuddy.horde.profile.select_profile_from_loader',
-                       return_value='fake.xml'), \
-                 patch('wotlkbuddy.horde.profile.load_horde_profile',
-                       return_value='loaded_profile'), \
-                 patch('wotlkbuddy.horde.worlddata.resolve_creature_spawns',
-                       return_value='fake.db'), \
-                 patch('wotlkbuddy.horde.worlddata.CreatureSpawnDatabase', DB), \
-                 patch('wotlkbuddy.horde.worlddata.prepare_quest_corridor',
-                       return_value=QuestCorridor(363,0,'Mordo',1568,start,
-                                                  'Sarvis',1569,end)), \
-                 patch('wotlkbuddy.navigation.proxy.NavigationProxy',return_value=nav), \
-                 patch('wotlkbuddy.live.control.WindowsKeyboard', return_value=game), \
-                 patch('wotlkbuddy.live.world_travel.follow_world_path',follow), \
-                 patch('wotlkbuddy.horde.interaction.KeyboardQuestInput',driver), \
-                 patch('wotlkbuddy.horde.turnin.turnin_rude_awakening',turnin), \
-                 patch('wotlkbuddy.cli.time.sleep'):
-                out=StringIO()
-                with redirect_stdout(out):
-                    status=main(['horde-nav-deliver','--profiles-root','fake',
-                                 '--nav-dll',str(dll),'--python32',str(python32),
-                                 '--enable-input','--countdown','2'])
-        return status,out.getvalue(),follow,turnin,nav
 
     def test_real_player_world_start_fed_to_navmesh_then_handin(self):
         status,out,follow,turnin,nav=self._run_cli()

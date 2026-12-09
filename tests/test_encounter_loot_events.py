@@ -168,7 +168,6 @@ def _corpse_where():
 
 
 def test_exact_empty_corpse_retires_after_one_reinteract():
-    from types import SimpleNamespace as NS
     from wotlkbuddy.horde.encounter_loot import loot_encounter
     cg = '0xF1300005F60004E4'
     driver = EmptyCorpseDriver(cg)

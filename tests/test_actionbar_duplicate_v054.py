@@ -1,16 +1,14 @@
 """Regression for observed physical action slots, duplicate prevention and key choice."""
 from dataclasses import replace
-from unittest.mock import patch
 
 import pytest
 
-from test_class_combat_runtime_v049 import HotbarGame, state
+from test_class_combat_runtime_v049 import state
 from wotlkbuddy.combat.runtime import (
-    provision_rotation_hotbar, require_verified_combat_key)
+    require_verified_combat_key)
 from wotlkbuddy.horde.interaction import KeyboardQuestInput, _DIGITS
 from wotlkbuddy.live.codec import (
     ActionSpell, ObservedBarSpell, TelemetryError, parse_payload)
-from wotlkbuddy.live.control import LiveControlError
 
 
 PLAYER = (b'P\tAarr\t0x000000000000025F\t4\t87\t87\t0\t0\t'
@@ -50,41 +48,6 @@ def test_actionbar_inventory_rejects_conflicting_or_malformed_rows():
             parse_payload(PLAYER+data, 7)
 
 
-def test_existing_unbound_fireballs_prevent_more_automatic_placements():
-    game = HotbarGame()
-    game.empty = 9
-    game.actions = []
-    first = game.capture
-    occupied = (
-        ObservedBarSpell(2,133,'Fireball',False),
-        ObservedBarSpell(6,133,'Fireball',False))
-    def capture():
-        return replace(first(), observed_bar_spells=occupied)
-    logs = []
-    assert provision_rotation_hotbar(
-        capture=capture, driver=game, sleep=game.sleep,
-        log=logs.append) == ()
-    assert not any(isinstance(cmd, tuple) for cmd in game.commands)
-    assert any('slot(s) 2,6' in msg for msg in logs)
-    with pytest.raises(LiveControlError, match='slot 2.*slot 6'):
-        require_verified_combat_key(capture())
-
-
-def test_existing_verified_fireballs_are_not_duplicated():
-    game = HotbarGame()
-    game.empty = None
-    game.actions = [
-        ActionSpell(2,133,'Fireball',True,True,0),
-        ActionSpell(6,133,'Fireball',True,True,0)]
-    logs = []
-    assert provision_rotation_hotbar(
-        capture=game.capture, driver=game, sleep=game.sleep,
-        log=logs.append) == ()
-    assert not any(isinstance(cmd, tuple) for cmd in game.commands)
-    assert any('slot(s) 2,6' in msg for msg in logs)
-    require_verified_combat_key(game.capture())
-
-
 def test_duplicate_identical_verified_actions_use_lowest_digit_key():
     driver = KeyboardQuestInput.__new__(KeyboardQuestInput)
     taps = []
@@ -95,29 +58,3 @@ def test_duplicate_identical_verified_actions_use_lowest_digit_key():
     driver.cast_action_spell(snap,133)
     assert taps == [_DIGITS['2']]
 
-
-def test_missing_actionbar_inventory_disallows_any_automatic_placement():
-    game = HotbarGame()
-    with pytest.raises(LiveControlError, match='Actionbar inventory'):
-        provision_rotation_hotbar(
-            capture=lambda:replace(game.capture(),actionbar_inspected=False),
-            driver=game,sleep=game.sleep)
-    assert not game.commands
-
-
-def test_placed_spell_without_digit_binding_not_repeated_next_run():
-    class UnboundPlaced(HotbarGame):
-        def capture(self):
-            s = super().capture()
-            return replace(s,action_spells=(),
-                           observed_bar_spells=tuple(
-                               ObservedBarSpell(a.slot,a.spell_id,a.name,False)
-                               for a in self.actions))
-    game = UnboundPlaced()
-    with pytest.raises(LiveControlError,match='placed in physical action slot'):
-        provision_rotation_hotbar(
-            capture=game.capture,driver=game,sleep=game.sleep)
-    assert len([c for c in game.commands if isinstance(c,tuple)]) == 1
-    assert provision_rotation_hotbar(
-        capture=game.capture,driver=game,sleep=game.sleep) == ()
-    assert len([c for c in game.commands if isinstance(c,tuple)]) == 1

@@ -5,7 +5,6 @@ import pytest
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.npc_patrol import load_patrol, patrol_order, visit_patrolling_npc
 from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
-from wotlkbuddy.live.control import LiveControlError
 
 
 def test_gordo_server_route():

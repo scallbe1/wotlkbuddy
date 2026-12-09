@@ -149,22 +149,5 @@ class CodecTests(unittest.TestCase):
             self.assertTrue((dest / 'WotLKBuddyTelemetry.lua').exists())
 
 
-class JournalTests(unittest.TestCase):
-    def test_live_quest_status_to_existing_engine_contract(self):
-        from wotlkbuddy.live.journal import observed_quest_state
-        data = parse_payload(P + Q, 1)
-        state = observed_quest_state(data, 1338)
-        self.assertTrue(state.in_log)
-        self.assertFalse(state.ready_to_turn_in)
-        self.assertFalse(state.turned_in)
-        self.assertFalse(observed_quest_state(data, 9).turned_in)
-
-    def test_missing_quest_on_truncated_payload_is_unknown(self):
-        from wotlkbuddy.live.journal import observed_quest_state
-        data = parse_payload(P + b'E\tTRUNCATED\n', 1)
-        with self.assertRaisesRegex(ValueError, 'truncated'):
-            observed_quest_state(data, 1338)
-
-
 if __name__ == '__main__':
     unittest.main()

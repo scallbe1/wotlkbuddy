@@ -5,7 +5,7 @@ import pytest
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.camp_access import (
-    reachable_prefix, access_stage, plan_camp_access, recover_camp_access)
+    reachable_prefix, access_stage, plan_camp_access)
 from wotlkbuddy.horde.hunt_retry import HuntRouteState, run_spawn_route
 from wotlkbuddy.horde.worlddata import Spawn
 from wotlkbuddy.live.control import LiveControlError

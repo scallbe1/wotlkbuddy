@@ -10,7 +10,7 @@ from wotlkbuddy.horde.gameobject_quests import (
     next_active_gameobject_quest, execute_gameobject_quest)
 from wotlkbuddy.horde.profile import load_horde_profile
 from wotlkbuddy.live.codec import (
-    ClientTelemetry, QuestRecord, QuestObjective)
+    QuestRecord, QuestObjective)
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.gameobjects import VisibleGameObject
 from wotlkbuddy.live.world_position import WorldPosition

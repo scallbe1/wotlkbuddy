@@ -1,13 +1,11 @@
 """Regression: smoother bounded navigation, live corpse recovery, native HUD."""
 from dataclasses import replace
-from math import cos, sin
 import unittest
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.combat import hunt_kill_objectives
 from wotlkbuddy.horde.interaction import KeyboardQuestInput
 from wotlkbuddy.live.world_position import WorldPosition
-from wotlkbuddy.live.world_travel import follow_world_path
 from wotlkbuddy.live.control import _MOVEMENT_SCANCODES
 from test_horde_combat_v019 import FakeGame, PROFILE, Nav
 from test_live_world_travel import SimGame

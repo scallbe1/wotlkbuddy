@@ -7,7 +7,6 @@ from wotlkbuddy.horde.death_recovery import wait_death_transition
 from wotlkbuddy.horde.hunt_terrain import HuntTerrain
 from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.codec import TelemetryError
-from wotlkbuddy.live.control import LiveControlError
 
 
 def test_release_transition_tolerates_missing_loading_frames():

@@ -1,28 +1,11 @@
 """Measured breadcrumb retreat and bounded wall-route replanning."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from math import atan2, cos, pi, sin
-from typing import Sequence
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.live.world_position import WorldPosition
 from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
-
-
-@dataclass
-class BacktrackState:
-    current: ClientTelemetry
-    world: WorldPosition
-    moves: int
-    turns: int
-    recoveries: int
-    waypoints: Sequence[Vec3]
-    cautious: bool
-    strafes: int
-    next_waypoint_index: int
 
 
 def recover_lateral(state, *, repeated, origin, guard, can_traverse,

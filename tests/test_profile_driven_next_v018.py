@@ -2,17 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from types import SimpleNamespace
-from unittest.mock import patch
 import unittest
 
 from wotlkbuddy.horde.profile import HordeProfile, OrderStep
-from wotlkbuddy.horde.interaction import pickup_planned_quest
 from wotlkbuddy.horde.turnin import turnin_profile_quest
-from wotlkbuddy.horde.planner import plan_mage
 from wotlkbuddy.live.codec import (
     AvailableQuestOption, ClientTelemetry, QuestDialog, QuestRecord,
-    QuestMenuOption, PlayerRecord, PlayerResources, parse_payload, TelemetryError
+    PlayerRecord, PlayerResources, parse_payload, TelemetryError
 )
 
 
@@ -77,53 +73,7 @@ class Game:
             available_quest_menu=opts)
 
 
-def run_pickup(g):
-    return pickup_planned_quest(PROFILE, capture=g.capture, driver=g, quest_id=364,
-        world_map_id=0, known_completed_quests={363}, expected_guid='DYNAMIC-GUID',
-        timeout=1, sleep=g.sleep, now=lambda:g.now)
-
-
 class ProfileDrivenQuestTests(unittest.TestCase):
-    def test_actual_next_quest_picked_from_profile_not_hardcoded(self):
-        game=Game()
-        plan=plan_mage(game.capture(), PROFILE, world_map_id=0, known_completed_quests={363})
-        self.assertEqual((plan.action, plan.quest_id), ('PICK_UP_QUEST',364))
-        result=run_pickup(game)
-        self.assertEqual(result.status,'accepted',result)
-        self.assertEqual(result.quest_id,364)
-        self.assertEqual(game.commands,['/targetexact Shadow Priest Sarvis','F',
-                                        '/click GossipTitleButton3','/run AcceptQuest()'])
-
-    def test_questframe_available_menu(self):
-        game=Game(selected_source='greeting')
-        self.assertEqual(run_pickup(game).status,'accepted')
-        self.assertIn('/click QuestTitleButton3',game.commands)
-
-    def test_wrong_available_quest_never_accepted(self):
-        game=Game()
-        game.available=(AvailableQuestOption('gossip',1,'Random Quest',1),)
-        result=run_pickup(game)
-        self.assertEqual(result.status,'quest_not_offered')
-        self.assertNotIn('/run AcceptQuest()',game.commands)
-
-    def test_duplicate_title_never_selected(self):
-        game=Game()
-        game.available=(AvailableQuestOption('gossip',1,'The Mindless Ones',1),
-                        AvailableQuestOption('gossip',2,'The Mindless Ones',2))
-        self.assertEqual(run_pickup(game).status,'quest_not_offered')
-        self.assertNotIn('/click GossipTitleButton1',game.commands)
-
-    def test_wrong_detail_title_never_accepted(self):
-        game=Game()
-        def changed_chat(command):
-            Game.chat(game,command)
-            if command == '/click GossipTitleButton3':
-                game.dialog=QuestDialog('detail',0,'Different Quest')
-        game.chat=changed_chat
-        result=run_pickup(game)
-        self.assertEqual(result.status,'quest_selection_unverified')
-        self.assertNotIn('/run AcceptQuest()',game.commands)
-
     def test_available_menu_payload_validates_duplicates_and_ui(self):
         p=(b'P\tCurrentMage\tGUID\t1\t50\t50\t0\t0\t0.1\t0.2\t2\t13\tDeathknell\t\t\n'
            b'I\tgossip\t0\t\t-1\t-1\n')
@@ -166,25 +116,5 @@ class ProfileDrivenQuestTests(unittest.TestCase):
         self.assertEqual(result.status, 'turned_in', result)
         self.assertEqual(result.quest_id, 364)
         self.assertTrue(result.history_confirmed)
-
-    def test_cli_horde_next_plans_from_live_guid_and_profile(self):
-        import argparse
-        from wotlkbuddy.cli import _horde_next
-        game=Game()
-        args=argparse.Namespace(countdown=2,monitor=0,pid=None,
-                                profiles_root='ignored',interact_key='f',enable_input=False)
-        import io
-        from contextlib import redirect_stdout
-        with (patch('time.sleep'),
-              patch('wotlkbuddy.live.capture.capture_monitor', lambda _monitor: game.capture()),
-              patch('wotlkbuddy.live.world_position.verified_live_position',
-                    return_value=(123,SimpleNamespace(map_id=0))),
-              patch('wotlkbuddy.horde.profile.select_profile_from_loader',return_value='profile.xml'),
-              patch('wotlkbuddy.horde.profile.load_horde_profile',return_value=PROFILE),
-              redirect_stdout(io.StringIO()) as out):
-            _horde_next(args)
-        self.assertIn('"quest_id": 364',out.getvalue())
-        self.assertIn('"action": "PICK_UP_QUEST"',out.getvalue())
-        self.assertEqual(game.commands,[])
 
 if __name__=='__main__': unittest.main()

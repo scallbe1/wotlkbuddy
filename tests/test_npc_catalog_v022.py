@@ -1,10 +1,8 @@
 """Data-driven quest NPC, trainer and merchant discovery regression suite."""
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 import unittest
 
 from wotlkbuddy.game.types import Vec3

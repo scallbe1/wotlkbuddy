@@ -1,4 +1,5 @@
 """Backtrack recovery preserves measured movement and route safety."""
+from dataclasses import dataclass
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
@@ -6,7 +7,21 @@ import pytest
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.live.travel_backtrack import BacktrackState, backtrack_and_replan, recover_lateral
+from wotlkbuddy.live.travel_backtrack import backtrack_and_replan, recover_lateral
+
+
+@dataclass
+class BacktrackState:
+    """Minimal stand-in for the travel session state backtracking mutates."""
+    current: object
+    world: object
+    moves: int
+    turns: int
+    recoveries: int
+    waypoints: object
+    cautious: bool
+    strafes: int
+    next_waypoint_index: int
 
 
 def position(x=0, y=0, z=0):

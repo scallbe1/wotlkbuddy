@@ -1,14 +1,11 @@
 """Regression tests for guarded first NPC quest pickup. No WoW keys sent."""
-from dataclasses import replace
 import unittest
 from unittest.mock import patch
 
-from wotlkbuddy.horde.interaction import (KeyboardQuestInput, QuestPickupReport,
-                                         pickup_planned_quest)
+from wotlkbuddy.horde.interaction import (KeyboardQuestInput)
 from wotlkbuddy.horde.profile import HordeProfile, OrderStep
 from wotlkbuddy.live.codec import (ClientTelemetry, PlayerRecord, PlayerResources,
                                   QuestDialog, QuestRecord, TelemetryError, parse_payload)
-from wotlkbuddy.live.control import LiveControlError
 
 
 PROFILE = HordeProfile(
@@ -72,151 +69,7 @@ class MockGame:
                                dialog=None if self.old_addon else self.ui)
 
 
-def run(g):
-    return pickup_planned_quest(PROFILE, capture=g.capture, driver=g,
-                                sleep=g.sleep, now=lambda: g.time, timeout=1)
-
-
 class QuestPickupTests(unittest.TestCase):
-    def test_pickup_accepts_only_verified_quest_details_and_journal(self):
-        g = MockGame()
-        result = run(g)
-        self.assertEqual(result.status, 'accepted')
-        self.assertTrue(result.target_confirmed and result.dialog_confirmed and
-                        result.journal_confirmed)
-        self.assertEqual(result.npc_id, 1568)
-        self.assertEqual(g.commands, ['/targetexact Undertaker Mordo', 'F',
-                                       '/run AcceptQuest()'])
-
-    def test_already_in_journal_never_issues_commands(self):
-        g = MockGame()
-        g.quests = (QuestRecord(363, 1, False, 'Rude Awakening'),)
-        self.assertEqual(run(g).status, 'already_in_journal')
-        self.assertEqual(g.commands, [])
-
-    def test_missing_target_stops_before_interaction(self):
-        g = MockGame()
-        g.block_target = True
-        self.assertEqual(run(g).status, 'npc_not_targeted')
-        self.assertEqual(g.commands, ['/targetexact Undertaker Mordo'])
-
-    def test_missing_interact_binding_stops_before_accept(self):
-        g = MockGame()
-        g.block_interaction = True
-        self.assertEqual(run(g).status, 'dialog_not_open')
-        self.assertEqual(g.commands, ['/targetexact Undertaker Mordo', 'F'])
-
-    def test_other_quest_detail_must_never_be_accepted(self):
-        g = MockGame()
-        g.wrong_dialog = True
-        self.assertEqual(run(g).status, 'dialog_unverified')
-        self.assertEqual(g.commands, ['/targetexact Undertaker Mordo', 'F'])
-
-    def test_zero_quest_id_with_exact_title_from_same_npc_accepts(self):
-        # Reproduces this 3.3.5a client: DETAIL / GetQuestID() == 0.
-        g = MockGame()
-        g.dialog_quest_id = 0
-        report = run(g)
-        self.assertEqual(report.status, 'accepted', report)
-        self.assertTrue(report.dialog_confirmed and report.journal_confirmed)
-        self.assertEqual(g.commands[-1], '/run AcceptQuest()')
-
-    def test_zero_quest_id_without_title_is_not_accepted(self):
-        g = MockGame()
-        g.dialog_quest_id = 0
-        g.dialog_title = ''
-        result = run(g)
-        self.assertEqual(result.status, 'dialog_unverified')
-        self.assertNotIn('/run AcceptQuest()', g.commands)
-
-    def test_zero_quest_id_wrong_title_is_not_accepted(self):
-        g = MockGame()
-        g.dialog_quest_id = 0
-        g.dialog_title = 'The Mindless Ones'
-        result = run(g)
-        self.assertEqual(result.status, 'dialog_unverified')
-        self.assertNotIn('/run AcceptQuest()', g.commands)
-
-    def test_wrong_nonzero_id_is_not_overridden_by_matching_title(self):
-        g = MockGame()
-        g.dialog_quest_id = 364
-        g.dialog_title = 'Rude Awakening'
-        result = run(g)
-        self.assertEqual(result.status, 'dialog_unverified')
-        self.assertNotIn('/run AcceptQuest()', g.commands)
-
-    def test_no_stable_second_dialog_frame_does_not_accept(self):
-        g = MockGame()
-        original = g.capture
-        def capture():
-            data = original()
-            if g.ui.kind == 'detail' and g.time >= .42:
-                g.ui = QuestDialog('none', 0)
-                data = replace(data, dialog=g.ui)
-            return data
-        result = pickup_planned_quest(PROFILE, capture=capture, driver=g,
-                                      sleep=g.sleep, now=lambda: g.time, timeout=1)
-        self.assertEqual(result.status, 'dialog_unverified')
-        self.assertNotIn('/run AcceptQuest()', g.commands)
-
-    def test_acceptance_without_journal_confirmation_is_not_success(self):
-        g = MockGame()
-        g.prevent_acceptance = True
-        self.assertEqual(run(g).status, 'journal_not_confirmed')
-        self.assertEqual(g.commands[-1], '/run AcceptQuest()')
-
-    def test_addon_without_dialog_telemetry_has_no_input(self):
-        g = MockGame()
-        g.old_addon = True
-        with self.assertRaisesRegex(LiveControlError, 'v0.12 addon'):
-            run(g)
-        self.assertEqual(g.commands, [])
-
-    def test_wrong_character_or_class_no_input(self):
-        g = MockGame()
-        with self.assertRaisesRegex(LiveControlError, 'Character identity'):
-            pickup_planned_quest(PROFILE, capture=g.capture, driver=g,
-                                 character='Inka')
-        self.assertEqual(g.commands, [])
-
-    def test_live_character_auto_detected_and_guid_pinned(self):
-        g = MockGame()
-        g.character_name = 'NewUndeadMage'
-        g.guid = 'NEW_GUID_123'
-        report = run(g)
-        self.assertEqual(report.status, 'accepted')
-        self.assertEqual(report.character, 'NewUndeadMage')
-        g = MockGame()
-        with self.assertRaisesRegex(LiveControlError, 'Character identity'):
-            pickup_planned_quest(PROFILE, capture=g.capture, driver=g,
-                                 expected_guid='OLDER_DELETED_CHARACTER_GUID')
-        self.assertEqual(g.commands, [])
-
-    def test_unsafe_npc_name_no_input(self):
-        g = MockGame()
-        bad = replace(PROFILE, steps=(OrderStep('pickup', quest_id=363,
-                      name='Rude Awakening', entry=1568,
-                      npc_name='Undertaker Mordo\n/run DeleteCharacter()'),))
-        with self.assertRaisesRegex(LiveControlError, 'Unsafe'):
-            pickup_planned_quest(bad, capture=g.capture, driver=g)
-        self.assertEqual(g.commands, [])
-
-    def test_focus_or_escape_aborts_without_command(self):
-        for flag in ('focus', 'stop'):
-            g = MockGame()
-            setattr(g, flag, False if flag == 'focus' else True)
-            with self.subTest(flag=flag), self.assertRaisesRegex(LiveControlError,
-                                                                 'Escape or WoW focus'):
-                run(g)
-            self.assertEqual(g.commands, [])
-
-    def test_initial_combat_aborts_without_command(self):
-        g = MockGame()
-        g.combat = True
-        with self.assertRaisesRegex(LiveControlError, 'combat'):
-            run(g)
-        self.assertEqual(g.commands, [])
-
     def test_guarded_driver_refuses_arbitrary_chat(self):
         class Key:
             def wow_is_foreground(self):return True

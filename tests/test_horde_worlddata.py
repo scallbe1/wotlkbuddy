@@ -9,13 +9,11 @@ from contextlib import closing
 import tempfile
 import unittest
 from unittest.mock import patch
-from dataclasses import replace
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.horde.profile import HordeProfile, OrderStep
 from wotlkbuddy.horde.worlddata import (CreatureSpawnDatabase,
-                                         prepare_quest_corridor, distance_world)
-from wotlkbuddy.live.control import LiveControlError
+                                         distance_world)
 from wotlkbuddy.cli import main
 
 
@@ -58,32 +56,6 @@ class WorldDataTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db_file)) as conn, conn:
             self.assertEqual(conn.execute('SELECT count(*) FROM spawns').fetchone()[0],4)
 
-    def test_real_profile_coords_are_not_replaced_by_arbitrary_duplicate_spawns(self):
-        with CreatureSpawnDatabase(self.db_file) as db:
-            result=prepare_quest_corridor(PROFILE,db,363,map_id=0)
-        self.assertEqual(result.giver_xyz,Vec3(1671.89,1678.29,120.802))
-        self.assertEqual(result.turnin_xyz,Vec3(1843.32,1639.9,97.8113))
-        self.assertEqual(result.giver_db_distance,0)
-        self.assertEqual(result.turnin_db_distance,0)
-        self.assertEqual(result.turnin_spawns,2)
-        self.assertEqual(result.to_dict()['giver']['nearest_db_world_xyz'],
-                         [1671.89,1678.29,120.802])
-        self.assertEqual(result.to_dict()['map_id'],0)
-        self.assertIn('world_xyz',result.to_dict()['turnin'])
-
-    def test_missing_spawn_data_does_not_invent_positions(self):
-        with CreatureSpawnDatabase(self.db_file) as db:
-            result=prepare_quest_corridor(PROFILE,db,363,map_id=530)
-        self.assertIsNone(result.giver_db_distance)
-        self.assertEqual(result.turnin_spawns,0)
-        self.assertEqual(result.turnin_xyz,Vec3(1843.32,1639.9,97.8113))
-
-    def test_missing_profile_world_position_blocks(self):
-        profile=replace(PROFILE,steps=(PROFILE.steps[0], replace(PROFILE.steps[1],world_position=None)))
-        with CreatureSpawnDatabase(self.db_file) as db:
-            with self.assertRaisesRegex(ValueError,'no complete pickup/turn-in'):
-                prepare_quest_corridor(profile,db,363)
-
     def test_malformed_or_missing_sqlite_schema_fails(self):
         other=Path(self.tmp.name)/'bad.db'
         with closing(sqlite3.connect(other)) as conn, conn:
@@ -92,12 +64,6 @@ class WorldDataTests(unittest.TestCase):
             CreatureSpawnDatabase(other)
         with self.assertRaises(FileNotFoundError):
             CreatureSpawnDatabase(other.with_name('not-here.db'))
-
-    def test_guessed_direct_travel_flag_refused_before_any_live_actions(self):
-        with patch('wotlkbuddy.cli.time.sleep',side_effect=AssertionError('should never countdown')):
-            with patch('wotlkbuddy.live.capture.capture_monitor',side_effect=AssertionError('no capture')):
-                self.assertEqual(main(['horde-quest-363','--profiles-root',self.tmp.name,
-                                       '--experimental-direct-travel','--enable-input']),1)
 
     def test_horde_nav_plan_observation_and_no_navmesh(self):
         import json

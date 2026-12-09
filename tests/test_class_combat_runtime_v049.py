@@ -3,11 +3,10 @@ from dataclasses import replace
 import unittest
 
 from test_horde_combat_v019 import snap
-from wotlkbuddy.combat.runtime import selected_action, provision_rotation_hotbar
+from wotlkbuddy.combat.runtime import selected_action
 from wotlkbuddy.combat.character import progress_dps_talents
 from wotlkbuddy.live.codec import (
     ActionSpell, ObservedBarSpell, SpellBookProbe, TalentProbe, CombatTarget, parse_payload)
-from wotlkbuddy.live.control import LiveControlError
 
 
 GUID='0x000000000000025F'
@@ -76,14 +75,6 @@ class HotbarGame:
         self.commands.append(cmd)
         if cmd.startswith('/wbtability '):
             self.requested=cmd[len('/wbtability '):]
-    def place_book_spell(self,index,slot):
-        self.commands.append(('place',index,slot))
-        assert self.empty==slot
-        book=self.available[self.requested]
-        assert book[0]==index
-        self.actions.append(ActionSpell(slot,book[1],self.requested,
-                                         True,True,0))
-        self.empty=None
     def capture(self):
         self.seq+=1
         s=state(actions=self.actions)
@@ -96,39 +87,6 @@ class HotbarGame:
                 for a in self.actions),
             spellbook_probe=(SpellBookProbe(book[0],book[1],self.requested)
                              if book else None))
-
-
-class HotbarRuntimeTests(unittest.TestCase):
-    def test_learned_fireball_placed_into_verified_empty_slot(self):
-        game=HotbarGame()
-        results=provision_rotation_hotbar(
-            capture=game.capture,driver=game,sleep=game.sleep)
-        self.assertEqual(results,('Fireball',))
-        self.assertIn(('place',3,1),game.commands)
-
-    def test_does_not_replace_existing_occupied_slot(self):
-        game=HotbarGame()
-        game.empty=None
-        game.actions=[ActionSpell(1,999,'Existing Spell',True,True,0)]
-        results=provision_rotation_hotbar(
-            capture=game.capture,driver=game,sleep=game.sleep)
-        self.assertFalse(results)
-        self.assertFalse(any(isinstance(x,tuple) for x in game.commands))
-
-    def test_changed_spellbook_identity_blocks_placement(self):
-        game=HotbarGame()
-        old=game.capture
-        def capture():
-            s=old()
-            if game.requested == 'Fireball':
-                return replace(s,spellbook_probe=SpellBookProbe(2,133,'Fireball')
-                               if game.seq % 2 == 0 else
-                               SpellBookProbe(3,133,'Fireball'))
-            return s
-        with self.assertRaisesRegex(LiveControlError,'Spellbook'):
-            provision_rotation_hotbar(
-                capture=capture,driver=game,sleep=game.sleep)
-        self.assertFalse(any(isinstance(x,tuple) for x in game.commands))
 
 
 class TalentGame:

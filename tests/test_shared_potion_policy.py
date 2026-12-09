@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.combat.consumables import emergency_heal,potion_choice,mark_potion_combat_end
+from wotlkbuddy.combat.consumables import emergency_heal,potion_choice
 from wotlkbuddy.live.potion_telemetry import PotionStack
 
 

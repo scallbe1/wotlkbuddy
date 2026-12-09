@@ -6,7 +6,7 @@ from wotlkbuddy.horde.profile import HordeProfile, OrderStep
 from wotlkbuddy.horde.turnin import select_mage_reward, select_vendor_reward, turnin_profile_quest
 from wotlkbuddy.horde.interaction import KeyboardQuestInput
 from wotlkbuddy.live.codec import (
-    ClientTelemetry, QuestRecord, QuestRewardChoice, QuestDialog,
+    QuestRecord, QuestRewardChoice, QuestDialog,
     TelemetryError, parse_payload,
 )
 from test_horde_quest_turnin import Game
