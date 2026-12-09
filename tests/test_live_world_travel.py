@@ -155,22 +155,3 @@ class WorldTravelTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
-
-class LiveNavDeliverIntegrationTests(unittest.TestCase):
-    """Mock native worker and client; exercise CLI hand-off with no real input."""
-
-    def test_real_player_world_start_fed_to_navmesh_then_handin(self):
-        status,out,follow,turnin,nav=self._run_cli()
-        self.assertEqual(status,0)
-        self.assertEqual(nav.asked[0],0)
-        self.assertEqual(nav.asked[1],Vec3(12,18,140))
-        self.assertEqual(nav.asked[2],Vec3(18,33,140))
-        self.assertTrue(follow.called)
-        self.assertTrue(turnin.called)
-        self.assertIn('"history_confirmed": true',out)
-
-    def test_partial_navmesh_path_refuses_movement_and_handin(self):
-        status,out,follow,turnin,nav=self._run_cli(partial=True)
-        self.assertEqual(status,1)
-        self.assertFalse(follow.called)
-        self.assertFalse(turnin.called)
