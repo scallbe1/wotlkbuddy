@@ -79,7 +79,8 @@ class SessionInventory:
             sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
                 capture=cap,driver=driver,nav=nav,spawns=db,min_free_slots=1,
                 force_sale=True,local_only=True,log=log)
-        self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,town=True)
+        self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,town=True,
+                             profile=profile)
         return self.record_sale(sale)
 
     def replenish_potions(self,**kwargs):
@@ -154,7 +155,8 @@ class SessionInventory:
         if result is not None:
             self.report['equipment_repair']=result
         self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,
-                              town=bool(result and result.get('status')!='deferred'))
+                              town=bool(result and result.get('status')!='deferred'),
+                              profile=quest_profile)
 
 
 def bind_encounter_loot(*, cap, location, driver, nav, pid, log):

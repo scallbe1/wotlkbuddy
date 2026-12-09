@@ -353,3 +353,57 @@ def test_a_price_we_cannot_reach_is_named_in_stead_of_silence(monkeypatch):
     assert spent == 0
     assert any('healing potion 858 costs 100c above the 50c spend limit' in note
                for note in notes)
+
+
+def test_a_bought_supply_trip_liquidates_at_the_same_vendor(monkeypatch):
+    from wotlkbuddy.horde import merchant, potion_procurement, service_travel
+    seen = []
+    monkeypatch.setattr(service_travel, 'visit_service_npc',
+                        lambda **kwargs: kwargs['service'](NS()))
+    monkeypatch.setattr(potion_procurement, 'buy_from_potion_vendor',
+                        lambda state, **kwargs: (state, 300))
+    monkeypatch.setattr(merchant, 'sell_at_verified_merchant', lambda **kwargs: (
+        seen.append(kwargs), NS(items_sold=((818, 1, 2, 40),), copper_received=40,
+                                before_free=1, after_free=2))[1])
+    notes = []
+    spent = visit_potion_supplier((NS(entry=3534, position='silverpine'), 'Wallace the Blind', ()),
+                                  cap=lambda: NS(), driver=NS(), nav=NS(), db=NS(), pid=1,
+                                  log=notes.append, budget=1600, kinds=('health',), profile=NS())
+    assert spent == 300
+    assert seen[0]['npc_name'] == 'Wallace the Blind' and seen[0]['npc_id'] == 3534
+    assert any('Vendor sale at Wallace the Blind: 1 item(s), 40c gained, '
+               'free bag slots 1 -> 2' in note for note in notes)
+
+
+def test_a_refused_sale_does_not_lose_the_potions_we_bought(monkeypatch):
+    from wotlkbuddy.horde import merchant, potion_procurement, service_travel
+    from wotlkbuddy.horde.merchant import MerchantUnavailable
+    monkeypatch.setattr(service_travel, 'visit_service_npc',
+                        lambda **kwargs: kwargs['service'](NS()))
+    monkeypatch.setattr(potion_procurement, 'buy_from_potion_vendor',
+                        lambda state, **kwargs: (state, 300))
+
+    def refuse(**kwargs):
+        raise MerchantUnavailable('Edwin Harly: merchant target changed')
+    monkeypatch.setattr(merchant, 'sell_at_verified_merchant', refuse)
+    notes = []
+    spent = visit_potion_supplier((NS(entry=2140, position='silverpine'), 'Edwin Harly', ()),
+                                  cap=lambda: NS(), driver=NS(), nav=NS(), db=NS(), pid=1,
+                                  log=notes.append, budget=1600, kinds=('health',), profile=NS())
+    assert spent == 300
+    assert any('Vendor sale skipped at Edwin Harly' in note and 'merchant target changed' in note
+               for note in notes)
+
+
+def test_a_trip_without_a_profile_buys_and_leaves(monkeypatch):
+    from wotlkbuddy.horde import merchant, potion_procurement, service_travel
+    monkeypatch.setattr(service_travel, 'visit_service_npc',
+                        lambda **kwargs: kwargs['service'](NS()))
+    monkeypatch.setattr(potion_procurement, 'buy_from_potion_vendor',
+                        lambda state, **kwargs: (state, 300))
+    monkeypatch.setattr(merchant, 'sell_at_verified_merchant',
+                        lambda **kwargs: (_ for _ in ()).throw(AssertionError('sold without a profile')))
+    spent = visit_potion_supplier((NS(entry=3534, position='silverpine'), 'Wallace the Blind', ()),
+                                  cap=lambda: NS(), driver=NS(), nav=NS(), db=NS(), pid=1,
+                                  log=lambda _: None, budget=1600, kinds=('health',))
+    assert spent == 300
