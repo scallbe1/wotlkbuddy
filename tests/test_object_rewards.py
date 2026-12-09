@@ -27,3 +27,112 @@ def test_object_rewards_can_still_be_switched_off(monkeypatch):
     assert not enabled()
     wrapper=dispatch_object_delivery(lambda **kwargs:'ordinary')
     assert wrapper(profile=NS(steps=()),quest_id=42)=='ordinary'
+
+
+def catalog_node(quest_id, *, objective_kinds, receiver_kind, receiver_entry):
+    from xml.etree import ElementTree as ET
+    return ET.fromstring(
+        f'<Quest id="{quest_id}" objectiveKinds="{objective_kinds}">'
+        f'<Receiver kind="{receiver_kind}" entry="{receiver_entry}"/></Quest>')
+
+
+class Catalog:
+    def __init__(self, records):
+        self.records = records
+
+
+def test_a_quest_the_object_resolves_is_an_objective_run_not_a_delivery():
+    from wotlkbuddy.horde.object_rewards import receiver_completes_objective as offers
+    # Realm shape of quest 477 at the Dalaran Crate: no counters, object receiver.
+    records = {
+        477: catalog_node(477, objective_kinds='no_numeric_objective',
+                          receiver_kind='gameobject', receiver_entry=1627),
+        428: catalog_node(428, objective_kinds='no_numeric_objective',
+                          receiver_kind='creature', receiver_entry=1950),
+        429: catalog_node(429, objective_kinds='collect_item',
+                          receiver_kind='creature', receiver_entry=1937),
+    }
+    catalog = Catalog(records)
+    assert offers(catalog, 477, 1627)
+    assert not offers(catalog, 477, 999)      # a different object is not the receiver
+    assert not offers(catalog, 428, 1950)     # an NPC turn-in still needs a finished quest
+    assert not offers(catalog, 429, 1937)
+    assert not offers({}, 477, 1627)          # no realm catalog: stay strict
+
+
+def frame(*, quest_id=477, title='Border Crossings', complete=False, in_combat=False,
+          dead=False, truncated=False, guid='owner'):
+    quests = () if quest_id is None else (NS(quest_id=quest_id, title=title, complete=complete),)
+    return NS(truncated=truncated, quests=quests,
+              player=NS(guid=guid, dead=dead, in_combat=in_combat))
+
+
+class Driver:
+    def __init__(self, foreground=True, emergency=False):
+        self.foreground, self.emergency = foreground, emergency
+
+    def emergency_stop_requested(self):
+        return self.emergency
+
+    def wow_is_foreground(self):
+        return self.foreground
+
+
+def guard_reason(state, *, complete_flag, driver=None, step=None):
+    from wotlkbuddy.horde.object_rewards import receiver_block_reason
+    return receiver_block_reason(
+        state, quest_id=477, step=step or NS(name='Border Crossings'), owner='owner',
+        driver=driver or Driver(), completes_on_delivery=complete_flag)
+
+
+def test_the_object_guard_says_which_condition_it_refused():
+    assert guard_reason(frame(complete=True), complete_flag=False) == ''
+    assert guard_reason(frame(), complete_flag=False) == \
+        'quest 477 is not complete in the journal'
+    # The crate completes the quest, so an incomplete journal is the normal state.
+    assert guard_reason(frame(), complete_flag=True) == ''
+    assert guard_reason(frame(in_combat=True), complete_flag=True) == 'combat started'
+    assert guard_reason(frame(dead=True), complete_flag=True) == 'player is dead'
+    assert guard_reason(frame(truncated=True), complete_flag=True) == 'frame contents incomplete'
+    assert guard_reason(frame(quest_id=None), complete_flag=True) == 'quest 477 is not in the journal'
+    assert guard_reason(frame(complete=True), complete_flag=False,
+                        driver=Driver(foreground=False)) == 'WoW is not foreground'
+    assert guard_reason(frame(complete=True), complete_flag=False,
+                        driver=Driver(emergency=True)) == 'emergency stop requested'
+    assert guard_reason(frame(complete=True, guid='someone else'), complete_flag=False) == \
+        'player identity changed'
+
+
+CATALOG = '''<?xml version='1.0' encoding='utf-8'?>
+<QuestCatalog schemaVersion="1" source="test" sourceSHA256="x" questCount="1" coverage="test">
+  <Quest id="477" title="Border Crossings" minLevel="10" level="14" maxLevel="0"
+         raceMask="0" classMask="0" questType="2" disabled="false"
+         objectiveKinds="no_numeric_objective">
+    <Requirements PrevQuestID="0" NextQuestID="0" ExclusiveGroup="0"/>
+    <Receiver kind="gameobject" entry="1627" name="Dalaran Crate"/>
+    <Giver kind="creature" entry="2121" name="Shadow Priest Allister"/>
+  </Quest>
+</QuestCatalog>
+'''
+
+
+def test_the_dispatch_tells_the_visit_that_the_object_completes_it(tmp_path, monkeypatch):
+    from wotlkbuddy.horde import object_rewards
+    from wotlkbuddy.horde.profile import OrderStep
+    catalog = tmp_path / 'QuestCatalog.realm.xml'
+    catalog.write_text(CATALOG, encoding='utf-8')
+    seen = {}
+
+    def visit(step, **kwargs):
+        seen.update(kwargs, step=step)
+        return 'object delivery'
+
+    monkeypatch.setattr(object_rewards, 'execute_object_delivery', visit)
+    wrapper = object_rewards.dispatch_object_delivery(lambda **kwargs: 'ordinary')
+    result = wrapper(
+        profile=NS(steps=(OrderStep(kind='turnin', quest_id=477, name='Border Crossings',
+                                    entry=1627, giver_type='object',
+                                    world_position=NS(x=-22.5, y=1354.5, z=59.7)),)),
+        quest_id=477, spawns=NS(path=str(tmp_path / 'SpawnDB.local.tsv')))
+    assert result == 'object delivery'
+    assert seen['completes_on_delivery'] is True
