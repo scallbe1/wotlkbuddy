@@ -1,5 +1,5 @@
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_routes import path_avoids_pack,recoverable_hunt_failure
+from wotlkbuddy.questing.hunt_routes import path_avoids_pack,recoverable_hunt_failure
 
 def test_pack_route_rejected_even_when_endpoints_are_safe():
     assert not path_avoids_pack([Vec3(0,0,0),Vec3(40,0,0)],[Vec3(20,0,0)])

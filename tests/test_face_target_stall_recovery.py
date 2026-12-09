@@ -4,8 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
-from wotlkbuddy.horde.ranged_pull import face_target_in_place
+from wotlkbuddy.questing.aggro_recovery import recoverable_aggro_error
+from wotlkbuddy.questing.ranged_pull import face_target_in_place
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import _TURN_CALIBRATIONS
 

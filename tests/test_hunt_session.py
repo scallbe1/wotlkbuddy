@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.hunt_session import HuntProgress, wire_hunt_services
+from wotlkbuddy.questing.hunt_session import HuntProgress, wire_hunt_services
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -53,7 +53,7 @@ def test_wiring_does_not_send_input_and_initializes_missing_exclusions():
 
 
 def test_wired_navigation_delegates_to_hud_owning_service(monkeypatch):
-    from wotlkbuddy.horde import hunt_navigation
+    from wotlkbuddy.questing import hunt_navigation
     from wotlkbuddy.game.types import Vec3
 
     delegate = Mock()
@@ -76,7 +76,7 @@ def test_wired_navigation_delegates_to_hud_owning_service(monkeypatch):
 
 
 def test_wired_navigation_keeps_emergency_stop_guard(monkeypatch):
-    from wotlkbuddy.horde import hunt_navigation
+    from wotlkbuddy.questing import hunt_navigation
     from wotlkbuddy.game.types import Vec3
     delegate=Mock()
     monkeypatch.setattr(hunt_navigation,'navigate_hunt',delegate)

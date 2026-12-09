@@ -5,7 +5,7 @@ import pytest
 from test_lua_corpse_position import setup_marker
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.lua_corpse_position import CorpseSurfaceUnavailable
-from wotlkbuddy.horde import ghost_staging
+from wotlkbuddy.questing import ghost_staging
 
 
 def test_distant_corpse_can_be_resolved_after_local_ghost_transit(monkeypatch):
@@ -101,7 +101,7 @@ def test_switchback_can_go_sideways_before_approaching_corpse():
 
 
 def test_exhausted_ghost_search_is_not_replayed_by_supervisor():
-    from wotlkbuddy.horde.session_supervisor import explicit_stop
+    from wotlkbuddy.questing.session_supervisor import explicit_stop
     assert explicit_stop(ghost_staging.GhostRouteExhausted('No verified ghost route'))
 
 
@@ -113,7 +113,7 @@ def test_switchback_does_not_walk_to_another_dead_end():
 
 
 def test_exploration_accepts_local_ground_without_an_onward_path():
-    from wotlkbuddy.horde.ghost_exploration import GhostExplorer
+    from wotlkbuddy.questing.ghost_exploration import GhostExplorer
     origin=Vec3(0,0,100)
     side=Vec3(0,18,100)
     marker=CorpseSurfaceUnavailable(0,700,0)
@@ -127,7 +127,7 @@ def test_exploration_accepts_local_ground_without_an_onward_path():
 
 
 def test_ghost_probe_releases_key_and_returns_measured_motion():
-    from wotlkbuddy.horde.ghost_exploration import GhostExplorer
+    from wotlkbuddy.questing.ghost_exploration import GhostExplorer
     state=NS(player=NS(dead=True),death_state=NS(ghost=True))
     origin=NS(position=Vec3(0,0,100))
     after=NS(position=Vec3(-2,0,100))
@@ -139,7 +139,7 @@ def test_ghost_probe_releases_key_and_returns_measured_motion():
 
 
 def test_ghost_probe_never_moves_a_living_character():
-    from wotlkbuddy.horde.ghost_exploration import GhostExplorer
+    from wotlkbuddy.questing.ghost_exploration import GhostExplorer
     from wotlkbuddy.live.control import LiveControlError
     state=NS(player=NS(dead=False),death_state=NS(ghost=False))
     driver=Mock()

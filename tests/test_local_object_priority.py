@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.local_object_priority import finish_local_object_first
+from wotlkbuddy.questing.local_object_priority import finish_local_object_first
 
 
 def scene(*,distance=18,z=0,missing=(),hp=237,slots=5,mode='objectives',entry=1571):

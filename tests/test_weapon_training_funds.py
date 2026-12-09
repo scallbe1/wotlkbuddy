@@ -1,9 +1,9 @@
 from dataclasses import replace
 from test_postquest_v021 import snap,Clock,Driver
 from wotlkbuddy.live.codec import BagArmor,EquippedArmor,MerchantItem,parse_payload
-from wotlkbuddy.horde.gear import best_cloth_upgrade,equip_mage_upgrades
-from wotlkbuddy.horde.merchant import estimated_vendor_copper
-from wotlkbuddy.horde.training_goals import TrainingGoal
+from wotlkbuddy.questing.gear import best_cloth_upgrade,equip_mage_upgrades
+from wotlkbuddy.questing.merchant import estimated_vendor_copper
+from wotlkbuddy.questing.training_goals import TrainingGoal
 from types import SimpleNamespace
 
 def test_staff_upgrade_and_displaced_weapon_becomes_funding():

@@ -1,5 +1,5 @@
 from types import SimpleNamespace as NS
-from wotlkbuddy.horde.aggro_recovery import settle_aggro
+from wotlkbuddy.questing.aggro_recovery import settle_aggro
 from wotlkbuddy.live.control import LiveControlError
 from unittest.mock import Mock
 import pytest
@@ -42,7 +42,7 @@ def test_recovery_passes_discovered_pid_to_both_facing_callbacks(monkeypatch):
     from argparse import Namespace
     from wotlkbuddy import cli
     from wotlkbuddy.live import capture,world_position
-    from wotlkbuddy.horde import interaction,defense,ranged_pull
+    from wotlkbuddy.questing import interaction,defense,ranged_pull
     live=snapshot()
     safe=snapshot(combat=False)
     pos=NS(map_id=0)
@@ -69,7 +69,7 @@ def test_recovery_passes_discovered_pid_to_both_facing_callbacks(monkeypatch):
     monkeypatch.setattr(interaction,'KeyboardQuestInput',lambda **kw:d)
     monkeypatch.setattr(ranged_pull,'face_target_in_place',face)
     monkeypatch.setattr(defense,'defend_against_aggro',defend)
-    result=cli._recover_horde_death(Namespace(monitor=0,pid=None,interact_key='f',no_hud=True),
+    result=cli._recover_death(Namespace(monitor=0,pid=None,interact_key='f',no_hud=True),
         original_error=LiveControlError('Aggro persists but no exact living attacker could be verified'))
     assert result['status']=='combat_cleared'
     assert seen==[('player',None),('player',4242),('target',4242)]

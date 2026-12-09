@@ -4,9 +4,9 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import merchant, vendor_egress
-from wotlkbuddy.horde.bag_pressure import BagSpaceBlocked
-from wotlkbuddy.horde.hearth import HearthRideUnavailable
+from wotlkbuddy.questing import merchant, vendor_egress
+from wotlkbuddy.questing.bag_pressure import BagSpaceBlocked
+from wotlkbuddy.questing.hearth import HearthRideUnavailable
 
 
 def test_vendor_trip_cannot_reenter(monkeypatch):

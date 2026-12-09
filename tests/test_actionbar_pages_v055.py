@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from test_class_combat_runtime_v049 import state
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.codec import (
     TelemetryError, parse_payload)
 from wotlkbuddy.live.observe import summarize_telemetry

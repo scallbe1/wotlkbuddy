@@ -2,7 +2,7 @@ from dataclasses import replace
 import pytest
 from types import SimpleNamespace as NS
 from test_vendor_recovery_v029 import MerchantGame,profile,NPC,ENTRY
-from wotlkbuddy.horde.merchant import (sell_at_verified_merchant,MerchantUnavailable,
+from wotlkbuddy.questing.merchant import (sell_at_verified_merchant,MerchantUnavailable,
     should_vendor_before_training)
 
 def test_small_sale_not_needed_when_funded_and_bags_available():

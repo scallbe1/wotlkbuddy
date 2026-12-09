@@ -46,7 +46,7 @@ needed before automating such a sequence.
 After installing this repository editable, run:
 
 ```sh
-python tools/import_quest_scripts.py SQL_DIR --output src/wotlkbuddy/horde/QuestScripts.upstream.json
+python tools/import_quest_scripts.py SQL_DIR --output src/wotlkbuddy/questing/QuestScripts.upstream.json
 ```
 
 Source: [AzerothCore revision 65e5a9879480cd34eb5b1bede11a63c7256858aa](https://github.com/azerothcore/azerothcore-wotlk/tree/65e5a9879480cd34eb5b1bede11a63c7256858aa).

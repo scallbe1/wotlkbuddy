@@ -2,12 +2,12 @@
 from dataclasses import replace
 import unittest
 
-from wotlkbuddy.horde.merchant import (
+from wotlkbuddy.questing.merchant import (
     sell_at_verified_merchant,
     next_ready_profile_turnin)
-from wotlkbuddy.horde.profile import (
-    HordeProfile, QuestSpec, ObjectiveSpec, OrderStep)
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.profile import (
+    QuestingProfile, QuestSpec, ObjectiveSpec, OrderStep)
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.codec import (
     MerchantItem, QuestRecord, QuestDialog, GossipServiceOption,
     parse_payload, TelemetryError)
@@ -21,7 +21,7 @@ NPC_GUID = f'0xF130{ENTRY:06X}000001'
 
 
 def profile():
-    return HordeProfile(
+    return QuestingProfile(
         'Horde XML', 'horde.xml',
         (QuestSpec(376, 'The Damned', (
             ObjectiveSpec('CollectItem', 3265, 6, (), ()),)),),

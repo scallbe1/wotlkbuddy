@@ -1,0 +1,50 @@
+"""Explain the actual objective comparator without changing its decisions."""
+from wotlkbuddy.questing.quest_priority import describe_priority
+
+
+class QuestDecisionTrace:
+    def __init__(self, rank, *, local_batch=False, hazard=False):
+        self.rank = rank
+        self.local_batch = local_batch
+        self.hazard = hazard
+        self.evaluated = {}
+
+    def __call__(self, candidate):
+        key = self.rank(candidate)
+        identity = (candidate.quest_id, candidate.profile_step, type(candidate))
+        self.evaluated[identity] = (candidate, key)
+        return key
+
+    def labels(self, key):
+        labels = []
+        if self.hazard:
+            labels.append('geographic death backoff')
+        if self.local_batch:
+            labels.append('eligible local objective before remote reward')
+        base = ['locality band', 'regional travel distance', 'quest level',
+                'journal progress (more is better)', 'objective distance', 'XML order']
+        if len(key) - len(labels) == 8:
+            base[0:1] = ['effective locality/deferral band', 'temporary deferral',
+                         'deferral expiry']
+        return labels + base
+
+    def emit(self, profile, state, current, selected, log):
+        if selected is None:
+            log('Quest decision: no safe executable objective selected')
+            return
+        identity = (selected.quest_id, selected.profile_step, type(selected))
+        winner = self.evaluated[identity][1] if identity in self.evaluated else self(selected)
+        labels = self.labels(winner)
+        log('Quest decision: '+('local batching override; ' if self.local_batch else '')+
+            'compare in order: '+ ' > '.join(labels))
+        log('SELECTED: '+describe_priority(profile,state,current,selected))
+        for candidate, key in sorted(self.evaluated.values(), key=lambda pair: pair[1]):
+            if candidate is selected:
+                continue
+            difference = next((i for i,(a,b) in enumerate(zip(winner,key)) if a!=b),None)
+            reason = ('equal rank; selector precedence' if difference is None else
+                      f'{labels[difference]} (selected {winner[difference]}, alternative {key[difference]})')
+            log('NOT SELECTED: '+describe_priority(profile,state,current,candidate)+
+                f'; deciding factor: {reason}')
+        if len(self.evaluated)==1:
+            log('Quest decision: only one eligible objective reached the comparator')

@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep, QuestSpec
-from wotlkbuddy.horde.return_turnin import return_and_turnin, turnin_destination
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep, QuestSpec
+from wotlkbuddy.questing.return_turnin import return_and_turnin, turnin_destination
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.live.codec import (ClientTelemetry, PlayerRecord, PlayerResources,
                                    QuestRecord, QuestObjective)
 from wotlkbuddy.live.control import LiveControlError
@@ -16,7 +16,7 @@ START = Vec3(1941.59, 1571.22, 82.63)
 
 
 def profile(*, turnin_xyz=SARVIS, pickup_xyz=SARVIS):
-    return HordeProfile(
+    return QuestingProfile(
         'Tirisfal', 'test.xml', (QuestSpec(364, 'The Mindless Ones', ()),),
         (), (
             OrderStep('pickup', 364, 'The Mindless Ones', 1569,
@@ -162,7 +162,7 @@ if __name__ == '__main__':
 
 
 def test_remote_delivery_uses_bounded_segments_and_turns_in_once():
-    from wotlkbuddy.horde.return_turnin import delivery_legs
+    from wotlkbuddy.questing.return_turnin import delivery_legs
     from wotlkbuddy.live.world_travel import validate_nav_path
     far=Vec3(START.x+1200,START.y,START.z)
     route=validate_nav_path([START,far],START,far,max_distance=6000,max_step=18)
@@ -231,7 +231,7 @@ def test_delivery_replans_from_live_lower_terrain_after_height_mismatch():
 
 
 def test_delivery_recovery_refuses_route_projected_to_old_floor():
-    from wotlkbuddy.horde.return_turnin import fresh_delivery_route
+    from wotlkbuddy.questing.return_turnin import fresh_delivery_route
     class WrongFloor(FakeNav):
         def find_path(self,map_id,start,end):
             return (Vec3(start.x,start.y,start.z+5.26),end)
@@ -240,7 +240,7 @@ def test_delivery_recovery_refuses_route_projected_to_old_floor():
 
 
 def test_npc_service_replans_after_loot_displacement():
-    from wotlkbuddy.horde.npc_visit import visit_npc
+    from wotlkbuddy.questing.npc_visit import visit_npc
     state={'xyz':START,'paths':[],'target':False,'calls':0}
     displaced=Vec3(START.x-10,START.y,START.z)
     class Nav(FakeNav):
@@ -275,15 +275,15 @@ def test_npc_service_replans_after_loot_displacement():
 
 
 def test_moving_receiver_uses_shared_live_acquisition_not_static_spawn(monkeypatch):
-    from wotlkbuddy.horde import npc_patrol, npc_visit
-    from wotlkbuddy.horde.profile import OrderStep, QuestSpec
+    from wotlkbuddy.questing import npc_patrol, npc_visit
+    from wotlkbuddy.questing.profile import OrderStep, QuestSpec
     from types import SimpleNamespace as NS
     import pytest
 
     anchor=Vec3(2326.21,398.704,33.6667)
     live=Vec3(2354.95,441.351,33.3308)
     current=Vec3(live.x+2,live.y,live.z)
-    p=HordeProfile('Tirisfal','test.xml',(QuestSpec(5481,"Gordo's Task",()),),(),
+    p=QuestingProfile('Tirisfal','test.xml',(QuestSpec(5481,"Gordo's Task",()),),(),
         (OrderStep('turnin',5481,"Gordo's Task",10665,
                    world_position=anchor,npc_name='Junior Apothecary Holland'),),.2,2,())
     base=snapshot()
@@ -317,7 +317,7 @@ def test_moving_receiver_uses_shared_live_acquisition_not_static_spawn(monkeypat
 
 
 def test_moving_receiver_search_refuses_disappearing_completed_quest(monkeypatch):
-    from wotlkbuddy.horde import npc_visit
+    from wotlkbuddy.questing import npc_visit
     import pytest
     frames=iter((snapshot(),snapshot(complete=False)))
     def acquire(**kwargs):
@@ -333,7 +333,7 @@ def test_moving_receiver_search_refuses_disappearing_completed_quest(monkeypatch
 
 
 def test_delivery_timeout_with_verified_progress_resumes_next_phase():
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     import pytest
     far=Vec3(START.x+1200,START.y,START.z)
     advanced=Vec3(START.x+300,START.y,START.z)
@@ -363,8 +363,8 @@ def test_delivery_timeout_with_verified_progress_resumes_next_phase():
 
 
 def test_delivery_timeout_without_progress_or_with_focus_loss_does_not_yield():
-    from wotlkbuddy.horde.return_turnin import travel_delivery_slice
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.return_turnin import travel_delivery_slice
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     import pytest
     def travel(*a,**k):
         raise LiveControlError('World navigation time limit reached')
@@ -378,8 +378,8 @@ def test_delivery_timeout_without_progress_or_with_focus_loss_does_not_yield():
 
 
 def test_delivery_timeout_exception_with_progress_is_recoverable():
-    from wotlkbuddy.horde.return_turnin import travel_delivery_slice
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.return_turnin import travel_delivery_slice
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     import pytest
     def travel(*a,**k):
         raise LiveControlError('World navigation time limit reached')

@@ -1,5 +1,5 @@
 from wotlkbuddy.live.codec import parse_payload
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 
 def test_kill_event_survives_target_clear_and_deduplicates():
     payload=(b'P\tAarr\t0x000000000000025F\t5\t60\t60\t0\t0\t.2\t.3\t2\t12\tDeathknell\t\t\n'
@@ -21,7 +21,7 @@ def test_kill_event_survives_target_clear_and_deduplicates():
 
 
 def test_missing_corpse_retired_without_claiming_loot_and_new_kill_reopens():
-    from wotlkbuddy.horde.encounter_loot import observed_corpse_point
+    from wotlkbuddy.questing.encounter_loot import observed_corpse_point
     from types import SimpleNamespace as NS
     from unittest.mock import Mock
     g='0xF1300005E2028AF7'
@@ -46,7 +46,7 @@ def test_missing_corpse_retired_without_claiming_loot_and_new_kill_reopens():
 
 
 def test_transient_missing_corpse_reappears_before_retirement():
-    from wotlkbuddy.horde.encounter_loot import observed_corpse_point
+    from wotlkbuddy.questing.encounter_loot import observed_corpse_point
     from wotlkbuddy.game.types import Vec3
     from types import SimpleNamespace as NS
     g='corpse'
@@ -61,7 +61,7 @@ def test_transient_missing_corpse_reappears_before_retirement():
 
 def test_aggro_recovery_loots_only_nearby_before_next_phase(monkeypatch):
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde import session_recovery,session_inventory
+    from wotlkbuddy.questing import session_recovery,session_inventory
     from test_horde_combat_v019 import snap
     state=snap()
     events=[]
@@ -87,7 +87,7 @@ def test_extended_world_hover_record_preserves_legacy_and_exact_corpse_guid():
 def test_hover_select_requires_two_exact_dead_guid_frames():
     from types import SimpleNamespace as NS
     from unittest.mock import Mock
-    from wotlkbuddy.horde.encounter_loot import hover_select_corpse
+    from wotlkbuddy.questing.encounter_loot import hover_select_corpse
     guid='0xF1300005E2028AF7'
     def frame(g,dead=True,selected=False):
         return NS(mouse_world_guid=g,mouse_world_dead=dead,spell_targeting=False,
@@ -104,7 +104,7 @@ def test_hover_select_requires_two_exact_dead_guid_frames():
 def test_ordinary_corpse_approach_tries_alternate_projected_slope():
     from types import SimpleNamespace as NS
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde.encounter_loot import corpse_route,corpse_approach_limit
+    from wotlkbuddy.questing.encounter_loot import corpse_route,corpse_approach_limit
     origin=Vec3(0,0,0)
     body=Vec3(18,0,4.2)
     where=NS(position=origin,map_id=0)
@@ -168,7 +168,7 @@ def _corpse_where():
 
 
 def test_exact_empty_corpse_retires_after_one_reinteract():
-    from wotlkbuddy.horde.encounter_loot import loot_encounter
+    from wotlkbuddy.questing.encounter_loot import loot_encounter
     cg = '0xF1300005F60004E4'
     driver = EmptyCorpseDriver(cg)
     sample = _empty_corpse_frames(driver, cg)
@@ -186,7 +186,7 @@ def test_exact_empty_corpse_retires_after_one_reinteract():
 
 
 def test_corpse_opening_only_on_reinteract_stays_pending_not_empty():
-    from wotlkbuddy.horde.encounter_loot import loot_encounter
+    from wotlkbuddy.questing.encounter_loot import loot_encounter
     from wotlkbuddy.game.types import Vec3
     cg = '0xF1300005F60004E4'
     driver = EmptyCorpseDriver(cg)
@@ -204,7 +204,7 @@ def test_corpse_opening_only_on_reinteract_stays_pending_not_empty():
 def test_hover_select_reports_probe_miss_without_clicking():
     from types import SimpleNamespace as NS
     from unittest.mock import Mock
-    from wotlkbuddy.horde.encounter_loot import hover_select_corpse
+    from wotlkbuddy.questing.encounter_loot import hover_select_corpse
     guid = '0xF1300005E2028AF7'
     other = '0xF1300005E2099999'
 
@@ -226,7 +226,7 @@ def test_hover_select_reports_probe_miss_without_clicking():
 def test_hover_select_reports_missing_bind_only_once():
     from types import SimpleNamespace as NS
     from unittest.mock import Mock
-    from wotlkbuddy.horde.encounter_loot import hover_select_corpse
+    from wotlkbuddy.questing.encounter_loot import hover_select_corpse
     driver = NS()
     state = NS(player=NS(in_combat=False))
     logs = []
@@ -239,7 +239,7 @@ def test_hover_select_reports_missing_bind_only_once():
 
 def test_no_space_deferral_counts_toward_bag_pressure():
     from dataclasses import replace as dreplace
-    from wotlkbuddy.horde.encounter_loot import loot_encounter
+    from wotlkbuddy.questing.encounter_loot import loot_encounter
     from wotlkbuddy.game.types import Vec3
     from test_horde_combat_v019 import snap
     cg = '0xF1300005F60004E4'
@@ -264,7 +264,7 @@ def test_bag_pressure_service_binds_on_the_inventory_instance():
     # instance; a signature that only works when called as a plain function
     # crashed the first continuous run (TypeError on self).
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde.session_inventory import SessionInventory
+    from wotlkbuddy.questing.session_inventory import SessionInventory
     driver = NS(loot_no_space=1)
     frames = [NS(resources=NS(free_bag_slots=0)), NS(resources=NS(free_bag_slots=3))]
     calls = []

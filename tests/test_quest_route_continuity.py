@@ -4,11 +4,11 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde import hunt_retry
-from wotlkbuddy.horde import hunt_terrain
-from wotlkbuddy.horde.encounter_loot import corpse_approach_limit
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing import hunt_retry
+from wotlkbuddy.questing import hunt_terrain
+from wotlkbuddy.questing.encounter_loot import corpse_approach_limit
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 
 
 def test_stale_replan_flag_does_not_trigger_retreat_without_enemies(monkeypatch):

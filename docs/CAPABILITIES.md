@@ -15,7 +15,7 @@ Status definitions: **Integrated** = called by ordinary supported live progressi
 | Resume | Integrated | Reconcile journal and already-open follow-up panels; retain progressing receiver during a delivery slice. |
 | Long-running unattended autonomy | Planned | Attended testing only; no claim of zero manual intervention. |
 
-Sources: [session controller](../src/wotlkbuddy/horde/session_controller.py), [supervisor](../src/wotlkbuddy/horde/session_supervisor.py), [activity ownership](../src/wotlkbuddy/horde/session_activity.py), [CLI orchestration](../src/wotlkbuddy/cli.py).
+Sources: [session controller](../src/wotlkbuddy/questing/session_controller.py), [supervisor](../src/wotlkbuddy/questing/session_supervisor.py), [activity ownership](../src/wotlkbuddy/questing/session_activity.py), [CLI orchestration](../src/wotlkbuddy/cli.py).
 
 ## 2. Quest intelligence and activities
 
@@ -39,9 +39,9 @@ Sources: [session controller](../src/wotlkbuddy/horde/session_controller.py), [s
 
 ### Objective and delivery priorities
 
-The [quest ranker](../src/wotlkbuddy/horde/quest_priority.py) uses measured objective locality, regional distance, lower known quest level, descending progress, estimated distance and profile order. The console lists evaluated eligible objectives, the selected quest and the first comparator field that separated each alternative. Temporary deferral and geographic death backoff are shown when applied. The [batching module](../src/wotlkbuddy/horde/quest_batching.py) usually chooses the closest eligible ready receiver and can favor local objectives over a distant reward trip, with fewer than 23 quests, fewer than four pending rewards and more than two free bag slots. Delivery pins preserve verified travel progress. Obstructions generally earn a 120-second deferral; capability-blocked encounters or death during delivery can earn 600 seconds. Resource recovery, improved capability or changed blocker evidence can reopen objective work. The [hazard module](../src/wotlkbuddy/horde/death_hazards.py) also applies session-scoped geographic backoff.
+The [quest ranker](../src/wotlkbuddy/questing/quest_priority.py) uses measured objective locality, regional distance, lower known quest level, descending progress, estimated distance and profile order. The console lists evaluated eligible objectives, the selected quest and the first comparator field that separated each alternative. Temporary deferral and geographic death backoff are shown when applied. The [batching module](../src/wotlkbuddy/questing/quest_batching.py) usually chooses the closest eligible ready receiver and can favor local objectives over a distant reward trip, with fewer than 23 quests, fewer than four pending rewards and more than two free bag slots. Delivery pins preserve verified travel progress. Obstructions generally earn a 120-second deferral; capability-blocked encounters or death during delivery can earn 600 seconds. Resource recovery, improved capability or changed blocker evidence can reopen objective work. The [hazard module](../src/wotlkbuddy/questing/death_hazards.py) also applies session-scoped geographic backoff.
 
-Sources: [objective orchestration](../src/wotlkbuddy/horde/session_objectives.py), [realm profile](../src/wotlkbuddy/horde/realm_profile.py), [offer discovery](../src/wotlkbuddy/horde/local_offers.py), [object reward scope](OBJECT_REWARDS.md).
+Sources: [objective orchestration](../src/wotlkbuddy/questing/session_objectives.py), [realm profile](../src/wotlkbuddy/questing/realm_profile.py), [offer discovery](../src/wotlkbuddy/questing/local_offers.py), [object reward scope](OBJECT_REWARDS.md).
 
 ## 3. Movement, routing and transportation
 
@@ -80,7 +80,7 @@ Sources: [architecture](ARCHITECTURE.md), [offline collision replay](OFFLINE_COL
 | Tactical retreat | Planned | Choose escape route, use crowd control and withdraw, verify combat end, recover and defer encounter. |
 | Other live classes | Planned | Some shared policy/profile components exist; complete live combat runtime remains Mage-specific. |
 
-Sources: [Mage profile](../src/wotlkbuddy/combat/mage_profile.py), [defense](../src/wotlkbuddy/horde/defense.py), [controlled recovery](CONTROLLED_COMBAT_RECOVERY.md), [consumables](../src/wotlkbuddy/combat/consumables.py).
+Sources: [Mage profile](../src/wotlkbuddy/combat/mage_profile.py), [defense](../src/wotlkbuddy/questing/defense.py), [controlled recovery](CONTROLLED_COMBAT_RECOVERY.md), [consumables](../src/wotlkbuddy/combat/consumables.py).
 
 ## 5. Recovery, equipment and character development
 
@@ -97,7 +97,7 @@ Sources: [Mage profile](../src/wotlkbuddy/combat/mage_profile.py), [defense](../
 | Talent progression | Integrated | Apply available points using Mage build policy and live verification. |
 | First Aid | Integrated | Verified trainers and recipe tier; craft appropriate bandages, keep a stack of best learned tier, protect useful fabric; sell eligible excess. |
 
-Sources: [session startup](../src/wotlkbuddy/horde/session_startup.py), [session training](../src/wotlkbuddy/horde/session_training.py), [inventory](../src/wotlkbuddy/horde/session_inventory.py), [First Aid](../src/wotlkbuddy/horde/first_aid.py).
+Sources: [session startup](../src/wotlkbuddy/questing/session_startup.py), [session training](../src/wotlkbuddy/questing/session_training.py), [inventory](../src/wotlkbuddy/questing/session_inventory.py), [First Aid](../src/wotlkbuddy/questing/first_aid.py).
 
 ## 6. Economy and supplies
 
@@ -111,7 +111,7 @@ Sources: [session startup](../src/wotlkbuddy/horde/session_startup.py), [session
 | Potion purchases | Experimental live validation | Level 10+, aim for three usable health/mana potions, refill below two; 10% cash budget, 1,000c reserve, 120-yard local search, ten-minute visit cooldown, mana classes only. Zero-stock may justify local supplier visit outside a town errand. Exact live price, quantity, availability and payment/count confirmation. |
 | Alchemy/Herbalism/Auction House | Planned / outside current scope | No automated gathering, crafting of potions or auction-house procurement. |
 
-Sources: [vendor recovery](VENDOR_BAG_RECOVERY_V029.md), [potion procurement](POTION_PROCUREMENT.md), [purchasing code](../src/wotlkbuddy/horde/potion_procurement.py).
+Sources: [vendor recovery](VENDOR_BAG_RECOVERY_V029.md), [potion procurement](POTION_PROCUREMENT.md), [purchasing code](../src/wotlkbuddy/questing/potion_procurement.py).
 
 ## 7. Memory, visibility and engineering
 

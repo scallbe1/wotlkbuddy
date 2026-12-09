@@ -3,10 +3,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.bag_pressure import (
+from wotlkbuddy.questing.bag_pressure import (
     BagSpaceBlocked, BagSpaceRequired, recover_hunt_bag_space, require_pull_space,
 )
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from test_session_controller import session
 
 
@@ -62,7 +62,7 @@ def test_blocked_inventory_does_not_fall_through_to_quest_offers():
 
 
 def test_real_hunt_yields_when_corpse_loot_fills_last_slot():
-    from wotlkbuddy.horde.combat import _run_hunt
+    from wotlkbuddy.questing.combat import _run_hunt
 
     before, after = frame(2), frame(0)
     objectives = NS(current=Mock(return_value=(object(), object())))

@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.horde import death_recovery
+from wotlkbuddy.questing import death_recovery
 
 
 def test_route_failure_re_measures_and_skips_search_at_the_body(monkeypatch):

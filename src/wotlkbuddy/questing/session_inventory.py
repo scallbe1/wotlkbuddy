@@ -1,0 +1,189 @@
+"""Session-level bag, equipment, vendor and encounter-loot coordination."""
+from __future__ import annotations
+
+import sqlite3
+import time
+
+
+from dataclasses import asdict, dataclass, field
+
+from wotlkbuddy.questing.bags import equip_bag_upgrades
+from wotlkbuddy.questing.gear import equip_mage_upgrades
+from wotlkbuddy.questing.merchant import free_bag_space
+from wotlkbuddy.questing.encounter_loot import loot_encounter
+from wotlkbuddy.questing.bag_pressure import BagSpaceBlocked, MIN_PULL_FREE_SLOTS
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+
+
+@dataclass
+class SessionInventory:
+    report: dict
+    vendor_sales: list[dict] = field(default_factory=list)
+
+    def record_sale(self, sale):
+        if sale is None:
+            return None
+        result = asdict(sale)
+        self.vendor_sales.append(result)
+        self.report['vendor_sales'] = self.vendor_sales
+        return result
+
+    def reconcile_upgrades(self, mode, *, cap, driver, log):
+        """Equip newly looted bags before evaluating inventory pressure."""
+        bag_upgrades = equip_bag_upgrades(capture=cap, driver=driver, log=log)
+        if bag_upgrades:
+            self.report['equipped_bag_ids'] = bag_upgrades
+        if mode in ('objectives', 'collect', 'objects', 'turnin', 'vendor', 'train', 'quests') and cap().gear_scan_complete:
+            upgraded = equip_mage_upgrades(capture=cap, driver=driver, log=log)
+            if upgraded:
+                self.report['equipped_item_ids'] = upgraded
+
+    def ensure_reward_space(self, *, quest_profile, profiles_root, pid, cap,
+                            driver, nav, db, location, hud, set_native_status, log, force_sale=False):
+        """Reserve bag space using the existing verified merchant policy."""
+        state, _ = location()
+        minimum = max(2, quest_profile.min_free_bag_slots + 1)
+        if not force_sale and state.resources.free_bag_slots >= minimum:
+            return None
+        hud.set(goal='Free bag space for loot and quest rewards',
+                action='Finding safe non-quest items to sell')
+        set_native_status('vendor')
+        try:
+            sold = free_bag_space(
+                profile=quest_profile, profiles_root=profiles_root,
+                pid=pid, capture=cap, driver=driver, nav=nav, spawns=db,
+                min_free_slots=minimum, force_sale=force_sale, log=log)
+        except EncounterRouteUnavailable as exc:
+            if state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
+                raise BagSpaceBlocked(str(exc)) from exc
+            raise
+        result=self.record_sale(sold)
+        if getattr(sold, 'after_free', minimum) < MIN_PULL_FREE_SLOTS:
+            raise BagSpaceBlocked('Merchant could not restore minimum loot capacity')
+        if sold is not None:
+            self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
+        return result
+
+
+    def liquidate_in_town(self, *, profile, profiles_root, pid, cap, driver, nav, db, log):
+        """A completed town errand authorizes a short local sale, not a return trip."""
+        from wotlkbuddy.questing.merchant import estimated_vendor_copper
+        state=cap()
+        if (state.truncated or state.player.dead or state.player.in_combat
+                or state.resources is None or state.trainer_open or state.merchant_open
+                or state.loot_open or (state.dialog and state.dialog.kind!='none')
+                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            return None
+        sale=None
+        if (estimated_vendor_copper(state,profile) or 0)>0:
+            sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
+                capture=cap,driver=driver,nav=nav,spawns=db,min_free_slots=1,
+                force_sale=True,local_only=True,log=log)
+        self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,town=True,
+                             profile=profile)
+        return self.record_sale(sale)
+
+    def replenish_potions(self,**kwargs):
+        """Buy potions when short. An optional errand never ends the run."""
+        from wotlkbuddy.questing.potion_procurement import replenish_local_potions
+        log=kwargs.get('log') or (lambda message: None)
+        try:
+            spent=replenish_local_potions(**kwargs)
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            log(f'Potion supplier search skipped: {exc}')
+            return
+        if spent:
+            self.report['potion_purchase_copper']=self.report.get('potion_purchase_copper',0)+spent
+
+    def discover_item_quests(self, *, cap, driver, profile, log):
+        from wotlkbuddy.questing.item_quests import accept_item_quests
+        accepted=accept_item_quests(capture=cap,driver=driver,profile=profile,log=log)
+        if accepted:
+            self.report['item_accepted_quests']=tuple(dict.fromkeys(
+                (*self.report.get('item_accepted_quests',()),*accepted)))
+
+    @staticmethod
+    def bind_bag_pressure_service(*, driver, cap, ensure_space, log):
+        """Wire post-encounter vendoring for no-free-slot loot deferrals.
+
+        A loot pass that deferred because the bags were full triggers a
+        vendoring trip at the next safe post-combat boundary instead of waiting
+        for the next phase edge. A visit that freed nothing earns a 10-minute
+        cooldown so an all-protected bag cannot pull a vendor walk every kill.
+        """
+        def service_bag_pressure(state):
+            if getattr(driver,'vendor_trip_active',False) is True:
+                return state
+            if time.monotonic() < getattr(driver, 'bag_pressure_until', 0.):
+                return state
+            driver.loot_no_space = 0
+            before_frame = cap()
+            before = (before_frame.resources.free_bag_slots
+                      if before_frame.resources else 0)
+            try:
+                ensure_space(force_sale=True)
+            except (EncounterRouteUnavailable, BagSpaceBlocked) as exc:
+                log(f'Bag-pressure vendoring unavailable: {exc}')
+            after = cap()
+            after_slots = (after.resources.free_bag_slots
+                           if after.resources else before)
+            if after_slots <= before:
+                driver.bag_pressure_until = time.monotonic() + 600.
+                log('Bag-pressure vendoring freed no space; retrying in 10 minutes')
+            return after
+        driver.service_bag_pressure = service_bag_pressure
+
+    def prepare_services(self, args, *, quest_profile, profiles_root, pid, cap,
+                         driver, nav, db, location, hud, set_native_status, log):
+        """Handle bag pressure and repairs before quest or trainer travel."""
+        if args.only in ('all', 'vendor', 'objectives', 'collect', 'objects', 'turnin', 'quests', 'train'):
+            self.ensure_reward_space(
+                quest_profile=quest_profile, profiles_root=profiles_root,
+                pid=pid, cap=cap, driver=driver, nav=nav, db=db,
+                location=location, hud=hud, set_native_status=set_native_status,
+                log=log, force_sale=args.only=='vendor')
+            if args.only=='vendor':
+                self.report['vendor']={'status':'bag space verified',
+                                       'free_slots':cap().resources.free_bag_slots}
+        self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
+        from wotlkbuddy.questing.repair import maintain_equipment
+        result=maintain_equipment(
+            profile=quest_profile, profiles_root=profiles_root, location=location,
+            cap=cap, driver=driver, pid=pid, nav=nav, db=db, hud=hud,
+            set_native_status=set_native_status, log=log,
+            memory=getattr(args,'_repair_route_memory',None))
+        if result is not None:
+            self.report['equipment_repair']=result
+        self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,
+                              town=bool(result and result.get('status')!='deferred'),
+                              profile=quest_profile)
+
+
+def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
+    """Attach verified corpse looting and post-loot bag upgrades to this driver."""
+    from wotlkbuddy.live.world_position import observe_target_position
+    from wotlkbuddy.game.win32 import ProcessMemory
+    from wotlkbuddy.live.world_mouse import WorldObjectMouse
+    driver.corpse_mouse=lambda:WorldObjectMouse(pid=pid)
+
+    def corpse_position(state, corpse_guid):
+        with ProcessMemory(pid, writable=False) as memory:
+            return observe_target_position(
+                memory, player_guid=state.player.guid, target_guid=corpse_guid)
+
+    def drain_and_equip(state):
+        if getattr(getattr(driver,'hunt_terrain',None),'entrance',None) is not None and getattr(driver,'active_quest_entries',()) == (driver.hunt_terrain.entrance.entry,):
+            return loot_nearby(state)
+        state = loot_encounter(initial=state, sample=location, driver=driver, nav=nav,
+                               corpse_position=corpse_position, log=log)
+        if not state.player.in_combat and state.bag_candidates:
+            equip_bag_upgrades(capture=cap, driver=driver, log=log)
+            state = cap()
+        return state
+
+    def loot_nearby(state):
+        return loot_encounter(initial=state, sample=location, driver=driver, nav=nav,
+                              corpse_position=corpse_position, log=log, nearby_only=True)
+
+    driver.loot_nearby_corpses = loot_nearby
+    driver.drain_encounter_loot = drain_and_equip

@@ -12,7 +12,7 @@ terrain, escape routes, and whether the encounter is worth attempting.
 Class-agnostic by construction: it answers *what is out there*, never
 *what spell to press*.
 
-Home today: the survey/awareness modules (`horde/encounter.py`,
+Home today: the survey/awareness modules (`questing/encounter.py`,
 combat awareness survey), healer identification, linked-threat grouping,
 aggro recovery assessment.
 

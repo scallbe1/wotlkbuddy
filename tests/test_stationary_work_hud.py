@@ -3,9 +3,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
-from wotlkbuddy.horde.hunt_retry import wait_for_patrol_refresh
-from wotlkbuddy.horde.death_recovery import watch_reclaim_with_status
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.hunt_retry import wait_for_patrol_refresh
+from wotlkbuddy.questing.death_recovery import watch_reclaim_with_status
 
 
 def test_work_updates_are_throttled_and_clear_immediately():
@@ -13,7 +13,7 @@ def test_work_updates_are_throttled_and_clear_immediately():
     driver.chat = Mock()
     driver.wow_is_foreground = lambda: True
     driver.emergency_stop_requested = lambda: False
-    with patch('wotlkbuddy.horde.interaction.monotonic', side_effect=[0, 2, 6, 7]):
+    with patch('wotlkbuddy.questing.interaction.monotonic', side_effect=[0, 2, 6, 7]):
         driver.set_work_status('routes', 1, 48)
         driver.set_work_status('routes', 2, 48)
         driver.set_work_status('routes', 17, 48)
@@ -54,5 +54,5 @@ def test_reclaim_wait_updates_only_on_returned_observation():
         sample()
         assert work.call_count == 2
         return 'site'
-    with patch('wotlkbuddy.horde.death_recovery.watch_reclaim_window', side_effect=watch):
+    with patch('wotlkbuddy.questing.death_recovery.watch_reclaim_window', side_effect=watch):
         assert watch_reclaim_with_status(work=work, sample=sample) == 'site'

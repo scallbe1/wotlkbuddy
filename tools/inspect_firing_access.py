@@ -43,7 +43,7 @@ def main():
 def native_report(args,mesh,vmap,start,target):
     """Exercise the production planner with native DLL, without game input."""
     from wotlkbuddy.navigation.proxy import NavigationProxy
-    from wotlkbuddy.horde.geometry_firing_route import plan_collision_route
+    from wotlkbuddy.questing.geometry_firing_route import plan_collision_route
     from time import monotonic
     before=monotonic()
     diagnostics=[]

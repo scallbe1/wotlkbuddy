@@ -14,11 +14,11 @@ import unittest
 from test_npc_catalog_v022 import Db, ORIGIN, pickup
 from test_postquest_v021 import snap
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import OrderStep, QuestSpec, ObjectiveSpec
-from wotlkbuddy.horde.npc_catalog import nearby_profile_quest_givers
-from wotlkbuddy.horde.objective_diagnostics import unresolved_profile_objectives
+from wotlkbuddy.questing.profile import OrderStep, QuestSpec, ObjectiveSpec
+from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers
+from wotlkbuddy.questing.objective_diagnostics import unresolved_profile_objectives
 from wotlkbuddy.live.codec import QuestObjective, QuestRecord
-from wotlkbuddy.cli import _horde_continuous
+from wotlkbuddy.cli import _run_continuous
 
 
 def unfinished_night_web(*, count=2):
@@ -43,8 +43,8 @@ def arrens_profile():
                   entry=1570,npc_name='Executor Arren'),
         pickup(381,1570,'Executor Arren',p),
     )
-    from wotlkbuddy.horde.profile import HordeProfile
-    return HordeProfile('Tirisfal','starter.xml',(
+    from wotlkbuddy.questing.profile import QuestingProfile
+    return QuestingProfile('Tirisfal','starter.xml',(
         QuestSpec(380,"Night Web's Hollow",(
             ObjectiveSpec('KillMob',1504,8,(),()),
             ObjectiveSpec('KillMob',1505,5,(),()))),),(),steps,.2,2,())
@@ -110,12 +110,12 @@ class ArrenQuestOrderTests(unittest.TestCase):
                        countdown=2.,max_cycles=5,auto_minutes=20)
         issue={'quest_id':380,'title':"Night Web's Hollow",
                'reason':'Journal/XML objective count mismatch'}
-        with patch('wotlkbuddy.cli._horde_progress',
+        with patch('wotlkbuddy.cli._run_progress',
                    return_value={'active_objective':{
                        'status':'unresolved_active_objectives',
                        'unresolved_profile_objectives':[issue]}}) as phase, \
              patch('wotlkbuddy.cli.time.sleep'), redirect_stdout(StringIO()):
-            result=_horde_continuous(args)['continuous']
+            result=_run_continuous(args)['continuous']
         self.assertEqual(result['status'],'unresolved_active_objectives')
         self.assertEqual(phase.call_count,1)
         self.assertEqual(phase.call_args.args[0].only,'objectives')

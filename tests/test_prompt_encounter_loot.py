@@ -4,8 +4,8 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from test_horde_combat_v019 import snap
-from wotlkbuddy.horde.post_encounter import finish_encounter
-from wotlkbuddy.horde.encounter_loot import select_corpse
+from wotlkbuddy.questing.post_encounter import finish_encounter
+from wotlkbuddy.questing.encounter_loot import select_corpse
 
 
 def test_safe_kill_looted_before_resource_rest():

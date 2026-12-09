@@ -18,8 +18,9 @@ from wotlkbuddy.game.types import GameObject, Unit, Vec3
 from wotlkbuddy.profiles.honorbuddy import read_profile
 from wotlkbuddy.profiles.quest import read_quest_profile
 from wotlkbuddy.quests.model import QuestDefinition, QuestObjectiveRequirement
-from wotlkbuddy.horde.session_recovery import recover_horde_death as _recover_horde_death
-from wotlkbuddy.horde.reference_cli import register_reference_command
+from wotlkbuddy.questing.session_recovery import recover_death as _recover_death
+from wotlkbuddy.questing.reference_cli import register_reference_command
+from wotlkbuddy.questing.profile import MAGE_RACES
 
 
 def _run_demo(args: argparse.Namespace) -> None:
@@ -99,18 +100,18 @@ def _inspect_quest_profile(args: argparse.Namespace) -> None:
         print(f'{i:02d}. {action}')
 
 
-def _horde_profile_audit(args: argparse.Namespace) -> None:
-    """Read-only audit of the real CopilotBuddy Horde leveling XML."""
+def _profile_audit(args: argparse.Namespace) -> None:
+    """Read-only audit of the real CopilotBuddy leveling XML."""
     from collections import Counter
-    from wotlkbuddy.horde.profile import (load_horde_profile, condition_value,
+    from wotlkbuddy.questing.profile import (load_questing_profile, condition_value,
                                          select_quest_profile)
     if not 1 <= args.level <= 60:
-        raise ValueError('Horde Mage target level must be 1..60')
+        raise ValueError('Target level must be 1..60')
     if not 1 <= args.limit <= 100:
         raise ValueError('--limit must be 1..100')
     chosen = (args.profile or select_quest_profile(args.profiles_root,
                 level=args.level, race=args.race))
-    profile = load_horde_profile(chosen)
+    profile = load_questing_profile(chosen)
     kinds = Counter(step.kind for step in profile.steps)
     mage_trainers = [v for v in profile.vendors if v.kind.lower() == 'train'
                      and v.train_class.lower() == 'mage']
@@ -140,22 +141,22 @@ def _horde_profile_audit(args: argparse.Namespace) -> None:
     print('WORLD X/Y/Z in this source cannot be fed directly to live-follow map waypoints.')
 
 
-def _horde_mage_plan(args: argparse.Namespace) -> None:
+def _mage_plan(args: argparse.Namespace) -> None:
     """Read-only plan from currently visible WoW quest and status telemetry."""
-    from wotlkbuddy.horde.profile import (load_horde_profile, select_quest_profile)
-    from wotlkbuddy.horde.planner import plan_mage
+    from wotlkbuddy.questing.profile import (load_questing_profile, select_quest_profile)
+    from wotlkbuddy.questing.planner import plan_mage
     from wotlkbuddy.live.capture import capture_monitor
     if not 2 <= args.countdown <= 20:
         raise ValueError('--countdown must be 2..20 seconds')
-    print('Read-only Horde Mage planner. No movement or quest/combat actions.', file=sys.stderr)
+    print('Read-only Mage planner. No movement or quest/combat actions.', file=sys.stderr)
     print(f'Switch to WoW now; observing in {args.countdown:g}s.', file=sys.stderr)
     time.sleep(args.countdown)
     snapshot = capture_monitor(args.monitor)
     if not 1 <= snapshot.player.level <= 60:
-        raise ValueError('Horde Mage planner currently supports levels 1..60')
+        raise ValueError('Mage planner currently supports levels 1..60')
     chosen = (args.profile or select_quest_profile(args.profiles_root,
                 level=snapshot.player.level, race=args.race))
-    profile = load_horde_profile(chosen)
+    profile = load_questing_profile(chosen)
     print(f'Profile selected: {profile.name}')
     print(f'Observed character: {snapshot.player.name}, level {snapshot.player.level}, '
           f'zone={snapshot.player.zone_name}')
@@ -193,33 +194,33 @@ def _record_turnin_audit(report, cap, quest_profile):
         'safe reason to retry a reward')
 
 
-def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
+def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     _emit_report: bool = True) -> dict:
     """Attended profile-driven quest pickup, Mage training and vendor routing.
 
-    All service identities and destinations originate from local Horde XML,
+    All service identities and destinations originate from local profile XML,
     cross-checked against the local creature spawn DB. No fixed NPC catalog.
     """
     from pathlib import Path
-    from wotlkbuddy.horde.gear import equip_mage_upgrades
-    from wotlkbuddy.horde.return_turnin import return_and_turnin
-    from wotlkbuddy.horde.quest_batching import choose_ready_turnin, deliver_with_deferral
-    from wotlkbuddy.horde.quest_offers import accept_npc_offers
-    from wotlkbuddy.horde.profile import load_horde_profile, choose_quest_profile
+    from wotlkbuddy.questing.gear import equip_mage_upgrades
+    from wotlkbuddy.questing.return_turnin import return_and_turnin
+    from wotlkbuddy.questing.quest_batching import choose_ready_turnin, deliver_with_deferral
+    from wotlkbuddy.questing.quest_offers import accept_npc_offers
+    from wotlkbuddy.questing.profile import load_questing_profile, choose_quest_profile
     from wotlkbuddy.live.status_hud import GoalActionHUD
-    from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase, resolve_creature_spawns
+    from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, resolve_creature_spawns
     from wotlkbuddy.live.capture import capture_monitor
     from wotlkbuddy.live.world_position import verified_live_position
     from wotlkbuddy.navigation.proxy import NavigationProxy
     from wotlkbuddy.live.control import LiveControlError
     if args.only == 'continuous':
-        return _horde_continuous(args)
+        return _run_continuous(args)
     if args.only == 'recover':
         if not args.enable_input or not 2 <= args.countdown <= 20:
             raise ValueError('Recovery requires armed input and 2..20s countdown')
         log_console(f'Switch to WoW now; death recovery starts in {args.countdown:g}s.')
         time.sleep(args.countdown)
-        result = _recover_horde_death(args)
+        result = _recover_death(args)
         print(json.dumps(result, indent=2))
         return result
     if not args.enable_input:
@@ -239,8 +240,8 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     if not _skip_countdown:
         log(f'Switch to WoW now; post-quest progression begins in {args.countdown:g}s.')
         time.sleep(args.countdown)
-    from wotlkbuddy.horde.session_startup import prepare_phase
-    from wotlkbuddy.horde.ranged_pull import ranged_approach_clear
+    from wotlkbuddy.questing.session_startup import prepare_phase
+    from wotlkbuddy.questing.ranged_pull import ranged_approach_clear
     cap = lambda: capture_monitor(args.monitor)
     startup = prepare_phase(args, cap=cap, log=log)
     first, driver, pid, world = startup.first, startup.driver, startup.pid, startup.world
@@ -256,7 +257,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         driver.set_phase_status(phase, quest_id)
 
     report = {}
-    from wotlkbuddy.horde.session_inventory import SessionInventory, bind_encounter_loot
+    from wotlkbuddy.questing.session_inventory import SessionInventory, bind_encounter_loot
     inventory = SessionInventory(report)
     serialize_vendor_sale = inventory.record_sale
 
@@ -275,10 +276,13 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             raise ValueError('NPC visits need Navigation.dll, adjacent mmaps and x86 Python')
         profiles_root = str(Path(args.profiles_root or
                                 (Path.home() / 'Questing-profiles')).expanduser())
+        from wotlkbuddy.questing.quest_metadata import character_tokens
+        race, class_name = character_tokens(first)
         chosen = choose_quest_profile(profiles_root, level=first.player.level,
-            race='Undead', journal_quest_ids=tuple(q.quest_id for q in first.quests), log=log)
-        quest_profile = load_horde_profile(chosen)
-        from wotlkbuddy.horde.realm_profile import prepare_realm_profile
+            race=race, class_name=class_name or 'Mage',
+            journal_quest_ids=tuple(q.quest_id for q in first.quests), log=log)
+        quest_profile = load_questing_profile(chosen)
+        from wotlkbuddy.questing.realm_profile import prepare_realm_profile
         with CreatureSpawnDatabase(resolve_creature_spawns(args.spawns_db)) as db, \
                 NavigationProxy(py32, dll) as nav:
             quest_profile=prepare_realm_profile(quest_profile,cap(),world,db,driver,log,profiles_root=profiles_root)
@@ -298,7 +302,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             bind_encounter_loot(
                 cap=cap, location=location, driver=driver, nav=nav, pid=pid, log=log)
             if needs_recovery:
-                from wotlkbuddy.horde.recovery_rest import recover_and_buff
+                from wotlkbuddy.questing.recovery_rest import recover_and_buff
                 from wotlkbuddy.live.world_position import verified_nearby_creatures
                 log('Low resources at startup; recovering at safer terrain before quest work')
                 recover_and_buff(initial=cap(),sample=location,driver=driver,nav=nav,
@@ -316,8 +320,8 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             # detail open. Resume it before vendor movement or quest hunting.
             resumed_offer=()
             if args.only in ('all','objectives','collect','quests'):
-                from wotlkbuddy.horde.quest_offers import matching_direct_offer
-                from wotlkbuddy.horde.combat import creature_entry_from_guid
+                from wotlkbuddy.questing.quest_offers import matching_direct_offer
+                from wotlkbuddy.questing.combat import creature_entry_from_guid
                 open_state=cap()
                 npc_entry=creature_entry_from_guid(open_state.player.target_guid)
                 npc_name=open_state.player.target_name
@@ -334,12 +338,12 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                 pid=pid,cap=cap,driver=driver,nav=nav,db=db,location=location,
                 hud=hud,set_native_status=set_native_status,log=log)
 
-            from wotlkbuddy.horde.local_offers import run_offer_phase
+            from wotlkbuddy.questing.local_offers import run_offer_phase
             run_offer_phase(args,profile=quest_profile,location=location,cap=cap,
                 driver=driver,nav=nav,db=db,pid=pid,hud=hud,
                 set_native_status=set_native_status,report=report,log=log)
 
-            from wotlkbuddy.horde.session_training import run_training_phases
+            from wotlkbuddy.questing.session_training import run_training_phases
             run_training_phases(
                 args, quest_profile=quest_profile, profiles_root=profiles_root,
                 cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
@@ -375,7 +379,7 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             if args.only == 'turnin' and not delivered_ready_quest:
                 _record_turnin_audit(report, cap, quest_profile)
             if args.only in ('all', 'objectives', 'collect', 'objects') and not delivered_ready_quest:
-                from wotlkbuddy.horde.session_objectives import execute_active_objective
+                from wotlkbuddy.questing.session_objectives import execute_active_objective
                 execute_active_objective(
                     args, quest_profile=quest_profile, location=location,
                     cap=cap, driver=driver, pid=pid, nav=nav, db=db, hud=hud,
@@ -399,19 +403,19 @@ def _horde_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     return report
 
 
-def _horde_continuous(args: argparse.Namespace) -> dict:
-    from wotlkbuddy.horde.session_controller import run_continuous
-    return run_continuous(args, progress=_horde_progress, recover=_recover_horde_death)
+def _run_continuous(args: argparse.Namespace) -> dict:
+    from wotlkbuddy.questing.session_controller import run_continuous
+    return run_continuous(args, progress=_run_progress, recover=_recover_death)
 
 
-def _horde_nav_plan(args: argparse.Namespace) -> None:
+def _nav_plan(args: argparse.Namespace) -> None:
     """Read-only NPC world-data audit, optionally query the real Recast mesh.
 
     This command NEVER assumes the character is at the giver NPC coordinate;
     the corridor is only a reference route from one known NPC to another.
     """
-    from wotlkbuddy.horde.profile import load_horde_profile, select_quest_profile
-    from wotlkbuddy.horde.worlddata import (CreatureSpawnDatabase, distance_world,
+    from wotlkbuddy.questing.profile import load_questing_profile, select_quest_profile
+    from wotlkbuddy.questing.worlddata import (CreatureSpawnDatabase, distance_world,
                                             prepare_quest_corridor,
                                             resolve_creature_spawns)
     from wotlkbuddy.navigation.proxy import NavigationProxy
@@ -421,7 +425,7 @@ def _horde_nav_plan(args: argparse.Namespace) -> None:
         raise ValueError('Supply BOTH --nav-dll and --python32 for the 32-bit nav helper')
     chosen = select_quest_profile(args.profiles_root,
                                         level=args.level, race=args.race)
-    profile = load_horde_profile(chosen)
+    profile = load_questing_profile(chosen)
     db_path = resolve_creature_spawns(args.spawns_db)
     print(f'Creature spawn data: {db_path}', file=_sys.stderr)
     with CreatureSpawnDatabase(db_path) as db:
@@ -444,9 +448,8 @@ def _horde_nav_plan(args: argparse.Namespace) -> None:
                   file=sys.stderr, flush=True)
             time.sleep(args.countdown)
         snapshot = capture_monitor(args.monitor)
-        if snapshot.resources is None or snapshot.resources.class_token.upper() != 'MAGE' or \
-                snapshot.resources.race_token.lower() not in ('undead', 'scourge', 'orc', 'troll', 'bloodelf'):
-            raise ValueError('Live Horde Mage telemetry required for --live-player')
+        if snapshot.resources is None or snapshot.resources.class_token.upper() != 'MAGE':
+            raise ValueError('Live Mage telemetry required for --live-player')
         if not any(q.quest_id == args.quest_id for q in snapshot.quests):
             raise ValueError('Requested quest not active in the live player quest journal')
         pid, world = verified_live_position(snapshot, pid=args.pid)
@@ -495,7 +498,7 @@ def _horde_nav_plan(args: argparse.Namespace) -> None:
     print('No movement, combat or quest interaction was attempted. '
           'Spawn locations are not a traversable path.', file=_sys.stderr)
 
-def _horde_world_position(args: argparse.Namespace) -> None:
+def _world_position(args: argparse.Namespace) -> None:
     """Read player world XYZ from memory with a live addon GUID cross-check.
 
     Diagnostic only: nothing is clicked, cast, or moved.
@@ -614,30 +617,30 @@ def _live_status(args: argparse.Namespace) -> None:
     snapshot = capture_monitor(args.monitor)
     print(summarize_telemetry(snapshot))
     if getattr(args, 'quest_audit', False):
-        from wotlkbuddy.horde.profile import load_horde_profile, select_quest_profile
-        from wotlkbuddy.horde.quest_audit import audit_profile_quests, print_profile_audit
+        from wotlkbuddy.questing.profile import load_questing_profile, select_quest_profile
+        from wotlkbuddy.questing.quest_audit import audit_profile_quests, print_profile_audit
         if snapshot.resources is None or snapshot.truncated:
             raise ValueError('Complete live telemetry required for quest audit')
         race=snapshot.resources.race_token
         race='Undead' if race.casefold() in ('undead','scourge') else race
         chosen=select_quest_profile(args.profiles_root,level=snapshot.player.level,
                                     race=race,class_name=snapshot.resources.class_token.title())
-        profile = load_horde_profile(chosen)
+        profile = load_questing_profile(chosen)
         print_profile_audit(audit_profile_quests(profile,snapshot))
-        from wotlkbuddy.horde.reference_audit import print_reference_differences
+        from wotlkbuddy.questing.reference_audit import print_reference_differences
         print_reference_differences(profile, {q.quest_id for q in snapshot.quests})
 
 
 def _register_world_observation_commands(sub):
     """Register read-only world and transport observation commands."""
-    wp = sub.add_parser('horde-world-position',
+    wp = sub.add_parser('world-position',
                         help='Read-only live player world XYZ with addon GUID cross-check')
     wp.add_argument('--countdown', type=float, default=5)
     wp.add_argument('--monitor', type=int, default=0)
     wp.add_argument('--pid', type=int, help='Wow.exe PID; only needed with multiple clients')
-    wp.set_defaults(func=_horde_world_position)
+    wp.set_defaults(func=_world_position)
     from wotlkbuddy.live.transport_trace import record_transport_trace
-    transport = sub.add_parser('horde-transport-watch',
+    transport = sub.add_parser('transport-watch',
                                help='Record manually ridden elevator XYZ, without input')
     transport.add_argument('--seconds', type=float, default=120)
     transport.add_argument('--interval', type=float, default=.25)
@@ -648,7 +651,7 @@ def _register_world_observation_commands(sub):
                            help='Include raw transport GameObject candidate pose and state')
     transport.set_defaults(func=record_transport_trace)
     from wotlkbuddy.live.transport_visual import capture_door_visual
-    visual = sub.add_parser('horde-transport-visual',
+    visual = sub.add_parser('transport-visual',
                             help='Record timestamped elevator door images without movement')
     visual.add_argument('--floor', choices=('upper', 'lower'), required=True)
     visual.add_argument('--seconds', type=float, default=36)
@@ -658,7 +661,7 @@ def _register_world_observation_commands(sub):
     visual.add_argument('--output', default='elevator-door-frames.zip')
     visual.set_defaults(func=capture_door_visual)
     from wotlkbuddy.live.transport_door import watch_upper_door
-    door = sub.add_parser('horde-transport-door-watch',
+    door = sub.add_parser('transport-door-watch',
                           help='Observe calibrated elevator door and estimate phase')
     door.add_argument('--floor', choices=('upper', 'lower'), default='upper')
     door.add_argument('--seconds', type=float, default=45)
@@ -667,7 +670,7 @@ def _register_world_observation_commands(sub):
     door.add_argument('--monitor', type=int, default=1)
     door.set_defaults(func=watch_upper_door)
     from wotlkbuddy.live.transport_board import trial_board
-    board = sub.add_parser('horde-transport-board',
+    board = sub.add_parser('transport-board',
                            help='Supervised elevator boarding trial; dry run by default')
     board.add_argument('--floor', choices=('lower', 'upper'), default='lower')
     board.add_argument('--seconds', type=float, default=60)
@@ -682,15 +685,15 @@ def _register_world_observation_commands(sub):
     board.set_defaults(func=trial_board)
 
 
-def _add_horde_progress_parser(sub):
-    """Register continuous and one-shot Horde progression options."""
-    progression = sub.add_parser('horde-progress',
-                       help='Attended gear upgrades, Deathknell quest offers and Mage trainer')
+def _add_run_parser(sub):
+    """Register continuous and one-shot progression options."""
+    progression = sub.add_parser('run',
+                       help='Level the live character: quests, travel, combat, vendors and trainers')
     progression.add_argument('--only', choices=['all','gear','quests','train','vendor',
                                                 'objectives','collect','objects','turnin','continuous','recover'],
                              default='all')
     progression.add_argument('--profiles-root',
-                             help='Horde quest profile root (defaults to ~/Questing-profiles)')
+                             help='Quest profile root for either faction (defaults to ~/Questing-profiles)')
     progression.add_argument('--nav-dll', help='Navigation.dll + adjacent mmaps')
     progression.add_argument('--python32', help='Python 32-bit for nav worker')
     progression.add_argument('--corpse-world', nargs=4, type=float,
@@ -718,7 +721,7 @@ def _add_horde_progress_parser(sub):
                              help='Bound total continuous questing session (5..720)')
     progression.add_argument('--no-hud', action='store_true',
                              help='Disable click-through Goal/Action overlay')
-    progression.set_defaults(func=_horde_progress)
+    progression.set_defaults(func=_run_progress)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -735,36 +738,36 @@ def main(argv: list[str] | None = None) -> int:
     qprofile = sub.add_parser('quest-profile', help='Parse and validate quest actions')
     qprofile.add_argument('profile')
     qprofile.set_defaults(func=_inspect_quest_profile)
-    audit = sub.add_parser('horde-profile-audit',
-                           help='Inspect real CopilotBuddy Horde quest XML (offline)')
+    audit = sub.add_parser('profile-audit',
+                           help='Inspect real CopilotBuddy quest XML (offline)')
     auditor = audit.add_mutually_exclusive_group(required=True)
     auditor.add_argument('--profile')
     auditor.add_argument('--profiles-root')
-    audit.add_argument('--race', choices=['Undead', 'Troll', 'Orc', 'BloodElf'],
+    audit.add_argument('--race', choices=MAGE_RACES,
                        default='Undead')
     audit.add_argument('--level', type=int, default=8)
     audit.add_argument('--limit', type=int, default=15)
-    audit.set_defaults(func=_horde_profile_audit)
-    mageplan = sub.add_parser('horde-mage-plan',
-                             help='Read-only next-action plan for a live Horde Mage')
+    audit.set_defaults(func=_profile_audit)
+    mageplan = sub.add_parser('mage-plan',
+                             help='Read-only next-action plan for a live Mage')
     mp_source = mageplan.add_mutually_exclusive_group(required=True)
     mp_source.add_argument('--profile')
     mp_source.add_argument('--profiles-root')
-    mageplan.add_argument('--race', choices=['Undead', 'Troll', 'Orc', 'BloodElf'],
+    mageplan.add_argument('--race', choices=MAGE_RACES,
                           default='Undead')
     mageplan.add_argument('--world-map-id', type=int,
                           help='Optional verified world map ID (NOT zone UI map index)')
     mageplan.add_argument('--countdown', type=float, default=5)
     mageplan.add_argument('--monitor', type=int, default=0)
-    mageplan.set_defaults(func=_horde_mage_plan)
-    _add_horde_progress_parser(sub)
-    np = sub.add_parser('horde-nav-plan',
+    mageplan.set_defaults(func=_mage_plan)
+    _add_run_parser(sub)
+    np = sub.add_parser('nav-plan',
                         help='Read-only NPC world XYZ/spawn audit and optional Detour reference path')
     np.add_argument('--profiles-root', required=True)
     np.add_argument('--spawns-db',
                     help='Optional local DB override. Default: WotLKBuddy datadb snapshot '
                          'or pinned verified native cache download')
-    np.add_argument('--race', choices=['Undead', 'Orc', 'Troll', 'BloodElf'], default='Undead')
+    np.add_argument('--race', choices=MAGE_RACES, default='Undead')
     np.add_argument('--level', type=int, default=1)
     np.add_argument('--quest-id', type=int, default=363)
     np.add_argument('--map-id', type=int, default=0,
@@ -776,7 +779,7 @@ def main(argv: list[str] | None = None) -> int:
     np.add_argument('--countdown', type=float, default=5)
     np.add_argument('--monitor', type=int, default=0)
     np.add_argument('--pid', type=int, help='Wow.exe PID if multiple instances run')
-    np.set_defaults(func=_horde_nav_plan)
+    np.set_defaults(func=_nav_plan)
     _register_world_observation_commands(sub)
     procs = sub.add_parser("processes", help="List local Wow.exe processes (Windows)")
     procs.set_defaults(func=_list_wow)
@@ -804,11 +807,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def execute_cli_command(args):
-    with elapsed_console(enabled=args.func is _horde_progress):
+    with elapsed_console(enabled=args.func is _run_progress):
         try:
-            if args.func is _horde_progress and (args.only == 'continuous' or
+            if args.func is _run_progress and (args.only == 'continuous' or
                     getattr(args, 'check_data', False)):
-                from wotlkbuddy.horde.data_preflight import preflight
+                from wotlkbuddy.questing.data_preflight import preflight
                 preflight(args, log_console)
                 if getattr(args, 'check_data', False):
                     return 0

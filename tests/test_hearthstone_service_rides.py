@@ -5,7 +5,7 @@ from dataclasses import replace
 from itertools import count
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hearth import (
+from wotlkbuddy.questing.hearth import (
     HearthRideUnavailable, bind_hearth_at_innkeeper, ride_hearthstone, stone_slot)
 from wotlkbuddy.live.codec import (
     GossipServiceOption, HearthState, TelemetryError, parse_payload)
@@ -250,7 +250,7 @@ class Bind(unittest.TestCase):
         self.assertEqual(self.memory, {'bind_entry': 5688, 'bind_map': 0})
 
     def test_staticpopup_accept_clicks_pass_chat_whitelist(self):
-        from wotlkbuddy.horde.interaction import KeyboardQuestInput
+        from wotlkbuddy.questing.interaction import KeyboardQuestInput
         quest_input = KeyboardQuestInput.__new__(KeyboardQuestInput)
         quest_input._tap = lambda code, shifted=False, typing=False: None
         for i in range(1, 5):
@@ -285,7 +285,7 @@ class Bind(unittest.TestCase):
 
 class AfterService(unittest.TestCase):
     def test_missing_memory_is_transparent(self):
-        from wotlkbuddy.horde.service_travel import after_town_service
+        from wotlkbuddy.questing.service_travel import after_town_service
         current = state(1)
         driver = FakeDriver()
         out = after_town_service(current, memory=None, map_id=0, spawns=None,
@@ -297,7 +297,7 @@ class AfterService(unittest.TestCase):
 
     def test_bind_attempt_retargets_service_npc_after_skip(self):
         from unittest import mock
-        from wotlkbuddy.horde import service_travel
+        from wotlkbuddy.questing import service_travel
         current = state(1)
         retargeted = []
         with mock.patch.object(service_travel, 'town_innkeeper',
@@ -319,7 +319,7 @@ class AfterService(unittest.TestCase):
     def test_bind_walk_reaches_innkeeper_before_binding(self):
         from unittest import mock
         from wotlkbuddy.game.types import Vec3
-        from wotlkbuddy.horde import npc_visit, service_travel
+        from wotlkbuddy.questing import npc_visit, service_travel
         current = state(1)
         inn = {'name': 'Innkeeper Renee', 'entry': 5688,
                'position': Vec3(2216.0, 304.0, 35.0)}
@@ -343,7 +343,7 @@ class AfterService(unittest.TestCase):
 
     def test_bind_success_retargets_service_npc(self):
         from unittest import mock
-        from wotlkbuddy.horde import service_travel
+        from wotlkbuddy.questing import service_travel
         current = state(1)
         retargeted = []
         with mock.patch.object(service_travel, 'town_innkeeper',
@@ -362,7 +362,7 @@ class AfterService(unittest.TestCase):
 
     def test_no_bind_attempt_means_no_retarget(self):
         from unittest import mock
-        from wotlkbuddy.horde import service_travel
+        from wotlkbuddy.questing import service_travel
         current = state(1)
         retargeted = []
         with mock.patch.object(service_travel, 'town_innkeeper',
@@ -387,8 +387,8 @@ class BindDriver(FakeDriver):
 def _bind_env(*, hearth, inn=True, bind_error=None):
     """Run ensure_hearth_bound with a scripted stone and inn availability."""
     from unittest import mock
-    from wotlkbuddy.horde import hearth as hearth_module
-    from wotlkbuddy.horde import npc_visit as npc_visit_module
+    from wotlkbuddy.questing import hearth as hearth_module
+    from wotlkbuddy.questing import npc_visit as npc_visit_module
     calls = []
     logs = []
     clock = [1000.0]
@@ -512,7 +512,7 @@ class BindLocationName(unittest.TestCase):
     def _ensure(self, frame, *, entry=5688):
         from unittest import mock
         from wotlkbuddy.game.types import Vec3
-        from wotlkbuddy.horde import hearth as hearth_mod, npc_visit
+        from wotlkbuddy.questing import hearth as hearth_mod, npc_visit
         driver = FakeDriver()
         driver.hearth_memory = {}
         log = []
@@ -665,7 +665,7 @@ def test_hearth_loading_keeps_escape_and_focus_guards():
 
 
 def test_strategic_hearth_uses_route_cost_for_any_destination(monkeypatch):
-    from wotlkbuddy.horde import hearth_travel as policy
+    from wotlkbuddy.questing import hearth_travel as policy
     from types import SimpleNamespace as NS
     initial=state(1,hearth=HearthState(0,0,bind_name="Gallows' End Tavern"))
     landed=replace(initial,sequence=2,hearth=HearthState(0,1800,bind_name="Gallows' End Tavern"))
@@ -689,7 +689,7 @@ def test_strategic_hearth_uses_route_cost_for_any_destination(monkeypatch):
 
 
 def test_strategic_hearth_rejects_unknown_bind_and_cooldown(monkeypatch):
-    from wotlkbuddy.horde import hearth_travel as policy
+    from wotlkbuddy.questing import hearth_travel as policy
     from types import SimpleNamespace as NS
     origin=location(2800,1000)
     driver=FakeDriver()
@@ -705,14 +705,14 @@ def test_strategic_hearth_rejects_unknown_bind_and_cooldown(monkeypatch):
 
 
 def test_strategic_hearth_walks_when_cast_overhead_exceeds_saving():
-    from wotlkbuddy.horde.hearth_travel import travel_saving, MIN_SAVING_SECONDS
+    from wotlkbuddy.questing.hearth_travel import travel_saving, MIN_SAVING_SECONDS
     from types import SimpleNamespace as NS
     nav=NS(find_path=lambda map_id,a,b:[a,b])
     assert travel_saving(nav,0,Vec3(0,0,0),Vec3(40,0,0),Vec3(80,0,0))<MIN_SAVING_SECONDS
 
 
 def test_strategic_hearth_prefers_actual_route_over_straight_line():
-    from wotlkbuddy.horde.hearth_travel import travel_saving, MIN_SAVING_SECONDS
+    from wotlkbuddy.questing.hearth_travel import travel_saving, MIN_SAVING_SECONDS
     from types import SimpleNamespace as NS
     origin,anchor,dest=Vec3(0,0,0),Vec3(100,0,0),Vec3(50,0,0)
     def path(map_id,a,b):

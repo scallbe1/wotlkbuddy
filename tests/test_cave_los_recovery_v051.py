@@ -2,9 +2,9 @@
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.los_recovery import (
+from wotlkbuddy.questing.los_recovery import (
     detour_firing_approach, orbit_firing_position)
-from wotlkbuddy.horde.threat_scan import scan_and_clear_hostiles
+from wotlkbuddy.questing.threat_scan import scan_and_clear_hostiles
 from wotlkbuddy.live.world_position import WorldPosition
 from test_mage_sustain_threat_v041 import FakeThreat, GUID
 

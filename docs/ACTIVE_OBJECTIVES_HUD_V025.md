@@ -28,7 +28,7 @@ hide desktop overlays even if the Windows overlay is correctly created.
 
 After merging the PR, run the new, attended objectives-only mode:
 
-    py -3.12 -m wotlkbuddy horde-progress --only objectives `
+    py -3.12 -m wotlkbuddy run --only objectives `
       --profiles-root "$HOME\Questing-profiles" `
       --nav-dll "$HOME\CopilotNav\Navigation.dll" `
       --python32 "$HOME\Python312-32\python.exe" `
@@ -50,7 +50,7 @@ fight unverified creatures or claiming all quests are complete.
 Increase bounded combat limits only when a test demonstrates they are
 required: --max-kills (default 18), --max-seconds (default 900).
 
-Regular horde-progress --only all now also performs one supported active
+Regular run --only all now also performs one supported active
 kill-objective quest after gear, pickups, vendor checks and class training.
 To test the active quest directly without replaying other NPC visits, use
 --only objectives.

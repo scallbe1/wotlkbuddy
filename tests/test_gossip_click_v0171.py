@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from test_gossip_turnin_v017 import GossipGame, run
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.codec import QuestDialog, QuestMenuOption, TelemetryError, parse_payload
 from test_live import P
 

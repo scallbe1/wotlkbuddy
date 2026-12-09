@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from wotlkbuddy.horde import worlddata as wd
+from wotlkbuddy.questing import worlddata as wd
 
 
 class SpawnAutoFetchTests(unittest.TestCase):

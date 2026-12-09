@@ -4,8 +4,8 @@ from types import SimpleNamespace as NS
 import pytest
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.world_position import NearbyCreature
-from wotlkbuddy.horde.awareness import ObjectAwareness
-from wotlkbuddy.horde.threat_scan import scan_and_clear_hostiles
+from wotlkbuddy.questing.awareness import ObjectAwareness
+from wotlkbuddy.questing.threat_scan import scan_and_clear_hostiles
 from wotlkbuddy.live.control import LiveControlError
 from test_horde_combat_v019 import snap
 
@@ -250,7 +250,7 @@ def test_live_hostile_reaction_overrides_trainer_route_faction_hint(faction):
 
 
 def test_venya_marthand_is_friendly_and_not_a_route_hazard():
-    from wotlkbuddy.horde.npc_visit import patrol_hazard_positions
+    from wotlkbuddy.questing.npc_visit import patrol_hazard_positions
     rows = (NearbyCreature('0xF130001623003B50',5667,Vec3(24.1,0,0),100,83,10),
             NearbyCreature('0xF130000854000590',2132,Vec3(21,0,0),100,68,25))
     state, commands, awareness, where, driver = setup(rows)
@@ -264,7 +264,7 @@ def test_venya_marthand_is_friendly_and_not_a_route_hazard():
 
 
 def test_patrol_wait_keeps_unknown_and_exact_hostile_hazards():
-    from wotlkbuddy.horde.npc_visit import patrol_hazard_positions
+    from wotlkbuddy.questing.npc_visit import patrol_hazard_positions
     rows = (NearbyCreature(G1,ENTRY,Vec3(12,0,0),137,83),
             NearbyCreature(G3,1525,Vec3(24,0,0),120,9999))
     state, commands, awareness, where, _ = setup(rows)
@@ -315,7 +315,7 @@ def test_frostwolf_emissaries_do_not_block_horde_delivery():
 
 
 def test_live_awareness_uses_realm_name_for_first_scarlet_guard_acquisition():
-    from wotlkbuddy.horde.combat_awareness import bind_combat_awareness
+    from wotlkbuddy.questing.combat_awareness import bind_combat_awareness
     guid='0xF1300006040C8D1D'
     state,commands,_,_,driver=setup((NearbyCreature(guid,1540,Vec3(24,0,0),180,10),))
     def select(name):

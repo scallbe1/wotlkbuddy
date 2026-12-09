@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from wotlkbuddy.combat.mage_hotbar import cleanup_plan
-from wotlkbuddy.horde.encounter import Enemy,assess_encounter
+from wotlkbuddy.questing.encounter import Enemy,assess_encounter
 from wotlkbuddy.game.types import Vec3
 
 def test_duplicate_fireball_and_cannibalize_cleanup_preserves_one_damage_key():

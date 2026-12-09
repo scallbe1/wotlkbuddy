@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde import vendor_roads
+from wotlkbuddy.questing import vendor_roads
 
 WALLACE_SPOT = NS(entry=3534)
 EDWIN_SPOT = NS(entry=2140)

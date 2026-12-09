@@ -23,7 +23,7 @@ cd C:\Users\seanc
 # Clone if not already present; this does not edit your WoW installation.
 git clone https://github.com/Likon69/Questing-profiles.git
 cd C:\Users\seanc\wotlkbuddy-v05
-py -3.12 -m wotlkbuddy horde-profile-audit --profiles-root "$HOME\Questing-profiles" --race Undead --level 8
+py -3.12 -m wotlkbuddy profile-audit --profiles-root "$HOME\Questing-profiles" --race Undead --level 8
 ```
 
 When a Horde Mage is logged in, add optional resource telemetry:
@@ -37,7 +37,7 @@ visible. Run the following from PowerShell and bring WoW to the front during
 the countdown:
 
 ```powershell
-py -3.12 -m wotlkbuddy horde-mage-plan --profiles-root "$HOME\Questing-profiles" --race Undead --countdown 5
+py -3.12 -m wotlkbuddy mage-plan --profiles-root "$HOME\Questing-profiles" --race Undead --countdown 5
 ```
 
 The planner will report one next **proposed** action and the missing driver

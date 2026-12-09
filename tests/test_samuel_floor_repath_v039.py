@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.live.control import LiveControlError
 from test_samuel_fipps_camp_fallback_v037 import (
     CampGame, EmptySpawnDb, ENTRY,

@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde.offer_memory import offer_context,restore_offer_checks,save_offer_check
-from wotlkbuddy.horde.missed_quests import offer_retry_due
+from wotlkbuddy.questing.offer_memory import offer_context,restore_offer_checks,save_offer_check
+from wotlkbuddy.questing.missed_quests import offer_retry_due
 
 
 def test_verified_empty_giver_survives_restart_and_expires(tmp_path):

@@ -6,11 +6,11 @@ import unittest
 from unittest import mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import (
-    HordeProfile, OrderStep, QuestSpec, ObjectiveSpec, Source,
-    load_horde_profile)
-from wotlkbuddy.horde.active_objectives import next_active_collect_quest
-from wotlkbuddy.horde.combat import next_collect_objective, hunt_kill_objectives
+from wotlkbuddy.questing.profile import (
+    QuestingProfile, OrderStep, QuestSpec, ObjectiveSpec, Source,
+    load_questing_profile)
+from wotlkbuddy.questing.active_objectives import next_active_collect_quest
+from wotlkbuddy.questing.combat import next_collect_objective, hunt_kill_objectives
 from wotlkbuddy.live.codec import (
     QuestRecord, QuestObjective, CombatTarget, MageBuffState,
     parse_payload, TelemetryError)
@@ -34,7 +34,7 @@ def profile(*, sources=True):
         OrderStep('objective', quest_id=QID, name='The Damned',
                   entry=item, objective_type='CollectItem', count=2)
         for item in ITEMS)
-    return HordeProfile('Horde starter', 'XML', quests, (), steps, .2, 2, ())
+    return QuestingProfile('Horde starter', 'XML', quests, (), steps, .2, 2, ())
 
 
 class CollectionGame:
@@ -199,7 +199,7 @@ class CollectItemTests(unittest.TestCase):
 
     def test_source_missing_never_starts_combat(self):
         game=CollectionGame()
-        with mock.patch('wotlkbuddy.horde.quest_loot.load_quest_loot',
+        with mock.patch('wotlkbuddy.questing.quest_loot.load_quest_loot',
                         side_effect=OSError), \
                 self.assertRaisesRegex(LiveControlError,'no Mob source IDs'):
             hunt_kill_objectives(
@@ -262,7 +262,7 @@ class CollectItemTests(unittest.TestCase):
                   <Objective QuestId="799" QuestName="Two items"
                     Type="CollectItem" ItemId="800" CollectCount="2"/>
                 </QuestOrder></HBProfile>''',encoding='utf-8')
-            parsed=load_horde_profile(file)
+            parsed=load_questing_profile(file)
             self.assertEqual(parsed.quests[0].objectives[0].entry,800)
             self.assertEqual(
                 [x.entry for x in parsed.quests[0].objectives[0].sources],
@@ -336,14 +336,14 @@ class LootCatalogSourceTests(unittest.TestCase):
         self.assertEqual(game.commands.count('/run LootSlot(1)'), 4)
 
     def test_catalog_reports_possibility_not_promise(self):
-        from wotlkbuddy.horde.quest_loot import creature_sources_for_item
+        from wotlkbuddy.questing.quest_loot import creature_sources_for_item
         self.assertEqual(creature_sources_for_item(3265), (1508, 1509))
         self.assertEqual(creature_sources_for_item(3264), (1512, 1513))
         self.assertEqual(creature_sources_for_item(16777215), ())
 
     def test_unloadable_catalog_never_breaks_planning(self):
         game = CollectionGame()
-        with mock.patch('wotlkbuddy.horde.quest_loot.load_quest_loot',
+        with mock.patch('wotlkbuddy.questing.quest_loot.load_quest_loot',
                         side_effect=OSError):
             obj = next_active_collect_quest(profile(sources=False),
                                             game.capture(), map_id=0)

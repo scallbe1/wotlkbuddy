@@ -4,12 +4,12 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.missed_quests import RecoveryOffer, recovery_offers
-from wotlkbuddy.horde.npc_catalog import NpcDestination
-from wotlkbuddy.horde.quest_travel import (
+from wotlkbuddy.questing.missed_quests import RecoveryOffer, recovery_offers
+from wotlkbuddy.questing.npc_catalog import NpcDestination
+from wotlkbuddy.questing.quest_travel import (
     choose_recovery_route, visit_remote_quest_giver, plan_recovery_offer,
 )
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -102,7 +102,7 @@ def test_candidates_beyond_old_radius_are_available_with_explicit_travel_budget(
 
 
 def test_offer_acceptance_waits_for_remote_visit(monkeypatch):
-    from wotlkbuddy.horde import local_offers, missed_quests
+    from wotlkbuddy.questing import local_offers, missed_quests
     state, world, driver = environment()
     state.merchant_open, state.dialog = False, None
     chosen = offer(900)

@@ -2,9 +2,9 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.camp_access import staging_needs_recovery
-from wotlkbuddy.horde.encounter import Enemy, PullPlan, sheep_first_pull
-from wotlkbuddy.horde.patrol_route_policy import patrol_aware_bypass
+from wotlkbuddy.questing.camp_access import staging_needs_recovery
+from wotlkbuddy.questing.encounter import Enemy, PullPlan, sheep_first_pull
+from wotlkbuddy.questing.patrol_route_policy import patrol_aware_bypass
 from wotlkbuddy.combat.crowd_control import (LinkedFight, cast_control,
                                              linked_focus, linked_target_authorized)
 from wotlkbuddy.combat.mage_profile import POLYMORPH_RULE
@@ -120,8 +120,8 @@ def test_distant_patrol_does_not_trigger_two_expensive_contour_searches():
     driver=NS(realm_patrol_geometry={0:(Vec3(420,0,0),)},
               patrol_observe=lambda *_:())
     world=NS(map_id=0,position=origin)
-    with patch('wotlkbuddy.horde.patrol_route_policy.detour_around_encounters',return_value=None) as relay, \
-         patch('wotlkbuddy.horde.patrol_route_policy.contour_route',return_value=None) as contour:
+    with patch('wotlkbuddy.questing.patrol_route_policy.detour_around_encounters',return_value=None) as relay, \
+         patch('wotlkbuddy.questing.patrol_route_policy.contour_route',return_value=None) as contour:
         assert patrol_aware_bypass(NS(),world,dest,driver,lambda:NS(),lambda _:None,
                                   lambda _:None,max_distance=800) is None
     relay.assert_called_once()

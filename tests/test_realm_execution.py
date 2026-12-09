@@ -2,8 +2,8 @@ from types import SimpleNamespace as NS
 from xml.etree import ElementTree as ET
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.realm_execution import compile_objectives
-from wotlkbuddy.horde.combat import realm_objective_matches
+from wotlkbuddy.questing.realm_execution import compile_objectives
+from wotlkbuddy.questing.combat import realm_objective_matches
 
 
 def node(objectives,text='Kill 3 Wolf.',extra=''):

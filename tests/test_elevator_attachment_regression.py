@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 from wotlkbuddy.live.transport_descent import Descent,FORWARD
-from wotlkbuddy.horde.transport_visit import staging_pulse
+from wotlkbuddy.questing.transport_visit import staging_pulse
 
 
 def test_lower_boarding_uses_centerline_not_loose_offset():

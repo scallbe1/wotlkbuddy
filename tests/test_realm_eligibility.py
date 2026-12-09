@@ -1,8 +1,8 @@
 from types import SimpleNamespace as NS
 from xml.etree import ElementTree as ET
 
-from wotlkbuddy.horde.realm_quest_catalog import RealmQuestCatalog
-from wotlkbuddy.horde.realm_eligibility import condition_value
+from wotlkbuddy.questing.realm_quest_catalog import RealmQuestCatalog
+from wotlkbuddy.questing.realm_eligibility import condition_value
 
 
 def test_reverse_nextquest_requires_rewarded_predecessor():

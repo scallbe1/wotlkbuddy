@@ -3,8 +3,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.merchant import wait_merchant_scan, MerchantUnavailable
-from wotlkbuddy.horde.session_startup import prepare_travel_resources
+from wotlkbuddy.questing.merchant import wait_merchant_scan, MerchantUnavailable
+from wotlkbuddy.questing.session_startup import prepare_travel_resources
 
 
 def test_open_merchant_waits_for_complete_scan():

@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.taxi_execution import book_and_ride,verified_offer
+from wotlkbuddy.questing.taxi_execution import book_and_ride,verified_offer
 from wotlkbuddy.live.control import LiveControlError
 
 

@@ -3,9 +3,9 @@ from dataclasses import replace
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.threat_scan import (
+from wotlkbuddy.questing.threat_scan import (
     distance_to_corridor, scan_and_clear_hostiles)
-from wotlkbuddy.horde.sustain import maintain_mage_supplies
+from wotlkbuddy.questing.sustain import maintain_mage_supplies
 from wotlkbuddy.live.codec import (
     CombatTarget, MageBuffState, MageSupplies, parse_payload)
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted

@@ -1,14 +1,14 @@
 """Quest coverage must not confuse an absent history flag with completion."""
 from types import SimpleNamespace as NS
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep, QuestSpec, ObjectiveSpec
-from wotlkbuddy.horde.quest_audit import audit_profile_quests
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep, QuestSpec, ObjectiveSpec
+from wotlkbuddy.questing.quest_audit import audit_profile_quests
 
 
 def test_reconcile_observed_and_unknown_quest_status():
     steps=tuple(OrderStep('pickup',qid,f'Quest {qid}',100,npc_name='Quest giver',
                          conditions=('Me.Class == WoWClass.Warrior',) if qid==7 else ())
                 for qid in range(1,9))
-    profile=HordeProfile('Native','profile.xml',(
+    profile=QuestingProfile('Native','profile.xml',(
         QuestSpec(2,'Active',(ObjectiveSpec('CollectItem',100,5,(),()),)),),
         (),steps,.2,2,())
     def q(qid,complete=False,objectives=()):
@@ -45,7 +45,7 @@ def test_live_status_argument_registration_and_default_profile_root():
 
 
 def test_active_coverage_accounts_for_unselected_and_missing_quests():
-    from wotlkbuddy.horde.objective_diagnostics import active_journal_coverage
+    from wotlkbuddy.questing.objective_diagnostics import active_journal_coverage
     profile=NS(quests=[NS(quest_id=10),NS(quest_id=11)],steps=[
         NS(quest_id=10,kind='objective',supported=True),
         NS(quest_id=11,kind='objective',supported=True),
@@ -60,7 +60,7 @@ def test_active_coverage_accounts_for_unselected_and_missing_quests():
 
 
 def test_cross_zone_audit_calls_out_unfinished_unknown_quest():
-    from wotlkbuddy.horde.objective_diagnostics import report_active_journal
+    from wotlkbuddy.questing.objective_diagnostics import report_active_journal
     from wotlkbuddy.game.types import Vec3
     profile=NS(quests=[NS(quest_id=20,objectives=[NS(hotspots=(Vec3(9000,0,0),))])],
                steps=[NS(quest_id=20,kind='objective',supported=True,world_position=None),

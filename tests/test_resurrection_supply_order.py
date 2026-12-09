@@ -2,8 +2,8 @@ from dataclasses import replace
 from types import SimpleNamespace
 import pytest
 from test_mage_sustain_threat_v041 import FakeSupplies
-from wotlkbuddy.horde.sustain import maintain_mage_supplies
-from wotlkbuddy.horde.recovery_rest import recover_and_buff
+from wotlkbuddy.questing.sustain import maintain_mage_supplies
+from wotlkbuddy.questing.recovery_rest import recover_and_buff
 from wotlkbuddy.live.control import LiveControlError
 
 GUID='0x000000000000025F'
@@ -68,7 +68,7 @@ def test_a_buff_that_empties_the_pool_reattends_to_the_drinks(monkeypatch):
     # budget was gone, so he stood for 25 seconds regenerating 92 mana that one
     # water replaces in eight.  A deficit this loop caused must reopen supplies.
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde import recovery_rest
+    from wotlkbuddy.questing import recovery_rest
 
     class World:
         def __init__(self):

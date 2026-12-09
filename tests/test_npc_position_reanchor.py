@@ -2,7 +2,7 @@
 from types import SimpleNamespace as NS
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.npc_visit import bounded_position_jump, confirm_stopped_position
+from wotlkbuddy.questing.npc_visit import bounded_position_jump, confirm_stopped_position
 from wotlkbuddy.live.control import LiveControlError
 
 REASON = 'Implausible world jump during forward movement: 25.20y in 0.61s of W (limit 8.71y)'

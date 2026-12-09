@@ -1,7 +1,7 @@
 from dataclasses import replace
 from test_horde_combat_v019 import snap
 from wotlkbuddy.live.codec import parse_payload,TelemetryError
-from wotlkbuddy.horde.bags import best_bag_upgrade,equip_bag_upgrades
+from wotlkbuddy.questing.bags import best_bag_upgrade,equip_bag_upgrades
 import pytest
 
 def state():

@@ -1,0 +1,354 @@
+"""Defensive Mage combat against an observed, live attacker only.
+
+This is not a proximity grinder. A creature must be attackable, within
+Fireball range, and have target-of-target GUID == our Mage GUID in the
+updated addon. Fail closed when none of those observations is available.
+"""
+from __future__ import annotations
+
+from time import sleep as real_sleep
+from typing import Callable
+
+from wotlkbuddy.questing.combat import creature_entry_from_guid
+from wotlkbuddy.live.codec import ClientTelemetry
+from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
+from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
+from wotlkbuddy.combat.class_runtime import apply_tactics
+from wotlkbuddy.questing.attacker_diagnostics import observe_attacker_frames
+
+# Spells the rotation can select that resolve without a cast bar. They must
+# not inherit the Fireball wait, which idles out the cast budget on a beat
+# that is already over.
+INSTANT_DEFENSIVE_SPELLS = frozenset({'Fire Blast', 'Frost Nova', 'Arcane Explosion'})
+
+
+def verified_attacker(snapshot):
+    t = snapshot.combat_target
+    return bool(t and t.entry_id > 0 and t.attackable and not t.dead
+                and t.health > 0 and t.attacks_player is True
+                and creature_entry_from_guid(snapshot.player.target_guid)
+                == t.entry_id)
+
+
+def proven_fight_attacker(snapshot, driver):
+    """A mob that already damaged us this fight, even while it is not swinging.
+
+    Our own Frost Nova root or a back-off step makes a real attacker stop hitting
+    us for seconds. Requiring an attack in that same frame cost the whole 8-second
+    root window, because focus reacquisition below casts nothing but /targetenemy.
+    """
+    proven = getattr(driver, '_encounter_attackers', None)
+    target = snapshot.combat_target
+    guid = snapshot.player.target_guid
+    return bool(proven and guid in proven and target is not None
+                and target.entry_id > 0 and target.attackable
+                and not target.dead and target.health > 0
+                and creature_entry_from_guid(guid) == target.entry_id)
+
+
+def guard_defense(s: ClientTelemetry,guid,driver):
+    if (s.truncated or s.player.guid != guid or s.player.dead or
+            s.resources is None or
+            s.resources.class_token.upper() != 'MAGE' or
+            driver.emergency_stop_requested() or
+            not driver.wow_is_foreground()):
+        raise LiveControlError('Defense lost player identity, telemetry or input focus')
+    # Low HP is a reason to finish the active encounter, not stop input.
+    # Death, invalid telemetry, focus and bounded fight limits still stop.
+
+
+PUBLISH_INTERVAL_SECONDS = .15  # the addon writes a new frame this often
+
+
+def fresh_defense(before: ClientTelemetry, delay: float=.15, *, guard, sleep, capture, driver) -> ClientTelemetry:
+    """Return the next telemetry frame without paying the publish interval twice.
+
+    `delay` is how long a new frame may take, not a wait we owe before looking:
+    the addon repaints its encoded frame every PUBLISH_INTERVAL_SECONDS, so
+    sleeping the whole interval first threw away a frame that had already
+    landed and pushed every cast one interval later. Only the part of the wait
+    beyond one interval is slept; the new-frame requirement is unchanged.
+    """
+    guard(before)
+    sleep(max(0.0, delay - PUBLISH_INTERVAL_SECONDS))
+    for _ in range(10):
+        state=capture()
+        guard(state)
+        # Record observed deaths and combat-log events even if the
+        # target is cleared or another attacker is acquired next frame.
+        remember=getattr(driver,'remember_defeated',None)
+        if callable(remember):
+            remember(state)
+        if state.sequence != before.sequence:
+            return state
+        sleep(.08)
+    raise CombatInterrupted('Defensive combat telemetry stalled')
+
+
+def observe_cast_bar(state, ability, *, fresh):
+    """Sample until the client shows the cast we just issued.
+
+    Pressing the key and the addon's next frame are not synchronized, so the
+    first frame back can still predate the spell. Seeing the cast bar here buys
+    an accurate remaining time for the completion poll instead of guessing a
+    whole Fireball budget; the wait is bounded by two publish intervals.
+    """
+    if ability is None or ability.name in INSTANT_DEFENSIVE_SPELLS:
+        return fresh(state, .05)
+    sample = fresh(state, .05)
+    for _ in range(2):
+        if sample.current_cast_name == ability.name or not sample.player.in_combat:
+            break
+        sample = fresh(sample, .05)
+    return sample
+
+
+def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,target_entry):
+    from wotlkbuddy.combat.controlled_recovery import recover_controlled
+    for attempt in range(max_acquire+1):
+        if not state.player.in_combat:
+            return state,False
+        state,controlled_focus=linked_focus(state,driver=driver,fresh=fresh,log=log)
+        state,held=recover_controlled(state,driver=driver,fresh=fresh,log=log)
+        if held:
+            return state,False
+        retained=(not controlled_focus and not protected_control_target(state,driver)
+                  and not verified_attacker(state)
+                  and proven_fight_attacker(state,driver))
+        if retained:
+            log(f'Defensive focus: keeping attacker {state.combat_target.entry_id}, '
+                'which damaged us earlier this fight; it is rooted or out of reach this frame')
+        if (controlled_focus or retained or (not protected_control_target(state,driver) and
+                (verified_attacker(state) or fleeing_target(state,target_guid,target_entry)))):
+            from wotlkbuddy.questing.emergency_disengage import disengage_if_overmatched
+            state,escaping=disengage_if_overmatched(state,driver=driver,fresh=fresh,log=log)
+            return state,not escaping
+        if attempt==max_acquire:
+            raise CombatInterrupted('Aggro persists but no exact living attacker could be verified')
+        driver.chat('/targetenemy')
+        state=fresh(state)
+
+
+def readiness_delay(state):
+    """Poll near-ready actions on their observed cooldown rather than a fixed wait."""
+    cooldowns=[a.cooldown_ms for a in state.action_spells
+               if a.usable and 0<a.cooldown_ms<=650]
+    return max(.06,min(cooldowns)/1000) if cooldowns else .65
+
+
+def _can_continue_defense(state, target_guid, driver):
+    return (state.player.target_guid == target_guid and state.player.in_combat
+            and not protected_control_target(state, driver))
+
+
+def await_ready_spell(state, *, driver, fresh, log, target_guid,
+                      readiness_waits, melee_target):
+    """Wait out a cooldown without stalling the fight or losing the target."""
+    readiness_waits += 1
+    if readiness_waits == 1 or readiness_waits % 4 == 0:
+        log(f'Defensive spell readiness: HP {state.player.health}/{state.player.max_health}, '
+            f'mana {state.resources.mana}/{state.resources.max_mana}; '
+            f'actions {[(a.name, a.usable, a.cooldown_ms, a.in_range) for a in state.action_spells]}')
+    # A verified living aggressor is the only permissible melee
+    # target; StartAttack never moves toward it.
+    if (not (state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0)
+            and melee_target != target_guid and readiness_waits >= 3):
+        if verified_attacker(state):
+            driver.chat('/startattack')
+            melee_target = target_guid
+            log('No ready damage spell; enabling staff autoattack against verified aggressor')
+    return fresh(state, readiness_delay(state)), readiness_waits, melee_target
+
+
+def confirm_fight_state(state, *, driver, log, target_guid, target_entry):
+    """Read what the last cast did to the fight without idling for it.
+
+    Returns (state, combat_ended, target_gone). The damage comparison is
+    deliberately not here: `settle_previous_cast` makes it on the next decision,
+    when a fresh frame has arrived anyway.
+    """
+    new = state.combat_target
+    if (state.player.target_guid == target_guid and new and new.dead):
+        remember = getattr(driver, 'remember_defeated', None)
+        if callable(remember):
+            remember(state)
+    if not state.player.in_combat:
+        log('Incoming combat ended; verified Mage is safe to resume')
+        return state, True, False
+    if (state.player.target_guid != target_guid or new is None
+            or new.entry_id != target_entry or new.dead or new.health == 0):
+        return state, False, True
+    return state, False, False
+
+
+def settle_previous_cast(state, pending, no_damage, *, log):
+    """Confirm the last cast's damage from the frame we already needed.
+
+    Waiting here for a projectile to land was the largest single gap between
+    casts, and reading too early produced false 'no damage' readings. Comparing
+    on the next decision costs no time and observes a settled target.
+    """
+    if pending is None:
+        return no_damage
+    check_guid, check_entry, hp_before, spell_name = pending
+    checked = state.combat_target
+    if not (state.player.target_guid == check_guid and checked is not None
+            and checked.entry_id == check_entry and not checked.dead):
+        return no_damage
+    if checked.health < hp_before:
+        log(f'Defensive {spell_name}: observed target HP {hp_before}->{checked.health}')
+        return 0
+    no_damage += 1
+    if no_damage >= 2:
+        raise CombatInterrupted(
+            'Two Fireballs failed to damage verified attacker; '
+            'aborting rather than casting indefinitely')
+    return no_damage
+
+
+def defend_against_aggro(
+    *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
+    driver, log: Callable[[str], None] = lambda _: None,
+    sleep: Callable[[float], None] = real_sleep,
+    max_casts: int = 20, max_acquire: int = 8,
+) -> ClientTelemetry:
+    """Resolve a bounded encounter of verified aggressors before resuming."""
+    if not 1 <= max_casts <= 20 or not 1 <= max_acquire <= 8:
+        raise ValueError('Invalid defensive fight budgets')
+    guid = initial.player.guid
+    if (not guid or initial.truncated or initial.player.dead or
+            initial.resources is None or
+            initial.resources.class_token.upper() != 'MAGE'):
+        raise LiveControlError('Living Mage telemetry required for defense')
+    if not initial.player.in_combat:
+        return initial
+    log('Priority 2: defending against verified active combat; suspend quest work')
+    guard = lambda s: guard_defense(s,guid,driver)
+
+    from functools import partial
+    fresh=observe_attacker_frames(partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver),initial,log,encounter_attackers=getattr(driver,'_encounter_attackers',None))
+
+    from wotlkbuddy.combat.class_runtime import finish_exchange
+    finish=partial(finish_exchange,driver=driver,fresh=fresh,log=log,
+                   resume=lambda s:defend_against_aggro(initial=s,capture=capture,driver=driver,log=log,
+                       sleep=sleep,max_casts=max_casts,max_acquire=max_acquire))
+    state=initial
+    guard(state)
+
+    target_guid = getattr(driver,'engaged_target_guid',None)
+    target_entry = getattr(driver,'engaged_target_entry',None)
+    no_damage = 0
+    critical_logged = False
+    melee_target=None
+    readiness_waits=0
+    pending=None
+    from wotlkbuddy.combat.consumables import emergency_heal
+    # Only issued casts count against max_casts. Readiness waits, focus
+    # reacquisition, and unauthorized beats are bounded by their own larger
+    # limit so a long global cooldown cannot end a winnable fight.
+    casts_used = 0
+    beats = 0
+    max_beats = max_casts * 4 + 8
+    while casts_used < max_casts and beats < max_beats:
+        beats += 1
+        guard(state)
+        state=emergency_heal(state,driver=driver,fresh=fresh,log=log)
+        if not state.player.in_combat:
+            log('Incoming combat cleared; navigation may resume')
+            return finish(state)
+        state,authorized=acquire_defensive_focus(state,driver=driver,fresh=fresh,log=log,
+            max_acquire=max_acquire,target_guid=target_guid,target_entry=target_entry)
+        if not state.player.in_combat:
+            return finish(state)
+        if not authorized:
+            continue
+        if state.player.target_guid != target_guid:
+            target_guid = state.player.target_guid
+            target_entry = state.combat_target.entry_id
+            no_damage = 0
+            log(f'Defending against verified attacker {target_entry}, GUID {target_guid}')
+        # The frame we just acquired is the first honest reading of whether the
+        # previous cast landed, so confirm it here instead of waiting for it
+        # after the cast.
+        if pending is not None:
+            no_damage = settle_previous_cast(state, pending, no_damage, log=log)
+            pending = None
+        state=apply_tactics(state,reactive=True,driver=driver,fresh=fresh,log=log,sleep=sleep)
+        if not _can_continue_defense(state, target_guid, driver):
+            continue
+        face = getattr(driver, 'face_combat_target', None)
+        if callable(face):
+            state = face(state)
+            guard(state)
+            if not state.player.in_combat:
+                return finish(state)
+            if state.player.target_guid != target_guid or not (verified_attacker(state) or
+                    fleeing_target(state,target_guid,target_entry) or linked_target_authorized(state,driver)):
+                target_guid = None
+                continue
+        if state.player.health/max(1,state.player.max_health) < .25 and not critical_logged:
+            log('Critical health: continuing verified defensive combat; rest after combat')
+            critical_logged = True
+        t = state.combat_target
+        if t.fireball_in_range is not True:
+            raise CombatInterrupted('Verified attacker is outside Fireball range; '
+                                   'unsafe combat pursuit is unavailable')
+        if state.mage_buffs is None or state.mage_buffs.knows_fireball is not True:
+            raise CombatInterrupted('Learned Fireball not verified during defense')
+        before_hp=t.health
+        from wotlkbuddy.combat.runtime import selected_action
+        ability=selected_action(state,log=log)
+        cast_action=getattr(driver,'cast_action_spell',None)
+        if callable(cast_action):
+            if ability is None:
+                state,readiness_waits,melee_target=await_ready_spell(
+                    state,driver=driver,fresh=fresh,log=log,target_guid=target_guid,
+                    readiness_waits=readiness_waits,melee_target=melee_target)
+                continue
+            readiness_waits=0
+            cast_action(state,ability.spell_id)
+            casts_used+=1
+            log(f'Defensive {ability.name} via verified action key {ability.key}')
+        else:
+            # Compatibility only for older test/legacy input adapters.
+            if state.resources.mana<20:
+                raise CombatInterrupted('Insufficient mana for defensive Fireball')
+            cast=getattr(driver,'cast_fireball',None)
+            if callable(cast):
+                cast(state)
+            else:
+                driver.chat('/cast Fireball')
+            casts_used+=1
+        mid=observe_cast_bar(state,ability,fresh=fresh)
+        cast_ms=(mid.current_cast_remaining_ms
+                 if ability is not None and mid.current_cast_name==ability.name
+                 else mid.fireball_cast_remaining_ms)
+        # An instant spell never reports a cast bar. Waiting the full Fireball
+        # budget here idles between casts, so poll briefly and let the
+        # cast-completion loop below decide when the next cast is legal.
+        instant=(ability is not None
+                 and ability.name in INSTANT_DEFENSIVE_SPELLS)
+        wait=(min(2.6,max(.10,cast_ms/1000+.02))
+              if cast_ms is not None else (.10 if instant else 2.1))
+        state=fresh(mid,wait)
+        for _pending in range(12):
+            remaining = state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0
+            if remaining <= 0 or not state.player.in_combat or state.player.target_guid != target_guid:
+                break
+            state = fresh(state, min(.12, max(.05, remaining/1000.0)))
+        else:
+            raise CombatInterrupted('Defensive cast did not complete')
+        state,ended,gone=confirm_fight_state(state,driver=driver,log=log,
+            target_guid=target_guid,target_entry=target_entry)
+        if ended:
+            return finish(state)
+        if gone:
+            log('Attacker defeated or target changed; combat persists, reacquiring')
+            target_guid = None
+            continue
+        # The projectile is deliberately not waited on. `settle_previous_cast`
+        # confirms it on the next decision, when a fresh frame arrives anyway,
+        # which removes both this wait and its too-early 'no damage' readings.
+        pending=(target_guid,target_entry,before_hp,
+                 ability.name if ability is not None else 'Fireball')
+    raise CombatInterrupted('Defensive fight cast limit reached')

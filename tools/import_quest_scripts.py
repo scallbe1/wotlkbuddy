@@ -5,9 +5,9 @@ from pathlib import Path
 
 from upstream_sql import read_rows, REVISION
 from import_quest_loot import CONDITION_FIELDS
-from wotlkbuddy.horde.quest_relations import load_quest_relations
-from wotlkbuddy.horde.quest_requirements import load_quest_requirements
-from wotlkbuddy.horde.script_reference import called_lists, direct_quest_ids, validate_scripts
+from wotlkbuddy.questing.quest_relations import load_quest_relations
+from wotlkbuddy.questing.quest_requirements import load_quest_requirements
+from wotlkbuddy.questing.script_reference import called_lists, direct_quest_ids, validate_scripts
 
 SOURCES = {'smart_scripts': '1b89e8261141e9dce05ece5f26722bc8233e6b87',
            'creature_template': '899a56b0f5d7bac6536a48e038acb23ba8a70812',

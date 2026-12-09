@@ -8,12 +8,12 @@ from wotlkbuddy.live.codec import (
     AvailableQuestOption, PlayerRecord, PlayerResources, TrainerService,
     parse_payload, TelemetryError,
 )
-from wotlkbuddy.horde.gear import best_cloth_upgrade, equip_mage_upgrades
-from wotlkbuddy.horde.npc_visit import visit_npc
-from wotlkbuddy.horde.quest_offers import accept_npc_offers
-from wotlkbuddy.horde.training import train_available_mage_spells
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.gear import best_cloth_upgrade, equip_mage_upgrades
+from wotlkbuddy.questing.npc_visit import visit_npc
+from wotlkbuddy.questing.quest_offers import accept_npc_offers
+from wotlkbuddy.questing.training import train_available_mage_spells
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.game.types import Vec3
 

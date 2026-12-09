@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.combat import hunt_kill_objectives
+from wotlkbuddy.questing.combat import hunt_kill_objectives
 from wotlkbuddy.live.world_position import WorldPosition
 from wotlkbuddy.live.control import LiveControlError
 from test_horde_combat_v019 import FakeGame, Nav, PROFILE

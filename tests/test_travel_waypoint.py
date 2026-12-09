@@ -95,7 +95,7 @@ def test_calibrated_quarter_turn_uses_one_hold_then_forward():
 
 
 def test_living_ledge_drop_requires_fresh_route_not_blind_backtrack():
-    from wotlkbuddy.horde.hunt_routes import encounter_displaced_route, recoverable_hunt_failure
+    from wotlkbuddy.questing.hunt_routes import encounter_displaced_route, recoverable_hunt_failure
     state = WaypointState(object(), position(z=104, facing=1), 0, 0)
     landed = (object(), position(x=2.5, z=99, facing=.15))
     args = context(sample=Mock(return_value=landed), checked=Mock(return_value=landed))

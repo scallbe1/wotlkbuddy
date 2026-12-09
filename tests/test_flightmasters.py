@@ -1,8 +1,8 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.flightmasters import flightmaster_rows, nearby_flightmasters
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.flightmasters import flightmaster_rows, nearby_flightmasters
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.navigation.taxi_network import TaxiNetwork,TaxiNode,TaxiEdge
 
 

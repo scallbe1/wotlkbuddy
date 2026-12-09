@@ -1,8 +1,8 @@
 """Static geometry is advisory until a complete native route is verified."""
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.geometry_firing_route import (
+from wotlkbuddy.questing.geometry_firing_route import (
     native_candidate_route, plan_collision_route, sampled_candidate_route)
-from wotlkbuddy.horde import hunt_firing, ranged_pull
+from wotlkbuddy.questing import hunt_firing, ranged_pull
 from wotlkbuddy.navigation.firing_access import static_firing_clear
 from test_offline_vmap_visibility import Flat, Static, house
 
@@ -55,7 +55,7 @@ def test_known_wall_does_not_fall_back_to_blind_steps(monkeypatch):
 
 
 def test_known_wall_vetoes_ground_projection_hint(monkeypatch):
-    from wotlkbuddy.horde import geometry_firing_route
+    from wotlkbuddy.questing import geometry_firing_route
     monkeypatch.setattr(geometry_firing_route,'static_visibility_hint',lambda *a:False)
     assert not ranged_pull.firing_geometry_hint(object(),0,Vec3(0,-16,0),Vec3(0,0,0))
 
@@ -83,7 +83,7 @@ def test_native_rejection_reports_segment_blocked():
 
 
 def test_preserved_sampled_bends_recover_from_native_corner_cut(monkeypatch):
-    from wotlkbuddy.horde import geometry_firing_route as geometry
+    from wotlkbuddy.questing import geometry_firing_route as geometry
     from wotlkbuddy.navigation.firing_access import FiringAccess
 
     class CornerCut(HouseNav):
@@ -134,7 +134,7 @@ def test_sampled_route_accepts_bounded_detour_over_45_yards():
 
 def test_failed_sampled_edge_rebuilds_search_instead_of_reusing_prefix():
     from wotlkbuddy.navigation.firing_access import find_firing_access, key
-    from wotlkbuddy.horde.geometry_firing_route import MAX_ROUTE_YARDS
+    from wotlkbuddy.questing.geometry_firing_route import MAX_ROUTE_YARDS
 
     mesh,collision=Flat(),Static(house())
     start,target=Vec3(0,-16,0),Vec3(0,0,0)
@@ -164,7 +164,7 @@ def test_failed_sampled_edge_rebuilds_search_instead_of_reusing_prefix():
 
 
 def test_native_feedback_vetoes_neighboring_edges_but_not_unrelated_region():
-    from wotlkbuddy.horde.geometry_firing_route import NativeEdgeFeedback
+    from wotlkbuddy.questing.geometry_firing_route import NativeEdgeFeedback
     calls=[]
 
     class Native:
@@ -186,7 +186,7 @@ def test_native_feedback_vetoes_neighboring_edges_but_not_unrelated_region():
 
 
 def test_exhausted_search_tries_different_sampling_resolution(monkeypatch):
-    from wotlkbuddy.horde import geometry_firing_route as geometry
+    from wotlkbuddy.questing import geometry_firing_route as geometry
     from wotlkbuddy.navigation.firing_access import FiringAccess
 
     class NoGlobalPath(HouseNav):
@@ -214,7 +214,7 @@ def test_exhausted_search_tries_different_sampling_resolution(monkeypatch):
 
 
 def test_failed_short_ray_reports_actual_subsegment():
-    from wotlkbuddy.horde.geometry_firing_route import inspect_failed_segment
+    from wotlkbuddy.questing.geometry_firing_route import inspect_failed_segment
 
     class DetailedNative:
         def segment_detail(self,map_id,a,b):

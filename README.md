@@ -148,18 +148,18 @@ scheduling is pending.
 
 See [Capabilities and decision policy](docs/CAPABILITIES.md) for individual features, implementation status and source references.
 
-The new bandage and potion routines require further live validation. Game-object reward turn-ins are experimental and disabled by default. Live support currently targets Undead Mages; general scripted quests and unattended full-range leveling remain incomplete.
+The new bandage and potion routines require further live validation. Game-object reward turn-ins are experimental and disabled by default. Live support currently targets Mages and has been validated on an Undead Mage; Alliance characters are accepted but untested; general scripted quests and unattended full-range leveling remain incomplete.
 
 ### Recorded navigation corridors
 
-The bundled `horde/corridors/0/silverpine-safe-contour.xml` contains the operator-recorded Silverpine passage. Live quest-camp travel prefers its contiguous XYZ waypoints when both endpoints are within 25 yards of the passage, in either direction. Every leg must pass native mesh clearance and current static/live patrol exclusions; unrelated or rejected routes fall back to normal Detour planning. Recorded passages use close waypoint tracking without unverified shortcuts or local recovery replans. The recording is evidence of prior traversal, not a guarantee against mobile elites. Live validation is pending.
+The bundled `questing/corridors/0/silverpine-safe-contour.xml` contains the operator-recorded Silverpine passage. Live quest-camp travel prefers its contiguous XYZ waypoints when both endpoints are within 25 yards of the passage, in either direction. Every leg must pass native mesh clearance and current static/live patrol exclusions; unrelated or rejected routes fall back to normal Detour planning. Recorded passages use close waypoint tracking without unverified shortcuts or local recovery replans. The recording is evidence of prior traversal, not a guarantee against mobile elites. Live validation is pending.
 
 ## Supported environment
 
 - Windows for the live client. Python 3.11 or newer (3.12 recommended).
 - WoW 3.3.5a build 12340 with the included WotLKBuddyTelemetry addon.
-- A live Undead Mage. The current Horde progression workflow is validated only on that character. Class-independent combat pieces exist, but the orchestration is still Mage-specific.
-- External Horde XML questing profiles, compatible creature spawn data, an x86 Navigation.dll, and its matching mmaps for world navigation.
+- A live Mage of either faction. The faction comes from the character's race: profiles, flight paths and profile conditions follow it. Progression has been validated only on an Undead Mage; Alliance travel such as boats and the Deeprun Tram is not modelled yet. Class-independent combat pieces exist, but the orchestration is still Mage-specific.
+- External Horde or Alliance XML questing profiles, compatible creature spawn data, an x86 Navigation.dll, and its matching mmaps for world navigation.
 - A separate 32-bit Python install for the native navigation worker. The main controller can run on 64-bit Python.
 
 ## Installation
@@ -183,7 +183,7 @@ For native navigation, install the package in your 32-bit Python environment as 
 
 Obtain compatible assets separately:
 
-- [Questing-profiles](https://github.com/Likon69/Questing-profiles): Horde XML profiles.
+- [Questing-profiles](https://github.com/Likon69/Questing-profiles): Horde and Alliance XML profiles.
 - [CopilotBuddy](https://github.com/Likon69/CopilotBuddy): compatible creature spawn data and reference implementation.
 - An x86 Navigation.dll and its matching mmaps directory.
 
@@ -199,10 +199,10 @@ py -3.12 -m wotlkbuddy live-status --countdown 5
 
 Continuous progression runs a read-only data preflight before the countdown. It resolves the active spawn database and reports every required missing or malformed realm export, navigation dependency, and optional enhancement. Add `--check-data` to the command below (and omit `--enable-input`) to audit without interacting with WoW. See [startup data checks](docs/DATA_PREFLIGHT.md).
 
-Attended continuous Horde progression example (adjust the local paths):
+Attended continuous progression example (adjust the local paths):
 
 ```powershell
-py -3.12 -m wotlkbuddy horde-progress `
+py -3.12 -m wotlkbuddy run `
   --only continuous `
   --profiles-root "$HOME\Questing-profiles" `
   --nav-dll "$HOME\CopilotNav\Navigation.dll" `
@@ -218,7 +218,7 @@ py -3.12 -m wotlkbuddy horde-progress `
 
 Switch to WoW during the countdown. Verify the interaction binding and spell bar. Run supervised sessions; Escape or Ctrl+C stops the controller.
 
-Run `py -3.12 -m wotlkbuddy horde-progress --help` for the current options. The individual progression modes are quests, objectives, collect, objects, turnin, gear, train, vendor, and recover.
+Run `py -3.12 -m wotlkbuddy run --help` for the current options. The individual progression modes are quests, objectives, collect, objects, turnin, gear, train, vendor, and recover.
 
 ## Architecture
 
@@ -227,7 +227,7 @@ addons/WotLKBuddyTelemetry/   In-game Lua telemetry and HUD
 src/wotlkbuddy/
   cli.py                     Commands and progression orchestration
   combat/                    Combat runtime, spell/rotation components
-  horde/                     Questing, combat, recovery and NPC services
+  questing/                  Questing, combat, recovery and NPC services
   live/                      Telemetry capture, world state and movement
   navigation/                Native Detour adapter and 32-bit worker IPC
   profiles/                  XML profile parsers

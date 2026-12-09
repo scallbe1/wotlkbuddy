@@ -2,7 +2,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from wotlkbuddy.horde.merchant import MerchantUnavailable, verify_merchant_state
+from wotlkbuddy.questing.merchant import MerchantUnavailable, verify_merchant_state
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -41,7 +41,7 @@ def test_same_entry_different_guid_is_rejected():
 
 
 def test_slumber_sand_can_be_sold_but_quest_protection_wins():
-    from wotlkbuddy.horde.merchant import safe_sale_candidates
+    from wotlkbuddy.questing.merchant import safe_sale_candidates
     from wotlkbuddy.live.codec import MerchantItem
     sand=MerchantItem(0,1,3434,5,1,3,0,False,'VENDOR_JUNK')
     old_robe=MerchantItem(0,2,1234,1,1,10,0,False,'INVTYPE_ROBE')

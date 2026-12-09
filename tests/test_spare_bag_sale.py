@@ -1,7 +1,7 @@
 """A spare bag carried inside a bag is cargo, not equipment."""
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde.merchant import safe_sale_candidates
+from wotlkbuddy.questing.merchant import safe_sale_candidates
 from wotlkbuddy.live.codec import MerchantItem
 
 

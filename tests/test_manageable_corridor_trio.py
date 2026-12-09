@@ -2,7 +2,7 @@ from dataclasses import replace
 from types import SimpleNamespace as NS
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.encounter import Enemy,manageable_corridor_budget,survey_spatial_pull
+from wotlkbuddy.questing.encounter import Enemy,manageable_corridor_budget,survey_spatial_pull
 
 
 def scenario():
@@ -18,7 +18,7 @@ def scenario():
 
 
 def test_full_survey_accepts_weak_trio_when_no_isolated_window(monkeypatch):
-    from wotlkbuddy.horde import pull_windows
+    from wotlkbuddy.questing import pull_windows
     state,enemies=scenario()
     monkeypatch.setattr(pull_windows,'observe_isolated_pull',lambda state,*a,**kw:(state,None))
     where=NS(map_id=0,position=Vec3(0,0,0))
@@ -43,7 +43,7 @@ def test_full_survey_accepts_weak_trio_when_no_isolated_window(monkeypatch):
     {'classification':'unknown'},
 ])
 def test_trio_fast_path_does_not_override_danger_or_control_requirements(changes):
-    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=scenario()
     pack=(*enemies[:2],replace(enemies[2],**changes))
     assert approved_corridor_trio(state,pack[0],pack,(),NS(assessing_travel_corridor=True),
@@ -51,7 +51,7 @@ def test_trio_fast_path_does_not_override_danger_or_control_requirements(changes
 
 
 def test_low_resources_and_unknown_adds_do_not_authorize_group():
-    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=scenario()
     driver=NS(assessing_travel_corridor=True)
     assert approved_corridor_trio(state,enemies[0],enemies,(object(),),driver,(),lambda _:None) is None
@@ -74,7 +74,7 @@ def ancestor_scenario():
 
 
 def test_required_ancestor_trio_does_not_wait_for_perfect_isolation(monkeypatch):
-    from wotlkbuddy.horde import pull_windows
+    from wotlkbuddy.questing import pull_windows
     state,enemies=ancestor_scenario()
     def unexpected(*a,**kw):
         pytest.fail('Manageable quest trio should engage before patrol observation')
@@ -95,14 +95,14 @@ def test_required_ancestor_trio_does_not_wait_for_perfect_isolation(monkeypatch)
     {'entry':1538}, {'entry':999999}, {'health':400},
 ])
 def test_descriptor_trio_quest_budget_retains_combat_limits(changes):
-    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=ancestor_scenario()
     pack=(*enemies[:2],replace(enemies[2],**changes))
     assert approved_corridor_trio(state,pack[0],pack,(),NS(),(1534,),lambda _:None) is None
 
 
 def test_objective_trio_does_not_ignore_extra_enemies_or_low_resources():
-    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=ancestor_scenario()
     def approve(pack=enemies,unknown=()):
         return approved_corridor_trio(state,pack[0],pack,unknown,NS(),(1534,),lambda _:None)
@@ -114,7 +114,7 @@ def test_objective_trio_does_not_ignore_extra_enemies_or_low_resources():
 
 
 def test_larger_census_does_not_turn_distant_enemies_into_linked_pack():
-    from wotlkbuddy.horde.encounter import approved_corridor_trio
+    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=ancestor_scenario()
     where=NS(map_id=0,position=Vec3(0,0,0))
     distant=replace(enemies[2],guid='far',position=Vec3(-36,0,0))
@@ -128,7 +128,7 @@ def test_larger_census_does_not_turn_distant_enemies_into_linked_pack():
 
 @pytest.mark.parametrize('mana,count',[(491,2),(502,2),(563,3)])
 def test_crypt_ordinary_guard_acquisition_failure_does_not_block_movement(mana,count):
-    from wotlkbuddy.horde.threat_scan import weaker_corridor,acquire_travel_target
+    from wotlkbuddy.questing.threat_scan import weaker_corridor,acquire_travel_target
     state,enemies=ancestor_scenario()
     enemies=tuple(replace(e,classification='normal',level=9 if i==0 else 10,
                           health=176 if i==0 else 198) for i,e in enumerate(enemies[:count]))
@@ -164,7 +164,7 @@ def test_closer_acquisition_budget_does_not_relax_actual_pull_limits():
 @pytest.mark.parametrize('count',[2,3,4])
 @pytest.mark.parametrize('visible',[False,True])
 def test_weak_crypt_guards_at_bend_allow_pull_or_checked_advance(count,visible):
-    from wotlkbuddy.horde.threat_scan import weaker_corridor,corridor_pack_gate
+    from wotlkbuddy.questing.threat_scan import weaker_corridor,corridor_pack_gate
     state,enemies=ancestor_scenario()
     state.resources.mana=444
     pack=tuple(replace(enemies[i%3],guid=f'guard{i}',entry=1530 if i%2 else 1534,
@@ -193,7 +193,7 @@ def test_weak_crypt_guards_at_bend_allow_pull_or_checked_advance(count,visible):
     {'classification':'elite'}, {'level':None}, {'level':14}, {'entry':1538},
 ])
 def test_cave_gate_retains_actual_danger_rejection(change):
-    from wotlkbuddy.horde.threat_scan import weaker_corridor,corridor_pack_gate
+    from wotlkbuddy.questing.threat_scan import weaker_corridor,corridor_pack_gate
     from wotlkbuddy.live.control import LiveControlError
     state,enemies=ancestor_scenario()
     pack=(enemies[0],replace(enemies[1],**change))
@@ -209,7 +209,7 @@ def test_cave_gate_retains_actual_danger_rejection(change):
 
 @pytest.mark.parametrize('step,blocked_count',[(4,2),(6,2)])
 def test_logged_tomb_bend_recovers_here_and_preserves_forward_route(step,blocked_count):
-    from wotlkbuddy.horde.threat_scan import local_corridor_observation,weaker_corridor,corridor_pack
+    from wotlkbuddy.questing.threat_scan import local_corridor_observation,weaker_corridor,corridor_pack
     from unittest.mock import Mock
     state,enemies=ancestor_scenario()
     state.player.health=191
@@ -239,7 +239,7 @@ def test_logged_tomb_bend_recovers_here_and_preserves_forward_route(step,blocked
 
 
 def test_patrol_opens_firing_line_before_walking_round_corner():
-    from wotlkbuddy.horde.threat_scan import local_corridor_observation
+    from wotlkbuddy.questing.threat_scan import local_corridor_observation
     state,enemies=ancestor_scenario()
     where=NS(map_id=0,position=Vec3(0,0,0))
     guard=replace(enemies[0],position=Vec3(16,0,0))
@@ -270,7 +270,7 @@ def test_recently_bandaged_waits_for_live_aura_and_yields_to_aggro():
 
 
 def test_camera_probe_requires_exact_live_hover_before_click():
-    from wotlkbuddy.horde.awareness import hover_acquire_guard
+    from wotlkbuddy.questing.awareness import hover_acquire_guard
     from unittest.mock import Mock
     state,pack=ancestor_scenario()
     guard=pack[0]
@@ -310,7 +310,7 @@ def trivial_bonecaster_scenario():
 
 
 def test_trivial_corridor_casters_engage_without_patrol_wait(monkeypatch):
-    from wotlkbuddy.horde import pull_windows
+    from wotlkbuddy.questing import pull_windows
     state,pack=trivial_bonecaster_scenario()
     def unexpected(*a,**kw):
         pytest.fail('Trivial census must not enter patrol isolation loop')
@@ -327,7 +327,7 @@ def test_trivial_corridor_casters_engage_without_patrol_wait(monkeypatch):
 @pytest.mark.parametrize('changes',[{'classification':'elite'},{'level':12},
                                     {'level':None},{'health':500}])
 def test_trivial_corridor_budget_rejects_dangerous_add(changes):
-    from wotlkbuddy.horde.encounter import approved_trivial_corridor
+    from wotlkbuddy.questing.encounter import approved_trivial_corridor
     state,pack=trivial_bonecaster_scenario()
     pack=(*pack[:-1],replace(pack[-1],**changes))
     assert approved_trivial_corridor(state,pack[0],pack,(),
@@ -335,7 +335,7 @@ def test_trivial_corridor_budget_rejects_dangerous_add(changes):
 
 
 def test_trivial_corridor_budget_rejects_low_resources_unknowns_and_extra_adds():
-    from wotlkbuddy.horde.encounter import approved_trivial_corridor
+    from wotlkbuddy.questing.encounter import approved_trivial_corridor
     state,pack=trivial_bonecaster_scenario()
     def approve(enemies=pack,unknown=()):
         return approved_trivial_corridor(state,pack[0],enemies,unknown,
@@ -363,8 +363,8 @@ def weak_chain_scenario():
 
 
 def test_weak_chain_does_not_block_exact_corridor_pull(monkeypatch):
-    from wotlkbuddy.horde import pull_windows
-    from wotlkbuddy.horde.encounter import assess_encounter
+    from wotlkbuddy.questing import pull_windows
+    from wotlkbuddy.questing.encounter import assess_encounter
     state,enemies,where=weak_chain_scenario()
     baseline=assess_encounter(state.player,state.resources,where.position,enemies[0],enemies)
     assert not baseline.allowed and len(baseline.enemies)==7
@@ -380,7 +380,7 @@ def test_weak_chain_does_not_block_exact_corridor_pull(monkeypatch):
 
 
 def test_four_direct_weak_enemies_at_logged_mana_are_manageable():
-    from wotlkbuddy.horde.encounter import approved_direct_weak_corridor
+    from wotlkbuddy.questing.encounter import approved_direct_weak_corridor
     state,pack=trivial_bonecaster_scenario()
     pack=tuple(replace(e,classification='normal',level=7 if i%2==0 else 8,
                        health=(126,143,126,148)[i]) for i,e in enumerate(pack))
@@ -392,7 +392,7 @@ def test_four_direct_weak_enemies_at_logged_mana_are_manageable():
 
 
 def test_direct_weak_policy_preserves_danger_and_resource_limits():
-    from wotlkbuddy.horde.encounter import approved_direct_weak_corridor
+    from wotlkbuddy.questing.encounter import approved_direct_weak_corridor
     state,enemies,where=weak_chain_scenario()
     driver=NS(assessing_travel_corridor=True)
     def approve(pack=enemies,unknown=(),actor=driver):
@@ -409,7 +409,7 @@ def test_direct_weak_policy_preserves_danger_and_resource_limits():
 
 
 def test_wailing_ancestor_corridor_uses_direct_budget_before_patrol_wait(monkeypatch):
-    from wotlkbuddy.horde import pull_windows
+    from wotlkbuddy.questing import pull_windows
     state,pack=ancestor_scenario()
     chosen=replace(pack[0],level=9,health=176,position=Vec3(24.4,0,0))
     state.combat_target.level=9
@@ -434,8 +434,8 @@ def test_wailing_ancestor_corridor_uses_direct_budget_before_patrol_wait(monkeyp
 
 @pytest.mark.parametrize('mana',[502,534,577,592,606])
 def test_rejected_weak_pair_restores_resources_and_reassesses_in_place(mana):
-    from wotlkbuddy.horde.encounter import PullPlan
-    from wotlkbuddy.horde.threat_scan import recover_rejected_corridor
+    from wotlkbuddy.questing.encounter import PullPlan
+    from wotlkbuddy.questing.threat_scan import recover_rejected_corridor
     from unittest.mock import Mock
     state,pack=ancestor_scenario()
     pair=tuple(replace(e,classification='normal',level=10 if i else 9)
@@ -457,8 +457,8 @@ def test_rejected_weak_pair_restores_resources_and_reassesses_in_place(mana):
 
 
 def test_recovery_never_reassesses_during_new_aggro():
-    from wotlkbuddy.horde.encounter import PullPlan
-    from wotlkbuddy.horde.threat_scan import recover_rejected_corridor
+    from wotlkbuddy.questing.encounter import PullPlan
+    from wotlkbuddy.questing.threat_scan import recover_rejected_corridor
     from unittest.mock import Mock
     state,pack=ancestor_scenario()
     state.resources.mana=500
@@ -485,7 +485,7 @@ def logged_bend_scenario():
 
 
 def test_crypt_bend_observe_then_advance_without_geographic_rejection():
-    from wotlkbuddy.horde.threat_scan import corridor_advance_allowed,corridor_pack_gate
+    from wotlkbuddy.questing.threat_scan import corridor_advance_allowed,corridor_pack_gate
     state,enemies=logged_bend_scenario()
     origin=Vec3(0,0,0)
     path=(Vec3(4,0,0),)
@@ -502,7 +502,7 @@ def test_crypt_bend_observe_then_advance_without_geographic_rejection():
 
 
 def test_bend_step_is_not_permission_to_walk_into_strong_or_crowded_threats():
-    from wotlkbuddy.horde.threat_scan import weak_bend_step
+    from wotlkbuddy.questing.threat_scan import weak_bend_step
     state,enemies=logged_bend_scenario()
     origin=Vec3(0,0,0)
     driver=NS(active_quest_entries=(1658,))
@@ -521,7 +521,7 @@ def test_bend_step_is_not_permission_to_walk_into_strong_or_crowded_threats():
 
 
 def test_camera_pitch_finds_guard_without_character_steering():
-    from wotlkbuddy.horde.awareness import hover_acquire_guard
+    from wotlkbuddy.questing.awareness import hover_acquire_guard
     from unittest.mock import Mock
     state,pack=ancestor_scenario()
     guard=pack[0]

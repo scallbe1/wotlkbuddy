@@ -2,13 +2,13 @@
 from types import SimpleNamespace as NS
 import pytest
 
-from wotlkbuddy.horde.profile import load_horde_profile, native_profiles_root
-from wotlkbuddy.horde.quest_vendor import buy_thread_at_vendor, thread_vendor
+from wotlkbuddy.questing.profile import load_questing_profile, native_profiles_root
+from wotlkbuddy.questing.quest_vendor import buy_thread_at_vendor, thread_vendor
 from wotlkbuddy.live.control import LiveControlError
 
 
 def test_native_thread_is_vendor_sourced_and_first_in_quest_order():
-    p=load_horde_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
+    p=load_questing_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
     objective=NS(quest_id=375,item_id=2320,required_count=1)
     v=thread_vendor(p,objective)
     assert v.entry==2118 and v.name=='Abigail Shiel'

@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
-from wotlkbuddy.horde import session_inventory
+from wotlkbuddy.questing import session_inventory
 
 
 def test_explicit_vendor_sale_even_with_spare_bag_slots(monkeypatch):

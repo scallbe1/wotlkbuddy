@@ -1,5 +1,5 @@
 from types import SimpleNamespace as NS
-from wotlkbuddy.horde.journal_deferrals import audit_deferrals
+from wotlkbuddy.questing.journal_deferrals import audit_deferrals
 
 def test_delivery_deferrals_are_global_and_expire():
     q=NS(quest_id=7,title='Old zone quest',complete=True)

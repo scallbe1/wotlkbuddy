@@ -2,9 +2,9 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.hunt_height_staging import alternate_floor_points,recover_height_staging
-from wotlkbuddy.horde.hunt_retry import HuntRouteState,select_spawn_goal
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.hunt_height_staging import alternate_floor_points,recover_height_staging
+from wotlkbuddy.questing.hunt_retry import HuntRouteState,select_spawn_goal
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -45,7 +45,7 @@ def test_exhausted_height_search_is_retryable_not_fatal():
 
 @pytest.mark.parametrize('height_delta',[24.,7.7])
 def test_connected_floor_approach_precedes_encounter_assessment(height_delta):
-    from wotlkbuddy.horde.hunt_engagement import prepare_engagement
+    from wotlkbuddy.questing.hunt_engagement import prepare_engagement
     origin=Vec3(0,0,84)
     target=Vec3(36,0,84-height_delta)
     path=[origin,Vec3(8,0,84-height_delta/6),Vec3(16,0,84-height_delta/2),target]
@@ -70,7 +70,7 @@ def test_connected_floor_approach_precedes_encounter_assessment(height_delta):
 
 
 def test_floor_prefix_rejects_incomplete_or_disconnected_routes():
-    from wotlkbuddy.horde.hunt_height_staging import lower_floor_approach_prefix
+    from wotlkbuddy.questing.hunt_height_staging import lower_floor_approach_prefix
     origin=Vec3(0,0,84)
     target=Vec3(24,0,60)
     where=NS(position=origin,map_id=0)
@@ -79,7 +79,7 @@ def test_floor_prefix_rejects_incomplete_or_disconnected_routes():
 
 
 def test_same_floor_wall_detour_clears_guards_before_boss_assessment():
-    from wotlkbuddy.horde.hunt_engagement import prepare_engagement
+    from wotlkbuddy.questing.hunt_engagement import prepare_engagement
     origin=Vec3(0,0,67)
     target=Vec3(18,0,63)
     # A chamber wall separates nearby XY coordinates; the real path turns
@@ -107,7 +107,7 @@ def test_same_floor_wall_detour_clears_guards_before_boss_assessment():
 
 
 def test_open_near_floor_approach_does_not_force_navigation():
-    from wotlkbuddy.horde.hunt_height_staging import lower_floor_approach_prefix
+    from wotlkbuddy.questing.hunt_height_staging import lower_floor_approach_prefix
     origin=Vec3(0,0,67)
     target=Vec3(18,0,63)
     where=NS(position=origin,map_id=0)
@@ -116,7 +116,7 @@ def test_open_near_floor_approach_does_not_force_navigation():
 
 
 def test_stalled_entrance_offer_reaches_normal_encounter_assessment(monkeypatch):
-    from wotlkbuddy.horde import hunt_engagement
+    from wotlkbuddy.questing import hunt_engagement
     origin=Vec3(0,0,64.24)
     target=Vec3(30.66,0,59.04)
     where=NS(position=origin,z=origin.z,map_id=0)

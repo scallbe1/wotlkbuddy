@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from wotlkbuddy.horde.quest_relations import QuestRelation, QuestRelations, load_quest_relations
-from wotlkbuddy.horde.quest_requirements import load_quest_requirements
-from wotlkbuddy.horde.reference_cli import register_reference_command
-from wotlkbuddy.horde.script_reference import ScriptCatalog, load_script_reference
+from wotlkbuddy.questing.quest_relations import QuestRelation, QuestRelations, load_quest_relations
+from wotlkbuddy.questing.quest_requirements import load_quest_requirements
+from wotlkbuddy.questing.reference_cli import register_reference_command
+from wotlkbuddy.questing.script_reference import ScriptCatalog, load_script_reference
 
 
 def row(entry, source=0, ident=0, link=0, event=19, quest=999, action=2, arg=14):
@@ -79,7 +79,7 @@ def test_full_primary_key_retained_and_local_replacement_validated(tmp_path):
 
 
 def test_cli_script_diagnostics_and_active_audit(capsys):
-    from wotlkbuddy.horde.reference_audit import print_script_hints
+    from wotlkbuddy.questing.reference_audit import print_script_hints
     parser = argparse.ArgumentParser()
     register_reference_command(parser.add_subparsers(required=True))
     args = parser.parse_args(['quest-reference', '--quest-id', '590', '--scripts'])

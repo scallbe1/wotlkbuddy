@@ -2,8 +2,8 @@ from dataclasses import replace
 from types import SimpleNamespace as NS
 from argparse import Namespace
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.quest_priority import quest_ranker
-from wotlkbuddy.horde.session_objectives import select_objective
+from wotlkbuddy.questing.quest_priority import quest_ranker
+from wotlkbuddy.questing.session_objectives import select_objective
 from test_active_objectives_v025 import active,profile
 from test_postquest_v021 import snap
 
@@ -45,8 +45,8 @@ def test_progress_then_hotspot_then_profile_order_break_level_ties():
 
 def test_route_failure_temporarily_demotes_lower_level_quest():
     import pytest
-    from wotlkbuddy.horde.quest_priority import defer_blocked_quest,rank_with_deferrals
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.quest_priority import defer_blocked_quest,rank_with_deferrals
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     a=replace(active(3901,'Rattling the Rattlecages'),level=4)
     b=replace(active(5001,'Later kill quest'),level=10)
     state=snap(quests=(a,b))
@@ -62,7 +62,7 @@ def test_route_failure_temporarily_demotes_lower_level_quest():
 
 def test_deferral_is_cleared_by_progress_and_does_not_mask_telemetry_failure():
     import pytest
-    from wotlkbuddy.horde.quest_priority import active_deferrals,defer_blocked_quest
+    from wotlkbuddy.questing.quest_priority import active_deferrals,defer_blocked_quest
     from wotlkbuddy.live.control import LiveControlError
     a=active(3901,'Rattling the Rattlecages')
     state=snap(quests=(a,))
@@ -78,8 +78,8 @@ def test_deferral_is_cleared_by_progress_and_does_not_mask_telemetry_failure():
 
 def test_capability_deferral_lasts_longer_and_reopens_after_new_verified_spell():
     import pytest
-    from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter
-    from wotlkbuddy.horde.quest_priority import active_deferrals,defer_blocked_quest
+    from wotlkbuddy.questing.encounter_readiness import CapabilityBlockedEncounter
+    from wotlkbuddy.questing.quest_priority import active_deferrals,defer_blocked_quest
     q=NS(quest_id=77,complete=False,objectives=())
     state=NS(player=NS(guid='p',level=5),quests=(q,),action_spells=())
     memory={}
@@ -93,8 +93,8 @@ def test_capability_deferral_lasts_longer_and_reopens_after_new_verified_spell()
 
 def test_general_deferral_wakes_on_restored_resources_but_not_unrelated_kills():
     import pytest
-    from wotlkbuddy.horde.quest_priority import active_deferrals,defer_blocked_quest
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.quest_priority import active_deferrals,defer_blocked_quest
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     state=NS(player=NS(guid='p',level=10,health=90,max_health=177),
         resources=NS(mana=150,max_mana=486),quests=(NS(quest_id=77,complete=False,objectives=()),),
         action_spells=(),recent_kills=())
@@ -111,8 +111,8 @@ def test_general_deferral_wakes_on_restored_resources_but_not_unrelated_kills():
 
 def test_capability_deferral_wakes_on_exact_blocker_death_or_movement():
     import pytest
-    from wotlkbuddy.horde.encounter_readiness import CapabilityBlockedEncounter
-    from wotlkbuddy.horde.quest_priority import active_deferrals,defer_blocked_quest
+    from wotlkbuddy.questing.encounter_readiness import CapabilityBlockedEncounter
+    from wotlkbuddy.questing.quest_priority import active_deferrals,defer_blocked_quest
     state=NS(player=NS(guid='p',level=10),quests=(NS(quest_id=77,complete=False,objectives=()),),
         action_spells=(),recent_kills=((1,'escort','old kill'),))
     p=Vec3(10,0,0)
@@ -160,22 +160,22 @@ def test_actual_local_objective_beats_remote_progress_and_loaded_profile():
 
 
 def test_short_local_deferral_does_not_trigger_long_trip():
-    from wotlkbuddy.horde.quest_priority import remember_quest_deferral,rank_with_deferrals
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.quest_priority import remember_quest_deferral,rank_with_deferrals
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     base,state,where=geographic_fixture()
     rank=quest_ranker(base,state,where)
     candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
     memory={}
     remember_quest_deferral(state,3901,memory,EncounterRouteUnavailable('blocked'),now=lambda:100.)
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==3901
-    from wotlkbuddy.horde.elite_evacuation import EliteEvacuation
+    from wotlkbuddy.questing.elite_evacuation import EliteEvacuation
     remember_quest_deferral(state,3901,memory,EliteEvacuation('elite'),now=lambda:100.)
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:601.)).quest_id==5001
 
 
 def test_nearby_transient_pull_cooldown_keeps_current_quest():
-    from wotlkbuddy.horde.quest_priority import remember_quest_deferral,rank_with_deferrals,active_deferrals
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.quest_priority import remember_quest_deferral,rank_with_deferrals,active_deferrals
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     base,state,where=geographic_fixture()
     rank=quest_ranker(base,state,where)
     candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
@@ -190,9 +190,9 @@ def test_nearby_transient_pull_cooldown_keeps_current_quest():
 def test_nearby_ordinary_cooldown_stays_local_and_reopens_after_bounded_observation():
     from unittest.mock import Mock
     from time import monotonic
-    from wotlkbuddy.horde.quest_priority import remember_quest_deferral
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
-    from wotlkbuddy.horde.session_objectives import wait_for_deferred_objective
+    from wotlkbuddy.questing.quest_priority import remember_quest_deferral
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.session_objectives import wait_for_deferred_objective
     base,state,where=geographic_fixture()
     memory={}
     args=Namespace(only='objectives',_quest_deferrals=memory,_session_identity={'guid':state.player.guid})
@@ -211,7 +211,7 @@ def test_nearby_ordinary_cooldown_stays_local_and_reopens_after_bounded_observat
 
 
 def test_delayed_consumable_deferral_reopens_on_live_resource_recovery():
-    from wotlkbuddy.horde.quest_priority import remember_quest_deferral,active_deferrals
+    from wotlkbuddy.questing.quest_priority import remember_quest_deferral,active_deferrals
     from wotlkbuddy.live.control import SupplyInterrupted
     state=NS(player=NS(guid='p',level=15,health=247,max_health=252),
         resources=NS(mana=634,max_mana=786),quests=(NS(quest_id=408,complete=False,objectives=()),),
@@ -238,8 +238,8 @@ def test_decision_trace_explains_winner_and_remote_alternative():
 
 
 def test_decision_trace_reflects_death_backoff_and_deferral_keys():
-    from wotlkbuddy.horde.quest_decision_trace import QuestDecisionTrace
-    from wotlkbuddy.horde.quest_priority import quest_ranker
+    from wotlkbuddy.questing.quest_decision_trace import QuestDecisionTrace
+    from wotlkbuddy.questing.quest_priority import quest_ranker
     base,state,where=geographic_fixture()
     candidates=[NS(quest_id=3901,profile_step=3,title='Near'),
                 NS(quest_id=5001,profile_step=4,title='Far')]

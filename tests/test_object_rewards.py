@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde.object_rewards import matching_panel,enabled,dispatch_object_delivery
+from wotlkbuddy.questing.object_rewards import matching_panel,enabled,dispatch_object_delivery
 
 
 def test_object_panel_requires_positive_exact_identity():
@@ -42,7 +42,7 @@ class Catalog:
 
 
 def test_a_quest_the_object_resolves_is_an_objective_run_not_a_delivery():
-    from wotlkbuddy.horde.object_rewards import receiver_completes_objective as offers
+    from wotlkbuddy.questing.object_rewards import receiver_completes_objective as offers
     # Realm shape of quest 477 at the Dalaran Crate: no counters, object receiver.
     records = {
         477: catalog_node(477, objective_kinds='no_numeric_objective',
@@ -79,7 +79,7 @@ class Driver:
 
 
 def guard_reason(state, *, complete_flag, driver=None, step=None):
-    from wotlkbuddy.horde.object_rewards import receiver_block_reason
+    from wotlkbuddy.questing.object_rewards import receiver_block_reason
     return receiver_block_reason(
         state, quest_id=477, step=step or NS(name='Border Crossings'), owner='owner',
         driver=driver or Driver(), completes_on_delivery=complete_flag)
@@ -117,8 +117,8 @@ CATALOG = '''<?xml version='1.0' encoding='utf-8'?>
 
 
 def test_the_dispatch_tells_the_visit_that_the_object_completes_it(tmp_path, monkeypatch):
-    from wotlkbuddy.horde import object_rewards
-    from wotlkbuddy.horde.profile import OrderStep
+    from wotlkbuddy.questing import object_rewards
+    from wotlkbuddy.questing.profile import OrderStep
     catalog = tmp_path / 'QuestCatalog.realm.xml'
     catalog.write_text(CATALOG, encoding='utf-8')
     seen = {}

@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.hunt_loot import (
+from wotlkbuddy.questing.hunt_loot import (
     LootStats, verified_corpse, open_and_confirm_loot, take_loot_slots)
 
 

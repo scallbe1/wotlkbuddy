@@ -4,10 +4,10 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.camp_access import (
+from wotlkbuddy.questing.camp_access import (
     reachable_prefix, access_stage, plan_camp_access)
-from wotlkbuddy.horde.hunt_retry import HuntRouteState, run_spawn_route
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.hunt_retry import HuntRouteState, run_spawn_route
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -32,7 +32,7 @@ def test_standoff_retains_actual_path_floor_and_does_not_enter_camp():
 
 
 def test_alternate_route_uses_live_projected_relay_not_spawn_height(monkeypatch):
-    from wotlkbuddy.horde import camp_access
+    from wotlkbuddy.questing import camp_access
     origin=Vec3(0,0,0)
     center=Vec3(150,0,30)
     relay=Vec3(70,30,10)
@@ -57,7 +57,7 @@ def test_camp_access_observation_failure_not_swallowed():
 
 
 def test_actual_spawn_route_recovers_before_excluding_required_spawn(monkeypatch):
-    from wotlkbuddy.horde import camp_access
+    from wotlkbuddy.questing import camp_access
     origin=Vec3(0,0,0)
     relay=Vec3(60,20,4)
     goal=Spawn(777,0,150,0,30)

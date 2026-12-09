@@ -65,7 +65,7 @@ Reinstall **both Python and WoW addon** and use `/reload` in-game:
 
 Then:
 
-    py -3.12 -m wotlkbuddy horde-progress `
+    py -3.12 -m wotlkbuddy run `
       --only objectives `
       --profiles-root "$HOME\Questing-profiles" `
       --nav-dll "$HOME\CopilotNav\Navigation.dll" `

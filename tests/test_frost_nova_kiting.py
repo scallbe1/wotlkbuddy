@@ -198,7 +198,7 @@ def test_linked_nova_still_refuses_a_pack_outside_the_root_radius():
 
 
 def test_retreat_requires_increasing_separation_from_nearby_hostiles():
-    from wotlkbuddy.horde.threat_scan import safe_departure
+    from wotlkbuddy.questing.threat_scan import safe_departure
     driver=NS(hunt_travel_kind='retreat')
     origin=Vec3(0,0,0)
     enemies=(NS(position=Vec3(4,0,0)),NS(position=Vec3(5,1,0)))

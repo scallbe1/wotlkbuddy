@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.structured_approach import mesh_approaches, plan_approach
+from wotlkbuddy.questing.structured_approach import mesh_approaches, plan_approach
 
 
 class TowerMesh:
@@ -25,7 +25,7 @@ def test_firing_stage_follows_entrance_instead_of_wall():
     # Its walkable firing corridor includes y=20, unlike the old
     # mock that arbitrarily rejected any ray starting below y=25.
     assert all(p.x==50 and p.y>0 for _,p in options)
-    from wotlkbuddy.horde.ranged_pull import firing_geometry_hint
+    from wotlkbuddy.questing.ranged_pull import firing_geometry_hint
     assert not firing_geometry_hint(TowerMesh(),0,Vec3(25,0,0),goal.position)
     assert all(p.distance_to(goal.position)>=19 for _,p in options)
 
@@ -68,7 +68,7 @@ def test_blocked_firing_geometry_allows_safe_entrance_prefix():
 
 
 def test_geometry_hint_uses_only_short_native_rays():
-    from wotlkbuddy.horde.ranged_pull import firing_geometry_hint
+    from wotlkbuddy.questing.ranged_pull import firing_geometry_hint
     calls=[]
     class NativeContract:
         def find_path(self,map_id,start,end):
@@ -83,7 +83,7 @@ def test_geometry_hint_uses_only_short_native_rays():
 
 
 def test_geometry_hint_rejects_bend_and_obstructed_segment():
-    from wotlkbuddy.horde.ranged_pull import firing_geometry_hint
+    from wotlkbuddy.questing.ranged_pull import firing_geometry_hint
     start,end=Vec3(0,0,0),Vec3(30,0,0)
     class Bend:
         def find_path(self,map_id,start,end):
@@ -100,7 +100,7 @@ def test_geometry_hint_rejects_bend_and_obstructed_segment():
 
 
 def test_blocked_caster_cannot_be_treated_as_clear_travel_corridor(monkeypatch):
-    from wotlkbuddy.horde.threat_scan import blocked_caster_hazards
+    from wotlkbuddy.questing.threat_scan import blocked_caster_hazards
     from wotlkbuddy.combat import mob_roles
     monkeypatch.setattr(mob_roles,'is_caster',lambda entry:entry==10)
     monkeypatch.setattr(mob_roles,'detection_yards',lambda entry:18.)
@@ -116,7 +116,7 @@ def test_blocked_caster_cannot_be_treated_as_clear_travel_corridor(monkeypatch):
 
 
 def test_caster_pair_requires_common_firing_range_and_retreat_runway(monkeypatch):
-    from wotlkbuddy.horde.structured_approach import linked_firing_stages
+    from wotlkbuddy.questing.structured_approach import linked_firing_stages
     from wotlkbuddy.combat import mob_roles
     monkeypatch.setattr(mob_roles,'is_caster',lambda entry:entry==20)
     class Open:
@@ -142,7 +142,7 @@ def test_caster_pair_requires_common_firing_range_and_retreat_runway(monkeypatch
 
 
 def test_identical_template_spawns_are_still_distinct_linked_enemies():
-    from wotlkbuddy.horde.structured_approach import linked_neighbors
+    from wotlkbuddy.questing.structured_approach import linked_neighbors
     primary=NS(entry=20,guid='first',position=Vec3(60,0,0))
     escort=NS(entry=20,guid='second',position=Vec3(62,0,0))
     assert linked_neighbors(primary,primary.position,[primary,escort])==(escort,)

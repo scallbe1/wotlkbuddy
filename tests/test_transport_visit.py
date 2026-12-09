@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.npc_visit import verified_npc_route
-from wotlkbuddy.horde.transport_visit import staging_pulse, walk_with_elevator
+from wotlkbuddy.questing.npc_visit import verified_npc_route
+from wotlkbuddy.questing.transport_visit import staging_pulse, walk_with_elevator
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.transport_plan import APPROACHES, elevator_source
 
@@ -112,8 +112,8 @@ def test_observed_alternate_shaft_redirects_to_verified_elevator(reverse):
 
 
 def test_alternate_shaft_is_not_walked_and_quest_delivery_resumes(monkeypatch):
-    from wotlkbuddy.horde import transport_visit
-    from wotlkbuddy.horde.return_turnin import return_and_turnin
+    from wotlkbuddy.questing import transport_visit
+    from wotlkbuddy.questing.return_turnin import return_and_turnin
     from test_horde_return_turnin_v020 import profile,snapshot,FakeDriver,FakeDb
 
     start=Vec3(1555.60,240.71,55.36)
@@ -198,7 +198,7 @@ def test_other_vertical_edges_in_discarded_route_do_not_hide_known_shaft():
 
 @pytest.mark.parametrize('floor', ['upper', 'lower'])
 def test_staged_ride_uses_same_coordinate_controller_without_camera(monkeypatch, floor):
-    from wotlkbuddy.horde.transport_visit import _run_staged_ride
+    from wotlkbuddy.questing.transport_visit import _run_staged_ride
     from wotlkbuddy.live import transport_board, transport_descent
 
     def forbidden(*args, **kwargs):
@@ -246,7 +246,7 @@ def test_upper_staging_keeps_existing_precision():
 
 
 def test_long_delivery_continues_in_bounded_segments_after_ascent():
-    from wotlkbuddy.horde.return_turnin import DELIVERY_LEG_YARDS
+    from wotlkbuddy.questing.return_turnin import DELIVERY_LEG_YARDS
 
     start, _ = APPROACHES['lower']
     exit_point = Vec3(1596.305, 280.635, 55.242)
@@ -288,7 +288,7 @@ def test_long_delivery_continues_in_bounded_segments_after_ascent():
 
 
 def test_long_delivery_approach_is_segmented_before_boarding():
-    from wotlkbuddy.horde.return_turnin import DELIVERY_LEG_YARDS
+    from wotlkbuddy.questing.return_turnin import DELIVERY_LEG_YARDS
     target,_=APPROACHES['upper']
     start=Vec3(target.x+2000,target.y,target.z)
     landing=Vec3(1596.15,305.2,-41.424)
@@ -322,5 +322,5 @@ def test_long_delivery_approach_is_segmented_before_boarding():
 
 
 def test_bounded_distance_failure_is_recoverable():
-    from wotlkbuddy.horde.hunt_routes import recoverable_hunt_failure
+    from wotlkbuddy.questing.hunt_routes import recoverable_hunt_failure
     assert recoverable_hunt_failure(LiveControlError('Navmesh path distance outside bounded travel limits'))

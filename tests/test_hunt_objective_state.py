@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.hunt_objective_state import HuntObjectiveState
+from wotlkbuddy.questing.hunt_objective_state import HuntObjectiveState
 from wotlkbuddy.live.control import LiveControlError
 
 

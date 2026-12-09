@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.aggro_recovery import (
+from wotlkbuddy.questing.aggro_recovery import (
     NpcInteractionInterrupted, guard_interaction_aggro, recoverable_aggro_error)
-from wotlkbuddy.horde.quest_offers import accept_npc_offers
+from wotlkbuddy.questing.quest_offers import accept_npc_offers
 from wotlkbuddy.live.control import LiveControlError
 
 

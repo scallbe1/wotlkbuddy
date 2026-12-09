@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.quest_batching import active_delivery_deferrals, deliver_with_deferral
-from wotlkbuddy.horde.session_objectives import wait_for_deferred_objective
-from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.questing.quest_batching import active_delivery_deferrals, deliver_with_deferral
+from wotlkbuddy.questing.session_objectives import wait_for_deferred_objective
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
 
 

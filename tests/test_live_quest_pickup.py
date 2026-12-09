@@ -2,13 +2,13 @@
 import unittest
 from unittest.mock import patch
 
-from wotlkbuddy.horde.interaction import (KeyboardQuestInput)
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep
+from wotlkbuddy.questing.interaction import (KeyboardQuestInput)
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
 from wotlkbuddy.live.codec import (ClientTelemetry, PlayerRecord, PlayerResources,
                                   QuestDialog, QuestRecord, TelemetryError, parse_payload)
 
 
-PROFILE = HordeProfile(
+PROFILE = QuestingProfile(
     'Tirisfal Undead', 'Tirisfal.xml', (), (),
     (OrderStep('runto', world_position=None, conditions=('Me.MapId != 0',)),
      OrderStep('pickup', quest_id=363, name='Rude Awakening', entry=1568,
@@ -94,7 +94,7 @@ class QuestPickupTests(unittest.TestCase):
         d = object.__new__(KeyboardQuestInput)
         d.keyboard = Key()
         d.interact_key = 'f'
-        with patch('wotlkbuddy.horde.interaction.real_sleep', lambda _: None):
+        with patch('wotlkbuddy.questing.interaction.real_sleep', lambda _: None):
             d.chat('/run AcceptQuest()')
             d.interact()
         self.assertEqual(len([a for a,b in d.keyboard.calls if a == 'down']),

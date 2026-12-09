@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde import first_aid, knowledge_audit, training_goals
+from wotlkbuddy.questing import first_aid, knowledge_audit, training_goals
 
 
 def scene(level, hotbar):

@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 from wotlkbuddy.combat.crowd_control import CONTROL_RULES, control_action, control_worthy
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.resurrection_site import acceptable_site, watch_reclaim_window
+from wotlkbuddy.questing.resurrection_site import acceptable_site, watch_reclaim_window
 
 
 def test_only_a_full_health_enemy_may_be_sheeped():
@@ -51,7 +51,7 @@ def test_reclaim_watch_never_accepts_one_attacker():
 
 
 def test_fallback_allows_one_distant_attacker_only_with_escape():
-    from wotlkbuddy.horde.resurrection_site import reclaim_escape_path, reclaim_window_ok
+    from wotlkbuddy.questing.resurrection_site import reclaim_escape_path, reclaim_window_ok
     site=Vec3(30,0,0)
     distant=Vec3(50,0,0)
     nav=NS(find_path=lambda _,a,b:(a,b),nearest_point=lambda _,p:p)
@@ -64,13 +64,13 @@ def test_fallback_allows_one_distant_attacker_only_with_escape():
 
 
 def test_fallback_without_reachable_exit_is_refused():
-    from wotlkbuddy.horde.resurrection_site import reclaim_escape_path
+    from wotlkbuddy.questing.resurrection_site import reclaim_escape_path
     nav=NS(find_path=lambda *_:(),nearest_point=lambda *_:None)
     assert reclaim_escape_path(nav,0,Vec3(30,0,0),(Vec3(50,0,0),)) is None
 
 
 def test_fallback_watch_requires_eight_stable_observations():
-    from wotlkbuddy.horde.resurrection_site import watch_reclaim_window
+    from wotlkbuddy.questing.resurrection_site import watch_reclaim_window
     corpse=Vec3(0,0,0)
     site=Vec3(30,0,0)
     state=NS(player=NS(dead=True),death_state=NS(ghost=True,retrieve_ready=True))

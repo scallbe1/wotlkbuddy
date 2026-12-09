@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from wotlkbuddy.horde.gear import _stats_human, equip_mage_upgrades
+from wotlkbuddy.questing.gear import _stats_human, equip_mage_upgrades
 from wotlkbuddy.live.codec import (
     ClientTelemetry, EquippedArmor, PlayerRecord, PlayerResources, QuestDialog,
     TelemetryError, parse_payload,

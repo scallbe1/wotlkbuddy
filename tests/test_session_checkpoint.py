@@ -4,9 +4,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.entrance_model import EntranceMemory
-from wotlkbuddy.horde.hunt_terrain import HuntTerrain
-from wotlkbuddy.horde.session_checkpoint import (
+from wotlkbuddy.questing.entrance_model import EntranceMemory
+from wotlkbuddy.questing.hunt_terrain import HuntTerrain
+from wotlkbuddy.questing.session_checkpoint import (
     checkpoint_path, snapshot, write_checkpoint, read_checkpoint, restore, read_point)
 
 
@@ -59,7 +59,7 @@ def test_invalid_checkpoint_coordinates_are_rejected(point):
 def test_recorded_body_floor_survives_restart_and_matches_live_marker(tmp_path):
     from dataclasses import replace
     from test_lua_corpse_position import setup_marker
-    from wotlkbuddy.horde.session_checkpoint import (
+    from wotlkbuddy.questing.session_checkpoint import (
         remember_death_checkpoint,restore_death_checkpoint,clear_death_checkpoint)
     ghost,where,body=setup_marker()
     dead=replace(ghost,death_state=replace(ghost.death_state,ghost=False))

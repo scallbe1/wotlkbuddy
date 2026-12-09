@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.combat.encounter_reserve import EncounterReserve,record_completed,reserve_for
-from wotlkbuddy.horde.hunt_terrain import attach_hunt_memory
+from wotlkbuddy.questing.hunt_terrain import attach_hunt_memory
 
 
 def test_multi_enemy_reserve_increases_and_only_eases_after_two_solo_fights():

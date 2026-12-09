@@ -1,7 +1,7 @@
 import pytest
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde import first_aid, recovery_rest
+from wotlkbuddy.questing import first_aid, recovery_rest
 
 
 def state():

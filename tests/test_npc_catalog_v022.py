@@ -6,14 +6,14 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import (
-    HordeProfile, OrderStep, VendorSpec, load_horde_vendor_catalog,
-    load_horde_profile,
+from wotlkbuddy.questing.profile import (
+    QuestingProfile, OrderStep, VendorSpec, load_vendor_catalog,
+    load_questing_profile,
 )
-from wotlkbuddy.horde.npc_catalog import (
+from wotlkbuddy.questing.npc_catalog import (
     nearby_profile_quest_givers, nearby_service_npcs,
 )
-from wotlkbuddy.horde.worlddata import Spawn
+from wotlkbuddy.questing.worlddata import Spawn
 from wotlkbuddy.live.codec import QuestRecord
 from test_postquest_v021 import snap
 
@@ -22,7 +22,7 @@ ORIGIN = Vec3(100, 200, 30)
 
 
 def make_profile(steps=(), vendors=()):
-    return HordeProfile('Arbitrary Horde Starter', 'test.xml', (),
+    return QuestingProfile('Arbitrary Horde Starter', 'test.xml', (),
                         tuple(vendors), tuple(steps), .2, 2, ())
 
 
@@ -114,7 +114,7 @@ class SourceDrivenNpcTests(unittest.TestCase):
             profile=profile,spawns=db,origin=ORIGIN,map_id=0,role='train')
         self.assertEqual([(x.name,x.entry) for x in trainers],
                          [('Mage Instructor',22)])
-        self.assertEqual(trainers[0].source,'selected Horde profile')
+        self.assertEqual(trainers[0].source,'selected profile')
         merchants=nearby_service_npcs(
             profile=profile,spawns=db,origin=ORIGIN,map_id=0,role='merchant')
         self.assertEqual([(x.name,x.entry) for x in merchants],
@@ -141,7 +141,7 @@ class SourceDrivenNpcTests(unittest.TestCase):
                 '<Vendor Name="Local Repairer" Entry="43" Type="Repair" '
                 'X="107" Y="200" Z="30" />'
                 '</Vendors></HBProfile>',encoding='utf8')
-            catalog=load_horde_vendor_catalog(root)
+            catalog=load_vendor_catalog(root)
             self.assertEqual({s.entry for s in catalog},{42,43})
             db=Db({42:(ORIGIN,),43:(Vec3(107,200,30),)})
             p=make_profile()
@@ -150,7 +150,7 @@ class SourceDrivenNpcTests(unittest.TestCase):
                 role='train',profiles_root=str(root))
             self.assertEqual(trainers[0].name,'Local Mage Mentor')
             self.assertEqual(trainers[0].source,
-                             'local Horde XML vendor catalog')
+                             'local profile XML vendor catalog')
             merchants=nearby_service_npcs(
                 profile=p,spawns=db,origin=ORIGIN,map_id=0,
                 role='merchant',profiles_root=str(root))
@@ -167,7 +167,7 @@ class SourceDrivenNpcTests(unittest.TestCase):
                 '<PickUp QuestId="10" GiverId="12" '
                 'GiverName="Quest Giver" QuestName="First Quest"/>'
                 '</QuestOrder></HBProfile>',encoding='utf8')
-            parsed=load_horde_profile(path)
+            parsed=load_questing_profile(path)
             self.assertEqual(parsed.vendors[0].entry,122)
             self.assertEqual(parsed.vendors[0].train_class,'Mage')
 
@@ -196,9 +196,9 @@ if __name__=='__main__':
 
 def test_native_level_three_quest_givers_are_not_hidden_by_advisory_order(tmp_path):
     from types import SimpleNamespace as NS
-    from wotlkbuddy.horde.profile import native_profiles_root
+    from wotlkbuddy.questing.profile import native_profiles_root
 
-    profile=load_horde_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
+    profile=load_questing_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
     steps=[s for s in profile.steps if s.kind=='pickup' and s.quest_id in (6395,380,3902)]
     db=Db({s.entry:(s.world_position,) for s in steps})
     db.path=tmp_path/'CreatureSpawns.db'

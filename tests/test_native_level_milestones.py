@@ -1,13 +1,13 @@
 """Native grind directives gate later objectives and require real XP evidence."""
 from types import SimpleNamespace as NS
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import load_horde_profile, native_profiles_root
-from wotlkbuddy.horde.level_milestones import native_milestones, next_milestone, xp_advanced
-from wotlkbuddy.horde.milestone_grind import eligible_grind_target, grind_result
+from wotlkbuddy.questing.profile import load_questing_profile, native_profiles_root
+from wotlkbuddy.questing.level_milestones import native_milestones, next_milestone, xp_advanced
+from wotlkbuddy.questing.milestone_grind import eligible_grind_target, grind_result
 
 
 def profile():
-    return load_horde_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
+    return load_questing_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
 
 
 def state(level=11,xp=100):

@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde.potion_catalog import PotionVendor
-from wotlkbuddy.horde.potion_procurement import (DEFAULT,best_rank_first,
+from wotlkbuddy.questing.potion_catalog import PotionVendor
+from wotlkbuddy.questing.potion_procurement import (DEFAULT,best_rank_first,
     buy_from_potion_vendor,choose_offer,decline_reason,healthy_enough_for_trip,
     refill_kinds,refill_open_shop,supply_radius,visit_potion_supplier)
 
@@ -66,7 +66,7 @@ def test_a_supply_trip_waits_until_healing_is_not_urgent():
 
 
 def test_a_supplier_visit_purchases_inside_the_town_service_trip(monkeypatch):
-    from wotlkbuddy.horde import potion_procurement,service_travel
+    from wotlkbuddy.questing import potion_procurement,service_travel
     calls=[]
     def fake_visit(**kwargs):
         calls.append(kwargs)
@@ -109,7 +109,7 @@ def trip_state(potions=0, level=15):
 def wire_trip(monkeypatch, visit, attempts):
     """Stand in for the catalog, the world query and the walk itself."""
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde import potion_procurement
+    from wotlkbuddy.questing import potion_procurement
     from wotlkbuddy.live import world_position
 
     vendor = PotionVendor(entry=3534, name='Wallace the Blind', item=929,
@@ -173,7 +173,7 @@ def test_a_completed_trip_waits_out_the_visit_cooldown(monkeypatch):
 
 
 def test_an_unreachable_vendor_is_tried_again_soon(monkeypatch):
-    from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+    from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
 
     def unreachable(**kwargs):
         raise NpcTargetUnavailable('no route')
@@ -196,7 +196,7 @@ def test_an_unreachable_vendor_is_tried_again_soon(monkeypatch):
 def wire_two_suppliers(monkeypatch, visit):
     """Two ranked vendors: the best one is the one with the blocked road."""
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde import potion_procurement
+    from wotlkbuddy.questing import potion_procurement
     from wotlkbuddy.live import world_position
 
     wallace = PotionVendor(entry=3534, name='Wallace the Blind', item=929,
@@ -226,7 +226,7 @@ def test_a_blocked_vendor_does_not_abandon_the_potion_trip(monkeypatch):
     # Live: the walk to the best-ranked vendor was stopped by a known elite
     # patrol, and the errand gave up on potions entirely instead of buying from
     # the next usable rank -- which was the closer vendor.
-    from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+    from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
 
     def blocked_then_bought(name, **kwargs):
         if name == 'Wallace the Blind':
@@ -327,7 +327,7 @@ class ShopWorld:
 
 
 def buy_at_edwin(world, budget, monkeypatch):
-    from wotlkbuddy.horde import quest_vendor
+    from wotlkbuddy.questing import quest_vendor
     monkeypatch.setattr(quest_vendor, 'open_purchase_window',
                         lambda state, *, driver, fresh: state)
     notes = []
@@ -356,7 +356,7 @@ def test_a_price_we_cannot_reach_is_named_in_stead_of_silence(monkeypatch):
 
 
 def test_a_bought_supply_trip_liquidates_at_the_same_vendor(monkeypatch):
-    from wotlkbuddy.horde import merchant, potion_procurement, service_travel
+    from wotlkbuddy.questing import merchant, potion_procurement, service_travel
     seen = []
     monkeypatch.setattr(service_travel, 'visit_service_npc',
                         lambda **kwargs: kwargs['service'](NS()))
@@ -376,8 +376,8 @@ def test_a_bought_supply_trip_liquidates_at_the_same_vendor(monkeypatch):
 
 
 def test_a_refused_sale_does_not_lose_the_potions_we_bought(monkeypatch):
-    from wotlkbuddy.horde import merchant, potion_procurement, service_travel
-    from wotlkbuddy.horde.merchant import MerchantUnavailable
+    from wotlkbuddy.questing import merchant, potion_procurement, service_travel
+    from wotlkbuddy.questing.merchant import MerchantUnavailable
     monkeypatch.setattr(service_travel, 'visit_service_npc',
                         lambda **kwargs: kwargs['service'](NS()))
     monkeypatch.setattr(potion_procurement, 'buy_from_potion_vendor',
@@ -396,7 +396,7 @@ def test_a_refused_sale_does_not_lose_the_potions_we_bought(monkeypatch):
 
 
 def test_a_trip_without_a_profile_buys_and_leaves(monkeypatch):
-    from wotlkbuddy.horde import merchant, potion_procurement, service_travel
+    from wotlkbuddy.questing import merchant, potion_procurement, service_travel
     monkeypatch.setattr(service_travel, 'visit_service_npc',
                         lambda **kwargs: kwargs['service'](NS()))
     monkeypatch.setattr(potion_procurement, 'buy_from_potion_vendor',

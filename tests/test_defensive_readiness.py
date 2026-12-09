@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.defense import defend_against_aggro
+from wotlkbuddy.questing.defense import defend_against_aggro
 
 GUID='0xF1300005F5000001'
 def snap(seq,combat=True):
@@ -40,7 +40,7 @@ def test_a_cast_is_not_followed_by_a_wait_for_the_projectile():
     # The old loop idled up to 0.9 s per cast polling for the damage number
     # before it would consider the next cast. Confirmation now happens on the
     # next decision, from the frame that decision needed anyway.
-    from wotlkbuddy.horde.defense import CombatInterrupted
+    from wotlkbuddy.questing.defense import CombatInterrupted
     sleeps = []
     driver = NS(chat=Mock(), cast_action_spell=Mock(), cast_fireball=Mock(),
         emergency_stop_requested=lambda:False, wow_is_foreground=lambda:True)
@@ -56,7 +56,7 @@ def test_a_cast_is_not_followed_by_a_wait_for_the_projectile():
 
 
 def test_damage_is_confirmed_from_the_next_decision_frame():
-    from wotlkbuddy.horde.defense import settle_previous_cast
+    from wotlkbuddy.questing.defense import settle_previous_cast
     notes = []
     hit = settle_previous_cast(armed(1, health=21), (GUID, 1525, 29, 'Frostbolt'),
                                0, log=notes.append)
@@ -68,7 +68,7 @@ def test_damage_is_confirmed_from_the_next_decision_frame():
 def test_a_long_wait_still_sleeps_the_cast_time():
     # Only the publish interval is forgiven. A two-second cast still holds the
     # beat, or the completion poll would read a cast bar that has not finished.
-    from wotlkbuddy.horde.defense import CombatInterrupted, fresh_defense
+    from wotlkbuddy.questing.defense import CombatInterrupted, fresh_defense
     slept = []
     with pytest.raises(CombatInterrupted):
         fresh_defense(armed(1), 2.6, guard=lambda _: None, sleep=slept.append,
@@ -79,7 +79,7 @@ def test_a_long_wait_still_sleeps_the_cast_time():
 def test_fresh_defense_uses_a_frame_that_already_arrived():
     # The addon repaints every 0.15 s. Sleeping a whole interval before the
     # first capture pushed every cast one interval later than it needed to be.
-    from wotlkbuddy.horde.defense import fresh_defense
+    from wotlkbuddy.questing.defense import fresh_defense
     slept = []
     state = fresh_defense(armed(1), .15, guard=lambda _: None, sleep=slept.append,
                           capture=lambda: armed(2), driver=NS(remember_defeated=None))
@@ -88,14 +88,14 @@ def test_fresh_defense_uses_a_frame_that_already_arrived():
 
 
 def test_fresh_defense_still_aborts_when_the_client_stops_reporting():
-    from wotlkbuddy.horde.defense import CombatInterrupted, fresh_defense
+    from wotlkbuddy.questing.defense import CombatInterrupted, fresh_defense
     with pytest.raises(CombatInterrupted):
         fresh_defense(armed(1), .15, guard=lambda _: None, sleep=lambda _: None,
                       capture=lambda: armed(1), driver=NS(remember_defeated=None))
 
 
 def test_a_changed_target_does_not_count_as_a_failed_cast():
-    from wotlkbuddy.horde.defense import CombatInterrupted, settle_previous_cast
+    from wotlkbuddy.questing.defense import CombatInterrupted, settle_previous_cast
     other = armed(1)
     other.player.target_guid = '0xF1300005F5000002'
     assert settle_previous_cast(other, (GUID, 1525, 29, 'Frostbolt'), 1,
@@ -120,7 +120,7 @@ def test_a_rooted_attacker_we_already_fought_is_not_retargeted():
     # window on /targetenemy retries, then handed the fight to recovery.
     from itertools import cycle
 
-    from wotlkbuddy.horde.defense import CombatInterrupted
+    from wotlkbuddy.questing.defense import CombatInterrupted
     driver = NS(chat=Mock(), cast_action_spell=Mock(), cast_fireball=Mock(),
         emergency_stop_requested=lambda:False, wow_is_foreground=lambda:True,
         _encounter_attackers={GUID})
@@ -140,7 +140,7 @@ def test_an_unproven_attacker_still_forces_reacquisition():
     # still run, so a stale or bystander target cannot be attacked forever.
     from itertools import cycle
 
-    from wotlkbuddy.horde.defense import CombatInterrupted
+    from wotlkbuddy.questing.defense import CombatInterrupted
     driver = NS(chat=Mock(), cast_action_spell=Mock(), cast_fireball=Mock(),
         emergency_stop_requested=lambda:False, wow_is_foreground=lambda:True,
         _encounter_attackers=None)

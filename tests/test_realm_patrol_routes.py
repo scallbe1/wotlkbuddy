@@ -2,9 +2,9 @@ import gzip
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.realm_patrols import read_geometry, ALWAYS_AVOID
-from wotlkbuddy.horde.elite_avoidance import patrol_path_clear, route_patrols, observe_dangerous_patrols
-from wotlkbuddy.horde.hunt_routes import detour_around_encounters
+from wotlkbuddy.questing.realm_patrols import read_geometry, ALWAYS_AVOID
+from wotlkbuddy.questing.elite_avoidance import patrol_path_clear, route_patrols, observe_dangerous_patrols
+from wotlkbuddy.questing.hunt_routes import detour_around_encounters
 
 
 def test_realm_archive_waypoints_and_wandering_spawn(tmp_path):
@@ -63,7 +63,7 @@ def test_multiple_distant_blockers_require_connected_relay_search():
 def test_checked_in_realm_snapshot_has_son_geometry():
     from pathlib import Path
     import pytest
-    from wotlkbuddy.horde.realm_patrols import archive_routes
+    from wotlkbuddy.questing.realm_patrols import archive_routes
     archive=Path(__file__).resolve().parents[1]/'datadb'/'realm-source'/'acore_world.sql.gz'
     if not archive.is_file():
         pytest.skip('Realm archive not included in this checkout')

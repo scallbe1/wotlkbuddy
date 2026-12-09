@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde import hunt_session, quest_batching, recovery_rest
+from wotlkbuddy.questing import hunt_session, quest_batching, recovery_rest
 from wotlkbuddy.live.control import TaskInterrupted
 
 REFUSAL = 'Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective'

@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.hunt_attack import (
+from wotlkbuddy.questing.hunt_attack import (
     quest_credit_advanced, confirm_lost_target, observe_cast, observe_impact, attack_target)
 from wotlkbuddy.live.control import LiveControlError
 
@@ -90,7 +90,7 @@ def test_attack_rejects_unlearned_fireball_before_input():
 
 
 def test_interrupted_target_dispatches_based_on_fresh_combat_state():
-    from wotlkbuddy.horde.hunt_attack import resolve_interrupted_target
+    from wotlkbuddy.questing.hunt_attack import resolve_interrupted_target
     recover, confirm = Mock(), Mock()
     active = NS(player=NS(in_combat=True))
     idle = NS(player=NS(in_combat=False))
@@ -102,7 +102,7 @@ def test_interrupted_target_dispatches_based_on_fresh_combat_state():
 
 
 def test_collection_does_not_reselect_corpse_during_active_combat():
-    from wotlkbuddy.horde.hunt_attack import TargetReassessment
+    from wotlkbuddy.questing.hunt_attack import TargetReassessment
     driver, fresh, record = Mock(), Mock(), Mock()
     with pytest.raises(TargetReassessment, match='active item-collection combat'):
         confirm_lost_target(NS(player=NS(target_guid='other',in_combat=True)),

@@ -2,7 +2,7 @@
 import pytest
 
 from wotlkbuddy.live.codec import parse_payload, TelemetryError
-from wotlkbuddy.horde.training import trainer_scan_complete, log_trainer_observation
+from wotlkbuddy.questing.training import trainer_scan_complete, log_trainer_observation
 
 PLAYER=b'P\tAarr\t0x000000000000025F\t11\t192\t192\t0\t0\t0.5\t0.6\t2\t12\tBrill\t\t\n'
 
@@ -52,7 +52,7 @@ def test_old_partial_scan_still_reports_incomplete():
 
 
 def test_keyboard_allows_actual_high_trainer_index():
-    from wotlkbuddy.horde.interaction import KeyboardQuestInput
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
     driver=KeyboardQuestInput.__new__(KeyboardQuestInput)
     pressed=[]
     driver._tap=lambda code, shifted=False, typing=False: pressed.append(code)

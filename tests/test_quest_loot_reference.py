@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from wotlkbuddy.horde.quest_loot import (
+from wotlkbuddy.questing.quest_loot import (
     QuestLootCatalog, gameobject_sources_for_item, load_quest_loot)
 
 
@@ -113,7 +113,7 @@ def test_version_two_mappings_carry_object_names():
 def test_bundled_catalog_names_every_object_source():
     data = json.loads(
         (Path(__file__).resolve().parents[1]
-         / 'src/wotlkbuddy/horde/QuestLoot.upstream.json').read_text(encoding='utf-8'))
+         / 'src/wotlkbuddy/questing/QuestLoot.upstream.json').read_text(encoding='utf-8'))
     assert data['version'] == 2
     assert all(len(pair) == 3 and pair[2]
                for pair in data['mappings']['gameobject'])

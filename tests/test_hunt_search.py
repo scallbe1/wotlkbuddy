@@ -3,8 +3,8 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.worlddata import Spawn
-from wotlkbuddy.horde.hunt_search import search_spawn_candidates, next_unvisited_spawn
+from wotlkbuddy.questing.worlddata import Spawn
+from wotlkbuddy.questing.hunt_search import search_spawn_candidates, next_unvisited_spawn
 
 
 def search(**overrides):

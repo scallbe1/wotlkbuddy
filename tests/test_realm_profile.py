@@ -2,9 +2,9 @@ from types import SimpleNamespace as NS
 from xml.etree import ElementTree as ET
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import HordeProfile
-from wotlkbuddy.horde.realm_quest_catalog import RealmQuestCatalog
-from wotlkbuddy.horde import realm_profile
+from wotlkbuddy.questing.profile import QuestingProfile
+from wotlkbuddy.questing.realm_quest_catalog import RealmQuestCatalog
+from wotlkbuddy.questing import realm_profile
 
 
 def sample_catalog():
@@ -15,7 +15,7 @@ def sample_catalog():
 def test_catalog_only_delivery_is_added_and_level_gate_enforced(monkeypatch):
     catalog=sample_catalog()
     monkeypatch.setattr(realm_profile,'metadata_for',lambda db:catalog)
-    profile=HordeProfile('zone','test.xml',(),(),(),.2,2,())
+    profile=QuestingProfile('zone','test.xml',(),(),(),.2,2,())
     state=NS(truncated=False,player=NS(level=2),resources=NS(race_token='Scourge',class_token='MAGE'),quests=(),quest_completions=())
     world=NS(map_id=0,position=Vec3(0,0,0))
     db=NS(find=lambda entry,map_id,limit:(NS(position=Vec3(entry,0,0)),))
@@ -42,7 +42,7 @@ def test_eligible_above_recommended_level_with_distant_objectives(monkeypatch):
         '</Objective></Objectives></Quest>')
     catalog=RealmQuestCatalog({99:node},'test')
     monkeypatch.setattr(realm_profile,'metadata_for',lambda db:catalog)
-    profile=HordeProfile('zone','test.xml',(),(),(),.2,2,())
+    profile=QuestingProfile('zone','test.xml',(),(),(),.2,2,())
     state=NS(truncated=False,player=NS(level=12),
         resources=NS(race_token='Scourge',class_token='MAGE'),quests=(),
         quest_completions=((98,True),))
@@ -75,13 +75,13 @@ def test_eligible_above_recommended_level_with_distant_objectives(monkeypatch):
 
 def test_gameobject_receiver_is_not_scheduled_as_same_numbered_npc(monkeypatch):
     from dataclasses import replace
-    from wotlkbuddy.horde.profile import OrderStep
+    from wotlkbuddy.questing.profile import OrderStep
     catalog=sample_catalog()
     catalog.records[99].find('Receiver').set('kind','gameobject')
     monkeypatch.setattr(realm_profile,'metadata_for',lambda db:catalog)
     step=OrderStep('turnin',99,'Delivery',11,npc_name='Crate',
                    world_position=Vec3(11,0,0))
-    profile=HordeProfile('zone','test.xml',(),(),(step,),.2,2,())
+    profile=QuestingProfile('zone','test.xml',(),(),(step,),.2,2,())
     logs=[]
     result=realm_profile.classify_profile_receivers(profile,NS(),active_ids={99},log=logs.append)
     assert result.steps[0].giver_type=='object'

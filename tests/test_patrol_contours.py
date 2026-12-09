@@ -2,9 +2,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.patrol_contours import contour_route
-from wotlkbuddy.horde.elite_avoidance import gate_realm_route, patrol_path_clear
-from wotlkbuddy.horde.patrol_route_policy import patrol_aware_bypass
+from wotlkbuddy.questing.patrol_contours import contour_route
+from wotlkbuddy.questing.elite_avoidance import gate_realm_route, patrol_path_clear
+from wotlkbuddy.questing.patrol_route_policy import patrol_aware_bypass
 from wotlkbuddy.live.control import LiveControlError
 
 

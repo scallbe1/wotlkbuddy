@@ -2,8 +2,8 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.threat_scan import can_close_range, scan_with_tactical_status
-from wotlkbuddy.horde.hunt_retry import HuntRouteState, find_hunt_alternative
+from wotlkbuddy.questing.threat_scan import can_close_range, scan_with_tactical_status
+from wotlkbuddy.questing.hunt_retry import HuntRouteState, find_hunt_alternative
 
 
 def test_isolated_patrol_just_out_of_range_can_be_approached_on_route():
@@ -22,7 +22,7 @@ def test_isolated_patrol_just_out_of_range_can_be_approached_on_route():
 
 
 def test_local_bypass_precedes_remote_staging(monkeypatch):
-    from wotlkbuddy.horde import hunt_retry
+    from wotlkbuddy.questing import hunt_retry
     state=NS(player=NS(in_combat=False))
     world=NS(map_id=0,position=Vec3(0,0,0))
     goal=Vec3(60,0,0)

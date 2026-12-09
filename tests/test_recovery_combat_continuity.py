@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
-from wotlkbuddy.horde.hunt_terrain import attach_hunt_memory
-from wotlkbuddy.horde.combat_awareness import bind_combat_awareness
-from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
+from wotlkbuddy.questing.hunt_terrain import attach_hunt_memory
+from wotlkbuddy.questing.combat_awareness import bind_combat_awareness
+from wotlkbuddy.questing.aggro_recovery import recoverable_aggro_error
 from wotlkbuddy.combat.mage_hotbar import reconcile_mage_hotbar
 from wotlkbuddy.live.control import LiveControlError
 import pytest
@@ -34,8 +34,8 @@ def test_hotbar_guard_distinguishes_combat_from_focus_loss(combat,focus,recovera
 
 
 def test_active_linked_fight_survives_driver_replacement_but_not_death_or_map_change():
-    from wotlkbuddy.horde.interaction import KeyboardQuestInput
-    from wotlkbuddy.horde.combat_awareness import validate_linked_memory
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
+    from wotlkbuddy.questing.combat_awareness import validate_linked_memory
     from wotlkbuddy.combat.crowd_control import LinkedFight, CONTROL_RULES
     memory={}
     first=object.__new__(KeyboardQuestInput)
@@ -60,7 +60,7 @@ def test_active_linked_fight_survives_driver_replacement_but_not_death_or_map_ch
 
 def test_recovery_provides_mesh_clearance_and_releases_worker(monkeypatch,tmp_path):
     from unittest.mock import Mock
-    from wotlkbuddy.horde.combat_awareness import settle_with_clearance
+    from wotlkbuddy.questing.combat_awareness import settle_with_clearance
     from wotlkbuddy.navigation import proxy
     from wotlkbuddy.game.types import Vec3
     dll=tmp_path/'Navigation.dll'
@@ -74,7 +74,7 @@ def test_recovery_provides_mesh_clearance_and_releases_worker(monkeypatch,tmp_pa
     worker.__enter__=Mock(return_value=nav)
     worker.__exit__=Mock(return_value=False)
     monkeypatch.setattr(proxy,'NavigationProxy',lambda *args:worker)
-    from wotlkbuddy.horde import ranged_pull
+    from wotlkbuddy.questing import ranged_pull
     clearance=Mock(return_value=True)
     monkeypatch.setattr(ranged_pull,'ranged_approach_clear',clearance)
     state=object()

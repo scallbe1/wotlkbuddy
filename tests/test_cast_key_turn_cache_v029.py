@@ -2,7 +2,7 @@
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.codec import parse_payload, TelemetryError
 from wotlkbuddy.live.world_travel import follow_world_path

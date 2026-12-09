@@ -1,0 +1,186 @@
+"""Opportunistic collection of nearby profile-backed quest offers."""
+from time import monotonic
+from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
+from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers, profile_object_givers
+from wotlkbuddy.questing.npc_visit import visit_npc, NpcTargetUnavailable
+from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.quest_offers import accept_npc_offers
+from wotlkbuddy.questing.missed_quests import offer_retry_due, CATCHUP_RADIUS
+from wotlkbuddy.questing.quest_travel import DISCOVERY_RADIUS, plan_recovery_offer, visit_remote_quest_giver
+
+
+def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=None):
+    """One shared acceptance path; only object-specific failures are deferred."""
+    is_object=getattr(giver,'role','quest')=='object'
+    detail=getattr(visited,'dialog',None)
+    try:
+        return accept_npc_offers(npc_name=giver.name,npc_id=giver.entry,
+            capture=cap,driver=driver,max_quests=min(4,slots),profile=profile,log=log,
+            accept_existing_detail=bool(detail and detail.kind=='detail'),
+            **({'object_giver':True} if is_object else {}),
+            **({'allowed_quest_ids':allowed} if allowed is not None else
+               {'allowed_quest_ids':recovery.quest_ids} if recovery and not is_object else {}))
+    except LiveControlError as exc:
+        if not is_object:
+            raise
+        log(f'{giver.name}: object giver stopped: {exc}; deferring')
+        return ()
+
+
+def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
+                           hud, set_native_status, log, memory=None, now=monotonic,
+                           recovery_memory=None):
+    """Local sweeps complement, rather than replace, ordinary quest discovery."""
+    local=memory is not None
+    state,current=location()
+    if local and len(state.quests)>=23:
+        log('Local quest sweep: reserving journal space')
+        return {}
+    from wotlkbuddy.questing.offer_memory import offer_context,restore_offer_checks,save_offer_check
+    memo=memory if local else recovery_memory
+    context=offer_context(profile,state,db,current.map_id) if memo is not None else None
+    restore_offer_checks(memo,context,state.player,now())
+    givers=nearby_profile_quest_givers(profile=profile,telemetry=state,
+        spawns=db,origin=current.position,map_id=current.map_id,note=log)
+    objects=list(profile_object_givers(profile=profile,telemetry=state,
+        origin=current.position,map_id=current.map_id,spawns=db))
+    near_objects=[g for g in objects if g.distance<=160 and
+        (not local or offer_retry_due(memory,state.player,g.entry,now()))]
+    for giver in objects:
+        if giver.distance>160:
+            log(f'Object quest giver {giver.name} ({giver.entry}) is '
+                f'{giver.distance:.0f}y away; outside sweep distance this cycle')
+        elif local and not any(g.entry==giver.entry for g in near_objects):
+            log(f'Object quest giver {giver.name}: on visit cooldown; retrying later')
+    if local:
+        givers=sorted(givers,key=lambda g:g.distance)
+    if memo is not None:
+        givers=[g for g in givers if offer_retry_due(memo,state.player,g.entry,now())]
+        near_objects=[g for g in near_objects if offer_retry_due(memo,state.player,g.entry,now())]
+    recovery=None
+    from wotlkbuddy.questing.missed_quests import recovery_offers
+    if local and not givers and not near_objects:
+        radius = 160 if state.quests else DISCOVERY_RADIUS
+        candidates=recovery_offers(profile,state,current,db,memory,now=now(),radius=radius)
+        candidates=tuple(c for c in candidates if c.giver.distance<=radius)
+        recovery=plan_recovery_offer(candidates,location=location,driver=driver,nav=nav,
+                                     state=state,world=current,now=now,log=log)
+    elif not local and not givers and not near_objects and recovery_memory is not None:
+        # In ordinary quest runs nobody is at the feet to visit, and walking
+        # to the next unaccepted profile giver is exactly catch-up's job.
+        candidates=recovery_offers(profile,state,current,db,recovery_memory,
+                                   now=now(),radius=DISCOVERY_RADIUS)
+        recovery=plan_recovery_offer(candidates,location=location,driver=driver,
+                                     nav=nav,state=state,world=current,now=now,
+                                     log=log) if candidates else None
+    if recovery:
+        givers=[recovery.giver]
+        log(f'Quest catch-up: checking unresolved quests {sorted(recovery.quest_ids)} '
+            f'at {recovery.giver.name}, {recovery.giver.distance:.0f}y away')
+    if near_objects and not recovery:
+        log('Object quest givers in range: '
+            + ', '.join(f'{g.name} ({g.distance:.0f}y)' for g in near_objects))
+        givers=(sorted(list(givers)+near_objects,key=lambda g:g.distance)
+                if local else list(givers)+near_objects)
+    log(f'{"Local quest sweep" if local else "Unresolved, reachable profile quest givers"}: {len(givers)} eligible givers')
+    accepted={}
+    if not givers:
+        return accepted
+    set_native_status('quests')
+    for giver in givers[:4 if local else 12]:
+        before,where=location()
+        if local and (len(before.quests)>=23 or
+                where.position.distance_to(giver.position)>(DISCOVERY_RADIUS if recovery else 160)):
+            continue
+        from wotlkbuddy.questing.realm_profile import eligible_giver_ids
+        allowed=eligible_giver_ids(profile,before,db,giver,where.map_id)
+        if allowed is not None and not allowed:
+            continue
+        hud.set(goal=f'Accept quests from {giver.name}',action='Navigating to quest giver')
+        show_activity_priority(driver, 'pickup', where.position.distance_to(giver.position))
+        log(f'Quest decision: pickup from {giver.name} ({giver.entry}), '
+            f'{where.position.distance_to(giver.position):.1f}y away; '
+            f'{"ranked reachable catch-up" if recovery else "eligible profile-backed sweep"} '
+            f'from {giver.source}')
+        log(f'Profile quest giver: {giver.name} ({giver.entry}) from {giver.source}')
+        driver.last_offer_panel_checked=False
+        try:
+            if recovery:
+                visited=visit_remote_quest_giver(giver,location=location,driver=driver,nav=nav,
+                    visit=visit_npc,now=now,pid=pid,capture=cap,spawns=db,log=log,
+                    object_giver=(getattr(giver,'role','quest')=='object'))
+            else:
+                visited=visit_npc(npc_name=giver.name,npc_id=giver.entry,pid=pid,capture=cap,
+                driver=driver,nav=nav,spawns=db,radius=CATCHUP_RADIUS if recovery else 240,
+                destination_hint=giver.position,log=log,
+                object_giver=(getattr(giver,'role','quest')=='object'))
+        except (NpcTargetUnavailable,EncounterRouteUnavailable,LiveControlError) as exc:
+            # An unreachable giver defers to a later cycle in every mode;
+            # only a genuinely unsafe player state may stop the run.
+            after=cap()
+            if (after.truncated or after.player.guid!=before.player.guid or
+                    after.player.dead or after.player.in_combat or
+                    after.merchant_open or (after.dialog and after.dialog.kind!='none') or
+                    driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+                raise LiveControlError('Unsafe state after quest giver visit') from exc
+            log(f'Quest sweep: {giver.name} unavailable: {exc}; deferring this giver')
+        else:
+            slots=max(0,23-len(cap().quests)) if local else 4
+            if slots:
+                accepted[giver.name]=accept_giver(giver,visited,profile=profile,
+                    cap=cap,driver=driver,slots=slots,recovery=recovery,log=log,allowed=allowed)
+        if memo is not None:
+            key=(before.player.guid,before.player.level,giver.entry)
+            memo[key]=now()
+            if giver.name in accepted and not accepted[giver.name]:
+                if getattr(driver,'last_offer_panel_checked',False) is True:
+                    memo[('no_offer',*key)]=now()
+                    save_offer_check(offer_context(profile,before,db,where.map_id),giver.entry)
+                    log(f'{giver.name}: verified no matching offer; remembered for 30 minutes across restarts or until quest state changes')
+                else:
+                    # No dialogue is not evidence that the NPC has no offers.
+                    log(f'{giver.name}: no acceptance confirmed; short visit cooldown only')
+    return accepted
+
+def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
+                    hud, set_native_status, report, log):
+    memory=getattr(args,'_local_offer_memory',None)
+    local=args.only=='objectives'
+    recovery_memory=None
+    if not local and args.only in ('all','quests') and db is not None:
+        # Persistent per-process memory so continuous runs can walk to
+        # distant unaccepted givers (catch-up) without retry ping-pong.
+        recovery_memory=memory if memory is not None else getattr(args,'_recovery_offer_memory',None)
+        if recovery_memory is None:
+            recovery_memory=args._recovery_offer_memory={}
+    if args.only not in ('all','quests') and not (local and memory is not None):
+        return
+    offers=collect_profile_offers(profile=profile,location=location,cap=cap,
+        driver=driver,nav=nav,db=db,pid=pid,hud=hud,
+        set_native_status=set_native_status,log=log,memory=memory if local else None,
+        recovery_memory=recovery_memory)
+    report['local_accepted_quests' if local else 'accepted_quests']=offers
+    if local:
+        from wotlkbuddy.questing.flightpath_discovery import (discover_local_flightpath,
+            discover_zone_flightpath)
+        discover_local_flightpath(args,location=location,cap=cap,driver=driver,
+            nav=nav,db=db,pid=pid,log=log)
+        # Then, if a node in this zone is still unknown, go and get it rather
+        # than waiting for questing to wander past it.
+        discover_zone_flightpath(args,location=location,cap=cap,driver=driver,
+            nav=nav,db=db,pid=pid,log=log)
+    if (args.only!='quests' or memory is None or any(offers.values())):
+        return
+    # After the ordinary offer search finds nothing, and no journal work
+    # remains, allow a single bounded native XP milestone attempt.
+    state,current=location()
+    if state.quests:
+        return
+    from wotlkbuddy.questing.level_milestones import next_milestone
+    from wotlkbuddy.questing.milestone_grind import run_milestone
+    goal=next_milestone(profile,state,map_id=current.map_id)
+    if goal:
+        report['level_milestone']=run_milestone(
+            goal,location=location,cap=cap,driver=driver,pid=pid,nav=nav,
+            hud=hud,set_native_status=set_native_status,log=log)

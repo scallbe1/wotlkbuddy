@@ -2,8 +2,8 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from wotlkbuddy.horde.hunt_attack import TargetReassessment, confirm_lost_target
-from wotlkbuddy.horde.hunt_engagement import execute_engagement, BlockedEngagements
+from wotlkbuddy.questing.hunt_attack import TargetReassessment, confirm_lost_target
+from wotlkbuddy.questing.hunt_engagement import execute_engagement, BlockedEngagements
 
 
 def frame(guid, *, dead=False, combat=False):

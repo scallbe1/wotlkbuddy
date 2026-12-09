@@ -21,7 +21,7 @@ not redistributed in this repo because its upstream redistribution license is
 not stated. `--spawns-db` remains available for advanced local overrides.
 
 ```powershell
-py -3.12 -m wotlkbuddy horde-nav-plan `
+py -3.12 -m wotlkbuddy nav-plan `
   --profiles-root "$HOME\Questing-profiles" `
   --race Undead --level 1 --quest-id 363 --map-id 0
 ```
@@ -33,14 +33,14 @@ This prints the profile NPC coordinates, spawn record counts, nearest DB spawn d
 1. Obtain CopilotBuddy's prebuilt runtime containing **matching** x86 `Navigation.dll` and adjacent `mmaps/` directory, or generate meshes with its extractor.
 2. Use a **32-bit** Python interpreter for the native DLL; the main 64-bit Python may call it via `NavigationProxy`.
 3. Install WotLKBuddy into that interpreter using `-m pip install -e ...`.
-4. Add arguments to `horde-nav-plan`:
+4. Add arguments to `nav-plan`:
 
 ```powershell
   --nav-dll "C:\Path\To\CopilotBuddy\Navigation.dll" `
   --python32 "C:\Path\To\Python32\python.exe"
 ```
 
-`horde-nav-plan` will compute and list intermediate **world XYZ** navmesh points from the quest giver's position to the turn-in NPC's profile location, and verify whether the path ends near the requested locations. It does not assume the current player is standing at the giver. Path generation on the real DLL and mesh files is **not yet live-validated**.
+`nav-plan` will compute and list intermediate **world XYZ** navmesh points from the quest giver's position to the turn-in NPC's profile location, and verify whether the path ends near the requested locations. It does not assume the current player is standing at the giver. Path generation on the real DLL and mesh files is **not yet live-validated**.
 
 ## Why this isn't unattended questing yet
 

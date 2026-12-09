@@ -14,7 +14,7 @@ With one WoW 3.3.5a client running and the WotLKBuddy telemetry addon enabled:
 
 ```powershell
 cd C:\Users\seanc\wotlkbuddy-v05
-py -3.12 -m wotlkbuddy horde-world-position --countdown 5
+py -3.12 -m wotlkbuddy world-position --countdown 5
 ```
 
 Bring WoW to the front during the countdown. It prints the **active character**, matching player GUID, world map ID, x/y/z, facing, zone-map percentages, and `ready_to_walk: false`. If multiple Wow.exe instances are running, use `py -3.12 -m wotlkbuddy processes` and provide `--pid <process-id>` for the desired instance. The selected PID must still match the live addon character GUID. There is no `--enable-input` for this command.
@@ -23,10 +23,10 @@ A failure to read memory may mean the client is modified or not build 12340, the
 
 ## Generate a real player-to-NPC *read-only* path plan
 
-The existing `horde-nav-plan` keeps working without a live client. To use the verified player's position as the **starting** point instead of the pickup NPC's position, add `--live-player`:
+The existing `nav-plan` keeps working without a live client. To use the verified player's position as the **starting** point instead of the pickup NPC's position, add `--live-player`:
 
 ```powershell
-py -3.12 -m wotlkbuddy horde-nav-plan `
+py -3.12 -m wotlkbuddy nav-plan `
   --profiles-root "$HOME\Questing-profiles" `
   --race Undead --level 1 --quest-id 363 --map-id 0 `
   --live-player --countdown 5

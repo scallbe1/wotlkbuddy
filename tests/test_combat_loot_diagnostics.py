@@ -2,8 +2,8 @@ from io import StringIO
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.aggro_recovery import recoverable_aggro_error
-from wotlkbuddy.horde import encounter_loot
+from wotlkbuddy.questing.aggro_recovery import recoverable_aggro_error
+from wotlkbuddy.questing import encounter_loot
 from wotlkbuddy.live.console_log import category_color, log_console
 
 

@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.horde.first_aid import craft_all_cloth,crafting_opportunity
+from wotlkbuddy.questing.first_aid import craft_all_cloth,crafting_opportunity
 
 
 def supply(cloth,stock=20,skill=80,cap=150):

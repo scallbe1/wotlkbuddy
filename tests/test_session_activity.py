@@ -4,8 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.session_activity import Activity, ActivityConflict, ActivityGate
-from wotlkbuddy.horde.session_controller import QuestSession
+from wotlkbuddy.questing.session_activity import Activity, ActivityConflict, ActivityGate
+from wotlkbuddy.questing.session_controller import QuestSession
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -50,7 +50,7 @@ def test_progress_owns_only_its_requested_activity(mode, owner):
 def test_recovery_claim_begins_after_failed_objective_releases(monkeypatch):
     from time import monotonic
     from types import SimpleNamespace as NS
-    monkeypatch.setattr('wotlkbuddy.horde.session_controller.capture_monitor',lambda _:NS(truncated=False,player=NS(guid='player')))
+    monkeypatch.setattr('wotlkbuddy.questing.session_controller.capture_monitor',lambda _:NS(truncated=False,player=NS(guid='player')))
     session = QuestSession(Namespace(auto_minutes=180,monitor=0), Mock(), Mock(), monotonic())
     def progress(*args, **kwargs):
         assert session.activity.current is Activity.OBJECTIVES

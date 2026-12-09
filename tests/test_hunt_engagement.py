@@ -4,10 +4,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.hunt_engagement import (
+from wotlkbuddy.questing.hunt_engagement import (
     BlockedEngagements, prepare_engagement, execute_engagement, loot_after_fight)
-from wotlkbuddy.horde.hunt_retry import HuntRouteState
-from wotlkbuddy.horde.combat import UnhittableMobError
+from wotlkbuddy.questing.hunt_retry import HuntRouteState
+from wotlkbuddy.questing.combat import UnhittableMobError
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -85,8 +85,8 @@ def test_unhittable_active_attacker_cannot_be_abandoned():
 
 def test_required_manageable_pair_retries_locally_before_rejection():
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde.encounter import Enemy, PullPlan
-    from wotlkbuddy.horde.hunt_engagement import retry_local_pair
+    from wotlkbuddy.questing.encounter import Enemy, PullPlan
+    from wotlkbuddy.questing.hunt_engagement import retry_local_pair
     s=state()
     s.player.health=s.player.max_health=177
     s.player.level=10
@@ -113,8 +113,8 @@ def test_required_manageable_pair_retries_locally_before_rejection():
 
 def test_required_healer_pack_gets_local_approach_before_deferral(monkeypatch):
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde.encounter import Enemy, PullPlan
-    from wotlkbuddy.horde.hunt_engagement import retry_local_pair
+    from wotlkbuddy.questing.encounter import Enemy, PullPlan
+    from wotlkbuddy.questing.hunt_engagement import retry_local_pair
     from wotlkbuddy.combat import crowd_control
     monkeypatch.setattr(crowd_control,'is_healer',lambda m:m.entry==124)
     s=state()
@@ -147,8 +147,8 @@ def test_required_healer_pack_gets_local_approach_before_deferral(monkeypatch):
 
 def test_required_melee_trio_can_try_local_approach_before_geographic_rejection():
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde.encounter import Enemy, PullPlan
-    from wotlkbuddy.horde.hunt_engagement import retry_local_pair
+    from wotlkbuddy.questing.encounter import Enemy, PullPlan
+    from wotlkbuddy.questing.hunt_engagement import retry_local_pair
     s=state()
     s.player.health=s.player.max_health=237
     s.player.level=14
@@ -175,8 +175,8 @@ def test_required_melee_trio_can_try_local_approach_before_geographic_rejection(
 
 def test_changed_pull_window_retries_locally_without_geographic_exclusion():
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde.encounter import Enemy,PullPlan
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.encounter import Enemy,PullPlan
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     s=state()
     s.player.health=s.player.max_health=237
     s.player.level=14
@@ -205,8 +205,8 @@ def test_changed_pull_window_retries_locally_without_geographic_exclusion():
 
 def test_rejection_memory_ignores_transient_pull_window():
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde.encounter import Enemy,PullPlan
-    from wotlkbuddy.horde.rejected_encounters import remember_rejection
+    from wotlkbuddy.questing.encounter import Enemy,PullPlan
+    from wotlkbuddy.questing.rejected_encounters import remember_rejection
     pack=(Enemy('a',1534,'Ancestor',Vec3(31,0,0),10,'normal',198),
           Enemy('b',1534,'Ancestor',Vec3(40,0,0),10,'normal',198))
     driver=NS()
@@ -224,7 +224,7 @@ def test_rejection_memory_ignores_transient_pull_window():
 ])
 def test_resource_gate_retains_target_and_never_creates_route_hazard(reason,mana):
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.horde.encounter import Enemy,PullPlan
+    from wotlkbuddy.questing.encounter import Enemy,PullPlan
     s=state()
     s.player.health=s.player.max_health=237
     s.player.level=14

@@ -3,8 +3,8 @@ from unittest.mock import Mock
 
 from test_postquest_v021 import snap
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.ranged_pull import ranged_approach_clear
-from wotlkbuddy.horde.defense import defend_against_aggro
+from wotlkbuddy.questing.ranged_pull import ranged_approach_clear
+from wotlkbuddy.questing.defense import defend_against_aggro
 from wotlkbuddy.live.codec import CombatTarget, MageBuffState
 
 

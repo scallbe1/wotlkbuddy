@@ -3,8 +3,8 @@ from types import SimpleNamespace as NS
 
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.npc_patrol import load_patrol, patrol_order, visit_patrolling_npc
-from wotlkbuddy.horde.npc_visit import NpcTargetUnavailable
+from wotlkbuddy.questing.npc_patrol import load_patrol, patrol_order, visit_patrolling_npc
+from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
 
 
 def test_gordo_server_route():
@@ -25,8 +25,8 @@ def test_ambiguous_patrols_not_used(tmp_path):
 
 
 def test_patrol_search_reaches_live_npc(monkeypatch):
-    import wotlkbuddy.horde.npc_patrol as patrol
-    import wotlkbuddy.horde.npc_visit as visit
+    import wotlkbuddy.questing.npc_patrol as patrol
+    import wotlkbuddy.questing.npc_visit as visit
     points = tuple(Vec3(x,0,0) for x in (0,40,80,120))
     player = NS(guid='owner', dead=False, in_combat=False, target_guid='')
     state = NS(player=player, truncated=False)
@@ -70,8 +70,8 @@ def test_missing_patrol_is_bounded():
 
 
 def test_long_approach_does_not_consume_patrol_sweep(monkeypatch):
-    import wotlkbuddy.horde.npc_patrol as patrol
-    import wotlkbuddy.horde.npc_visit as visit
+    import wotlkbuddy.questing.npc_patrol as patrol
+    import wotlkbuddy.questing.npc_visit as visit
     points = tuple(Vec3(x,0,0) for x in (360,400,440,480))
     player = NS(guid='owner',dead=False,in_combat=False,target_guid='')
     state = NS(player=player,truncated=False)
@@ -105,8 +105,8 @@ def test_long_approach_does_not_consume_patrol_sweep(monkeypatch):
 
 
 def test_patrol_timeout_without_progress_is_recoverable():
-    from wotlkbuddy.horde.npc_patrol import walk_patrol_leg, PatrolTravelTimeout
-    from wotlkbuddy.horde.hunt_routes import EncounterRouteUnavailable
+    from wotlkbuddy.questing.npc_patrol import walk_patrol_leg, PatrolTravelTimeout
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     state=NS(position=Vec3(0,0,0))
     def walk(point,budget):
         raise PatrolTravelTimeout('World navigation time limit reached')
@@ -116,8 +116,8 @@ def test_patrol_timeout_without_progress_is_recoverable():
 
 
 def test_mid_leg_sighting_reacquires_live_position(monkeypatch):
-    import wotlkbuddy.horde.npc_patrol as patrol
-    import wotlkbuddy.horde.npc_visit as visit
+    import wotlkbuddy.questing.npc_patrol as patrol
+    import wotlkbuddy.questing.npc_visit as visit
     points=(Vec3(100,0,0),Vec3(140,0,0))
     player=NS(guid='owner',dead=False,in_combat=False,target_guid='')
     state=NS(player=player,truncated=False)
@@ -143,7 +143,7 @@ def test_mid_leg_sighting_reacquires_live_position(monkeypatch):
 
 def test_server_local_patrol_file_overrides_bundled_snapshot(tmp_path):
     import sqlite3
-    from wotlkbuddy.horde.worlddata import CreatureSpawnDatabase
+    from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase
     db_path = tmp_path / 'CreatureSpawns.db'
     with sqlite3.connect(db_path) as conn:
         conn.execute('CREATE TABLE spawns(entry INTEGER,map_id INTEGER,x REAL,y REAL,z REAL)')
@@ -159,7 +159,7 @@ def test_server_local_patrol_file_overrides_bundled_snapshot(tmp_path):
 
 
 def test_chase_interrupts_when_live_npc_passes_or_goal_moves():
-    from wotlkbuddy.horde.npc_patrol import patrol_intercept_required
+    from wotlkbuddy.questing.npc_patrol import patrol_intercept_required
     start=Vec3(0,0,0)
     goal=Vec3(26,0,0)
     where=NS(position=Vec3(12,0,0))
@@ -170,8 +170,8 @@ def test_chase_interrupts_when_live_npc_passes_or_goal_moves():
 
 
 def test_moving_npc_selected_before_chase_and_reacquired(monkeypatch):
-    import wotlkbuddy.horde.npc_patrol as patrol
-    import wotlkbuddy.horde.npc_visit as visit
+    import wotlkbuddy.questing.npc_patrol as patrol
+    import wotlkbuddy.questing.npc_visit as visit
     points=(Vec3(0,0,0),Vec3(100,0,0))
     player=NS(guid='owner',dead=False,in_combat=False,target_guid='')
     state=NS(player=player,truncated=False)
@@ -208,7 +208,7 @@ def test_moving_npc_selected_before_chase_and_reacquired(monkeypatch):
 
 @pytest.mark.parametrize('kind',['gossip','merchant','trainer'])
 def test_moving_npc_opens_window_before_return_and_retries(kind,monkeypatch):
-    import wotlkbuddy.horde.npc_patrol as patrol
+    import wotlkbuddy.questing.npc_patrol as patrol
     player=NS(guid='owner',dead=False,in_combat=False,target_guid='mobile')
     state=NS(player=player,truncated=False,sequence=1,dialog=NS(kind='none'),
              merchant_open=False,trainer_open=False)
@@ -242,8 +242,8 @@ def test_moving_npc_opens_window_before_return_and_retries(kind,monkeypatch):
 
 
 def test_opening_pursuit_does_not_target_on_every_distant_replan(monkeypatch):
-    import wotlkbuddy.horde.npc_patrol as patrol
-    import wotlkbuddy.horde.npc_visit as visit
+    import wotlkbuddy.questing.npc_patrol as patrol
+    import wotlkbuddy.questing.npc_visit as visit
     player=NS(guid='owner',dead=False,in_combat=False,target_guid='')
     state=NS(player=player,truncated=False,sequence=1,dialog=NS(kind='none'))
     pos=[Vec3(0,0,0)]
@@ -276,7 +276,7 @@ def test_opening_pursuit_does_not_target_on_every_distant_replan(monkeypatch):
 
 
 def test_motion_leads_same_guid_with_bounded_projection():
-    from wotlkbuddy.horde.npc_patrol import PatrolMotion
+    from wotlkbuddy.questing.npc_patrol import PatrolMotion
     motion=PatrolMotion()
     origin=Vec3(0,0,0)
     assert motion.destination(NS(guid='one',position=Vec3(10,0,0)),origin,1)==Vec3(10,0,0)
@@ -287,7 +287,7 @@ def test_motion_leads_same_guid_with_bounded_projection():
 
 
 def test_open_patrol_chase_requires_close_interaction_margin():
-    from wotlkbuddy.horde.npc_patrol import patrol_intercept_required
+    from wotlkbuddy.questing.npc_patrol import patrol_intercept_required
     start=Vec3(0,0,0)
     goal=Vec3(10,0,0)
     where=NS(position=Vec3(6.4,0,0))
@@ -297,7 +297,7 @@ def test_open_patrol_chase_requires_close_interaction_margin():
 
 
 def test_already_selected_patrol_at_three_yards_interacts_without_extra_chase(monkeypatch):
-    import wotlkbuddy.horde.npc_patrol as patrol
+    import wotlkbuddy.questing.npc_patrol as patrol
     player=NS(guid='owner',dead=False,in_combat=False,target_guid='mobile')
     state=NS(player=player,truncated=False,sequence=1,dialog=NS(kind='none'))
     pos=Vec3(0,0,0)

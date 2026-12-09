@@ -12,9 +12,9 @@ import pytest
 
 from test_horde_quest_turnin import Game
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep, QuestSpec
-from wotlkbuddy.horde.return_turnin import return_and_turnin
-from wotlkbuddy.horde.turnin import turnin_profile_quest
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep, QuestSpec
+from wotlkbuddy.questing.return_turnin import return_and_turnin
+from wotlkbuddy.questing.turnin import turnin_profile_quest
 from wotlkbuddy.live.codec import QuestObjective, QuestRecord
 
 
@@ -22,7 +22,7 @@ QUEST_ID = 380
 NAME = "Night Web's Hollow"
 NPC = Vec3(1849.58, 1581.43, 94.26)  # simulated arrival, not a claimed NPC spawn
 START = Vec3(1885.15, 1588.24, 89.43)
-PROFILE = HordeProfile(
+PROFILE = QuestingProfile(
     "Tirisfal", "test.xml", (QuestSpec(QUEST_ID, NAME, ()),), (),
     (OrderStep("turnin", QUEST_ID, NAME, 1570,
                world_position=NPC, npc_name="Executor Arren"),),

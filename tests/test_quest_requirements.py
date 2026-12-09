@@ -5,12 +5,12 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from wotlkbuddy.horde.profile import ObjectiveSpec, OrderStep, QuestSpec
-from wotlkbuddy.horde.quest_relations import QuestRelation, QuestRelations
-from wotlkbuddy.horde.quest_requirements import (
+from wotlkbuddy.questing.profile import ObjectiveSpec, OrderStep, QuestSpec
+from wotlkbuddy.questing.quest_relations import QuestRelation, QuestRelations
+from wotlkbuddy.questing.quest_requirements import (
     COLUMNS, RequirementsCatalog, load_quest_requirements, requirements_from_values,
 )
-from wotlkbuddy.horde.reference_audit import audit_reference_profile
+from wotlkbuddy.questing.reference_audit import audit_reference_profile
 
 
 def values(qid=900000, **fields):
@@ -125,9 +125,9 @@ def test_order_steps_are_checked_even_when_definition_matches():
 
 
 def test_live_supplement_reports_only_active_profile_quests(capsys):
-    from wotlkbuddy.horde.profile import load_horde_profile, native_profiles_root
-    from wotlkbuddy.horde.reference_audit import print_reference_differences
-    profile = load_horde_profile(native_profiles_root() / 'Horde/Starter/Tirisfal-Glades-1-12.xml')
+    from wotlkbuddy.questing.profile import load_questing_profile, native_profiles_root
+    from wotlkbuddy.questing.reference_audit import print_reference_differences
+    profile = load_questing_profile(native_profiles_root() / 'Horde/Starter/Tirisfal-Glades-1-12.xml')
     print_reference_differences(profile, {364})
     output = capsys.readouterr().out
     assert '[364]' in output and 'count=5' in output and 'count=8' in output

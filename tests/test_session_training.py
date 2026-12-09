@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde import session_training as training
+from wotlkbuddy.questing import session_training as training
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -59,8 +59,8 @@ def test_trainer_quest_requires_server_completion_and_journal_removal(history, a
 def test_training_phases_always_reach_the_hearth_bind(monkeypatch):
     # First Aid learned and no ranks outstanding would otherwise let a
     # cycle finish with no innkeeper walk ever scheduled again.
-    from wotlkbuddy.horde import first_aid as first_aid_module
-    from wotlkbuddy.horde import hearth as hearth_module
+    from wotlkbuddy.questing import first_aid as first_aid_module
+    from wotlkbuddy.questing import hearth as hearth_module
     calls = []
     monkeypatch.setattr(training, 'execute_training_phase',
                         lambda *a, **kw: calls.append('class'))

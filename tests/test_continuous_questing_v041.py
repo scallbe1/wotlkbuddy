@@ -5,7 +5,7 @@ from io import StringIO
 from unittest.mock import patch
 import unittest
 
-from wotlkbuddy.cli import _horde_continuous
+from wotlkbuddy.cli import _run_continuous
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -23,10 +23,10 @@ class ContinuousQuestTests(unittest.TestCase):
             self.assertTrue(kwargs.get('_skip_countdown'))
             self.assertFalse(kwargs.get('_emit_report'))
             return next(items)
-        with patch('wotlkbuddy.cli._horde_progress', side_effect=stage), \
+        with patch('wotlkbuddy.cli._run_progress', side_effect=stage), \
              patch('wotlkbuddy.cli.time.sleep'), \
              redirect_stdout(StringIO()):
-            report=_horde_continuous(args())
+            report=_run_continuous(args())
         return report['continuous'],modes
 
     def test_one_turnin_then_accept_then_turnin_then_stop(self):
@@ -52,30 +52,30 @@ class ContinuousQuestTests(unittest.TestCase):
         self.assertTrue(output['status'].startswith('unsupported_objective:'))
 
     def test_duplicate_turnin_refuses_repeat(self):
-        with patch('wotlkbuddy.cli._horde_progress',
+        with patch('wotlkbuddy.cli._run_progress',
                    side_effect=[
                        {'quest_turnin': {'quest_id':6395,'status':'turned_in'}},
                        {'quest_turnin': {'quest_id':6395,'status':'turned_in'}}
                    ]),patch('wotlkbuddy.cli.time.sleep'),redirect_stdout(StringIO()):
             with self.assertRaisesRegex(LiveControlError,'same quest'):
-                _horde_continuous(args())
+                _run_continuous(args())
 
     def test_cycle_limit_bounds_runs(self):
         a=args()
         a.max_cycles=1
-        with patch('wotlkbuddy.cli._horde_progress',
+        with patch('wotlkbuddy.cli._run_progress',
                    return_value={'quest_turnin':{'quest_id':6395,'status':'turned_in'}}) as run, \
              patch('wotlkbuddy.cli.time.sleep'), redirect_stdout(StringIO()):
-            output=_horde_continuous(a)['continuous']
+            output=_run_continuous(a)['continuous']
         self.assertEqual(run.call_count,1)
         self.assertEqual(output['status'],'cycle_limit')
 
     def test_invalid_budgets_rejected_without_input(self):
         a=args()
         a.max_cycles=251
-        with patch('wotlkbuddy.cli._horde_progress') as phase:
+        with patch('wotlkbuddy.cli._run_progress') as phase:
             with self.assertRaisesRegex(ValueError,'budgets'):
-                _horde_continuous(a)
+                _run_continuous(a)
         phase.assert_not_called()
 
 

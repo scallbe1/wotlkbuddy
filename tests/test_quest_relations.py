@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from wotlkbuddy.horde.quest_relations import load_quest_relations, read_quest_relations
-from wotlkbuddy.horde.reference_cli import register_reference_command
+from wotlkbuddy.questing.quest_relations import load_quest_relations, read_quest_relations
+from wotlkbuddy.questing.reference_cli import register_reference_command
 
 
 def test_complete_bundle_and_bidirectional_lookup():

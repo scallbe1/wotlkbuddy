@@ -4,8 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from wotlkbuddy.horde.session_controller import QuestSession
-from wotlkbuddy.horde.session_supervisor import (
+from wotlkbuddy.questing.session_controller import QuestSession
+from wotlkbuddy.questing.session_supervisor import (
     finish_active_combat, SessionFocusLost, SupervisedInterruption)
 from wotlkbuddy.live.control import CombatInterrupted
 
@@ -35,7 +35,7 @@ def test_recovery_can_defend_after_time_budget(monkeypatch):
         Mock(return_value={'status':'combat_cleared'}),0)
     session.identity['guid']='owner'
     monkeypatch.setattr(session,'time_expired',lambda:True)
-    monkeypatch.setattr('wotlkbuddy.horde.session_controller.capture_monitor',lambda _:frame(True))
+    monkeypatch.setattr('wotlkbuddy.questing.session_controller.capture_monitor',lambda _:frame(True))
     session.recover_phase(SupervisedInterruption('work budget ended'),1)
     session.recover.assert_called_once()
     assert session.steps[-1]['action']=='aggro_recovery'

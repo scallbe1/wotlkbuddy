@@ -1,7 +1,7 @@
 from types import SimpleNamespace as NS
-from wotlkbuddy.horde.merchant import protected_profile_items,safe_sale_candidates
+from wotlkbuddy.questing.merchant import protected_profile_items,safe_sale_candidates
 from wotlkbuddy.live.codec import MerchantItem
-from wotlkbuddy.horde.recovery_rest import restore_self_buff
+from wotlkbuddy.questing.recovery_rest import restore_self_buff
 from unittest.mock import Mock
 
 def test_completed_quest_item_no_longer_protected_unless_needed_elsewhere():

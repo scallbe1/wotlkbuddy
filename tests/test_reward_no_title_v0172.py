@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from test_gossip_click_v0171 import ButtonClickGame
 from test_gossip_turnin_v017 import run
-from wotlkbuddy.horde.interaction import KeyboardQuestInput
+from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.codec import QuestDialog, QuestMenuOption
 
 

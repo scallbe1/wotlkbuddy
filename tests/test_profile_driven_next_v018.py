@@ -4,15 +4,15 @@ from __future__ import annotations
 from dataclasses import replace
 import unittest
 
-from wotlkbuddy.horde.profile import HordeProfile, OrderStep
-from wotlkbuddy.horde.turnin import turnin_profile_quest
+from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
+from wotlkbuddy.questing.turnin import turnin_profile_quest
 from wotlkbuddy.live.codec import (
     AvailableQuestOption, ClientTelemetry, QuestDialog, QuestRecord,
     PlayerRecord, PlayerResources, parse_payload, TelemetryError
 )
 
 
-PROFILE = HordeProfile('Some profile', 'Horde/profile.xml', (), (), (
+PROFILE = QuestingProfile('Some profile', 'Horde/profile.xml', (), (), (
     OrderStep('pickup', quest_id=363, name='Rude Awakening',
               entry=1568, npc_name='Undertaker Mordo'),
     OrderStep('turnin', quest_id=363, name='Rude Awakening',

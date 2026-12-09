@@ -16,7 +16,7 @@ After buying eligible spells, the bot now sends the **exact**
 telemetry frame confirming that ClassTrainerFrame is closed, and fails with
 an explicit error if the close action does not work.
 
-After any quest turn-in during `horde-progress --only train`, the bot also
+After any quest turn-in during `run --only train`, the bot also
 independently checks the server completion-history flag and quest-journal
 membership again **after** the trainer window has closed.
 The returned JSON contains `post_training_quest_verification` with
@@ -41,13 +41,13 @@ The overlay closes when the command ends.
 Windowed fullscreen or windowed WoW is recommended; exclusive fullscreen
 may hide ordinary Windows desktop overlays. The display is best-effort
 and must not interfere with the existing foreground/Escape safety checks.
-Pass `--no-hud` to `horde-next`, `horde-return-turnin`, or `horde-progress`
+Pass `--no-hud` to `horde-next`, `horde-return-turnin`, or `run`
 to disable it. The normal console log remains available in all cases.
 
 ## How to test
 
 After merging and pulling main, no WoW addon reinstall is needed because
-this change is Python-only. Run the same `horde-progress --only train`
+this change is Python-only. Run the same `run --only train`
 PowerShell command that previously purchased Arcane Intellect.
 
 An already purchased spell should not be purchased again. The bot should

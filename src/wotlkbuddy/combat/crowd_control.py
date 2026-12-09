@@ -198,7 +198,7 @@ def select_exact(state, enemy, *, driver, fresh, max_tabs=4):
 
 def verified_uncontrolled_pair(state,plan,chosen,escort,escort_snapshot):
     """Resolve unknown escort classification without relaxing the combat budget."""
-    from wotlkbuddy.horde.encounter import Enemy, PullPlan
+    from wotlkbuddy.questing.encounter import Enemy, PullPlan
     if (not plan.allowed or len(plan.enemies)!=2 or escort.classification!='unknown'
             or not exact_hostile(escort_snapshot,escort) or not exact_hostile(state,chosen)
             or state.player.dead or state.player.in_combat
@@ -220,7 +220,7 @@ def verified_uncontrolled_pair(state,plan,chosen,escort,escort_snapshot):
 def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
     """Only authorize a healer pack with verified control and bounded active damage."""
     from dataclasses import replace
-    from wotlkbuddy.horde.encounter import PullPlan
+    from wotlkbuddy.questing.encounter import PullPlan
     denied=PullPlan(False,plan.enemies,'healer pack requires verified control' if any(is_caster(e) for e in plan.enemies) else 'three-enemy pack requires verified control')
     from wotlkbuddy.combat.class_runtime import combat_tactics
     tactics=combat_tactics(state)
@@ -277,7 +277,7 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
 
 def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries, log):
     """Attempt control on a required objective or verified travel-corridor pair."""
-    from wotlkbuddy.horde.encounter import PullPlan
+    from wotlkbuddy.questing.encounter import PullPlan
     if any(is_caster(e) for e in plan.enemies) or len(plan.enemies)==3:
         return prepare_healer_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                    quest_entries=quest_entries,log=log)
@@ -352,7 +352,7 @@ def describe_control_failure(state,baseline,escort,log):
 
 
 def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, log, remaining=()):
-    from wotlkbuddy.horde.encounter import PullPlan
+    from wotlkbuddy.questing.encounter import PullPlan
     face=getattr(driver,'face_combat_target',None)
     if callable(face):
         state=face(state)

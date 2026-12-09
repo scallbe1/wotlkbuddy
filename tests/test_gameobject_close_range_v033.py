@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.gameobject_quests import (
+from wotlkbuddy.questing.gameobject_quests import (
     ActiveGameObjectQuest, execute_gameobject_quest)
 from wotlkbuddy.live.codec import QuestObjective, QuestRecord
 from wotlkbuddy.live.control import LiveControlError

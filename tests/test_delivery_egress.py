@@ -3,16 +3,16 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.delivery_egress import object_egress_legs
-from wotlkbuddy.horde.profile import HordeProfile, ObjectiveSpec, QuestSpec, Source
-from wotlkbuddy.horde.return_turnin import travel_delivery_slice
+from wotlkbuddy.questing.delivery_egress import object_egress_legs
+from wotlkbuddy.questing.profile import QuestingProfile, ObjectiveSpec, QuestSpec, Source
+from wotlkbuddy.questing.return_turnin import travel_delivery_slice
 from wotlkbuddy.live.control import LiveControlError
 
 
 def test_completed_object_delivery_leaves_building_in_short_first_segment():
     points=[Vec3(x,0,0) for x in range(0,601,10)]
     spec=ObjectiveSpec('CollectItem',1234,1,(Source('gameobject',5678,'Book'),),(points[0],))
-    profile=HordeProfile('test','', (QuestSpec(1,'Collect book',(spec,)),),(),(),.2,2,())
+    profile=QuestingProfile('test','', (QuestSpec(1,'Collect book',(spec,)),),(),(),.2,2,())
     legs=object_egress_legs(profile,1,points[0],points)
     assert legs[0][-1]==Vec3(60,0,0)
     assert legs[-1][-1]==points[-1]

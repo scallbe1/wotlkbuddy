@@ -4,8 +4,8 @@ from unittest.mock import Mock
 import pytest
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.horde.aggro_recovery import settle_aggro
-from wotlkbuddy.horde.ranged_pull import turn_in_place
+from wotlkbuddy.questing.aggro_recovery import settle_aggro
+from wotlkbuddy.questing.ranged_pull import turn_in_place
 from wotlkbuddy.live.control import _MOVEMENT_SCANCODES, LiveControlError
 
 UNRESOLVED = 'Aggro persists but no exact living attacker could be verified'
