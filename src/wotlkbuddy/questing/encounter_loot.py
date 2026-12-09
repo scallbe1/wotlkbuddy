@@ -149,6 +149,78 @@ def acquire_corpse(state,where,cg,entry,name,*,driver,fresh,exact,log):
     return state,where
 
 
+# Looting a corpse underfoot is always fine. Walking to one is only fine when
+# the character could survive a pull on the way: enough health and mana, and
+# no living hostile near the path or the corpse. Otherwise recover first; the
+# post-rest drain loots the corpse if it is still there.
+UNDERFOOT_YARDS=8.0
+LOOT_WALK_HEALTH=.50
+LOOT_WALK_MANA=.30
+LOOT_THREAT_CLEARANCE=25.0
+
+
+def _segment_distance(point,start,end):
+    """Horizontal distance from ``point`` to the segment start-end."""
+    dx,dy=end.x-start.x,end.y-start.y
+    span=dx*dx+dy*dy
+    t=0. if span==0 else max(0.,min(1.,((point.x-start.x)*dx+(point.y-start.y)*dy)/span))
+    return ((point.x-start.x-t*dx)**2+(point.y-start.y-t*dy)**2)**.5
+
+
+def loot_walk_risk(state,where,point,threats):
+    """Why walking from ``where`` to a corpse at ``point`` is unsafe now, or None.
+
+    ``threats(state,center,radius)`` lists living non-passive creature
+    positions; without it only the resource floor applies.
+    """
+    player,resources=state.player,state.resources
+    if player.health<LOOT_WALK_HEALTH*max(1,player.max_health):
+        return f'health {100*player.health//max(1,player.max_health)}% below {LOOT_WALK_HEALTH:.0%}'
+    if (resources is not None and resources.max_mana>0
+            and resources.mana<LOOT_WALK_MANA*resources.max_mana):
+        return f'mana {100*resources.mana//resources.max_mana}% below {LOOT_WALK_MANA:.0%}'
+    if not callable(threats):
+        return None
+    start=where.position
+    middle=type(start)((start.x+point.x)/2,(start.y+point.y)/2,(start.z+point.z)/2)
+    radius=min(80.,start.distance_to(point)/2+LOOT_THREAT_CLEARANCE)
+    try:
+        hostiles=threats(state,middle,radius)
+    except (OSError,ValueError,RuntimeError) as exc:
+        return f'threat census unavailable ({exc})'
+    if not isinstance(hostiles,(tuple,list)):
+        return None  # no census bound (offline doubles); the resource floor still applied
+    for hostile in hostiles:
+        gap=_segment_distance(hostile,start,point)
+        if gap<=LOOT_THREAT_CLEARANCE and abs(hostile.z-point.z)<=10:
+            return f'living hostile {gap:.0f}y from the path'
+    return None
+
+
+def loot_candidates(state,where,*,driver,corpse_position,retry_after,attempted,deferred,
+                    nearby_only,now,log):
+    """Reachable remembered corpses, leaving unsafe walks for after recovery."""
+    candidates=[]
+    for cg,(entry,name) in tuple(driver.defeated_corpses.items()):
+        if cg in attempted or retry_after.get(cg,0)>now():
+            continue
+        point=observed_corpse_point(driver,state,cg,corpse_position,retry_after,now,log)
+        if point is None:
+            continue
+        distance=where.position.distance_to(point)
+        if distance>corpse_approach_limit(driver,entry,nearby_only) or (
+                nearby_only and abs(point.z-where.z)>4):
+            continue
+        risk=(loot_walk_risk(state,where,point,getattr(driver,'loot_threats',None))
+              if distance>UNDERFOOT_YARDS else None)
+        if risk is None:
+            candidates.append((distance,cg,entry,name,point))
+        elif cg not in deferred:
+            deferred.add(cg)
+            log(f'Loot deferred: {name or entry} {distance:.1f}y away; {risk}; recovering first')
+    return candidates
+
+
 def corpse_approach_limit(driver,entry,nearby_only):
     """Keep ordinary travel loot local; quest-source loot gets priority."""
     if nearby_only:
@@ -276,6 +348,7 @@ def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda 
             return state
         driver.remember_defeated(state)
         attempted=set()
+        deferred=set()
         for _ in range(max_corpses):
             state,where=observe()
             if state.player.in_combat or state.resources.free_bag_slots<=0:
@@ -289,15 +362,9 @@ def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda 
                         driver.loot_no_space=getattr(driver,'loot_no_space',0)+1
                         log('Loot deferred: no free bag slots')
                 break
-            candidates=[]
-            for cg,(entry,name) in tuple(driver.defeated_corpses.items()):
-                if cg in attempted or retry_after.get(cg,0)>now():
-                    continue
-                point=observed_corpse_point(driver,state,cg,corpse_position,retry_after,now,log)
-                if point is not None:
-                    distance=where.position.distance_to(point)
-                    if distance<=corpse_approach_limit(driver,entry,nearby_only) and (not nearby_only or abs(point.z-where.z)<=4):
-                        candidates.append((distance,cg,entry,name,point))
+            candidates=loot_candidates(state,where,driver=driver,corpse_position=corpse_position,
+                retry_after=retry_after,attempted=attempted,deferred=deferred,
+                nearby_only=nearby_only,now=now,log=log)
             if not candidates:
                 break
             distance,cg,entry,name,point=min(candidates,key=lambda x:(x[2] not in getattr(driver,'active_quest_entries',()),x[1]!=state.player.target_guid,x[0]))

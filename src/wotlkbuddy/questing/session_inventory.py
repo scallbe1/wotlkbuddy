@@ -168,6 +168,9 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
     from wotlkbuddy.game.win32 import ProcessMemory
     from wotlkbuddy.live.world_mouse import WorldObjectMouse
     driver.corpse_mouse=lambda:WorldObjectMouse(pid=pid)
+    from wotlkbuddy.live.world_position import verified_nearby_creatures
+    driver.loot_threats=lambda state,center,radius: verified_nearby_creatures(
+        state,pid=pid,center=center,radius=radius)
 
     def corpse_position(state, corpse_guid):
         with ProcessMemory(pid, writable=False) as memory:
