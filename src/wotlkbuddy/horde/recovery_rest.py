@@ -97,6 +97,21 @@ def round_of_supplies(state, rounds, *, short, capture, driver, log, sleep, defe
             raise
         defend(state)
         return state, rounds, True
+    # Convert raw cloth in every rest window, not only the post-combat one.
+    # That conversion is called from 'Combat cleared; restoring health and mana
+    # before movement', which never fired in the level 17 run 20261209-132051:
+    # he finished his fights at full health, so 15 linen stayed raw, the
+    # bandage policy had nothing to heal with, and he walked 505 yards for
+    # potions.  A rejected craft command must never end the rest, let alone the
+    # run, so a ValueError is a log line and craft_all_cloth declines on its own
+    # when combat, a panel, or the bag space says no.
+    from wotlkbuddy.horde.first_aid import craft_all_cloth
+    try:
+        state = craft_all_cloth(state, driver=driver, log=log,
+            fresh=lambda previous, delay=.6: (sleep(delay), capture())[1],
+            guid=state.player.guid, name=state.player.name)
+    except ValueError as craft_error:
+        log(f'First aid: cloth conversion skipped: {craft_error}')
     # Allow natural regen between attempts when consumables unavailable.
     sleep(1)
     return state, rounds, True
