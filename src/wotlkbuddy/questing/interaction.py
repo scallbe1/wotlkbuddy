@@ -18,6 +18,12 @@ from wotlkbuddy.live.control import LiveControlError, WindowsKeyboard
 # '!' is legal because game-object quest givers are named things like
 # "Wanted!"; it has no special meaning inside a slash command argument.
 _NPC_NAME = re.compile(r"[A-Za-z][A-Za-z '\-!]{0,79}\Z")
+# Every HUD priority kind the bot can report, generated from the one table so
+# a new activity can never be rejected by the chat allowlist.
+from wotlkbuddy.questing.activity_priority_hud import ACTIVITIES as _PRIORITY_KINDS
+_PRIORITY_COMMAND = re.compile(
+    r'/wbtpriority (?:' + '|'.join(sorted(map(re.escape, (*_PRIORITY_KINDS, 'clear'))))
+    + r') (?:unknown|[0-9]{1,6})')
 
 # Set-1 keyboard scan codes (US QWERTY). Commands are ASCII and fixed/validated.
 _LETTERS = dict(zip('qwertyuiopasdfghjklzxcvbnm',
@@ -200,7 +206,7 @@ class KeyboardQuestInput:
             self.target_nearest_enemy()
             return
         allowed_work = re.fullmatch(
-            r'/wbtwork (?:routes|patrol|reclaim|reclaimwait|ghostroute|clear) (?:0|[1-9][0-9]{0,3}) (?:0|[1-9][0-9]{0,3})|/wbtpriority (?:objective|delivery|pickup|training|firstaid|resources|preparation|maintenance|clear) (?:unknown|[0-9]{1,6})', command) is not None
+            r'/wbtwork (?:routes|patrol|reclaim|reclaimwait|ghostroute|clear) (?:0|[1-9][0-9]{0,3}) (?:0|[1-9][0-9]{0,3})', command) is not None or _PRIORITY_COMMAND.fullmatch(command) is not None
         allowed_combat = command in (
             '/targetenemy', '/targetlasttarget', '/targetlastenemy', '/cleartarget',
             '/wbthud show', '/wbthud hide', '/wbtbuythread',
