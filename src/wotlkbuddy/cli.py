@@ -194,6 +194,16 @@ def _record_turnin_audit(report, cap, quest_profile):
         'safe reason to retry a reward')
 
 
+def _choose_live_profile(profiles_root, first, log):
+    """Pick the quest profile for the live character's own race, class and journal."""
+    from wotlkbuddy.questing.profile import choose_quest_profile
+    from wotlkbuddy.questing.quest_metadata import character_tokens
+    race, class_name = character_tokens(first)
+    return choose_quest_profile(profiles_root, level=first.player.level,
+        race=race, class_name=class_name or 'Mage',
+        journal_quest_ids=tuple(q.quest_id for q in first.quests), log=log)
+
+
 def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     _emit_report: bool = True) -> dict:
     """Attended profile-driven quest pickup, Mage training and vendor routing.
@@ -206,7 +216,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     from wotlkbuddy.questing.return_turnin import return_and_turnin
     from wotlkbuddy.questing.quest_batching import choose_ready_turnin, deliver_with_deferral
     from wotlkbuddy.questing.quest_offers import accept_npc_offers
-    from wotlkbuddy.questing.profile import load_questing_profile, choose_quest_profile
+    from wotlkbuddy.questing.profile import load_questing_profile
     from wotlkbuddy.live.status_hud import GoalActionHUD
     from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, resolve_creature_spawns
     from wotlkbuddy.live.capture import capture_monitor
@@ -276,11 +286,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             raise ValueError('NPC visits need Navigation.dll, adjacent mmaps and x86 Python')
         profiles_root = str(Path(args.profiles_root or
                                 (Path.home() / 'Questing-profiles')).expanduser())
-        from wotlkbuddy.questing.quest_metadata import character_tokens
-        race, class_name = character_tokens(first)
-        chosen = choose_quest_profile(profiles_root, level=first.player.level,
-            race=race, class_name=class_name or 'Mage',
-            journal_quest_ids=tuple(q.quest_id for q in first.quests), log=log)
+        chosen = _choose_live_profile(profiles_root, first, log)
         quest_profile = load_questing_profile(chosen)
         from wotlkbuddy.questing.realm_profile import prepare_realm_profile
         with CreatureSpawnDatabase(resolve_creature_spawns(args.spawns_db)) as db, \
