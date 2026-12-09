@@ -154,8 +154,12 @@ def _mage_plan(args: argparse.Namespace) -> None:
     snapshot = capture_monitor(args.monitor)
     if not 1 <= snapshot.player.level <= 60:
         raise ValueError('Mage planner currently supports levels 1..60')
+    from wotlkbuddy.questing.quest_metadata import character_tokens
+    race = args.race or character_tokens(snapshot)[0]
+    if not race:
+        raise ValueError('Race unknown from telemetry; pass --race')
     chosen = (args.profile or select_quest_profile(args.profiles_root,
-                level=snapshot.player.level, race=args.race))
+                level=snapshot.player.level, race=race))
     profile = load_questing_profile(chosen)
     print(f'Profile selected: {profile.name}')
     print(f'Observed character: {snapshot.player.name}, level {snapshot.player.level}, '
@@ -163,7 +167,7 @@ def _mage_plan(args: argparse.Namespace) -> None:
     if snapshot.resources is None:
         print('No S resources record: mana, bags, durability, talents are UNKNOWN. '
               'Install updated addon before trusting recovery planning.', file=sys.stderr)
-    decision = plan_mage(snapshot, profile, race=args.race,
+    decision = plan_mage(snapshot, profile, race=race,
                          world_map_id=args.world_map_id)
     print(json.dumps(decision.to_dict(), indent=2, ensure_ascii=False))
     print('This is a plan only. WORLD-XYZ navigation, target interactions, '
@@ -627,10 +631,10 @@ def _live_status(args: argparse.Namespace) -> None:
         from wotlkbuddy.questing.quest_audit import audit_profile_quests, print_profile_audit
         if snapshot.resources is None or snapshot.truncated:
             raise ValueError('Complete live telemetry required for quest audit')
-        race=snapshot.resources.race_token
-        race='Undead' if race.casefold() in ('undead','scourge') else race
+        from wotlkbuddy.questing.quest_metadata import character_tokens
+        race,class_name=character_tokens(snapshot)
         chosen=select_quest_profile(args.profiles_root,level=snapshot.player.level,
-                                    race=race,class_name=snapshot.resources.class_token.title())
+                                    race=race,class_name=class_name)
         profile = load_questing_profile(chosen)
         print_profile_audit(audit_profile_quests(profile,snapshot))
         from wotlkbuddy.questing.reference_audit import print_reference_differences
@@ -749,8 +753,7 @@ def main(argv: list[str] | None = None) -> int:
     auditor = audit.add_mutually_exclusive_group(required=True)
     auditor.add_argument('--profile')
     auditor.add_argument('--profiles-root')
-    audit.add_argument('--race', choices=MAGE_RACES,
-                       default='Undead')
+    audit.add_argument('--race', choices=MAGE_RACES, required=True)
     audit.add_argument('--level', type=int, default=8)
     audit.add_argument('--limit', type=int, default=15)
     audit.set_defaults(func=_profile_audit)
@@ -760,7 +763,7 @@ def main(argv: list[str] | None = None) -> int:
     mp_source.add_argument('--profile')
     mp_source.add_argument('--profiles-root')
     mageplan.add_argument('--race', choices=MAGE_RACES,
-                          default='Undead')
+                          help='Override the race read from the live character')
     mageplan.add_argument('--world-map-id', type=int,
                           help='Optional verified world map ID (NOT zone UI map index)')
     mageplan.add_argument('--countdown', type=float, default=5)
@@ -773,7 +776,7 @@ def main(argv: list[str] | None = None) -> int:
     np.add_argument('--spawns-db',
                     help='Optional local DB override. Default: WotLKBuddy datadb snapshot '
                          'or pinned verified native cache download')
-    np.add_argument('--race', choices=MAGE_RACES, default='Undead')
+    np.add_argument('--race', choices=MAGE_RACES, required=True)
     np.add_argument('--level', type=int, default=1)
     np.add_argument('--quest-id', type=int, default=363)
     np.add_argument('--map-id', type=int, default=0,

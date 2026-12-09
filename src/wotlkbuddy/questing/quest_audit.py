@@ -2,6 +2,7 @@
 from collections import Counter
 import re
 from wotlkbuddy.questing.profile import condition_value
+from wotlkbuddy.questing.quest_metadata import character_tokens
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -13,10 +14,7 @@ def audit_profile_quests(profile, state, *, map_id=None):
     history=dict(state.quest_completions)
     completed={qid for qid,done in history.items() if done}
     definitions={q.quest_id:q for q in profile.quests}
-    race=state.resources.race_token
-    if race.casefold() in ('undead','scourge'):
-        race='Undead'
-    cls=state.resources.class_token.title()
+    race,cls=character_tokens(state)
     groups={}
     for index,step in enumerate(profile.steps,1):
         if step.quest_id>0:

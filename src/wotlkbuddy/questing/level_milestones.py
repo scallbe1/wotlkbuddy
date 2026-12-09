@@ -10,6 +10,7 @@ from math import isfinite
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.profile import condition_value, native_profiles_root
+from wotlkbuddy.questing.quest_metadata import character_tokens
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -26,8 +27,9 @@ class Milestone:
 
 
 def native_milestones(profile):
-    path=native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml'
-    if Path(getattr(profile,'source_path','')).resolve()!=path.resolve():
+    # Grind areas are read only from bundled, version-controlled profiles.
+    path=Path(getattr(profile,'source_path','') or '.').resolve()
+    if not path.is_file() or not path.is_relative_to(native_profiles_root().resolve()):
         return ()
     rows=[(i,s) for i,s in enumerate(profile.steps,1) if s.kind=='grindto']
     pairs=[]
@@ -63,16 +65,16 @@ def next_milestone(profile,state,*,map_id,before_step=None):
     if (map_id!=0 or state.truncated or state.player.dead or state.player.in_combat
             or state.resources is None or not state.player.guid
             or state.resources.class_token.upper()!='MAGE'
-            or state.resources.race_token.casefold() not in ('undead','scourge')
             or any(q.complete for q in state.quests)):
         return None
     level=state.player.level
+    race,cls=character_tokens(state)
     active={q.quest_id for q in state.quests}
     done={qid for qid,complete in state.quest_completions if complete}
     for goal in native_milestones(profile):
         if goal.level<=level or (before_step is not None and goal.step>=before_step):
             continue
-        if any(condition_value(c,level=level,race='Undead',class_name='Mage',
+        if any(condition_value(c,level=level,race=race,class_name=cls,
                 map_id=map_id,active_quests=active,completed_quests=done) is not True
                for c in goal.conditions):
             continue

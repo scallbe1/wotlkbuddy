@@ -110,7 +110,7 @@ def next_active_gameobject_quest(
             continue
         if quest.complete:
             continue
-        race, cls = condition_identity(snap)
+        race, cls = character_tokens(snap)
         checks=[condition_value(expression,level=snap.player.level,
                  race=race,class_name=cls,map_id=map_id,
                  active_quests=set(quests),completed_quests=completed)
@@ -254,7 +254,7 @@ def object_retreat_route(driver,nav,map_id,origin,anchors,*,sample,guard,log):
 
 
 from wotlkbuddy.questing.objective_clearance import objective_clearance_scope, clearance_spacing
-from wotlkbuddy.questing.quest_metadata import condition_identity
+from wotlkbuddy.questing.quest_metadata import character_tokens
 from wotlkbuddy.live.faction_catalog import faction_of
 
 

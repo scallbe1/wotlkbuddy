@@ -193,7 +193,7 @@ class LiveNavPlanTests(unittest.TestCase):
                  patch('wotlkbuddy.navigation.proxy.NavigationProxy',return_value=nav):
                 out=StringIO()
                 with redirect_stdout(out):
-                    self.assertEqual(main(['nav-plan','--profiles-root',tmp,
+                    self.assertEqual(main(['nav-plan','--race','Undead','--profiles-root',tmp,
                                      '--spawns-db',str(dbpath),'--level','1','--quest-id','363',
                                      '--map-id','0','--live-player','--countdown','0',
                                      '--nav-dll',str(dbpath),'--python32','python32.exe']),0)

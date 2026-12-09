@@ -37,7 +37,7 @@ def _step_decision(step: OrderStep, index: int, action: str, explanation: str,
 
 
 def plan_mage(telemetry: ClientTelemetry, profile: QuestingProfile, *,
-              race: str = 'Undead', world_map_id: int | None = None,
+              race: str, world_map_id: int | None = None,
               known_completed_quests: set[int] | None = None,
               health_threshold: float = 0.40,
               mana_threshold: float = 0.30) -> MageDecision:

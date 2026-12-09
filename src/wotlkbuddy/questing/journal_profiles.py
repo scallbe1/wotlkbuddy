@@ -3,7 +3,7 @@ from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 
-from wotlkbuddy.questing.profile import load_questing_profile, native_profiles_root
+from wotlkbuddy.questing.profile import faction_profiles, faction_tree_of, load_questing_profile
 from wotlkbuddy.questing.quest_priority import _zone_anchor
 
 
@@ -13,11 +13,10 @@ def cached_profile(path, mtime_ns, size):
 
 
 def candidate_profiles(primary, root):
-    paths = [native_profiles_root()/'Horde'/'Starter'/'Tirisfal-Glades-1-12.xml']
-    root = Path(root).expanduser().resolve()
-    if root.is_dir():
-        paths.extend(sorted(root.glob('**/Horde/**/*.xml')))
     chosen = Path(primary.source_path).resolve()
+    # Accepted quests can only come from the character's own faction tree.
+    faction = faction_tree_of(chosen)
+    paths = faction_profiles(faction, root) if faction is not None else []
     for path in dict.fromkeys(paths):
         if path.resolve() == chosen:
             continue

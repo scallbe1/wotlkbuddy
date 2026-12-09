@@ -8,7 +8,7 @@ from wotlkbuddy.live.faction_catalog import character_team, faction_of
 from wotlkbuddy.questing.profile import (ProfileError, condition_value,
                                          faction_directory, load_vendor_catalog,
                                          select_profile_from_loader)
-from wotlkbuddy.questing.quest_metadata import condition_identity
+from wotlkbuddy.questing.quest_metadata import character_tokens
 
 
 @pytest.mark.parametrize('race,team', [
@@ -43,10 +43,27 @@ def test_faction_conditions_unknown_without_race():
     assert condition_value('Me.IsAlliance || Me.Level > 1', level=5, race='') is True
 
 
-def test_condition_identity_uses_live_tokens():
+def test_character_tokens_never_invent_a_race_or_class():
     state = NS(resources=NS(race_token='NightElf', class_token='DRUID'))
-    assert condition_identity(state) == ('NightElf', 'Druid')
-    assert condition_identity(NS(resources=None)) == ('Undead', 'Mage')
+    assert character_tokens(state) == ('NightElf', 'Druid')
+    assert character_tokens(NS(resources=None)) == ('', '')
+
+
+def test_missing_race_or_class_makes_conditions_unknown():
+    assert condition_value('Me.Race == WoWRace.Human', level=5, race='') is None
+    assert condition_value('Me.Class == WoWClass.Mage', level=5, race='Human',
+                           class_name='') is None
+
+
+def test_bundled_auto_loader_only_claims_characters_it_names(tmp_path):
+    from wotlkbuddy.questing.profile import native_profiles_root
+    native = native_profiles_root()
+    tirisfal = select_profile_from_loader(native, level=5, race='Undead', required=False)
+    assert tirisfal == native / 'Horde' / 'Starter' / 'Tirisfal-Glades-1-12.xml'
+    for race, cls, level in (('Human', 'Mage', 5), ('Orc', 'Mage', 5),
+                             ('Undead', 'Priest', 5), ('Undead', 'Mage', 13)):
+        assert select_profile_from_loader(native, level=level, race=race,
+                                          class_name=cls, required=False) is None
 
 
 LOADER = '''<HBProfile><QuestOrder>

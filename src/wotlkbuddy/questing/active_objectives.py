@@ -13,7 +13,7 @@ from wotlkbuddy.questing.combat import next_kill_objective
 from wotlkbuddy.questing.profile import QuestingProfile, condition_value
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.questing.quest_metadata import condition_identity
+from wotlkbuddy.questing.quest_metadata import character_tokens
 from wotlkbuddy.live.faction_catalog import faction_of
 
 
@@ -53,7 +53,7 @@ def next_active_kill_quest(
         if quest is None or quest.complete:
             continue
         # Do not skip conditions merely because the user accepted a quest.
-        race, cls = condition_identity(telemetry)
+        race, cls = character_tokens(telemetry)
         checks = [condition_value(
             cond, level=telemetry.player.level,
             race=race, class_name=cls, map_id=map_id,
@@ -125,7 +125,7 @@ def next_active_collect_quest(
                 or not step.supported or step.quest_id not in journal
                 or step.quest_id in completed or journal[step.quest_id].complete):
             continue
-        race, cls = condition_identity(telemetry)
+        race, cls = character_tokens(telemetry)
         evaluations = [condition_value(
             expression, level=telemetry.player.level, race=race,
             class_name=cls, map_id=map_id,

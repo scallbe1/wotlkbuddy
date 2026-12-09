@@ -1,0 +1,14 @@
+<HBProfile>
+  <!-- Bundled profiles WotLKBuddy prefers over the external Auto-Loader.
+       Each entry names the characters it suits; anything unmatched falls
+       through to the Auto-Loader.xml under the user's profiles root. -->
+  <QuestOrder>
+    <If Condition="Me.Race == WoWRace.Undead">
+      <If Condition="Me.Class == WoWClass.Mage">
+        <If Condition="Me.Level &lt;= 12">
+          <CustomBehavior File="LoadProfile" ProfileName="Horde\Starter\Tirisfal-Glades-1-12" />
+        </If>
+      </If>
+    </If>
+  </QuestOrder>
+</HBProfile>

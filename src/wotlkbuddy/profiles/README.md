@@ -1,6 +1,6 @@
 # WotLKBuddy native quest profiles
 
-The installed package owns this profile library. The runtime selects the native Undead Mage Tirisfal profile for levels 1–12 (inclusive), then falls back to the user's existing Auto-Loader.xml for unmigrated levels/races/classes. Existing explicit --profile arguments continue to override selection where supported. The external profile root remains useful for unmigrated zones and additional vendor discovery. Do not overwrite imported source files.
+The installed package owns this profile library. `Auto-Loader.xml` here says which bundled profile suits which characters (today: the Tirisfal profile for Undead Mages at levels 1–12). The runtime consults it first, then falls back to the user's existing Auto-Loader.xml for unmigrated levels, races and classes. To add a bundled profile for another race or faction, put the XML under `Horde/` or `Alliance/` and add a matching entry to `Auto-Loader.xml`; no code change is needed. Existing explicit --profile arguments continue to override selection where supported. The external profile root remains useful for unmigrated zones and additional vendor discovery. Do not overwrite imported source files.
 
 ## Tirisfal provenance and status
 
