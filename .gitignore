@@ -15,13 +15,8 @@ logs/
 mmaps/
 private/
 .env
-CreaturePatrols.local.tsv
-
-QuestMetadata.local.tsv
-QuestRelations.local.tsv
-QuestObjectives.local.tsv
-QuestLoot.local.json
-QuestScripts.local.json
+# Realm exports in datadb/ (*.local.tsv, *.local.json, *.realm.tsv) are small
+# text files the bot needs; commit them. See docs/LOCAL_SETUP.md.
 
 # Local realm geography (large generated binary inputs)
 /datadb/geography/

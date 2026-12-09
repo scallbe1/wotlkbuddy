@@ -100,12 +100,18 @@ class FactionCatalog:
     factions: dict
 
     @classmethod
-    def load(cls, directory):
-        directory = Path(directory)
-        templates = {r[0]: Template.from_row(r)
-                     for r in dbc_rows(directory/'FactionTemplate.dbc', 14)}
-        factions = {r[0]: Faction.from_row(r)
-                    for r in dbc_rows(directory/'Faction.dbc', 57)}
+    def load(cls, source):
+        """Read from a DBC directory or from the realm DBC archive (.tar.gz)."""
+        source = Path(source)
+        if source.is_file():
+            from wotlkbuddy.navigation.taxi_network import read_table
+            template_rows = read_table(source, 'FactionTemplate.dbc', 14)[0]
+            faction_rows = read_table(source, 'Faction.dbc', 57)[0]
+        else:
+            template_rows = dbc_rows(source/'FactionTemplate.dbc', 14)
+            faction_rows = dbc_rows(source/'Faction.dbc', 57)
+        templates = {r[0]: Template.from_row(r) for r in template_rows}
+        factions = {r[0]: Faction.from_row(r) for r in faction_rows}
         return cls(templates, factions)
 
     def player(self, player_template, race):
@@ -144,11 +150,25 @@ class FactionCatalog:
         return 'neutral'
 
 
+def faction_source():
+    """WOTLKBUDDY_DBC_DIR if set, else the realm DBC archive in this checkout.
+
+    The old default, ~/CopilotBuddy/datadb, is only a fallback for checkouts
+    without the archive: the same two tables ship in datadb/realm-source.
+    """
+    configured = os.environ.get('WOTLKBUDDY_DBC_DIR')
+    if configured:
+        return Path(configured).expanduser()
+    from wotlkbuddy.live.world_map_catalog import default_dbc_source
+    archive = default_dbc_source()
+    return archive if archive.is_file() else Path.home()/'CopilotBuddy'/'datadb'
+
+
 @lru_cache(maxsize=1)
 def realm_factions():
-    """Load once per process; explicit override or established local datadb."""
+    """Load once per process from faction_source()."""
     configured = os.environ.get('WOTLKBUDDY_DBC_DIR')
-    directory = Path(configured) if configured else Path.home()/'CopilotBuddy'/'datadb'
+    directory = faction_source()
     try:
         result = FactionCatalog.load(directory)
     except (OSError, ValueError) as exc:
