@@ -524,8 +524,15 @@ def linked_focus(state, *, driver, fresh, log):
                         log('Escort recontrolled; recover before cleanup')
                         break
             return state,False
+        if hurt:
+            # No cage left to reapply and health already spent. Walking into a
+            # fresh mob is a second pull, not a cleanup: hold the damage so the
+            # recovery window can be used first, and take the escort after.
+            log(f'Escort still live at low health; holding damage to recover '
+                f'rather than cleaning up')
+            return state, False
         log(f'Priority enemy defeated; releasing {fight.rule.spell} escort for cleanup')
-        return state,True
+        return state, True
     return state,False
 
 

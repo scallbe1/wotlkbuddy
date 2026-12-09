@@ -77,6 +77,35 @@ def test_controlled_escort_released_after_verified_primary_death():
     assert not protected_control_target(result,driver)
 
 
+def test_a_wounded_player_does_not_clean_up_a_live_escort():
+    # The 19 HP death at the camp: the primary died, the escort was still alive
+    # at 227 of 241, too wounded to re-sheep, and the answer was to walk into
+    # it. A fresh mob is a second pull, not a cleanup.
+    from time import monotonic
+    def wired():
+        # linked_focus clears the fight once it resolves, so each call needs its own.
+        return NS(linked_fight=LinkedFight(PRIMARY,ESCORT,RULE,monotonic()+20),
+                  target_objective_name=lambda _:True)
+    def player(state, health):
+        state.player.health, state.player.max_health = health, 332
+        return state
+    # The cage had broken and the escort was swinging: 85 of 100 is too
+    # wounded to re-sheep, which is why no control was offered.  recovery_needed
+    # reads the live frame, so the refreshed frame carries the same health.
+    def escort(health):
+        return player(state(ESCORT, hp=85, combat=True, attacks=True), health)
+    notes=[]
+    result, authorized = linked_focus(
+        player(state(PRIMARY, dead=True, hp=0, combat=True), 19),
+        driver=wired(), fresh=lambda _: escort(19), log=notes.append)
+    assert not authorized
+    assert any('holding damage to recover' in note for note in notes)
+    # With health to spend, the cleanup is still the ordinary answer.
+    assert linked_focus(
+        player(state(PRIMARY, dead=True, hp=0, combat=True), 332),
+        driver=wired(), fresh=lambda _: escort(332), log=lambda _:None)[1]
+
+
 def test_fleeing_enemy_must_be_exact_low_health_target():
     s=state(PRIMARY,hp=10,attacks=False,combat=True)
     assert fleeing_target(s,'primary',1662)
