@@ -43,6 +43,7 @@ ACTIVITIES = {
 # Shown by the addon from live client state; logged from here.
 CLIENT_ACTIVITIES = {
     'dead': (1, 'Recover corpse safely'),
+    'danger': (1, 'Escape critical danger'),
     'combat': (2, 'Defend and win the fight'),
     'loot': (2, 'Loot the fight'),
 }

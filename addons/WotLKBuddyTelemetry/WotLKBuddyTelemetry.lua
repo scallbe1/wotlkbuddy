@@ -2286,10 +2286,12 @@ local function clearActivityPriority()
     selectedPriority = ''
     priorityText:SetText('')
 end
-local function updateActivityPriority(phase, dead, combat, looting)
+local function updateActivityPriority(phase, dead, combat, looting, critical)
     local value = selectedPriority
     if dead then
         value = '1 Stay alive: Recover corpse safely'
+    elseif combat and critical then
+        value = '1 Stay alive: Escape critical danger'
     elseif combat then
         value = '2 Combat: Defend and win the fight'
     elseif looting then
@@ -2498,8 +2500,11 @@ statusFrame:SetScript('OnUpdate', function(_, elapsed)
     end
     updateWorkText()
     -- Live life/combat takes precedence without sending any keyboard input.
+    -- 40% matches the bot's critical-health threshold (combat/survival.py).
+    local critical = UnitHealth and UnitHealthMax and
+        UnitHealth('player') < 0.40 * math.max(1, UnitHealthMax('player') or 1)
     updateActivityPriority(hudPhase, UnitIsDeadOrGhost('player'),
-        UnitAffectingCombat('player'), LootFrame and LootFrame:IsShown())
+        UnitAffectingCombat('player'), LootFrame and LootFrame:IsShown(), critical)
     if action ~= hudLastAction then
         hudLastAction = action
         hudLastActive = GetTime()

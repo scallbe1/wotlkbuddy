@@ -15,9 +15,17 @@ def combat_tactics(state):
 
 
 def apply_tactics(state,*,reactive=False,**kwargs):
+    """Class tactics for one beat; at critical health every fight uses the full escape ladder."""
     tactics=combat_tactics(state)
     if tactics is None:
         return state
+    from wotlkbuddy.combat import survival
+    driver=kwargs.get('driver')
+    if survival.critical(state):
+        survival.announce(state,driver,kwargs.get('log'))
+        reactive=True
+    else:
+        survival.reset(driver)
     return (tactics.reactive_control_and_kite if reactive else tactics.frost_kite)(state,**kwargs)
 
 
