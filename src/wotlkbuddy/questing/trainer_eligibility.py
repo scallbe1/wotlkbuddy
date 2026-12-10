@@ -54,19 +54,35 @@ def eligible_trainers(trainers,db,state,goal,driver):
         (levels is None or any(floor<r<=level for r in levels.get(t.entry,()))))
 
 
+def widening_trainers(*,profile,db,where,profiles_root,catalog,state,goal,driver):
+    """Widen the search until a trainer that teaches an owed rank turns up.
+
+    service_candidates stops at the first radius holding any trainer at all.
+    A nearby trainer with nothing to teach (another class, First Aid) then
+    hid Cain Firesong 2100 y away, and owed level 18 spells were skipped
+    with no log line. Filter each radius before widening.
+    """
+    from wotlkbuddy.questing.service_travel import LOCAL_RADIUS, SERVICE_RADIUS, TRAINER_RADIUS
+    found=()
+    for radius in (LOCAL_RADIUS,SERVICE_RADIUS,TRAINER_RADIUS):
+        found=tuple(catalog(profile=profile,spawns=db,origin=where.position,map_id=where.map_id,
+                            role='train',profiles_root=profiles_root,radius=radius))
+        candidates=eligible_trainers(found,db,state,goal,driver)
+        if candidates:
+            return found,candidates
+    return found,()
+
+
 def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driver,goal,log,*,essential=False):
     """Keep routine training local, but allow verified essential service travel."""
-    from wotlkbuddy.questing.service_travel import service_candidates
     from wotlkbuddy.questing.npc_catalog import nearby_service_npcs
     from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
     state,where=location()
     if not essential and active_delivery_deferrals(args,state):
         log('Training deferred: resolve interrupted quest delivery before optional travel')
         return None
-    found=service_candidates(profile=profile,spawns=db,
-        origin=where.position,map_id=where.map_id,role='train',profiles_root=profiles_root,
-        catalog=nearby_service_npcs)
-    candidates=eligible_trainers(found,db,state,goal,driver)
+    found,candidates=widening_trainers(profile=profile,db=db,where=where,profiles_root=profiles_root,
+        catalog=nearby_service_npcs,state=state,goal=goal,driver=driver)
     if not candidates:
         # This used to return silently: owed level 18 training simply never
         # happened, with nothing in the log to say why.
@@ -81,11 +97,17 @@ def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driv
         length=sum(a.distance_to(b) for a,b in zip(path,path[1:])) if path else float('inf')
     except (OSError,ValueError,RuntimeError,TimeoutError):
         length=float('inf')
+    if essential:
+        # Owed spells come before questing. A single mesh query over 2000 y
+        # often comes back partial; the service visit plans its own segmented
+        # route (with Hearthstone/flight shortcuts) and reports a real failure.
+        log(f'Essential training: {candidate.name} {candidate.entry}, '
+            + (f'{length:.0f}y mesh route' if length!=float('inf') else 'long route planned in segments')
+            + '; going before quest work')
+        return candidate
     if not training_route_acceptable(path if length!=float('inf') else None,where.position,candidate.position,essential=essential):
         log(f'Training deferred: {candidate.name} requires a remote/unverified route; continue questing')
         return None
-    if essential and length>AUTO_TRAIN_ROUTE_YARDS:
-        log(f'Essential training: verified {length:.0f}y route to {candidate.name}; prioritizing spell readiness')
     return candidate
 
 
