@@ -14,6 +14,9 @@ from wotlkbuddy.live.world_position import verified_live_position
 from wotlkbuddy.live.world_travel import follow_world_path
 
 SERVICE_RADIUS = 1800
+# Class trainers live in capital cities. Owed spells are worth a long walk:
+# from Ambermill the Undercity trainer is ~2,400 yards away.
+TRAINER_RADIUS = 4000
 LOCAL_RADIUS = 600
 
 
@@ -23,7 +26,8 @@ def service_candidates(*,profile,spawns,origin,map_id,role,profiles_root,
     args=dict(profile=profile,spawns=spawns,origin=origin,map_id=map_id,
               role=role,profiles_root=profiles_root)
     return (catalog(**args,radius=LOCAL_RADIUS) or
-            catalog(**args,radius=SERVICE_RADIUS))
+            catalog(**args,radius=SERVICE_RADIUS) or
+            (catalog(**args,radius=TRAINER_RADIUS) if role=='train' else ()))
 
 
 def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
@@ -46,9 +50,9 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         raise LiveControlError('WoW PID changed before service travel')
     map_id=where.map_id
     dest=_verified_spawn(spawns,entry=npc_id,map_id=map_id,origin=where.position,
-                         anchor=destination_hint,radius=SERVICE_RADIUS)
+                         anchor=destination_hint,radius=TRAINER_RADIUS)
     if dest is None:
-        raise EncounterRouteUnavailable(f'No verified service spawn of {npc_name} ({npc_id}) within {SERVICE_RADIUS} yards')
+        raise EncounterRouteUnavailable(f'No verified service spawn of {npc_name} ({npc_id}) within {TRAINER_RADIUS} yards')
     fresh=partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver)
     memory=getattr(driver,'hearth_memory',None)
     from wotlkbuddy.questing.hearth_travel import consider_hearth

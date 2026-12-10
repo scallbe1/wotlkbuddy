@@ -178,6 +178,19 @@ def recent_object_hazards(driver):
 from wotlkbuddy.questing.quest_priority import needs_rest_only
 
 
+def rest_before_pack(state,*,driver,capture,log):
+    """Restore health and mana in place before re-approaching a refused pack."""
+    recover=getattr(driver,'recover_corridor_resources',None)
+    if callable(recover):
+        return recover(state)
+    from time import sleep
+    from wotlkbuddy.questing.sustain import maintain_mage_supplies
+    log('Pack refused for resources: resting in place before re-approaching')
+    maintain_mage_supplies(capture=capture,driver=driver,log=log,sleep=sleep,
+                           health_goal=.95,mana_goal=.90,restock=False)
+    return capture()
+
+
 def recover_object_encounter(driver,nav,map_id,world,destination,*,sample,guard,log,reason=''):
     """Use remembered verified pack locations rather than walking into the same pull."""
     hazards=recent_object_hazards(driver)
@@ -370,6 +383,15 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             if encounter_replans>12:
                 raise EncounterRouteUnavailable('GameObject encounter replan budget exhausted')
             log(f'GameObject encounter recovery {encounter_replans}/12; retaining objective destination')
+            if blocked and needs_rest_only(reason):
+                # Low mana in front of a pack: drink here, then re-approach.
+                # Detouring around it at 74% walked straight into the same
+                # Dalaran pack from another side.
+                s=rest_before_pack(s,driver=driver,capture=capture,log=log)
+                guard(s)
+                s,world=sample()
+                log(f'Replanning GameObject route from live XYZ ({world.x:.2f},{world.y:.2f},{world.z:.2f}) after resting')
+                continue
             if blocked or retreating:
                 retreating=False
                 try:
