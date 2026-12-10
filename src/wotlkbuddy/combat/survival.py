@@ -33,8 +33,8 @@ from wotlkbuddy.combat import mob_roles
 def critical(state) -> bool:
     """Health at which surviving outranks winning: 40%, or 60% with a bandage ready."""
     player = getattr(state, 'player', None)
-    return bool(player is not None and not player.dead and player.in_combat
-                and recovery_needed(state))
+    return bool(player is not None and not getattr(player, 'dead', False)
+                and getattr(player, 'in_combat', False) and recovery_needed(state))
 
 
 def ladder_report(state) -> str:

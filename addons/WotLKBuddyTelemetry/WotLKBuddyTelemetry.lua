@@ -717,9 +717,13 @@ killFrame:SetScript('OnEvent', function(_, event, ...)
     -- Original 3.3.5a combat log arguments (no modern hideCaster/raidFlags).
     local timestamp, subevent, sourceGUID, sourceName, sourceFlags, destGUID, destName = ...
     if subevent == 'SPELL_DAMAGE' and sourceGUID == UnitGUID('player') then
-        local spellId, spellName, _, amount, overkill, _, _, _, absorbed, critical = select(9, ...)
+        -- amount is the whole hit, overkill included, so a killing blow is a
+        -- valid sample. Fire Blast is mostly cast as a finisher; dropping
+        -- killing hits meant no sample was ever recorded. Partial resists and
+        -- absorbs shrink the hit, so those are the ones left out.
+        local spellId, spellName, _, amount, _, _, resisted, _, absorbed, critical = select(9, ...)
         if spellName == 'Fire Blast' and type(spellId) == 'number' and
-                type(amount) == 'number' and amount > 0 and (overkill or 0) <= 0 and
+                type(amount) == 'number' and amount > 0 and (resisted or 0) == 0 and
                 (absorbed or 0) == 0 and not critical then
             local profile = fireProfile()
             if profile then
