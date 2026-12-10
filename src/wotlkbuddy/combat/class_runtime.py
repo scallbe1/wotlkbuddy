@@ -40,5 +40,8 @@ def finish_exchange(state,**kwargs):
         if (not getattr(state,'truncated',True) and not state.player.in_combat
                 and getattr(driver,'linked_fight',None) is not None):
             driver.linked_fight=None
+        if (not getattr(state,'truncated',True) and not state.player.in_combat
+                and getattr(driver,'_seen_attackers',None)):
+            driver._seen_attackers=None
     runtime=live_class_runtime(getattr(getattr(state,'resources',None),'class_token',None))
     return runtime.finish_exchange(state,**kwargs) if runtime is not None else state

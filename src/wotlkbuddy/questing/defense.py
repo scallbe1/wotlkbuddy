@@ -207,28 +207,26 @@ def settle_previous_cast(state, pending, no_damage, *, log):
     return no_damage
 
 
-def defend_against_aggro(*, driver, **kwargs) -> ClientTelemetry:
-    """Resolve a bounded encounter, always recording every verified attacker.
+def seen_attackers(driver):
+    """Every fight's record of verified attackers, made on first use.
 
-    Only the normal fight entry made the attacker set; an aggro-recovery
-    fight had none, so a third Dalaran Apprentice verified mid-fight was
+    Only the normal fight entry made _encounter_attackers; an aggro-recovery
+    fight had no record, so a third Dalaran Apprentice verified mid-fight was
     forgotten and the mage turned on the caged escort while it was killed.
+    Kept apart from _encounter_attackers, whose absence must fail closed.
+    Cleared when combat ends (class_runtime.finish_exchange).
     """
-    # A separate record from _encounter_attackers, which also decides whether
-    # a quiet target still counts as proven and must fail closed when absent.
-    if getattr(driver, '_seen_attackers', None) is not None:
-        return _defend_against_aggro(driver=driver, **kwargs)
-    try:
-        driver._seen_attackers = set()
-    except AttributeError:
-        return _defend_against_aggro(driver=driver, **kwargs)
-    try:
-        return _defend_against_aggro(driver=driver, **kwargs)
-    finally:
-        driver._seen_attackers = None
+    record=getattr(driver,'_seen_attackers',None)
+    if record is None:
+        record=set()
+        try:
+            driver._seen_attackers=record
+        except AttributeError:
+            pass
+    return record
 
 
-def _defend_against_aggro(
+def defend_against_aggro(
     *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
     driver, log: Callable[[str], None] = lambda _: None,
     sleep: Callable[[float], None] = real_sleep,
@@ -248,7 +246,7 @@ def _defend_against_aggro(
     guard = lambda s: guard_defense(s,guid,driver)
 
     from functools import partial
-    fresh=observe_attacker_frames(partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver),initial,log,encounter_attackers=getattr(driver,'_encounter_attackers',None),seen_attackers=getattr(driver,'_seen_attackers',None))
+    fresh=observe_attacker_frames(partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver),initial,log,encounter_attackers=getattr(driver,'_encounter_attackers',None),seen_attackers=seen_attackers(driver))
 
     from wotlkbuddy.combat.class_runtime import finish_exchange
     finish=partial(finish_exchange,driver=driver,fresh=fresh,log=log,
