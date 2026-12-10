@@ -26,7 +26,11 @@ def test_sheep_first_rejects_escort_with_its_own_linked_trio():
     driver.cast_action_spell.assert_not_called()
 
 
-def test_polymorph_that_starts_combat_does_not_authorize_unengaged_primary():
+def test_polymorph_that_starts_combat_opens_on_the_exact_planned_primary():
+    """Live, Dalaran camp: the sheep started combat, the planned primary had not
+    noticed yet, and refusing to damage it left 20 s of Tab cycling with no
+    attacker to answer while the sheep ran down. The primary is selected by
+    exact GUID and hostile, so the plan goes ahead."""
     primary,escort=mob('primary',0),mob('escort',20)
     rule=POLYMORPH_RULE
     action=NS(name=rule.spell,spell_id=118,usable=True,in_range=True,cooldown_ms=0)
@@ -44,13 +48,9 @@ def test_polymorph_that_starts_combat_does_not_authorize_unengaged_primary():
     plan=PullPlan(True,(primary,escort),'pair')
     out,result=cast_control(state,primary,escort,rule,plan,plan,
         driver=driver,fresh=lambda *_:next(snapshots),log=lambda _:None)
-    assert out is primary_frame and result is None and driver.linked_fight.opening_aggro
+    assert out is primary_frame and result is not None and result.allowed
     assert driver.chat.call_count==1  # /stopattack only
     driver.cast_action_spell.assert_called_once_with(state,118)
-    assert not linked_target_authorized(out,driver)
-    _,authorized=linked_focus(out,driver=driver,fresh=Mock(),log=lambda _:None)
-    assert not authorized
-    target.attacks_player=True
     assert linked_target_authorized(out,driver)
 
 

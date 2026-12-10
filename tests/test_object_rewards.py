@@ -168,3 +168,28 @@ def test_a_crate_that_opens_the_quest_greeting_is_chosen_from_the_list():
                                 log=lambda m: None, now=lambda: next(clock) * .01, pause=lambda s: None)
     assert sent == ['/click QuestTitleButton1', '/run GetQuestReward(0)']
     assert report.quest_id == 477
+
+
+def test_a_quest_that_completes_on_delivery_takes_its_reward_panel():
+    """Live: the Dalaran Crate opened 'reward id=0 title=Border Crossings', but
+    the journal row never reads complete for a delivery quest, so the bot
+    waited on an open reward panel until it timed out."""
+    from wotlkbuddy.questing.object_rewards import reward_open_object
+    step = NS(quest_id=477, name='Border Crossings', npc_name='Dalaran Crate', entry=1627)
+    player = NS(guid='me', name='Tras', dead=False, in_combat=False)
+    row = (NS(quest_id=477, title='Border Crossings', complete=False),)
+    reward = NS(kind='reward', quest_id=0, title='Border Crossings', reward_choices=0, required_money=0)
+    sent, seq = [], [0]
+
+    def capture():
+        seq[0] += 1
+        if sent:
+            return NS(sequence=seq[0], truncated=False, player=player, dialog=NS(kind='none', quest_id=0, title=''),
+                      quest_menu=(), quests=(), reward_choices=(), quest_completions=((477, True),))
+        return NS(sequence=seq[0], truncated=False, player=player, dialog=reward, quest_menu=(),
+                  quests=row, reward_choices=(), quest_completions=())
+    driver = NS(chat=sent.append, emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
+    clock = iter(range(10_000))
+    reward_open_object(step, initial=capture(), capture=capture, driver=driver, log=lambda m: None,
+                       now=lambda: next(clock) * .01, pause=lambda s: None)
+    assert sent == ['/run GetQuestReward(0)']

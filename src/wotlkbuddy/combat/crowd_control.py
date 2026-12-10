@@ -397,6 +397,14 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
                     if linked_target_authorized(state,driver):
                         log('Control triggered combat; planned primary verified as actual attacker')
                         return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort')
+                    # Polymorph itself starts combat with the sheep. The planned
+                    # primary is exactly selected by GUID and hostile, so open on
+                    # it as planned. Waiting for it to attack first left the
+                    # fight with no attacker to answer: 20 s of Tab cycling while
+                    # the sheep ran down, at the Dalaran camp.
+                    driver.linked_fight.opening_aggro=False  # damage on the planned primary is authorized
+                    log('Control triggered combat; opening on the exactly selected planned primary')
+                    return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort; planned primary opened')
             if state.player.in_combat:
                 driver.linked_fight.opening_aggro=True
                 log('Control triggered combat: planned primary not verified attacking; defend actual attackers only')
