@@ -165,3 +165,17 @@ def test_a_lone_guard_with_a_neighbour_close_by_is_not_pulled(monkeypatch):
     guard = Enemy('0xG', 1867, 'Dalaran Apprentice', Vec3(-20.1, 1357.4, 59.6), 13, 'normal', 241)
     other = Enemy('0xH', 1867, 'Dalaran Apprentice', Vec3(5.0, 1352.0, 60.0), 13, 'normal', 241)
     assert not cc.lone_guard_in_reach(guard, Vec3(-1.8, 1350.2, 60.2), [guard, other], 17)
+
+
+def test_a_route_may_start_inside_a_margin_if_it_moves_away(monkeypatch):
+    """Live: standing 18 y from an apprentice, every route was refused at its
+    first sample, so camp clearing never moved."""
+    monkeypatch.setattr(cc, 'sight_line', lambda *a: True)
+    camp = apprentices()
+    near = next(e for e in camp if e.guid == '0xA4')        # (-7.3, 1341.2)
+    start = Vec3(near.position.x + 17.5, near.position.y - 5, 59.6)
+    assert not cc.outside_everyone(start, camp, 17, cc.PATH_MARGIN)
+    away = Vec3(start.x + 30, start.y - 20, 59.6)
+    assert cc.safe_route(OpenMesh(), 0, start, away, camp, 17) is not None
+    closer = Vec3(near.position.x + 6, near.position.y, 59.6)
+    assert cc.safe_route(OpenMesh(), 0, start, closer, camp, 17) is None

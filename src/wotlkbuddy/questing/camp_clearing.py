@@ -104,13 +104,26 @@ def safe_route(nav, map_id, start, spot, enemies, player_level):
     route = (start, *path[1:]) if _flat(path[0], start) > .5 else tuple(path)
     if not legs_clear(nav, map_id, route):
         return None
-    for a, b in zip(path, path[1:]):
+    for a, b in zip(route, route[1:]):
         steps = max(1, int(_flat(a, b) // 3))
         for k in range(steps + 1):
             p = Vec3(a.x + (b.x - a.x) * k / steps, a.y + (b.y - a.y) * k / steps, a.z)
-            if not outside_everyone(p, enemies, player_level, PATH_MARGIN):
+            if not keeps_clear(p, start, enemies, player_level):
                 return None
     return route
+
+
+def keeps_clear(point, start, enemies, player_level):
+    """Outside every mob's range plus margin, or at least no closer than we
+    already stand. Live, the character stood 18 y from an apprentice (inside
+    its 17 y range plus margin), so every route failed at its first sample
+    and no firing spot was ever used."""
+    for o in enemies:
+        limit = notice_range(player_level, o.level or player_level) + PATH_MARGIN
+        here = _flat(point, o.position)
+        if here <= limit and here < _flat(start, o.position) - .5:
+            return False
+    return True
 
 
 def legs_clear(nav, map_id, route):
