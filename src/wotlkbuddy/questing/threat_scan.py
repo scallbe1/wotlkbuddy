@@ -116,7 +116,19 @@ def distance_to_corridor(point: Vec3, start: Vec3,
     return best
 
 
-def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, candidates, driver, fresh, max_targets, pack_positions, log, remember_failure=True):
+ALTERNATE_COMPANY_YARDS = 20.
+
+
+def alternate_company(guid, enemies):
+    """How many other observed hostiles stand close enough to join a pull of `guid`."""
+    me = next((e for e in enemies if e.guid == guid), None)
+    if me is None:
+        return 0
+    return sum(1 for e in enemies if e.guid != guid
+               and e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
+
+
+def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, candidates, driver, fresh, max_targets, pack_positions, log, remember_failure=True, enemies=()):
     from wotlkbuddy.questing.hunt_routes import remember_pack
     from time import monotonic
     # Reacquire the exact GUID after cycling: never select by ambiguous name.
@@ -150,6 +162,14 @@ def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, cand
                         remember_pack(driver,pack_positions,monotonic())
                     raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')
                 distance,chosen_guid,chosen_entry=alternative
+                company=alternate_company(chosen_guid,enemies)
+                if company:
+                    # Live: Tab fell on a bear standing with two apprentices
+                    # behind trees; pulling it "alone" brought all three.
+                    driver.chat('/cleartarget')
+                    log(f'Alternate corridor enemy {chosen_entry} {chosen_guid} is not alone '
+                        f'({company} others within {ALTERNATE_COMPANY_YARDS:.0f}y); not pulling it')
+                    raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')
                 log(f'Using alternate verified corridor enemy {chosen_entry} {chosen_guid}')
         else:
             for _ in range(max_targets+2):
@@ -485,12 +505,12 @@ def hold_for_unselectable_caster(candidates, driver, log):
             'Unselectable caster pack ahead; fresh approach required before entering')
 
 
-def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,pack_positions,log,weak):
+def acquire_travel_target(state,candidates,*,awareness,driver,fresh,max_targets,pack_positions,log,weak,enemies=()):
     distance,guid,entry=candidates[0]
     try:
         return acquire_corridor_target(state,guid,entry,awareness=awareness,candidates=candidates,
             driver=driver,fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,
-            remember_failure=False)
+            remember_failure=False,enemies=enemies)
     except LiveControlError as exc:
         if not weak or str(exc)!='Unsafe encounter: could not acquire exact discovered hostile GUID':
             raise
@@ -900,7 +920,8 @@ def scan_and_clear_hostiles(
             f'hostiles {[(e.entry,e.level,e.health,e.classification) for e in enemies]}; '
             f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}')
     state,chosen_guid,chosen_entry=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,
-        fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak)
+        fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak,
+        enemies=tuple(enemies) if awareness is not None else ())
     if chosen_guid is None:
         if awareness is not None:
             require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
