@@ -92,6 +92,12 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
         log('Training priority: live missing essential combat spells override previous empty trainer check')
     if args.only not in ('all', 'train') and not training_due:
         return
+    if (getattr(args,'_town_start',False) is True and training_goal is not None
+            and training_goal.clean_audit_holds(budget_state.player.level)
+            and not rank_recheck and not frost_recheck):
+        log(f'Run start: every Mage spell for level {budget_state.player.level} is already '
+            f'trained (trainer checked at level {training_goal.level}); no trainer visit')
+        return
     automatic=args.only=='objectives' and training_due
     memory=getattr(args,'_training_route_memory',None)
     key=(budget_state.player.guid,budget_state.player.level)

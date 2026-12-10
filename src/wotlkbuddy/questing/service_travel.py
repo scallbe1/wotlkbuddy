@@ -116,6 +116,12 @@ def after_town_service(state,*,memory,map_id,spawns,capture,driver,
                            radius=BIND_PROXIMITY_RADIUS)
         if inn is None or memory.get('bind_entry')==inn['entry']:
             return state
+        from wotlkbuddy.questing.hearth import inn_too_low
+        low=inn_too_low(inn['entry'],state.player.level)
+        if low is not None:
+            log(f'Town service done; not binding the hearthstone at {inn["name"]}: '
+                f'its town is level {low}, too far below level {state.player.level}')
+            return state
         # Live telemetry already reports this inn's expected town: the stone
         # is provably set beside the quests, so a walk to re-bind is waste.
         if bind_matches_inn(state.hearth, inn['entry']):

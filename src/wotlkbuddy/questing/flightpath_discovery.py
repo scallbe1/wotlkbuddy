@@ -261,7 +261,7 @@ def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
         learned=learn_flightmaster(candidate,network,cap=cap,driver=driver,nav=nav,db=db,
             pid=pid,owner=state.player.guid,known=known,store=store,realm=realm,log=log,
             budget=trip_budget(candidate.approach_yards),
-            far=candidate.approach_yards>SERVICE_APPROACH_YARDS)
+            far=candidate.approach_yards>LOCAL_YARDS)
         if not learned:
             # A refused visit retries later. Dying on the road raises past here
             # and leaves no stamp, so the next safe pass tries again.

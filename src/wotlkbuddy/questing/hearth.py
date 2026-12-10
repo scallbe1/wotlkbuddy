@@ -254,6 +254,21 @@ def _expected_bind_name(inn_entry: int) -> str | None:
                  if entry == inn_entry and bind), None)
 
 
+# A hearth is a way back to the quests. A town far below the character (Brill,
+# level 5, for a level 17 mage questing in Silverpine) is not that.
+LOW_TOWN_LEVEL_GAP = 8
+
+
+def inn_too_low(inn_entry: int, player_level: int) -> int | None:
+    """The inn town's level when it is too far below the character, else None."""
+    from wotlkbuddy.live.world_map_catalog import town_level
+    expected = _expected_bind_name(inn_entry)
+    level = town_level(expected) if expected else None
+    if level is None or level >= player_level - LOW_TOWN_LEVEL_GAP:
+        return None
+    return level
+
+
 def bind_matches_inn(hearth, inn_entry: int) -> bool:
     """True when telemetry already reports this innkeeper's expected town.
 
@@ -310,6 +325,11 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
                          radius=radius)
     bind_name = (hearth.bind_name or '').strip()
     expected = _expected_bind_name(inn['entry']) if inn else None
+    low = inn_too_low(inn['entry'], state.player.level) if inn else None
+    if low is not None:
+        log(f'Hearthstone: {inn["name"]}\'s town is level {low}, too far below level '
+            f'{state.player.level}; not binding there')
+        inn = None
     if hearth.bind_map_id is not None or bind_name:
         if (inn is not None and expected is not None
                 and bind_name.lower() != expected
