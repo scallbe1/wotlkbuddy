@@ -18,9 +18,11 @@ MAGE = CharacterProfile(
         RotationRule('Fire Blast', 5, max_target_health_fraction=.25),
         RotationRule('Frostbolt', 10, required_target_debuff_absent='Frostbolt'),
         RotationRule('Fireball', 15),
-        # Preserve instant damage when Fireball is unusable (silence, mana).
-        RotationRule('Fire Blast', 20),
-        RotationRule('Frostbolt', 25),
+        # Frostbolt before Fire Blast: a Fire Blast that does not kill only
+        # spends the cooldown the finisher needs. It stays as the last resort
+        # for when neither cast is usable (silence, mana).
+        RotationRule('Frostbolt', 20),
+        RotationRule('Fire Blast', 25),
     )),
     opening=Rotation('MAGE',(RotationRule('Frostbolt',1),
                              RotationRule('Fireball',2),RotationRule('Fire Blast',3))),

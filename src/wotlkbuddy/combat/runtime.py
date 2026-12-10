@@ -56,12 +56,18 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
             if finish.name=='Fire Blast' and log is not None:
                 log(f'Fire Blast execution: target HP {target.health}, damage threshold {limit}; {note}')
             return finish
-        window=fire_blast_window(snapshot) if blast is not None else None
-        if (window is not None and blast.mana_cost<=ctx.mana and not ctx.is_casting
-                and ctx.player_alive and ctx.target_alive and ctx.target_is_hostile):
+        # Nearly dead but not a sure Fire Blast kill: the faster Frostbolt,
+        # not a 3.5s Fireball, and never a Fire Blast that leaves it alive.
+        frost=next((a for a in sorted(observed,key=lambda a:a.spell_id,reverse=True)
+                    if a.name=='Frostbolt' and a.available and a.in_range is True
+                    and a.mana_cost<=ctx.mana),None)
+        if (frost is not None and not ctx.is_casting and ctx.player_alive
+                and ctx.target_alive and ctx.target_is_hostile
+                and ctx.target_health_fraction<=NEARLY_DEAD):
             if log is not None:
-                log(f'Fire Blast instant: {window}; target HP {target.health}')
-            return blast
+                log(f'Finishing Frostbolt: target HP {target.health} is above the sure '
+                    f'Fire Blast kill ({limit})')
+            return frost
         # A percentage alone cannot tell whether the instant will kill.
         # Preserve the fallback instant when other spells are unavailable.
         if limit is not None:
@@ -73,46 +79,36 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
     return chosen
 
 
+# Below this share of its health, one more spell ends the fight.
+NEARLY_DEAD=.25
+
+
 # WotLK 3.3.5a base damage ranges, excluding spell power, crit and resists.
 FIRE_BLAST_BASE={2136:(24,32),2137:(57,67),2138:(77,91)}
+# Fire Blast's spell power coefficient: 1.5s base cast over 3.5.
+FIRE_BLAST_COEFFICIENT=1.5/3.5
 
 
-def typical_hit(low,high):
-    return (low+high)//2
-
-
-# The execute threshold is a typical hit, not the lowest roll. Waiting for the
-# lowest roll cast another 2.5-3.5s spell at a mob on 58-67 HP; a low Fire
-# Blast roll that leaves a few HP costs one more instant, not a full cast.
+# Fire Blast is cast only when it kills; anything else gets a Frostbolt.
+# So the threshold is the lowest hit it can roll: the rank's minimum plus
+# the fire spell power the client reports. Observed hits can only lower it
+# (a resist or an unknown penalty), never raise it past that floor.
 def fire_blast_limit(snapshot,spell_id):
-    """Execute threshold from real hits at this level/rank/power, else the rank's typical hit."""
+    """Health at or below which this Fire Blast is sure to kill, or None."""
     row=next((r for r in getattr(snapshot,'fire_blast_samples',())
               if r[0]==spell_id and r[1]==snapshot.player.level),None)
     base=FIRE_BLAST_BASE.get(spell_id)
     if row:
         _,level,bonus,count,low,high=row
-        observed=typical_hit(low,high)
-        # A couple of hits can be an unlucky pair; trust the rank's own range
-        # until there are three.
-        limit=observed if count>=3 or base is None else min(typical_hit(*base),observed)
-        return limit,f'rank ID {spell_id}, level {level}, fire spell power {bonus}, {count} observed noncritical hits ({low}-{high} HP)'
+        note=(f'rank ID {spell_id}, level {level}, fire spell power {bonus}, '
+              f'{count} observed noncritical hits ({low}-{high} HP)')
+        if base is None:
+            # Unknown rank: only enough real hits make the lowest one a floor.
+            return (low if count>=3 else None),note
+        return min(base[0]+int(FIRE_BLAST_COEFFICIENT*max(0,bonus)),low),note
     if base is None:
         return None,'unknown rank; no observed sample'
-    return typical_hit(*base),'typical rank damage; no matching observed sample'
-
-
-def fire_blast_window(snapshot):
-    """Why an instant Fire Blast beats starting a cast right now, or None.
-
-    While Frost Nova holds the target, the instant lands before the root
-    breaks. At critical health, every instant shortens the fight.
-    """
-    if 'Frost Nova' in getattr(snapshot,'target_auras',()):
-        return 'target rooted by Frost Nova'
-    from wotlkbuddy.combat import survival
-    if survival.critical(snapshot):
-        return 'critical health; instant damage first'
-    return None
+    return base[0],'rank minimum damage; no matching observed sample'
 
 
 def finishing_action(abilities,ctx,health,*,blast_limit=None):
@@ -124,7 +120,7 @@ def finishing_action(abilities,ctx,health,*,blast_limit=None):
     blast=ready.get('Fire Blast')
     default=FIRE_BLAST_BASE.get(blast.spell_id) if blast else None
     if blast and health<=(blast_limit if blast_limit is not None
-                          else typical_hit(*default) if default else 0):
+                          else default[0] if default else 0):
         return blast
     # When Blast is unavailable, use the quick Frostbolt for a tiny
     # remaining health pool rather than starting a long Fireball.

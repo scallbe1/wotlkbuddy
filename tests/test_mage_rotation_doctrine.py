@@ -44,10 +44,18 @@ class MageDoctrineTests(unittest.TestCase):
     def test_frostbolt_reapplies_after_the_slow_drops(self):
         self.assertEqual(chosen(debuffs=frozenset()), 'Frostbolt')
 
-    def test_fire_blast_covers_unusable_fireball(self):
+    def test_frostbolt_covers_unusable_fireball(self):
+        # A Fire Blast that does not kill only spends the finisher's cooldown.
         slow_fireball = Ability(113, 'Fireball', '2', usable=False, in_range=True)
         self.assertEqual(
             chosen(abilities=(FROST, slow_fireball, FIREBLAST),
+                   debuffs=frozenset(('Frostbolt',))), 'Frostbolt')
+
+    def test_fire_blast_is_last_resort_when_no_cast_is_usable(self):
+        slow_fireball = Ability(113, 'Fireball', '2', usable=False, in_range=True)
+        slow_frost = Ability(116, 'Frostbolt', '5', usable=False, in_range=True)
+        self.assertEqual(
+            chosen(abilities=(slow_frost, slow_fireball, FIREBLAST),
                    debuffs=frozenset(('Frostbolt',))), 'Fire Blast')
 
     def test_frostbolt_fallback_when_fireball_and_blast_are_out(self):
