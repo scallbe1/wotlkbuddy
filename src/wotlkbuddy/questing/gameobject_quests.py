@@ -194,9 +194,12 @@ def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,go
         return sample()[0]
 
     try:
-        return clear_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
+        cleared=clear_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
             capture=capture,fresh=fresh,walk=walk,log=log,now=now,
             rest=lambda st:rest_before_pack(st,driver=driver,capture=capture,log=log))
+        if cleared:
+            log('Objective camp cleared; walking in to the objective')
+        return cleared
     except EncounterRouteUnavailable as exc:
         log(f'Camp clearing gave up: {exc}')
         return False
@@ -340,8 +343,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     alternate=None
     retreating=False
     retreats=0
-    camp_tried=False
-    anchors=[world.position]
+    camp_tried=False; anchors=[world.position]
 
     def sample():
         snap=capture()
@@ -419,12 +421,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 continue
             if blocked and not camp_tried and world.position.distance_to(destination)<=CAMP_REACH:
                 camp_tried=True
-                if clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,
-                        nav=nav,travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh):
+                if clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
+                        travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh):
                     s,world=sample()
-                    guard(s)
                     started=now()
-                    log('Objective camp cleared; walking in to the objective')
                     continue
             if blocked or retreating:
                 retreating=False
