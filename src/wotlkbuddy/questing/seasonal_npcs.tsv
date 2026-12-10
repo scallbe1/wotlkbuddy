@@ -1,0 +1,14 @@
+# Entry TAB NPC name TAB world event
+# NPCs that exist only while a seasonal world event runs. The spawn database
+# holds no event column, so these look permanent; profile XML also lists some
+# (Tirisfal names the Bountiful Barrel a food vendor). A service walk to one
+# outside its event finds nothing, so they are never service destinations.
+35337	Bountiful Barrel	Pilgrim's Bounty
+35338	Bountiful Barrel	Pilgrim's Bounty
+35340	Bountiful Barrel	Pilgrim's Bounty
+35341	Bountiful Barrel	Pilgrim's Bounty
+35342	Bountiful Barrel	Pilgrim's Bounty
+35343	Bountiful Barrel	Pilgrim's Bounty
+32823	Bountiful Table	Pilgrim's Bounty
+34653	Bountiful Table Hostess	Pilgrim's Bounty
+34654	Bountiful Feast Hostess	Pilgrim's Bounty

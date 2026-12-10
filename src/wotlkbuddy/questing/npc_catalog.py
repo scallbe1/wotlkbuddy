@@ -7,6 +7,8 @@ not describe NPC services or class eligibility on its own.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -266,6 +268,17 @@ def _curated_vendor_identities() -> tuple[tuple[int, str, str], ...]:
     return tuple(entries)
 
 
+@lru_cache(maxsize=1)
+def seasonal_npc_entries() -> frozenset[int]:
+    """Entries that only spawn during a world event (seasonal_npcs.tsv)."""
+    path = Path(__file__).with_name('seasonal_npcs.tsv')
+    entries = set()
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line and not line.startswith('#'):
+            entries.add(int(line.split('\t', 1)[0]))
+    return frozenset(entries)
+
+
 def nearby_service_npcs(
     *, profile: QuestingProfile, spawns, origin: Vec3, map_id: int,
     role: str, profiles_root: str | None = None,
@@ -283,7 +296,8 @@ def nearby_service_npcs(
     def candidates(vendors: tuple[VendorSpec, ...], source: str):
         found: dict[tuple[int, str], NpcDestination] = {}
         for spec in vendors:
-            if not spec.name or spec.entry <= 0 or not _matching_kind(spec, role):
+            if (not spec.name or spec.entry <= 0 or not _matching_kind(spec, role)
+                    or spec.entry in seasonal_npc_entries()):
                 continue
             point = _verified_spawn(
                 spawns, entry=spec.entry, map_id=map_id, origin=origin,

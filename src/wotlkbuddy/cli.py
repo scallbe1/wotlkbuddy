@@ -213,7 +213,6 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
                        serialize_vendor_sale, report, log):
     """Trainer, then sell and restock; the run-start visit does all three."""
     from wotlkbuddy.questing.session_training import run_training_phases
-    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
     town_start = getattr(args, '_town_start', False) is True
     try:
@@ -222,8 +221,10 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
             cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
             hud=hud, set_native_status=set_native_status,
             serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
-    except (EncounterRouteUnavailable, NpcTargetUnavailable) as exc:
-        # The run-start visit still sells and restocks without a trainer.
+    except NpcTargetUnavailable as exc:
+        # The trainer is not there: still sell and restock. A blocked road
+        # (EncounterRouteUnavailable) propagates instead, so the run-start
+        # loop rests and tries the trainer again.
         if not town_start:
             raise
         log(f'Run start: trainer visit skipped ({exc}); still selling and restocking')
