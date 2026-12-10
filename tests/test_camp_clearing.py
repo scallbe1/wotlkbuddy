@@ -179,3 +179,11 @@ def test_a_route_may_start_inside_a_margin_if_it_moves_away(monkeypatch):
     assert cc.safe_route(OpenMesh(), 0, start, away, camp, 17) is not None
     closer = Vec3(near.position.x + 6, near.position.y, 59.6)
     assert cc.safe_route(OpenMesh(), 0, start, closer, camp, 17) is None
+
+
+def test_camp_retry_needs_a_real_awareness():
+    from wotlkbuddy.questing.awareness import ObjectAwareness
+    from wotlkbuddy.questing.gameobject_quests import CAMP_REACH, can_clear
+    assert CAMP_REACH >= 86  # live: the crate approach started 86 y out
+    assert not can_clear(SimpleNamespace())
+    assert can_clear(SimpleNamespace(awareness=ObjectAwareness.__new__(ObjectAwareness)))
