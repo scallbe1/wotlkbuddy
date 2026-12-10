@@ -106,4 +106,4 @@ def test_clear_camp_stops_when_no_safe_pull_exists(monkeypatch):
     ok = cc.clear_camp(_state(), CRATE, map_id=0, sample=lambda: (_state(), where), driver=driver,
                        nav=OpenMesh(), capture=None, fresh=None, rest=lambda s: s,
                        walk=lambda r, s: _state(), log=logs.append)
-    assert not ok and any('no safe pull' in m for m in logs)
+    assert ok is None and any('no safe pull' in m for m in logs)

@@ -174,14 +174,17 @@ def pull_exact(state, enemy, *, driver, fresh, log):
 
 def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh, rest,
                walk, log, now=monotonic, budget=BUDGET_SECONDS, max_pulls=MAX_PULLS):
-    """Pull the objective's guards one by one. True when nothing guards it."""
+    """Pull the objective's guards one by one.
+
+    True when nothing (or a single guard, which normal combat handles) is left;
+    None when two or more remain and no safe pull exists; False otherwise.
+    """
     awareness = getattr(driver, 'awareness', None)
     if awareness is None:
         return False
     started = now()
     pulls = 0
     while pulls < max_pulls and now() - started < budget:
-        state = rest(state)
         state, where = sample()
         if state.player.dead:
             return False
@@ -192,16 +195,18 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
         camp = [e for e in enemies if _flat(e.position, objective) <= CAMP_RADIUS]
         guards = camp_guards(camp, objective, state.player.level)
         if not guards:
-            log(f'Camp clearing: nothing left that would notice the objective ({pulls} pulls)')
+            if pulls:
+                log(f'Camp clearing: nothing left that would notice the objective ({pulls} pulls)')
             return True
         plan, why = plan_next_pull(nav, map_id, where.position, guards, camp, state.player.level)
         if plan is None:
             log(f'Camp clearing: {len(guards)} guards remain but no safe pull: {why}')
-            return False
+            return True if len(guards) == 1 else None
         guard, spot, route = plan
         log(f'Camp clearing: {len(guards)} guards on the objective; next {guard.name} '
             f'(level {guard.level}, {neighbours(guard, camp)} neighbours) from a spot '
             f'{_flat(spot, guard.position):.0f}y away, {spot.z - guard.position.z:+.0f}y higher')
+        rest(state)
         try:
             state = walk(route, spot)
         except LiveControlError as exc:
@@ -224,4 +229,4 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
             # Untargetable or out of sight from here: do not retry the same spot forever.
             max_pulls -= 1
     log(f'Camp clearing stopped after {pulls} pulls (budget or pull limit)')
-    return False
+    return None

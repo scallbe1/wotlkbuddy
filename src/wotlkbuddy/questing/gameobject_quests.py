@@ -197,12 +197,14 @@ def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,go
         cleared=clear_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
             capture=capture,fresh=fresh,walk=walk,log=log,now=now,
             rest=lambda st:rest_before_pack(st,driver=driver,capture=capture,log=log))
-        if cleared:
-            log('Objective camp cleared; walking in to the objective')
-        return cleared
     except EncounterRouteUnavailable as exc:
         log(f'Camp clearing gave up: {exc}')
-        return False
+        cleared=None
+    if cleared is None:
+        # Two or more guards and no safe pull: walking in is how he died.
+        raise EncounterRouteUnavailable('Objective camp guarded and no safe single pull; refreshing next cycle')
+    log('Objective camp clear; walking in to the objective')
+    return True
 
 
 def rest_before_pack(state,*,driver,capture,log):
@@ -366,6 +368,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         guard(s)
         if hypot(world.x-destination.x,world.y-destination.y)<=2.8 and abs(world.z-destination.z)<=5:
             return s
+        if not camp_tried and world.position.distance_to(destination)<=CAMP_REACH:
+            camp_tried=clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
+                travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh) or True
+            s,world=sample(); started=now()
         remaining=max_seconds-(now()-started)
         if remaining<15:
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
@@ -416,11 +422,6 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 s,world=sample()
                 log(f'Replanning GameObject route from live XYZ ({world.x:.2f},{world.y:.2f},{world.z:.2f}) after resting')
                 continue
-            if blocked and not camp_tried and world.position.distance_to(destination)<=CAMP_REACH:
-                camp_tried=True
-                if clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
-                        travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh):
-                    s,world=sample(); started=now(); continue
             if blocked or retreating:
                 retreating=False
                 try:
