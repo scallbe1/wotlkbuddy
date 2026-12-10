@@ -384,8 +384,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         reason=report.stopped_reason
         if reason=='complete':
             if retreating:
-                s,world=sample()
-                guard(s)
+                s,world=sample(); guard(s)
                 if world.position.distance_to(endpoint)>7:
                     raise EncounterRouteUnavailable('GameObject retreat endpoint not confirmed')
                 retreating=False
@@ -394,8 +393,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 continue
             if waypoints[-1]==route[-1]:
                 return fresh(s)
-            s,world=sample()
-            guard(s)
+            s,world=sample(); guard(s)
             if world.position.distance_to(waypoints[-1])>7:
                 raise LiveControlError('GameObject transit segment endpoint not confirmed')
             log('GameObject transit segment reached; continuing toward original hotspot')
@@ -403,8 +401,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         blocked=unsafe_route_encounter(reason)
         if not blocked and not encounter_route_failure(reason) and not height_route_failure(reason):
             raise LiveControlError('GameObject navigation stopped: '+reason)
-        s,world=sample()
-        guard(s)
+        s,world=sample(); guard(s)
         if blocked or retreating or encounter_route_failure(reason):
             encounter_replans+=1
             if encounter_replans>12:
@@ -423,9 +420,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 camp_tried=True
                 if clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
                         travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh):
-                    s,world=sample()
-                    started=now()
-                    continue
+                    s,world=sample(); started=now(); continue
             if blocked or retreating:
                 retreating=False
                 try:
