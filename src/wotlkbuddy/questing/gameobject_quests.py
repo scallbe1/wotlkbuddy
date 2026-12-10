@@ -178,7 +178,12 @@ def recent_object_hazards(driver):
 from wotlkbuddy.questing.quest_priority import needs_rest_only
 
 
-CAMP_REACH=70.
+CAMP_REACH=90.  # live approaches stopped at 86 y with four apprentices in view
+
+
+def can_clear(driver):
+    from wotlkbuddy.questing.awareness import ObjectAwareness
+    return isinstance(getattr(driver,'awareness',None),ObjectAwareness)
 
 
 def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,goal,sleep,now,log,fresh):
@@ -422,10 +427,11 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 # Detouring around it at 74% walked straight into the same
                 # Dalaran pack from another side.
                 s=rest_before_pack(s,driver=driver,capture=capture,log=log)
-                guard(s)
-                s,world=sample()
+                guard(s); s,world=sample()
                 log(f'Replanning GameObject route from live XYZ ({world.x:.2f},{world.y:.2f},{world.z:.2f}) after resting')
                 continue
+            if blocked and camp_tries<3 and can_clear(driver) and world.position.distance_to(destination)<=CAMP_REACH:
+                continue  # clear the camp before any detour or deferral (camp_due is set)
             if blocked or retreating:
                 retreating=False
                 try:
@@ -442,8 +448,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                         sample=sample,guard=guard,log=log)
                     if alternate is None:
                         raise
-                    retreating=True
-                    retreats+=1
+                    retreating=True; retreats+=1
         elif not height.record(world.position):
             raise LiveControlError('GameObject height recovery stalled')
         log(f'Replanning GameObject route from live XYZ ({world.x:.2f},{world.y:.2f},{world.z:.2f})')
