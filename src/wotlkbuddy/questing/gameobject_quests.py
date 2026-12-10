@@ -178,6 +178,30 @@ def recent_object_hazards(driver):
 from wotlkbuddy.questing.quest_priority import needs_rest_only
 
 
+CAMP_REACH=70.
+
+
+def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,goal,sleep,now,log,fresh):
+    """Pull the objective's guards one at a time from outside their camp."""
+    from wotlkbuddy.questing.camp_clearing import clear_camp
+
+    def walk(route,spot):
+        report=travel_object_segment(list(route),destination=spot,world=sample()[1],driver=driver,
+            nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,remaining=120.,
+            sleep=sleep,now=now,log=log)
+        if report.stopped_reason!='complete':
+            raise LiveControlError('camp firing-spot walk stopped: '+report.stopped_reason)
+        return sample()[0]
+
+    try:
+        return clear_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
+            capture=capture,fresh=fresh,walk=walk,log=log,now=now,
+            rest=lambda st:rest_before_pack(st,driver=driver,capture=capture,log=log))
+    except EncounterRouteUnavailable as exc:
+        log(f'Camp clearing gave up: {exc}')
+        return False
+
+
 def rest_before_pack(state,*,driver,capture,log):
     """Restore health and mana in place before re-approaching a refused pack."""
     recover=getattr(driver,'recover_corridor_resources',None)
@@ -316,6 +340,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     alternate=None
     retreating=False
     retreats=0
+    camp_tried=False
     anchors=[world.position]
 
     def sample():
@@ -392,6 +417,15 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 s,world=sample()
                 log(f'Replanning GameObject route from live XYZ ({world.x:.2f},{world.y:.2f},{world.z:.2f}) after resting')
                 continue
+            if blocked and not camp_tried and world.position.distance_to(destination)<=CAMP_REACH:
+                camp_tried=True
+                if clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,
+                        nav=nav,travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh):
+                    s,world=sample()
+                    guard(s)
+                    started=now()
+                    log('Objective camp cleared; walking in to the objective')
+                    continue
             if blocked or retreating:
                 retreating=False
                 try:
