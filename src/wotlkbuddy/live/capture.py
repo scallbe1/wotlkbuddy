@@ -236,6 +236,69 @@ def capture_monitor(monitor_index: int = 0, *,
         import mss
     except ImportError as exc:
         raise RuntimeError('Install screenshot capture: pip install -e ".[live]"') from exc
+    return capture_through_outage(lambda: _capture_once(mss, monitor_index, sleep), sleep=sleep)
+
+
+CAPTURE_OUTAGE_SECONDS = 180.
+
+
+def capture_through_outage(grab, *, sleep=real_sleep, now=None, log=None, release=None, restore=None):
+    """Wait out a Windows screen-capture outage instead of crashing the run.
+
+    BitBlt fails while the screen is locked, the display is asleep or a secure
+    desktop (UAC, Ctrl-Alt-Del) is up. A live run crashed that way 33 minutes
+    in. Keys held for movement are released while blind and restored after.
+    """
+    from time import monotonic
+    from wotlkbuddy.live.control import LiveControlError
+    now = now or monotonic
+    if log is None:
+        from wotlkbuddy.live.console_log import log_console as log
+    try:
+        return grab()
+    except Exception as exc:  # mss.exception.ScreenShotError, without importing mss here
+        if type(exc).__name__ != 'ScreenShotError':
+            raise
+        first = exc
+    if release is None:
+        release, restore = _held_key_controls()
+    log(f'Screen capture unavailable ({first}); the screen may be locked or asleep. '
+        f'Keys released; waiting up to {CAPTURE_OUTAGE_SECONDS:.0f}s')
+    release()
+    deadline = now() + CAPTURE_OUTAGE_SECONDS
+    while now() < deadline:
+        sleep(2.)
+        try:
+            result = grab()
+        except Exception as exc:
+            if type(exc).__name__ != 'ScreenShotError':
+                raise
+            continue
+        log('Screen capture restored; resuming')
+        restore()
+        return result
+    raise LiveControlError('Screen capture unavailable for 3 minutes: keep the display awake and '
+                           'the screen unlocked while the bot runs') from first
+
+
+def _held_key_controls():
+    try:
+        from wotlkbuddy.live.control import WindowsKeyboard
+        keyboard = WindowsKeyboard()
+    except (OSError, ImportError, AttributeError):
+        return (lambda: None), (lambda: None)
+
+    def quietly(action):
+        def run():
+            try:
+                action()
+            except Exception:  # SendInput itself can fail on a locked desktop
+                pass
+        return run
+    return quietly(keyboard._release_held), quietly(keyboard._restore_held)
+
+
+def _capture_once(mss, monitor_index, sleep):
     with mss.mss() as screen:
         if not 0 <= monitor_index < len(screen.monitors):
             raise ValueError(f'Invalid monitor index {monitor_index}; available 0..{len(screen.monitors) - 1}')
