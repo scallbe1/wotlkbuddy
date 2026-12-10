@@ -204,7 +204,9 @@ def receiver_route_is_blocked(exc):
     from wotlkbuddy.live.control import TaskInterrupted
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
-    if 'resource-gated corridor pack' in str(exc).lower():
+    from wotlkbuddy.questing.hunt_routes import transient_pull_interruption
+    if ('resource-gated corridor pack' in str(exc).lower()
+            or transient_pull_interruption(exc)):
         return False
     return (isinstance(exc, (TaskInterrupted, EncounterRouteUnavailable, NpcTargetUnavailable))
             or recoverable_hunt_failure(exc))

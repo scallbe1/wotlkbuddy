@@ -38,7 +38,7 @@ def eligible_grind_target(state, where, goal, driver):
     if len(matches)!=1:
         return False
     target=matches[0].position
-    if (where.map_id!=0 or target.distance_to(goal.hotspot)>75
+    if (where.map_id!=getattr(goal,'map_id',0) or target.distance_to(goal.hotspot)>75
             or target.distance_to(where.position)>30 or abs(target.z-where.position.z)>4):
         return False
     _,enemies,unknown=awareness.survey(state,where,probe=False)
@@ -79,7 +79,8 @@ def grind_one_pull(state,*,goal,location,driver,fresh,log):
     action=selected_action(state,opening=True)
     if action is None:
         return state
-    log(f'Level {goal.level} milestone: {action.name} against exact {goal.name} {guid}')
+    label=getattr(goal,'label',None) or f'Level {goal.level} milestone'
+    log(f'{label}: {action.name} against exact {goal.name} {guid}')
     driver.cast_action_spell(state,action.spell_id)
     state=observe_cast(state,action=action,target_guid=guid,fresh=fresh)
     for _ in range(5):

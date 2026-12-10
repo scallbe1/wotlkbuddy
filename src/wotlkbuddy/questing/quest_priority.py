@@ -247,6 +247,14 @@ def refresh_live_deferrals(state,where,driver,memory,log):
         log(f'Quest deferral refreshed: {sorted(reopened)} now eligible for reassessment')
 
 
+ELITE_PATROL_COOLDOWN=180.
+
+
+def needs_rest_only(exc):
+    """A refusal that only means 'drink first', not a blocked quest."""
+    return 'resource-gated corridor pack' in str(exc).lower()
+
+
 def ordinary_objective_deferral(record):
     """Only short, typed-in-session cooldowns are ordinary retryable failures."""
     return len(record)>5 and 0<record[5]<=120.
@@ -291,8 +299,15 @@ def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=mo
     from wotlkbuddy.questing.encounter_readiness import CapabilityBlockedEncounter,capability_signature
     from wotlkbuddy.questing.elite_evacuation import EliteEvacuation
     from wotlkbuddy.questing.hunt_routes import transient_pull_interruption
-    duration=600. if isinstance(exc,(CapabilityBlockedEncounter,EliteEvacuation)) else (
-        15. if transient_pull_interruption(exc) else 120.)
+    if needs_rest_only(exc):
+        # Low mana is fixed by drinking, not by parking the quest.
+        log(f'Quest {quest_id}: {exc}; no cooldown, resting and retrying')
+        return
+    # A patrol moves on; ten minutes kept a level-appropriate quest off the
+    # list long after the elite had walked away.
+    duration=(600. if isinstance(exc,CapabilityBlockedEncounter) else
+              ELITE_PATROL_COOLDOWN if isinstance(exc,EliteEvacuation) else
+              15. if transient_pull_interruption(exc) else 120.)
     memory[(state.player.guid,quest_id)]=(now()+duration,state.player.level,
         quest_progress(quest),capability_signature(state),deferral_evidence(state,exc),duration)
     log(f'Quest {quest_id}: {type(exc).__name__}: {exc}; '
