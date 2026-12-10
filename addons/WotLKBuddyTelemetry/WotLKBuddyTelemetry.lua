@@ -924,6 +924,19 @@ local function tickData()
         safe(UnitName('target'), 50),
     }, '\t')
     appendLine(playerLine)
+    -- Fire Blast damage samples go right after the player line: a few dozen
+    -- bytes that used to sit last in the frame and were dropped whenever the
+    -- quest log, auras and gossip filled it, so no sample ever arrived.
+    local blastProfileKey, blastLevel, blastBonus = fireProfile()
+    if blastProfileKey ~= blastProfile then blastProfile=blastProfileKey; blastSamples={} end
+    if blastProfileKey then
+        for spellId,samples in pairs(blastSamples) do
+            if #samples > 0 then
+                appendLine(table.concat({'FB',spellId,blastLevel,blastBonus,#samples,
+                    math.min(unpack(samples)),math.max(unpack(samples))}, '\t'))
+            end
+        end
+    end
     appendPotionRows(appendLine,CAPACITY-20-payloadBytes)
     local bandaged=recentlyBandagedRow()
     if bandaged then appendLine(bandaged) end
@@ -2030,17 +2043,6 @@ local function tickData()
                 if payloadBytes + string.len(record) + 1 <= CAPACITY - 20 then
                     appendLine(record)
                 end
-            end
-        end
-    end
-    local profile, level, bonus = fireProfile()
-    if profile ~= blastProfile then blastProfile=profile; blastSamples={} end
-    if profile then
-        for spellId,samples in pairs(blastSamples) do
-            if #samples > 0 then
-                local row=table.concat({'FB',spellId,level,bonus,#samples,
-                    math.min(unpack(samples)),math.max(unpack(samples))}, '\t')
-                if payloadBytes + string.len(row) + 1 <= CAPACITY - 20 then appendLine(row) end
             end
         end
     end
