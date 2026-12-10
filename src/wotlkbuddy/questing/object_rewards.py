@@ -44,7 +44,7 @@ def menu_entry(state,step):
         return None
     matches=[o for o in getattr(state,'quest_menu',()) or ()
              if o.source==dialog.kind and o.title==step.name]
-    return matches[0] if len(matches)==1 and matches[0].complete else None
+    return matches[0] if len(matches)==1 else None
 
 
 def select_from_menu(state,step,*,wait,guard,driver,log):
@@ -78,7 +78,11 @@ def reward_open_object(step,*,initial,capture,driver,log,now=monotonic,pause=sle
                                             'last UI: '+describe_ui(last))
         return found
     def active(s):
-        return any(q.quest_id==step.quest_id and q.title==step.name and q.complete for q in s.quests)
+        # The journal row must exist, but need not read complete: a quest that
+        # finishes on delivery (Border Crossings at the Dalaran Crate) never
+        # does, and the server only opens the reward panel when it can be
+        # completed. Requiring it left the reward panel open until timeout.
+        return any(q.quest_id==step.quest_id and q.title==step.name for q in s.quests)
     def panel(s):
         return matching_panel(s,step,'progress') or matching_panel(s,step,'reward')
     state=wait(lambda s:active(s) and (panel(s) or menu_entry(s,step) is not None))
