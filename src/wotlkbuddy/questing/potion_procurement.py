@@ -355,6 +355,7 @@ def _visit_suppliers(options,spent,budget,*,cap,driver,nav,db,pid,log,kinds,poli
             log(f'Potion supplier unavailable, trying the next: {exc}')
             continue
         counts=inventory_counts(cap())
-        if counts is None or all(counts.get(k,policy.target)>=policy.target for k in kinds):
+        # Only an empty stack justifies walking on to a further supplier.
+        if counts is None or all(counts.get(k,policy.target)>0 for k in kinds):
             break
     return spent

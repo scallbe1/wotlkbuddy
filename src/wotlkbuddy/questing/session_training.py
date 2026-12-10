@@ -51,6 +51,18 @@ def training_priority(args, *, cap, quest_profile, log):
     return budget_state, training_goal, training_due
 
 
+def missed_trainer_level(level, goal):
+    """The even level whose new spells were never trained, or None.
+
+    Mage spells arrive at even levels. A trainer audit older than the latest
+    even level means real spells are waiting, not an optional errand.
+    """
+    latest = level - level % 2
+    if goal is None or goal.pending or goal.level >= latest:
+        return None
+    return latest
+
+
 def missing_frost_requires_check(args, driver, goal):
     """A live negative spellbook probe overrides a stale empty training budget."""
     missing=getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None))
@@ -67,6 +79,11 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
         args, cap=cap, quest_profile=quest_profile, log=log)
     frost_recheck=missing_frost_requires_check(args,driver,training_goal)
     rank_recheck=rank_training_due(args,budget_state,training_goal)
+    missed_level=(missed_trainer_level(budget_state.player.level,training_goal)
+                  if training_due else None)
+    if missed_level and training_due:
+        log(f'Training priority: no trainer visit since level {training_goal.level}; '
+            f'level {missed_level} spells are owed, so this visit is not optional')
     if rank_recheck:
         training_due=True
         log('Training priority: outdated live damage ranks override saved trainer audit')
@@ -83,7 +100,7 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
         return
     if automatic:
         from wotlkbuddy.questing.trainer_eligibility import automatic_training_candidate
-        if automatic_training_candidate(args,quest_profile,profiles_root,location,db,nav,driver,training_goal,log,essential=rank_recheck or frost_recheck) is None:
+        if automatic_training_candidate(args,quest_profile,profiles_root,location,db,nav,driver,training_goal,log,essential=bool(rank_recheck or frost_recheck or missed_level)) is None:
             return
     if training_due:
         log(f'Level {budget_state.player.level}: checking training priority and actual trainer spells')
@@ -152,7 +169,8 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
                         serialize_vendor_sale, report, log):
     """Class training priority first, unless a nearby object objective is ready."""
     from wotlkbuddy.questing.local_object_priority import finish_local_object_first
-    if finish_local_object_first(args,quest_profile,location,driver,pid,log):
+    if (getattr(args,'_town_start',False) is not True
+            and finish_local_object_first(args,quest_profile,location,driver,pid,log)):
         return
     execute_training_phase(args, quest_profile=quest_profile,
         profiles_root=profiles_root, cap=cap, driver=driver,

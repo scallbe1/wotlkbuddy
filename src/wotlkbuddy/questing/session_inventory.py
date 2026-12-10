@@ -163,9 +163,12 @@ class SessionInventory:
             memory=getattr(args,'_repair_route_memory',None))
         if result is not None:
             self.report['equipment_repair']=result
-        self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,
-                              town=bool(result and result.get('status')!='deferred'),
-                              profile=quest_profile)
+        # The run-start visit trains first and restocks after; a potion walk
+        # here is where the first attempt met a fight and never trained.
+        if getattr(args,'_town_start',False) is not True:
+            self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,
+                                  town=bool(result and result.get('status')!='deferred'),
+                                  profile=quest_profile)
 
 
 def bind_encounter_loot(*, cap, location, driver, nav, pid, log):

@@ -76,17 +76,24 @@ def wait_for_foreground(foreground: Callable[[], bool], *, stop: Callable[[], bo
                         release: Callable[[], None], restore: Callable[[], None],
                         grace: float = FOCUS_GRACE_SECONDS, log: Callable[[str], None] = lambda _: None,
                         now: Callable[[], float] = monotonic,
-                        sleep: Callable[[float], None] = real_sleep) -> bool:
+                        sleep: Callable[[float], None] = real_sleep,
+                        memory: dict | None = None) -> bool:
     """Give the user a short grace period to bring WoW back to the front.
 
     Held keys are released the moment focus is lost, so nothing keeps
     walking while another window has the keyboard, and no other input is sent
     until WoW is verified in front again. Escape ends the wait at once.
     """
+    memory = {} if memory is None else memory
     if foreground():
+        memory.pop('expired', None)
         return True
     release()
     if stop():
+        return False
+    if memory.get('expired'):
+        # The grace already ran out and the run is stopping: every later
+        # check answers at once instead of waiting (and logging) again.
         return False
     log(f'WoW lost focus; waiting up to {grace:g}s for it to return (Escape stops the run)')
     deadline = now() + grace
@@ -99,6 +106,7 @@ def wait_for_foreground(foreground: Callable[[], bool], *, stop: Callable[[], bo
             restore()
             return True
     log(f'WoW stayed in the background for {grace:g}s; stopping')
+    memory['expired'] = True
     return False
 
 
@@ -139,6 +147,7 @@ class WindowsKeyboard:
     _escape_latched = False
     # Shared by every instance: several drivers can press keys in one run.
     _held: set[int] = set()
+    _focus_memory: dict = {}
 
     def __init__(self) -> None:
         if os.name != 'nt':
@@ -169,7 +178,7 @@ class WindowsKeyboard:
         from wotlkbuddy.live.console_log import log_console
         return wait_for_foreground(self._wow_in_front_now, stop=self.emergency_stop_requested,
                                    release=self._release_held, restore=self._restore_held,
-                                   log=log_console)
+                                   log=log_console, memory=WindowsKeyboard._focus_memory)
 
     def _release_held(self) -> None:
         for scan in sorted(WindowsKeyboard._held):
