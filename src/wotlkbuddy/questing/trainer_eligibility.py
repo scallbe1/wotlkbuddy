@@ -39,6 +39,11 @@ def eligible_trainers(trainers,db,state,goal,driver):
     from wotlkbuddy.combat.mage_hotbar import outdated_damage_ranks
     gaps=outdated_damage_ranks(state)
     floor=goal.level if goal is not None and not goal.pending and goal.level<level and not gaps else 0
+    # An export that stops below the levels in question cannot say a trainer
+    # has nothing to teach. The live one ended at level 4 and filtered out
+    # every trainer at level 17, so the owed level 16 spells were never bought.
+    if levels is not None and max((r for ranks in levels.values() for r in ranks),default=0)<=floor:
+        levels=None
     needed=trainer_levels(db,spell_ids=tuple(sid for _,sid in gaps.values())) if gaps else None
     # Incomplete realm exports must not exclude all trainers. When exact
     # coverage exists, prefer trainers offering the actual missing rank.
