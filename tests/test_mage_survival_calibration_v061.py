@@ -19,18 +19,20 @@ def test_proactive_heal_window_only_when_bandage_verified_ready():
 def test_fire_blast_learning_uses_absolute_hp_not_percentage():
     state=NS(player=NS(level=15),fire_blast_samples=((2137,15,8,4,66,78),))
     limit,note=fire_blast_limit(state,2137)
-    assert limit==66 and 'power 8' in note
+    # Typical observed hit, not the lowest roll: (66+78)//2.
+    assert limit==72 and 'power 8' in note
     blast=Ability(2137,'Fire Blast','8',in_range=True)
     ctx=CombatContext('MAGE',.5,400,.5,.3,True,True,True,False)
-    assert finishing_action((blast,),ctx,66,blast_limit=limit)==blast
-    assert finishing_action((blast,),ctx,67,blast_limit=limit) is None
+    assert finishing_action((blast,),ctx,72,blast_limit=limit)==blast
+    assert finishing_action((blast,),ctx,73,blast_limit=limit) is None
     state.player.level=16
-    assert fire_blast_limit(state,2137)[0]==57
+    # No sample at this level: the rank's typical hit, (57+67)//2.
+    assert fire_blast_limit(state,2137)[0]==62
 
 
 def test_low_sample_does_not_raise_known_execute_threshold():
     state=NS(player=NS(level=15),fire_blast_samples=((2137,15,0,1,75,75),))
-    assert fire_blast_limit(state,2137)[0]==57
+    assert fire_blast_limit(state,2137)[0]==62
     state.fire_blast_samples=((2137,15,0,1,56,56),)
     assert fire_blast_limit(state,2137)[0]==56
 
