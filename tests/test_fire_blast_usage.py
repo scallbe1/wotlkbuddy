@@ -1,32 +1,31 @@
-"""Fire Blast as an execute at a typical hit, and as an instant when a cast is wasteful."""
+"""Fire Blast only when it is sure to kill; otherwise another Frostbolt."""
 from types import SimpleNamespace as NS
 
-from wotlkbuddy.combat.runtime import fire_blast_limit, fire_blast_window
+from wotlkbuddy.combat.runtime import fire_blast_limit
 
 
-def _state(*, auras=(), health=300, in_combat=True):
-    return NS(player=NS(level=17, health=health, max_health=347, dead=False,
-                        in_combat=in_combat),
-              target_auras=auras, fire_blast_samples=(), recently_bandaged=False,
-              mage_supplies=None)
+def _state(samples=()):
+    return NS(player=NS(level=17), fire_blast_samples=samples)
 
 
-def test_execute_at_a_typical_hit_not_the_lowest_roll():
-    # Live: mobs at 62-65 HP got another Frostbolt/Fireball instead.
-    assert fire_blast_limit(_state(), 2137)[0] == 62
+def test_without_samples_only_the_rank_minimum_is_a_sure_kill():
+    assert fire_blast_limit(_state(), 2137)[0] == 57
 
 
-def test_instant_while_frost_nova_holds_the_target():
-    assert fire_blast_window(_state(auras=('Frost Nova',))) == 'target rooted by Frost Nova'
+def test_spell_power_raises_the_floor():
+    # 57 + 0.43 * 14 fire spell power = 63
+    assert fire_blast_limit(_state(((2137, 17, 14, 4, 66, 78),)), 2137)[0] == 63
 
 
-def test_instant_at_critical_health():
-    assert 'critical' in fire_blast_window(_state(health=100))
+def test_a_low_observed_hit_lowers_the_floor():
+    assert fire_blast_limit(_state(((2137, 17, 0, 1, 55, 55),)), 2137)[0] == 55
 
 
-def test_no_instant_window_in_an_ordinary_beat():
-    assert fire_blast_window(_state()) is None
+def test_lucky_hits_never_raise_the_floor_without_spell_power():
+    assert fire_blast_limit(_state(((2137, 17, 0, 5, 64, 67),)), 2137)[0] == 57
 
 
-def test_unknown_rank_has_no_guessed_threshold():
+def test_unknown_rank_needs_three_real_hits():
     assert fire_blast_limit(_state(), 8412)[0] is None
+    assert fire_blast_limit(_state(((8412, 17, 0, 2, 99, 110),)), 8412)[0] is None
+    assert fire_blast_limit(_state(((8412, 17, 0, 3, 99, 110),)), 8412)[0] == 99
