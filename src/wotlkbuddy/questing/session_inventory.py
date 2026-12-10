@@ -20,6 +20,7 @@ from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 class SessionInventory:
     report: dict
     vendor_sales: list[dict] = field(default_factory=list)
+    death_hazards: object = None
 
     def record_sale(self, sale):
         if sale is None:
@@ -96,6 +97,7 @@ class SessionInventory:
         """Buy potions when short. An optional errand never ends the run."""
         from wotlkbuddy.questing.potion_procurement import replenish_local_potions
         log=kwargs.get('log') or (lambda message: None)
+        kwargs.setdefault('death_hazards',self.death_hazards)
         try:
             spent=replenish_local_potions(**kwargs)
         except (ValueError,OSError,sqlite3.Error) as exc:

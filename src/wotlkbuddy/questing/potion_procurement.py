@@ -279,7 +279,7 @@ def best_rank_first(options):
 
 
 def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAULT,now=monotonic,
-                            profile=None,start=False):
+                            profile=None,start=False,death_hazards=None):
     """Refill on a town errand, or travel to a supplier when a reserve is empty."""
     state=cap()
     kinds=refill_kinds(state,policy)
@@ -316,6 +316,17 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
         return 0
     options=local_suppliers(rows,db,map_id=where.map_id,origin=where.position,
                             level=state.player.level,wanted=wanted,radius=radius)
+    if death_hazards is not None and options:
+        from wotlkbuddy.questing.death_hazards import errand_crosses_death
+        safe=[]
+        for option in options:
+            site=errand_crosses_death(death_hazards,owner,where.map_id,where.position,option[0].position)
+            if site is None:
+                safe.append(option)
+            else:
+                log(f'Potion supplier {option[1]} skipped: the way there passes '
+                    f'{site.x:.0f},{site.y:.0f}, where this character just died')
+        options=safe
     if not options:
         return 0
     if radius>policy.local_radius:
