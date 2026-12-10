@@ -46,3 +46,34 @@ def test_essential_training_can_take_long_verified_route():
     assert not training_route_acceptable([],origin,destination,essential=True)
     assert not training_route_acceptable(path[:-1],origin,destination,essential=True)
     assert not training_route_acceptable(path[1:],origin,destination,essential=True)
+
+
+def test_a_nearby_trainer_with_nothing_to_teach_does_not_hide_a_far_one(tmp_path):
+    """Live: owed level 18 spells were skipped because the first radius held
+    a trainer with nothing to teach, so Cain Firesong (2100 y) was never seen."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.service_travel import LOCAL_RADIUS, TRAINER_RADIUS
+    from wotlkbuddy.questing.trainer_eligibility import widening_trainers
+    db=NS(path=tmp_path/'CreatureSpawns.db')
+    (tmp_path/'MageTrainerSpells.local.tsv').write_text(
+        'entry\tspell\trequired_level\n2124\t1\t6\n2128\t3140\t18\n')
+    near,far=NS(entry=2124,name='Isabella'),NS(entry=2128,name='Cain Firesong')
+    def catalog(*,radius,**_):
+        return (near,) if radius<=LOCAL_RADIUS else (near,far) if radius>=TRAINER_RADIUS else (near,)
+    found,candidates=widening_trainers(profile=None,db=db,where=NS(position=Vec3(0,0,0),map_id=0),
+        profiles_root=None,catalog=catalog,state=NS(player=NS(guid='me',level=18,quests=())),
+        goal=NS(level=17,pending=()),driver=NS())
+    assert candidates==(far,)
+
+
+def test_owed_training_does_not_wait_on_a_single_long_mesh_query(monkeypatch):
+    from wotlkbuddy.game.types import Vec3
+    import wotlkbuddy.questing.trainer_eligibility as te
+    cain=NS(entry=2128,name='Cain Firesong',position=Vec3(2257,233,0))
+    monkeypatch.setattr(te,'widening_trainers',lambda **k:((cain,),(cain,)))
+    nav=NS(find_path=lambda m,a,b:[a,Vec3(900,900,0)])  # partial path
+    where=NS(position=Vec3(511,1504,0),map_id=0)
+    logs=[]
+    got=te.automatic_training_candidate(NS(),None,None,lambda:(NS(player=NS(level=18)),where),None,nav,
+        NS(),NS(level=17,pending=()),logs.append,essential=True)
+    assert got is cain and any('Essential training' in m for m in logs)
