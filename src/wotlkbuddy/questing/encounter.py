@@ -281,12 +281,27 @@ def repeated_pack_refusal(driver, pack):
 
 
 def pack_is_winnable(state, pack):
-    """Ordinary mobs at least one level below the player, with resources to spare."""
+    """Whether a twice-refused pack may still be opened with reactive control.
+
+    Two ordinary mobs a level below with resources to spare, yes. Three only
+    when none casts, each is at least three levels below, and health and mana
+    are nearly full: Frost Nova cannot hold a caster, and a pack of three
+    Dalaran Apprentices at 74% mana (two more joined) killed a level 17 mage.
+    """
+    from wotlkbuddy.combat.crowd_control import is_caster
     resources = state.resources
-    return bool(resources is not None
-                and all(e.classification == 'normal' for e in pack)
-                and state.player.level >= max(e.level for e in pack) + 1
-                and state.player.health >= .80 * state.player.max_health
+    if (resources is None or not pack or len(pack) > 3
+            or not all(e.classification == 'normal' and e.level for e in pack)):
+        return False
+    player = state.player
+    if len(pack) == 3:
+        return bool(not any(is_caster(e) for e in pack)
+                    and player.level >= max(e.level for e in pack) + 3
+                    and player.health >= .95 * player.max_health
+                    and resources.mana >= .85 * resources.max_mana)
+    return bool(sum(map(is_caster, pack)) <= 1
+                and player.level >= max(e.level for e in pack) + 1
+                and player.health >= .80 * player.max_health
                 and resources.mana >= .60 * resources.max_mana)
 
 
