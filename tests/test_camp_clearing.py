@@ -107,3 +107,33 @@ def test_clear_camp_stops_when_no_safe_pull_exists(monkeypatch):
                        nav=OpenMesh(), capture=None, fresh=None, rest=lambda s: s,
                        walk=lambda r, s: _state(), log=logs.append)
     assert ok is None and any('no safe pull' in m for m in logs)
+
+
+def test_a_refused_firing_spot_is_never_retried_and_clearing_gives_up(monkeypatch):
+    """Live: one unreachable spot +9y up a slope was retried 579 times."""
+    from wotlkbuddy.live.control import LiveControlError
+    monkeypatch.setattr(cc, 'sight_line', lambda *a: True)
+    where = SimpleNamespace(position=Vec3(-10., 1290., 59.6), map_id=0)
+    driver = SimpleNamespace(awareness=SimpleNamespace(survey=lambda s, w, probe=False: (s, tuple(apprentices()), ())))
+    spots, logs = [], []
+
+    def walk(route, spot):
+        spots.append(spot)
+        raise LiveControlError('Short GameObject route blocked by navmesh geometry')
+    ok = cc.clear_camp(_state(), CRATE, map_id=0, sample=lambda: (_state(), where), driver=driver,
+                       nav=OpenMesh(), capture=None, fresh=None, rest=lambda s: s, walk=walk,
+                       log=logs.append)
+    assert ok is None
+    assert len(spots) == cc.MAX_WALK_FAILURES
+    assert all(cc._flat(a, b) > 3 for i, a in enumerate(spots) for b in spots[i + 1:])
+
+
+def test_a_route_the_walker_would_refuse_is_not_planned(monkeypatch):
+    monkeypatch.setattr(cc, 'sight_line', lambda *a: True)
+
+    class Ledge(OpenMesh):
+        def segment_clear(self, map_id, a, b):
+            return False
+    camp = apprentices()
+    plan, why = cc.plan_next_pull(Ledge(), 0, Vec3(-10., 1290., 59.6), cc.camp_guards(camp, CRATE, 17), camp, 17)
+    assert plan is None
