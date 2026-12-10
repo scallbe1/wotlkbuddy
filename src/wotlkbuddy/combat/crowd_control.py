@@ -496,6 +496,15 @@ def linked_focus(state, *, driver, fresh, log):
     if (t and t.attacks_player is True and not t.dead and
             state.player.target_guid!=fight.secondary.guid):
         return state,False
+    # Any other verified attacker still alive comes before the caged escort:
+    # turning on the sheep while a free caster kept casting killed the mage.
+    other=free_attacker(state,fight,driver)
+    if other is not None:
+        state=select_exact(state,other,driver=driver,fresh=fresh,max_tabs=3)
+        if exact_hostile(state,other):
+            log(f'Uncontrolled attacker {other.guid} still active; killing it before the '
+                f'{fight.rule.spell} escort')
+            return state,True
     if not exact_hostile(state, fight.secondary):
         state=select_exact(state, fight.secondary, driver=driver, fresh=fresh, max_tabs=3)
     if exact_hostile(state, fight.secondary):
@@ -533,6 +542,27 @@ def linked_focus(state, *, driver, fresh, log):
         log(f'Priority enemy defeated; releasing {fight.rule.spell} escort for cleanup')
         return state, True
     return state,False
+
+
+def free_attacker(state,fight,driver):
+    """A verified attacker of this encounter, alive and not the caged escort."""
+    attackers=set(getattr(driver,'_encounter_attackers',None) or ())|set(getattr(driver,'_seen_attackers',None) or ())
+    awareness=getattr(driver,'awareness',None)
+    locate=getattr(driver,'combat_position',None)
+    if not attackers or awareness is None or not callable(locate):
+        return None
+    excluded={fight.secondary.guid,fight.primary.guid}
+    killed={g for _,g,_ in getattr(state,'recent_kills',())}
+    candidates=[g for g in attackers if g not in excluded and g not in killed]
+    if not candidates:
+        return None
+    try:
+        where=locate(state)
+        _,enemies,_=awareness.survey(state,where,probe=False)
+    except (OSError,ValueError,RuntimeError,TimeoutError):
+        return None
+    live=[e for e in enemies if e.guid in candidates and getattr(e,'health',1)>0]
+    return min(live,key=lambda e:e.position.distance_to(where.position),default=None)
 
 
 def linked_target_authorized(state,driver):

@@ -38,7 +38,7 @@ def attacker_description(state):
             f'HP={player.health}/{player.max_health}, mana={resources}')
 
 
-def observe_attacker_frames(fresh,initial,log,*,encounter_attackers=None):
+def observe_attacker_frames(fresh,initial,log,*,encounter_attackers=None,seen_attackers=None):
     """Emit once per verified GUID, including an attacker acquired during escape."""
     from wotlkbuddy.questing.defense import verified_attacker
     seen=set()
@@ -48,6 +48,8 @@ def observe_attacker_frames(fresh,initial,log,*,encounter_attackers=None):
             seen.add(state.player.target_guid)
             if isinstance(encounter_attackers,set):
                 encounter_attackers.add(state.player.target_guid)
+            if isinstance(seen_attackers,set):
+                seen_attackers.add(state.player.target_guid)
             log(attacker_description(state))
     observe(initial)
     def wrapped(*args,**kwargs):

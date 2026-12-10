@@ -228,3 +228,28 @@ def test_trainer_search_reaches_the_capital_when_nothing_is_closer():
     assert service_candidates(profile=None, spawns=None, origin=None, map_id=0,
                               role='merchant', profiles_root=None, catalog=catalog) == ()
     assert TRAINER_RADIUS not in radii
+
+
+def test_a_free_attacker_is_found_before_the_caged_escort():
+    # Live 20261210-013938: Apprentice 758 kept casting while the mage turned
+    # on the sheeped 756 after killing 757.
+    from wotlkbuddy.combat.crowd_control import free_attacker
+    from wotlkbuddy.questing.encounter import Enemy
+    sheep = Enemy('756', 1867, 'Dalaran Apprentice', Vec3(10, 0, 0), 13, 'normal', 241)
+    free = Enemy('758', 1867, 'Dalaran Apprentice', Vec3(20, 0, 0), 14, 'normal', 263)
+    dead = Enemy('757', 1867, 'Dalaran Apprentice', Vec3(5, 0, 0), 13, 'normal', 241)
+    fight = NS(primary=dead, secondary=sheep)
+    driver = NS(_encounter_attackers=None, _seen_attackers={'757', '756', '758'},
+                combat_position=lambda s: NS(position=Vec3(0, 0, 0)),
+                awareness=NS(survey=lambda s, w, probe=False: (s, (sheep, free), ())))
+    state = NS(recent_kills=((1, '757', 'Dalaran Apprentice'),))
+    assert free_attacker(state, fight, driver) is free
+    driver._seen_attackers = {'757', '756'}
+    assert free_attacker(state, fight, driver) is None
+
+
+def test_fire_blast_samples_ride_right_after_the_player_line():
+    from pathlib import Path
+    lua = Path('addons/WotLKBuddyTelemetry/WotLKBuddyTelemetry.lua').read_text(encoding='utf-8')
+    player = lua.index('    appendLine(playerLine)\n')
+    assert player < lua.index("appendLine(table.concat({'FB'") < lua.index('    appendPotionRows(appendLine,CAPACITY')
