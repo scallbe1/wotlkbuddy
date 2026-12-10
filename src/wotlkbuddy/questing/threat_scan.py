@@ -919,9 +919,8 @@ def scan_and_clear_hostiles(
         log(f'Corridor pull assessment: closer acquisition allowed={weak}; '
             f'hostiles {[(e.entry,e.level,e.health,e.classification) for e in enemies]}; '
             f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}')
-    state,chosen_guid,chosen_entry=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,
-        fresh=fresh,max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak,
-        enemies=tuple(enemies) if awareness is not None else ())
+    state,chosen_guid,chosen_entry=acquire_travel_target(state,candidates,awareness=awareness,driver=driver,fresh=fresh,
+        max_targets=max_targets,pack_positions=pack_positions,log=log,weak=weak,enemies=tuple(enemies) if awareness else ())
     if chosen_guid is None:
         if awareness is not None:
             require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
