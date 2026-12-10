@@ -136,3 +136,35 @@ def test_the_dispatch_tells_the_visit_that_the_object_completes_it(tmp_path, mon
         quest_id=477, spawns=NS(path=str(tmp_path / 'SpawnDB.local.tsv')))
     assert result == 'object delivery'
     assert seen['completes_on_delivery'] is True
+
+
+def test_a_crate_that_opens_the_quest_greeting_is_chosen_from_the_list():
+    """Clicking the Dalaran Crate opened its quest greeting; the turn-in used to
+    wait only for the reward panel and timed out at the crate."""
+    from wotlkbuddy.live.codec import QuestMenuOption
+    from wotlkbuddy.questing.object_rewards import reward_open_object
+    step = NS(quest_id=477, name='Border Crossings', npc_name='Dalaran Crate', entry=1627)
+    player = NS(guid='me', name='Tras', dead=False, in_combat=False)
+    row = (NS(quest_id=477, title='Border Crossings', complete=True),)
+    option = QuestMenuOption('greeting', 1, True, 'Border Crossings', ui_button=1)
+    sent, seq = [], [0]
+
+    def frame(dialog, menu=(), quests=row, done=False):
+        seq[0] += 1
+        return NS(sequence=seq[0], truncated=False, player=player, dialog=dialog, quest_menu=menu,
+                  quests=quests, reward_choices=(), quest_completions=((477, True),) if done else ())
+    greeting = NS(kind='greeting', quest_id=0, title='', reward_choices=None, required_money=0)
+    reward = NS(kind='reward', quest_id=477, title='Border Crossings', reward_choices=0, required_money=0)
+
+    def capture():
+        if '/run GetQuestReward(0)' in sent:
+            return frame(NS(kind='none', quest_id=0, title=''), quests=(), done=True)
+        if '/click QuestTitleButton1' in sent:
+            return frame(reward)
+        return frame(greeting, (option,))
+    driver = NS(chat=sent.append, emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
+    clock = iter(range(10_000))
+    report = reward_open_object(step, initial=frame(greeting, (option,)), capture=capture, driver=driver,
+                                log=lambda m: None, now=lambda: next(clock) * .01, pause=lambda s: None)
+    assert sent == ['/click QuestTitleButton1', '/run GetQuestReward(0)']
+    assert report.quest_id == 477
