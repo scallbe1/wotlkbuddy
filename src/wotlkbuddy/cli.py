@@ -297,7 +297,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
 
     report = {}
     from wotlkbuddy.questing.session_inventory import SessionInventory, bind_encounter_loot
-    inventory = SessionInventory(report)
+    inventory = SessionInventory(report, death_hazards=getattr(args, '_death_hazards', None))
     serialize_vendor_sale = inventory.record_sale
 
     if args.only in ('all', 'gear'):

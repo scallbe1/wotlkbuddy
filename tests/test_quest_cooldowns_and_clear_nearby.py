@@ -81,3 +81,17 @@ def test_clear_nearby_pulls_and_counts_only_xp_kills(monkeypatch):
                             log=logs.append, max_pulls=3)
     assert kills == 1 and pulled == ['Worg', 'Bear']
     assert any('Clearing nearby while quests wait: Worg' in line for line in logs)
+
+
+def test_a_potion_errand_never_crosses_a_recent_death_site():
+    from wotlkbuddy.questing.death_hazards import DeathHazards, errand_crosses_death
+    memory = DeathHazards()
+    memory.record('g', 0, Vec3(11.6, 1324.5, 61.5), now=lambda: 0.)
+    origin, wallace = Vec3(400, 1250, 70), Vec3(-755, 1497, 17)
+    assert errand_crosses_death(memory, 'g', 0, origin, wallace, ) is not None
+    # 27 minutes later the camp is still remembered for errands...
+    assert memory.sites('g', 0, now=lambda: 27 * 60.)
+    # ...but objectives keep their own, shorter, two-death rule.
+    assert not memory.risky('g', 0, Vec3(11.6, 1324.5, 61.5), now=lambda: 27 * 60.)
+    # A supplier the other way is fine.
+    assert errand_crosses_death(memory, 'g', 0, origin, Vec3(549, 1603, 128)) is None
