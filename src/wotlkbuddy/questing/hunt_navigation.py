@@ -107,6 +107,32 @@ def announce_hunt_route(legs,driver,map_id,log,height_replans,height_limit,camp_
            else f' (height replan {height_replans}/{height_limit})' if height_replans else ''))
 
 
+def toward_recorded_corridor(nav,world,dest,patrols,log,max_distance):
+    """Legs to the entry of an operator-recorded corridor that serves `dest`.
+
+    The corridor itself is only joinable within 25 yards, so from far away the
+    planner never used it and gave up on the elite patrol instead. Walking to
+    its entry first (a normal mesh route, patrol-checked) makes the next plan,
+    made from the entry, follow the recording to the camp.
+    """
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear
+    from wotlkbuddy.questing.recorded_corridors import corridor_entry
+    found=corridor_entry(world.map_id,world.position,dest)
+    if found is None:
+        return None
+    name,entry=found
+    try:
+        legs=validate_nav_path(nav.find_path(world.map_id,world.position,entry),
+                               world.position,entry,max_step=18.0,max_distance=max_distance)
+    except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError):
+        return None
+    if patrols and not patrol_path_clear(legs,patrols):
+        return None
+    log(f'Heading to the start of recorded corridor {name} '
+        f'({world.position.distance_to(entry):.0f}y) to reach the camp past the patrol')
+    return legs
+
+
 def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
                    precise,last_partial_gap,nav,driver,capture,guard,log):
     from wotlkbuddy.questing.elite_avoidance import route_patrols,patrol_path_clear
@@ -139,6 +165,9 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
             raise
         legs = local_recording()
         if legs is None:
+            legs = toward_recorded_corridor(nav,world,dest,route_patrols(driver,world.map_id),
+                                            log,max_distance)
+        if legs is None:
             if camp_transit and world.position.distance_to(dest) > REGIONAL_TRANSIT_YARDS:
                 raise
             log('Direct mesh route incomplete; searching connected alternate relays before deferring')
@@ -154,6 +183,10 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
             recorded = local_recording()
             if recorded is not None:
                 legs, last_partial_gap, blocked = recorded, None, False
+        if blocked or last_partial_gap is not None:
+            toward = toward_recorded_corridor(nav,world,dest,patrols,log,max_distance)
+            if toward is not None:
+                legs, last_partial_gap, blocked = toward, None, False
         if blocked:
             bypass = patrol_aware_bypass(nav,world,legs[-1],driver,capture,guard,log,max_distance=max_distance)
             if bypass is None:

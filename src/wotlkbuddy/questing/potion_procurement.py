@@ -330,8 +330,10 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     if not options:
         return 0
     if radius>policy.local_radius:
-        options=vendor_roads.open_first(best_rank_first(options),
+        options=vendor_roads.open_only(best_rank_first(options),
                                         level=state.player.level, log=log)
+        if not options:
+            return 0
         held=', '.join(f'{k} potions: {(counts or {}).get(k,0)}' for k in kinds)
         log(f'Potion supply trip: {options[0][1]} at '
             f'{where.position.distance_to(options[0][0].position):.0f} yards ({held})')

@@ -95,3 +95,28 @@ def test_a_potion_errand_never_crosses_a_recent_death_site():
     assert not memory.risky('g', 0, Vec3(11.6, 1324.5, 61.5), now=lambda: 27 * 60.)
     # A supplier the other way is fine.
     assert errand_crosses_death(memory, 'g', 0, origin, Vec3(549, 1603, 128)) is None
+
+
+def test_far_from_the_recorded_silverpine_corridor_walk_to_its_start():
+    # The Skittering Blood camp sits past the corridor's south end; from far
+    # away the planner never joined it and gave up on the elite patrol.
+    from wotlkbuddy.questing.recorded_corridors import corridor_entry, recorded_corridors
+    name, points = recorded_corridors(0)[0]
+    camp = Vec3(1221.1, 1887.7, 11.5)
+    found = corridor_entry(0, Vec3(450, 1350, 90), camp)
+    assert found is not None and found[0] == name
+    # The camp is nearer the corridor's middle-south, so the walk starts at the
+    # far (north) end and follows the recording toward the camp.
+    assert found[1] in (points[0], points[-1])
+    assert corridor_entry(0, points[5], camp) is None  # already joinable
+    assert corridor_entry(0, Vec3(450, 1350, 90), Vec3(-755, 1497, 17)) is None
+
+
+def test_held_vendor_roads_are_not_walked_below_their_level():
+    from wotlkbuddy.questing.vendor_roads import open_only
+    wallace = (NS(entry=3534), 'Wallace the Blind')
+    edwin = (NS(entry=2140), 'Edwin Harly')
+    logs = []
+    assert open_only((wallace, edwin), level=17, log=logs.append) == [edwin]
+    assert open_only((wallace,), level=17, log=logs.append) == []
+    assert open_only((wallace,), level=18) == [wallace]

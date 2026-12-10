@@ -9,6 +9,12 @@ from wotlkbuddy.profiles.quest import MoveTo, read_quest_profile
 
 JOIN_RADIUS = 25.
 MIN_PASSAGE = 12.
+# The camp a corridor serves is rarely within 25 yards of its last point: the
+# Silverpine contour ends at y 1996 while the Skittering Blood hotspots spread
+# 60-260 yards east of it. The exit leg is mesh-, patrol- and segment-checked
+# like every connector, so it may be longer than the entry join.
+EXIT_RADIUS = 140.
+CONNECTOR_MAX = 180.
 
 
 @lru_cache(maxsize=8)
@@ -31,12 +37,35 @@ def nearby_passage(points, origin, destination):
     entry = min(range(len(points)), key=lambda i: origin.distance_to(points[i]))
     exit = min(range(len(points)), key=lambda i: destination.distance_to(points[i]))
     if (origin.distance_to(points[entry]) > JOIN_RADIUS or
-            destination.distance_to(points[exit]) > JOIN_RADIUS or
+            destination.distance_to(points[exit]) > EXIT_RADIUS or
             points[entry].distance_to(points[exit]) < MIN_PASSAGE):
         return ()
     if entry < exit:
         return points[entry:exit+1]
     return tuple(reversed(points[exit:entry+1]))
+
+
+def corridor_entry(map_id, origin, destination):
+    """The recorded corridor end to walk to first, when the corridor serves
+    `destination` but `origin` is too far away to join it directly.
+
+    Returns (corridor name, entry point) or None. The entry is the corridor end
+    farther from where the corridor meets the destination, so the corridor is
+    then walked in its recorded direction toward the camp.
+    """
+    best = None
+    for name, points in recorded_corridors(map_id):
+        exit = min(range(len(points)), key=lambda i: destination.distance_to(points[i]))
+        if destination.distance_to(points[exit]) > EXIT_RADIUS:
+            continue
+        if min(origin.distance_to(p) for p in points) <= JOIN_RADIUS:
+            continue  # already joinable: nearby_passage handles it
+        entry = points[0] if exit >= len(points) - 1 - exit else points[-1]
+        if entry.distance_to(points[exit]) < MIN_PASSAGE:
+            continue
+        if best is None or origin.distance_to(entry) < origin.distance_to(best[1]):
+            best = (name, entry)
+    return best
 
 
 def connector(nav, map_id, a, b, check):
@@ -47,7 +76,7 @@ def connector(nav, map_id, a, b, check):
         raw = nav.find_path(map_id, a, b)
         if not raw or raw[0].distance_to(a) > 1. or raw[-1].distance_to(b) > 1.:
             return None
-        path = validate_nav_path((a, *raw, b), a, b, max_step=5., max_distance=60.)
+        path = validate_nav_path((a, *raw, b), a, b, max_step=5., max_distance=CONNECTOR_MAX)
     except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError):
         return None
     check()
