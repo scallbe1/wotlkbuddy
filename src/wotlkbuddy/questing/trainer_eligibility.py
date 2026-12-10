@@ -63,10 +63,17 @@ def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driv
     if not essential and active_delivery_deferrals(args,state):
         log('Training deferred: resolve interrupted quest delivery before optional travel')
         return None
-    candidates=eligible_trainers(service_candidates(profile=profile,spawns=db,
+    found=service_candidates(profile=profile,spawns=db,
         origin=where.position,map_id=where.map_id,role='train',profiles_root=profiles_root,
-        catalog=nearby_service_npcs),db,state,goal,driver)
+        catalog=nearby_service_npcs)
+    candidates=eligible_trainers(found,db,state,goal,driver)
     if not candidates:
+        # This used to return silently: owed level 18 training simply never
+        # happened, with nothing in the log to say why.
+        log(f'Training deferred: {len(found)} trainer(s) in service range '
+            f'({", ".join(f"{t.name} {t.entry}" for t in found[:4]) or "none"}); '
+            f'none teaches a rank above level {goal.level if goal else "?"} up to {state.player.level}'
+            + (' (essential)' if essential else ''))
         return None
     candidate=candidates[0]
     try:
