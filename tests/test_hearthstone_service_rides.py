@@ -669,7 +669,7 @@ def test_strategic_hearth_uses_route_cost_for_any_destination(monkeypatch):
     from types import SimpleNamespace as NS
     initial=state(1,hearth=HearthState(0,0,bind_name="Gallows' End Tavern"))
     landed=replace(initial,sequence=2,hearth=HearthState(0,1800,bind_name="Gallows' End Tavern"))
-    origin=location(2800,1000)
+    origin=location(3800,1500)  # far enough to clear the 120 s bar
     arrival=location(2260,250)
     # Destination is far beyond the old town-landing radius.
     dest=Vec3(1800,250,30)
@@ -716,5 +716,11 @@ def test_strategic_hearth_prefers_actual_route_over_straight_line():
     from types import SimpleNamespace as NS
     origin,anchor,dest=Vec3(0,0,0),Vec3(100,0,0),Vec3(50,0,0)
     def path(map_id,a,b):
-        return [a,Vec3(0,250,0),Vec3(50,250,0),b] if a==origin else [a,b]
+        return [a,Vec3(0,800,0),Vec3(50,800,0),b] if a==origin else [a,b]
     assert travel_saving(NS(find_path=path),0,origin,anchor,dest)>MIN_SAVING_SECONDS
+
+
+def test_hearth_is_not_spent_to_save_half_a_minute():
+    """Live: 36 s saved, Hearthstone spent, camp position abandoned."""
+    from wotlkbuddy.questing.hearth_travel import MIN_SAVING_SECONDS
+    assert MIN_SAVING_SECONDS >= 120

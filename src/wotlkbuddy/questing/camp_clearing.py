@@ -140,6 +140,15 @@ def sight_line(nav, map_id, spot, target):
         return False
 
 
+PULL_REACH = 30.
+
+
+def lone_guard_in_reach(guard, position, enemies, player_level):
+    """In spell range, and no other mob would notice the character here."""
+    return (_flat(guard.position, position) <= PULL_REACH
+            and outside_everyone(position, enemies, player_level, 0., except_guid=guard.guid))
+
+
 def plan_next_pull(nav, map_id, start, guards, enemies, player_level, refused=()):
     """(guard, spot, route) for the safest next pull, or None with a reason."""
     reasons = []
@@ -218,6 +227,17 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
         plan, why = plan_next_pull(nav, map_id, where.position, guards, camp, state.player.level, refused)
         if plan is None:
             log(f'Camp clearing: {len(guards)} guards remain but no safe pull: {why}')
+            if len(guards) == 1 and lone_guard_in_reach(guards[0], where.position, camp, state.player.level):
+                # One apprentice between us and the crate, in spell range, with
+                # nobody else close enough to join: pull it from here. Live,
+                # walking away from this exact case cost the crate and a hearth.
+                rest(state)
+                state, fought = pull_exact(state, guards[0], driver=driver, fresh=fresh, log=log)
+                if state.player.dead:
+                    return False
+                if fought:
+                    pulls += 1
+                    continue
             return True if len(guards) == 1 else None
         guard, spot, route = plan
         log(f'Camp clearing: {len(guards)} guards on the objective; next {guard.name} '
