@@ -240,13 +240,14 @@ class KeyboardQuestInput:
                 not allowed_npc_travel and not allowed_item_track and
                 not allowed_consumable and not allowed_bandage and
                 not verified_potion_command(command) and
-                command not in ('/run AcceptQuest()', '/run CompleteQuest()', '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()', '/click TaxiFrameCloseButton') and
+                command not in ('/run AcceptQuest()', '/run CompleteQuest()', '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()', '/run CloseTaxiMap()') and
                 not re.fullmatch(r'/run GetQuestReward\((0|[1-9]|1[0-2])\)', command) and
                 not re.fullmatch(r'/run EquipItemByName\(([1-9][0-9]{0,7}),(1|3|5|6|7|8|9|10|15|16|20|21|22|23)\)', command) and
                 not re.fullmatch(r'/wbtrepair [1-9][0-9]{0,7} [1-9][0-9]{0,6}|/wbtequip [0-4] (?:[1-9]|[12][0-9]|3[0-6]) [1-9][0-9]{0,7} (?:1|3|5|6|7|8|9|10|15|16)|/wbtequipconfirm [1-4] [1-9][0-9]{0,7} (?:1|3|5|6|7|8|9|10|15|16)', command) and
                 not re.fullmatch(r'/run BuyTrainerService\(([1-9][0-9]{0,3}|10000)\)', command) and
                 not re.fullmatch(r'/run UseContainerItem\(([0-4]),([1-9]|[12][0-9]|3[0-6])\)', command) and
                 not re.fullmatch(r'/run SelectGossipOption\(([1-9]|[12][0-9]|3[0-2])\)', command) and
+                not re.fullmatch(r'/run TakeTaxiNode\(([1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-6])\)', command) and
                 not re.fullmatch(r'/run Select(?:GossipActiveQuest|ActiveQuest)\(([1-9]|[12][0-9]|3[0-2])\)', command) and
                 not re.fullmatch(r'/click (?:GossipTitleButton|QuestTitleButton)([1-9]|[12][0-9]|3[0-2])', command) and
                 not re.fullmatch(r'/click StaticPopup[1-4]Button1', command) and

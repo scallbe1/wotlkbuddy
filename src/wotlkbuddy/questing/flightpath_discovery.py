@@ -54,54 +54,75 @@ def select_local_node(candidates,known,retries,where,nav,now):
     return None
 
 
-def observe_flightmaster(state,candidate,network,*,capture,driver,owner,log,sleep=real_sleep):
-    """Open only the exact NPC taxi service; confirm current node and close map."""
-    master=candidate.master
+def flightmaster_check(master,owner,driver):
     def verified(s):
         guard(s,owner,driver)
         if (s.player.target_name!=master.name or
                 creature_entry_from_guid(s.player.target_guid)!=master.entry):
             raise LiveControlError('Flightmaster target changed')
         return s
+    return verified
+
+
+def open_taxi_map(state,master,*,capture,driver,owner,sleep=real_sleep):
+    """Open the exact NPC's taxi map; the complete live view, or None."""
+    verified=flightmaster_check(master,owner,driver)
     verified(state)
-    team=character_team(state)
-    if team is None:
-        raise LiveControlError('Character faction unknown; flight nodes cannot be verified')
     if not state.taxi.visible:
         driver.interact()
     selected=False
-    try:
-        for _ in range(24):
+    for _ in range(24):
+        sleep(.25)
+        state=verified(capture())
+        if state.taxi.complete:
+            return state
+        if (not selected and state.dialog and state.dialog.kind=='gossip'
+                and state.gossip_services_complete):
+            matches=[o for o in state.gossip_services if o.kind.lower()=='taxi']
+            if len(matches)==1 and 1<=matches[0].index<=32:
+                driver.chat(f'/run SelectGossipOption({matches[0].index})')
+                selected=True
+    return None
+
+
+def close_taxi_map(master,*,capture,driver,owner,log,sleep=real_sleep):
+    """Close the taxi map or gossip. Never raises for a stuck window."""
+    verified=flightmaster_check(master,owner,driver)
+    state=verified(capture())
+    if state.taxi.visible and not state.taxi.riding:
+        # 3.3.5 has no TaxiFrameCloseButton (the button is TaxiCloseButton);
+        # clicking the wrong name did nothing, and raising from ``finally``
+        # threw away the nodes just verified -- three walks to the Sepulcher
+        # bat in one night. Close by API.
+        driver.chat('/run CloseTaxiMap()')
+        for _ in range(12):
             sleep(.25)
             state=verified(capture())
-            if state.taxi.complete:
-                known=observed_nodes(network,state.taxi,map_id=candidate.node.map_id,
-                    team=team,source_id=candidate.node.node_id)
-                if known:
-                    log(f'Flightpath verified: {candidate.node.name}; {len(known)} known nodes observed')
-                    return known,state.taxi
-                break
-            if (not selected and state.dialog and state.dialog.kind=='gossip'
-                    and state.gossip_services_complete):
-                matches=[o for o in state.gossip_services if o.kind.lower()=='taxi']
-                if len(matches)==1 and 1<=matches[0].index<=32:
-                    driver.chat(f'/run SelectGossipOption({matches[0].index})')
-                    selected=True
+            if not state.taxi.visible:
+                return
+        log('Taxi map still open after CloseTaxiMap(); leaving it to the next interaction')
+    elif state.dialog and state.dialog.kind=='gossip':
+        driver.chat('/run CloseGossip()')
+
+
+def observe_flightmaster(state,candidate,network,*,capture,driver,owner,log,sleep=real_sleep):
+    """Open only the exact NPC taxi service; confirm current node and close map."""
+    master=candidate.master
+    team=character_team(state)
+    if team is None:
+        raise LiveControlError('Character faction unknown; flight nodes cannot be verified')
+    try:
+        opened=open_taxi_map(state,master,capture=capture,driver=driver,owner=owner,sleep=sleep)
+        if opened is not None:
+            known=observed_nodes(network,opened.taxi,map_id=candidate.node.map_id,
+                team=team,source_id=candidate.node.node_id)
+            if known:
+                log(f'Flightpath verified: {candidate.node.name}; {len(known)} known nodes observed')
+                return known,opened.taxi
         log(f'{master.name}: current flight node not verified; deferring discovery')
         return frozenset(),None
     finally:
-        state=verified(capture())
-        if state.taxi.visible and not state.taxi.riding:
-            driver.chat('/click TaxiFrameCloseButton')
-            for _ in range(12):
-                sleep(.25)
-                state=verified(capture())
-                if not state.taxi.visible:
-                    break
-            else:
-                raise LiveControlError('Taxi map did not close')
-        elif state.dialog and state.dialog.kind=='gossip':
-            driver.chat('/run CloseGossip()')
+        close_taxi_map(master,capture=capture,driver=driver,owner=owner,log=log,sleep=sleep)
 
 
 def continuous_objective_phase(args):
@@ -132,8 +153,10 @@ def discovery_context(db,memo,guid,log):
         memo['catalog']=catalog
     network,masters=catalog
     from os import environ
-    realm=environ.get('WOTLKBUDDY_REALM','').strip()
-    store=TaxiDiscoveryStore(Path.home()/'.wotlkbuddy'/'taxi-discovery.json') if realm else None
+    # Without a realm name the learned nodes used to live only for one run,
+    # so every run walked back to the same flightmaster. Default the key.
+    realm=environ.get('WOTLKBUDDY_REALM','').strip() or 'default'
+    store=TaxiDiscoveryStore(Path.home()/'.wotlkbuddy'/'taxi-discovery.json')
     known=memo.setdefault('known',set())
     if store is not None:
         known.update(store.known(realm,guid))
@@ -197,6 +220,8 @@ def discover_local_flightpath(args,*,location,cap,driver,nav,db,pid,log):
     context=discovery_context(db,memo,state.player.guid,log)
     if context is None:
         return
+    memo['db']=db
+    driver.flight_memo=memo  # flight travel reads the same catalog and known nodes
     network,masters,known,store,realm=context
     team=character_team(state)
     if team is None:
@@ -237,6 +262,8 @@ def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
     context=discovery_context(db,memo,state.player.guid,log)
     if context is None:
         return
+    memo['db']=db
+    driver.flight_memo=memo  # flight travel reads the same catalog and known nodes
     network,masters,known,store,realm=context
     team=character_team(state)
     if team is None:

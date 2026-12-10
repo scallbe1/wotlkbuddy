@@ -71,6 +71,14 @@ def travel_saving(nav,map_id,origin,anchor,destination):
     return saving if isfinite(saving) else None
 
 
+def flight_instead(initial,world,destination,**kw):
+    """No Hearthstone shortcut: a known flight path may still beat walking."""
+    if not isinstance(getattr(kw.get('driver'),'flight_memo',None),dict):
+        return initial,world
+    from wotlkbuddy.questing.flight_travel import consider_flight
+    return consider_flight(initial,world,destination,**kw)
+
+
 def consider_hearth(initial,world,destination,*,spawns=None,capture,driver,nav,
                     world_position,pid,log,now=monotonic,sleep=sleep):
     """Compare routes before any strategic movement; return fresh origin."""
@@ -80,17 +88,20 @@ def consider_hearth(initial,world,destination,*,spawns=None,capture,driver,nav,
             or initial.player.dead or initial.player.in_combat
             or hearth.cooldown_remaining!=0 or stone_slot(initial) is None
             or now()-memory.get('last_ride',-1e9)<60.):
-        return initial,world
+        return flight_instead(initial,world,destination,capture=capture,driver=driver,
+            nav=nav,world_position=world_position,pid=pid,log=log)
     if driver.emergency_stop_requested() or not driver.wow_is_foreground():
         raise LiveControlError('Escape or focus loss before strategic travel')
     # A short direct distance alone is not proof of a short route.
     resolved=bound_anchor(initial,world,memory,spawns)
     if resolved is None:
-        return initial,world
+        return flight_instead(initial,world,destination,capture=capture,driver=driver,
+            nav=nav,world_position=world_position,pid=pid,log=log)
     entry,anchor=resolved
     saving=travel_saving(nav,world.map_id,world.position,anchor,destination)
     if saving is None or saving<=MIN_SAVING_SECONDS:
-        return initial,world
+        return flight_instead(initial,world,destination,capture=capture,driver=driver,
+            nav=nav,world_position=world_position,pid=pid,log=log)
     current=capture()
     actual,where=world_position(current)
     if (actual!=pid or where.map_id!=world.map_id or current.truncated
