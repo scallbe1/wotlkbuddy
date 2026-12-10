@@ -344,7 +344,11 @@ def test_trivial_corridor_budget_rejects_low_resources_unknowns_and_extra_adds()
     assert approve(unknown=(object(),)) is None
     assert approve((*pack,replace(pack[-1],guid='fifth'))) is None
     assert approve(tuple(replace(e,health=180) if i else e for i,e in enumerate(pack))) is None
+    # Gray mobs need only 40% mana (live: two level 7 Darkhounds blocked a
+    # trainer trip at 62%); below that the pull still waits for rest.
     state.resources.mana=400
+    assert approve() is not None
+    state.resources.mana=200
     assert approve() is None
 
 

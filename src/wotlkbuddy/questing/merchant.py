@@ -546,6 +546,11 @@ def _free_bag_space(
             if local_only:
                 log('Optional local vendor unavailable; retaining loot for next town visit')
                 return None
+            if isinstance(exc, NpcTargetUnavailable):
+                # The road was fine; the merchant was not there. Others in
+                # the same town are a short walk, the Hearthstone is not.
+                log('Merchant absent at its spawn; trying the next verified merchant')
+                continue
             if vendor_hearth(state=s,where=here,options=options,catalog=catalog,
                     spawns=spawns,driver=driver,capture=capture,world_position=position,
                     log=log,blocked=True):

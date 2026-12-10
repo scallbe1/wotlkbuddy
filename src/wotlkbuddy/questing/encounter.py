@@ -81,6 +81,21 @@ def manageable_corridor_budget(player,resources,enemies,*,approach=False):
          (m.classification=='unknown' and m.health<=.85*player.max_health)))
 
 
+# Gray enemies (no XP) at least six levels below: two level 7 Darkhounds
+# blocked a level 17 trainer trip at 62% mana under the 65% fresh-pull rule.
+TRIVIAL_MIN_HEALTH=.60
+TRIVIAL_MIN_MANA=.40
+
+
+def trivial_pack(player,pack):
+    """Every enemy is an ordinary gray mob, and together they are small."""
+    return (1<=len(pack)<=3 and all(
+        m.classification in ('normal','unknown') and m.level is not None
+        and 0<m.level<=player.level-(7 if m.classification=='unknown' else 6)
+        and 0<m.health<=.80*player.max_health for m in pack)
+        and sum(m.health for m in pack)<=2.5*player.max_health)
+
+
 def assess_encounter(player, resources, position, chosen, enemies, quest_entries=()):
     """Estimate proximity-linked adds; do not claim exact server aggro rules."""
     group={chosen.guid:chosen}
@@ -107,6 +122,8 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
         return PullPlan(False,pack,'rare/elite or stronger enemy in linked group')
     if len(pack)>3:
         return PullPlan(False,pack,'too many potential attackers')
+    if trivial_pack(player,pack) and hp>=TRIVIAL_MIN_HEALTH and mana>=TRIVIAL_MIN_MANA:
+        return PullPlan(True,pack,'gray enemies only; resources cover them')
     if hp<.80 or mana<.65:
         return PullPlan(False,pack,'health or mana too low for a fresh pull')
     if len(pack)==1:
@@ -430,7 +447,8 @@ def approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,
             or not pull_is_required(driver,chosen,quest_entries)
             or not any(e.guid==chosen.guid for e in enemies)
             or not exact_hostile(state,chosen) or chosen.classification!='normal'
-            or player.health<.95*player.max_health or resources.mana<.90*resources.max_mana):
+            or player.health<TRIVIAL_MIN_HEALTH*player.max_health
+            or resources.mana<TRIVIAL_MIN_MANA*resources.max_mana):
         return None
     pack=tuple(chosen if e.guid==chosen.guid else e for e in enemies)
     if not all(m.classification in ('normal','unknown') and m.level is not None

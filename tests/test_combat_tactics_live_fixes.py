@@ -147,3 +147,25 @@ def test_expired_focus_grace_answers_at_once_afterwards():
     assert not wait()
     spent, lines = clock[0], len(logs)
     assert not wait() and clock[0] == spent and len(logs) == lines
+
+
+def test_seasonal_event_vendors_are_never_service_destinations():
+    from wotlkbuddy.questing.npc_catalog import seasonal_npc_entries
+    assert 35341 in seasonal_npc_entries()  # Bountiful Barrel, Pilgrim's Bounty
+
+
+def _gray(level, health, cls='normal'):
+    return NS(level=level, health=health, classification=cls)
+
+
+def test_two_gray_darkhounds_do_not_need_a_full_mana_bar():
+    from wotlkbuddy.questing.encounter import trivial_pack, TRIVIAL_MIN_MANA
+    player = NS(level=17, max_health=347)
+    assert trivial_pack(player, (_gray(7, 137), _gray(7, 137)))
+    assert TRIVIAL_MIN_MANA <= .62  # the live 528/850 mana
+
+
+def test_green_mobs_are_not_trivial():
+    from wotlkbuddy.questing.encounter import trivial_pack
+    player = NS(level=17, max_health=347)
+    assert not trivial_pack(player, (_gray(13, 273), _gray(7, 137)))
