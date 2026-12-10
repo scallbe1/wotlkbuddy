@@ -68,7 +68,7 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None,
 
 
 def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,current=None,
-                                location=None,driver=None,sleep=None):
+                                location=None,driver=None,sleep=None,cap=None):
     if not getattr(args,'_session_identity',None) or target is None:
         return False
     from time import monotonic, sleep as real_sleep
@@ -105,6 +105,11 @@ def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,curr
         return True
     report['active_objective']={'status':'temporarily_deferred','quest_id':target.quest_id}
     log(f'Quest {target.quest_id}: objective temporarily deferred; seeking other work without starting this blocked objective')
+    if location is not None and driver is not None and cap is not None:
+        from wotlkbuddy.questing.clear_nearby import clear_nearby
+        kills=clear_nearby(location=location,cap=cap,driver=driver,log=log)
+        if kills:
+            report['clear_nearby']={'kills':kills}
     return True
 
 
@@ -130,7 +135,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
         or select_objective(args, quest_profile, state, current, decision_log=log))
     collecting = target_mode == 'collect'
     if wait_for_deferred_objective(args,state,target_quest,report,log,
-            profile=quest_profile,current=current,location=location,driver=driver):
+            profile=quest_profile,current=current,location=location,driver=driver,cap=cap):
         return
     report_active_journal(quest_profile,state,target_quest,report,log,db=db,current=current)
     if target_quest is not None:

@@ -175,11 +175,17 @@ def recent_object_hazards(driver):
     return [p for p,at in getattr(driver,'dangerous_hunt_positions',[]) if monotonic()-at<90]
 
 
-def recover_object_encounter(driver,nav,map_id,world,destination,*,sample,guard,log):
+from wotlkbuddy.questing.quest_priority import needs_rest_only
+
+
+def recover_object_encounter(driver,nav,map_id,world,destination,*,sample,guard,log,reason=''):
     """Use remembered verified pack locations rather than walking into the same pull."""
     hazards=recent_object_hazards(driver)
     if not hazards:
-        raise EncounterRouteUnavailable('GameObject encounter unavailable; refreshing on next continuous cycle')
+        # Carry the stop reason: a resource-gated refusal must read as 'rest
+        # and retry', not as a blocked route that parks the reward for 120s.
+        raise EncounterRouteUnavailable('GameObject encounter unavailable; refreshing on next continuous cycle'
+                                        + (f' ({reason})' if reason else ''))
     supervise=object_planning_guard(driver,sample,guard)
     route=detour_around_encounters(nav,map_id,world.position,destination,hazards,
         max_distance=6000,guard=supervise,log=log,candidate_limit=12)
@@ -370,8 +376,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                     if retreats==0 and len(anchors)==1 and any(world.position.distance_to(h)<20 for h in recent_object_hazards(driver)):
                         raise EncounterRouteUnavailable('Starting inside hostile clearance; retreat first')
                     alternate=recover_object_encounter(driver,nav,map_id,world,destination,
-                        sample=sample,guard=guard,log=log)
+                        sample=sample,guard=guard,log=log,reason=reason)
                 except EncounterRouteUnavailable:
+                    if needs_rest_only(reason):
+                        raise
                     if retreats>=2:
                         raise
                     alternate=object_retreat_route(driver,nav,map_id,world.position,anchors,

@@ -102,11 +102,9 @@ def test_general_deferral_wakes_on_restored_resources_but_not_unrelated_kills():
     with pytest.raises(EncounterRouteUnavailable):
         with defer_blocked_quest(state,77,memory,now=lambda:100.):
             raise EncounterRouteUnavailable('resource-gated corridor pack')
-    state.recent_kills=((1,'unrelated','Rat'),)
-    assert active_deferrals(state,memory,now=lambda:101.)=={77:220.}
-    state.player.health=177
-    state.resources.mana=486
-    assert active_deferrals(state,memory,now=lambda:102.)=={}
+    # Low resources mean 'drink, then retry': no cooldown is recorded at all.
+    assert memory=={}
+    assert active_deferrals(state,memory,now=lambda:101.)=={}
 
 
 def test_capability_deferral_wakes_on_exact_blocker_death_or_movement():
@@ -170,7 +168,8 @@ def test_short_local_deferral_does_not_trigger_long_trip():
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==3901
     from wotlkbuddy.questing.elite_evacuation import EliteEvacuation
     remember_quest_deferral(state,3901,memory,EliteEvacuation('elite'),now=lambda:100.)
-    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:601.)).quest_id==5001
+    # Elite patrols move on: three minutes, not ten.
+    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:279.)).quest_id==5001
 
 
 def test_nearby_transient_pull_cooldown_keeps_current_quest():
