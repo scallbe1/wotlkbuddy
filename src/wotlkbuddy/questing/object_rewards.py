@@ -29,6 +29,39 @@ def matching_panel(state,step,kind):
                 and (dialog.quest_id==step.quest_id or dialog.title==step.name))
 
 
+def describe_ui(state):
+    dialog=getattr(state,'dialog',None)
+    if dialog is None:
+        return 'none'
+    menu=[(o.source,o.index,o.title,o.complete) for o in getattr(state,'quest_menu',()) or ()]
+    return f'{dialog.kind} id={dialog.quest_id} title={dialog.title!r} menu={menu!r}'
+
+
+def menu_entry(state,step):
+    """The single complete active-quest entry for this quest in an open greeting."""
+    dialog=state.dialog
+    if not dialog or dialog.kind not in ('gossip','greeting'):
+        return None
+    matches=[o for o in getattr(state,'quest_menu',()) or ()
+             if o.source==dialog.kind and o.title==step.name]
+    return matches[0] if len(matches)==1 and matches[0].complete else None
+
+
+def select_from_menu(state,step,*,wait,guard,driver,log):
+    chosen=menu_entry(state,step)
+    wait(lambda s:menu_entry(s,step)==chosen)  # same entry in a second fresh frame
+    if chosen.ui_button is not None:
+        frame='GossipTitleButton' if chosen.source=='gossip' else 'QuestTitleButton'
+        command=f'/click {frame}{chosen.ui_button}'
+    else:
+        api='SelectGossipActiveQuest' if chosen.source=='gossip' else 'SelectActiveQuest'
+        command=f'/run {api}({chosen.index})'
+    log(f'Object receiver lists {step.name!r}; choosing it ({command})')
+    guard()
+    driver.chat(command)
+    return wait(lambda s:matching_panel(s,step,'progress') or matching_panel(s,step,'reward'))
+
+
 def reward_open_object(step,*,initial,capture,driver,log,now=monotonic,pause=sleep):
     """Only call after the exact GO click in this invocation; require named UI."""
     owner=initial.player
@@ -41,11 +74,19 @@ def reward_open_object(step,*,initial,capture,driver,log,now=monotonic,pause=sle
         found,last=wait_for_turnin_frame(pred,last=last,player=owner,capture=capture,
             guard=guard,sleep=pause,now=now,timeout=10,log=log)
         if found is None:
-            raise EncounterRouteUnavailable('Object reward dialogue or confirmation unavailable')
+            raise EncounterRouteUnavailable('Object reward dialogue or confirmation unavailable; '
+                                            'last UI: '+describe_ui(last))
         return found
     def active(s):
         return any(q.quest_id==step.quest_id and q.title==step.name and q.complete for q in s.quests)
-    state=wait(lambda s:active(s) and (matching_panel(s,step,'progress') or matching_panel(s,step,'reward')))
+    def panel(s):
+        return matching_panel(s,step,'progress') or matching_panel(s,step,'reward')
+    state=wait(lambda s:active(s) and (panel(s) or menu_entry(s,step) is not None))
+    if not panel(state):
+        # An object holding quests opens the quest greeting first, exactly as a
+        # quest NPC does. Waiting only for the reward panel left the crate open
+        # and the turn-in timed out every time.
+        state=select_from_menu(state,step,wait=wait,guard=guard,driver=driver,log=log)
     if matching_panel(state,step,'progress'):
         wait(lambda s:active(s) and matching_panel(s,step,'progress'))
         guard()

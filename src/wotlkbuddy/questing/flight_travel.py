@@ -1,0 +1,138 @@
+"""Fly known flight paths when they beat walking, as CopilotBuddy does.
+
+Discovery already learns flight paths and records them per character. This
+is the half that uses them: before a long same-map trip, compare the walk
+with walk-to-flightmaster + flight + walk-from-landing (travel_choices). When
+flying saves at least a minute, walk to the source flightmaster, open the
+exact live taxi map, book only the verified affordable node and ride.
+
+Anything ambiguous falls back to walking: an unknown node, no single spawn at
+the source, a taxi map that does not show the destination, or a booking that
+does not board. A failed booking is never repeated in the same 10 minutes.
+"""
+from time import monotonic, sleep as real_sleep
+
+from wotlkbuddy.live.control import LiveControlError
+
+MIN_STRAIGHT_YARDS = 450.
+MIN_SAVING_SECONDS = 60.
+FARE_RESERVE = 100
+RETRY_SECONDS = 600.
+
+
+def flight_context(driver, map_id):
+    """(network, masters, known, db) when two or more nodes on this map are known."""
+    memo = getattr(driver, 'flight_memo', None)
+    if not isinstance(memo, dict):
+        return None
+    catalog = memo.get('catalog')
+    db = memo.get('db')
+    known = memo.get('known') or set()
+    if catalog is None or db is None:
+        return None
+    network, masters = catalog
+    on_map = [n for n in known if n in network.nodes and network.nodes[n].map_id == map_id]
+    if len(on_map) < 2:
+        return None
+    return network, masters, frozenset(known), db, memo
+
+
+def plan_flight(state, world, destination, *, driver, nav, log):
+    """The best flight TransportChoice, or None to walk."""
+    from wotlkbuddy.live.faction_catalog import character_team
+    from wotlkbuddy.questing.transport_choices import choose_transport, travel_choices
+    if world.position.distance_to(destination) < MIN_STRAIGHT_YARDS:
+        return None
+    context = flight_context(driver, world.map_id)
+    if context is None:
+        return None
+    network, _, known, _, memo = context
+    if monotonic() < memo.get('flight_retry', 0):
+        return None
+    team = character_team(state)
+    cash = getattr(getattr(state, 'resources', None), 'money_copper', None)
+    if team is None or cash is None:
+        return None
+    try:
+        choices = travel_choices(nav, network, map_id=world.map_id, origin=world.position,
+                                 destination=destination, known=known, team=team, cash=cash,
+                                 reserve=FARE_RESERVE)
+    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+        log(f'Flight travel: comparison unavailable: {exc}')
+        return None
+    best = choose_transport([c for c in choices if c.mode in ('walk', 'flight')],
+                            minimum_saving=MIN_SAVING_SECONDS)
+    walk = next((c for c in choices if c.mode == 'walk'), None)
+    flight = next((c for c in choices if c.mode == 'flight'), None)
+    if flight is not None:
+        src, dst = network.nodes[flight.source_id], network.nodes[flight.destination_id]
+        walking = f'walk {walk.seconds:.0f}s' if walk else 'no complete walk route'
+        log(f'Flight travel: {walking}; {src.name} -> {dst.name} est. {flight.seconds:.0f}s, fare {flight.price}c; '
+            f'{"flying" if best is flight else "walking (saving under a minute)"}')
+    return best if best is not None and best.mode == 'flight' else None
+
+
+def consider_flight(initial, world, destination, *, capture, driver, nav, world_position, pid, log,
+                    sleep=real_sleep):
+    """Fly when it clearly beats walking; return a fresh (state, world)."""
+    from wotlkbuddy.questing.flightpath_discovery import visit_possible
+    if not visit_possible(initial):
+        return initial, world
+    choice = plan_flight(initial, world, destination, driver=driver, nav=nav, log=log)
+    if choice is None:
+        return initial, world
+    network, masters, _, db, memo = flight_context(driver, world.map_id)
+    source, target = network.nodes[choice.source_id], network.nodes[choice.destination_id]
+    try:
+        state, where = fly(initial, source, target, network=network, masters=masters, db=db,
+                           capture=capture, driver=driver, nav=nav, world_position=world_position,
+                           pid=pid, log=log, sleep=sleep)
+    except LiveControlError as exc:
+        current = capture()
+        if (current.player.dead or current.player.guid != initial.player.guid
+                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            raise
+        memo['flight_retry'] = monotonic() + RETRY_SECONDS
+        log(f'Flight travel: walking instead ({exc})')
+        _, where = world_position(current)
+        return current, where
+    if where.map_id != world.map_id:
+        raise LiveControlError('Flight landed on another map')
+    return state, where
+
+
+def fly(initial, source, target, *, network, masters, db, capture, driver, nav, world_position,
+        pid, log, sleep=real_sleep):
+    from wotlkbuddy.questing.flightmasters import flightmaster_for_node
+    from wotlkbuddy.questing.flightpath_discovery import (LOCAL_YARDS, close_taxi_map,
+                                                          open_taxi_map)
+    from wotlkbuddy.questing.npc_visit import visit_npc
+    from wotlkbuddy.questing.service_travel import visit_service_npc
+    from wotlkbuddy.questing.taxi_execution import book_and_ride
+    _, where = world_position(initial)
+    candidate = flightmaster_for_node(masters, db, source, approach_from=where.position)
+    if candidate is None:
+        raise LiveControlError(f'no single flightmaster spawn at {source.name}')
+    master, owner = candidate.master, initial.player.guid
+    log(f'Flight travel: walking {candidate.approach_yards:.0f}y to {master.name} at {source.name}')
+    if candidate.approach_yards > LOCAL_YARDS:
+        arrived = visit_service_npc(npc_name=master.name, npc_id=master.entry, pid=pid, capture=capture,
+                                    driver=driver, nav=nav, spawns=db, visit=visit_npc,
+                                    destination_hint=candidate.spawn.position, log=log)
+    else:
+        arrived = visit_npc(npc_name=master.name, npc_id=master.entry, pid=pid, capture=capture,
+                            driver=driver, nav=nav, spawns=db, radius=LOCAL_YARDS,
+                            destination_hint=candidate.spawn.position, log=log)
+    opened = open_taxi_map(arrived, master, capture=capture, driver=driver, owner=owner, sleep=sleep)
+    if opened is None:
+        close_taxi_map(master, capture=capture, driver=driver, owner=owner, log=log, sleep=sleep)
+        raise LiveControlError(f'{master.name}: taxi map not verified')
+    try:
+        return book_and_ride(source=source, destination=target, expected_guid=owner, capture=capture,
+                             driver=driver, world_position=world_position, log=log,
+                             reserve=FARE_RESERVE, sleep=sleep)
+    except LiveControlError:
+        state = capture()
+        if getattr(state.taxi, 'visible', False) and not state.taxi.riding:
+            close_taxi_map(master, capture=capture, driver=driver, owner=owner, log=log, sleep=sleep)
+        raise
