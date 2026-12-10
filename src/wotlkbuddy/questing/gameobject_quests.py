@@ -178,6 +178,35 @@ def recent_object_hazards(driver):
 from wotlkbuddy.questing.quest_priority import needs_rest_only
 
 
+CAMP_REACH=70.
+
+
+def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,goal,sleep,now,log,fresh):
+    """Pull the objective's guards one at a time from outside their camp."""
+    from wotlkbuddy.questing.camp_clearing import clear_camp
+
+    def walk(route,spot):
+        report=travel_object_segment(list(route),destination=spot,world=sample()[1],driver=driver,
+            nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,remaining=120.,
+            sleep=sleep,now=now,log=log)
+        if report.stopped_reason!='complete':
+            raise LiveControlError('camp firing-spot walk stopped: '+report.stopped_reason)
+        return sample()[0]
+
+    try:
+        cleared=clear_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
+            capture=capture,fresh=fresh,walk=walk,log=log,now=now,
+            rest=lambda st:rest_before_pack(st,driver=driver,capture=capture,log=log))
+    except EncounterRouteUnavailable as exc:
+        log(f'Camp clearing gave up: {exc}')
+        cleared=None
+    if cleared is None:
+        # Two or more guards and no safe pull: walking in is how he died.
+        raise EncounterRouteUnavailable('Objective camp guarded and no safe single pull; refreshing next cycle')
+    log('Objective camp clear; walking in to the objective')
+    return True
+
+
 def rest_before_pack(state,*,driver,capture,log):
     """Restore health and mana in place before re-approaching a refused pack."""
     recover=getattr(driver,'recover_corridor_resources',None)
@@ -316,7 +345,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     alternate=None
     retreating=False
     retreats=0
-    anchors=[world.position]
+    camp_tried=False; anchors=[world.position]
 
     def sample():
         snap=capture()
@@ -339,6 +368,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         guard(s)
         if hypot(world.x-destination.x,world.y-destination.y)<=2.8 and abs(world.z-destination.z)<=5:
             return s
+        if not camp_tried and world.position.distance_to(destination)<=CAMP_REACH:
+            camp_tried=clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
+                travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh) or True
+            s,world=sample(); started=now()
         remaining=max_seconds-(now()-started)
         if remaining<15:
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
@@ -357,8 +390,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         reason=report.stopped_reason
         if reason=='complete':
             if retreating:
-                s,world=sample()
-                guard(s)
+                s,world=sample(); guard(s)
                 if world.position.distance_to(endpoint)>7:
                     raise EncounterRouteUnavailable('GameObject retreat endpoint not confirmed')
                 retreating=False
@@ -367,8 +399,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 continue
             if waypoints[-1]==route[-1]:
                 return fresh(s)
-            s,world=sample()
-            guard(s)
+            s,world=sample(); guard(s)
             if world.position.distance_to(waypoints[-1])>7:
                 raise LiveControlError('GameObject transit segment endpoint not confirmed')
             log('GameObject transit segment reached; continuing toward original hotspot')
@@ -376,8 +407,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         blocked=unsafe_route_encounter(reason)
         if not blocked and not encounter_route_failure(reason) and not height_route_failure(reason):
             raise LiveControlError('GameObject navigation stopped: '+reason)
-        s,world=sample()
-        guard(s)
+        s,world=sample(); guard(s)
         if blocked or retreating or encounter_route_failure(reason):
             encounter_replans+=1
             if encounter_replans>12:
