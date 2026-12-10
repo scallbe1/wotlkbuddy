@@ -70,19 +70,80 @@ def test_out_of_combat_bandages_when_there_is_no_food():
     assert commands == ['/use 0 5']
 
 
-def test_run_start_visits_town_once_before_the_first_cycle():
+def _session(progress, **extra):
     import argparse
     from wotlkbuddy.questing.session_controller import QuestSession
+    args = argparse.Namespace(max_cycles=1, auto_minutes=5, town_start=True, monitor=0, **extra)
+    session = QuestSession(args, progress, lambda *a, **k: None, 0.)
+    session.time_expired = lambda: False
+    return session, args
+
+
+def test_run_start_visits_town_once_before_the_first_cycle():
     modes = []
 
     def progress(child, **kw):
         modes.append((child.only, getattr(child, '_town_start', False)))
         return {'trained_spells': ()} if child.only == 'train' else {}
 
-    args = argparse.Namespace(max_cycles=1, auto_minutes=5, town_start=True, monitor=0)
-    session = QuestSession(args, progress, lambda *a, **k: None, 0.)
-    session.time_expired = lambda: False
-    session.town_start()
+    session, args = _session(progress)
+    assert session.town_start() is True
     assert modes == [('train', True)]
     assert args._town_start is False
     assert session.steps[0]['action'] == 'town_start'
+
+
+def test_a_fight_on_the_way_retries_the_town_visit_instead_of_skipping_training():
+    from wotlkbuddy.live.control import LiveControlError
+    calls = []
+
+    def progress(child, **kw):
+        calls.append(child.only)
+        if len(calls) == 1:
+            raise LiveControlError('NPC visit to Edwin Harly stopped: Two Fireballs failed')
+        return {'trained_spells': (5144,)}
+
+    session, _ = _session(progress)
+    while session.town_start_pending():
+        session.town_start_done = session.town_start()
+    assert calls == ['train', 'train']
+    assert session.steps[-1]['trained_spells'] == (5144,)
+
+
+def test_town_visit_gives_up_after_three_attempts():
+    from wotlkbuddy.live.control import LiveControlError
+
+    def progress(child, **kw):
+        raise LiveControlError('blocked')
+
+    session, _ = _session(progress)
+    while session.town_start_pending():
+        session.town_start_done = session.town_start()
+    assert session.town_start_attempts == 3
+
+
+def test_missed_even_level_training_is_owed():
+    from wotlkbuddy.questing.session_training import missed_trainer_level
+    goal = NS(level=14, pending=False)
+    assert missed_trainer_level(17, goal) == 16
+    assert missed_trainer_level(15, goal) is None
+    assert missed_trainer_level(16, NS(level=16, pending=False)) is None
+
+
+def test_bates_bind_matches_the_sepulcher():
+    from wotlkbuddy.questing.hearth import bind_matches_inn
+    assert bind_matches_inn(NS(bind_name='The Sepulcher'), 6739)
+
+
+def test_expired_focus_grace_answers_at_once_afterwards():
+    from wotlkbuddy.live.control import wait_for_foreground
+    clock, logs, memory = [0.], [], {}
+
+    def wait():
+        return wait_for_foreground(lambda: False, stop=lambda: False, release=lambda: None,
+                                   restore=lambda: None, log=logs.append, memory=memory,
+                                   now=lambda: clock[0],
+                                   sleep=lambda d: clock.__setitem__(0, clock[0] + d))
+    assert not wait()
+    spent, lines = clock[0], len(logs)
+    assert not wait() and clock[0] == spent and len(logs) == lines

@@ -402,27 +402,46 @@ class QuestSession:
         finally:
             self.activity.finish()
 
-    def town_start(self) -> None:
-        """Sell, restock potions and train before the first quest cycle."""
-        log_console('Run start: visiting town to sell, restock potions and train before questing')
+    TOWN_START_ATTEMPTS = 3
+
+    def town_start(self) -> bool:
+        """Train, sell and restock before questing. Return whether it finished.
+
+        A fight on the way is not a reason to skip the trainer: the caller
+        retries at the start of the next cycles until the visit completes.
+        """
+        self.town_start_attempts = getattr(self, 'town_start_attempts', 0) + 1
+        log_console('Run start: visiting town to train, sell and restock potions before questing'
+                    f' (attempt {self.town_start_attempts}/{self.TOWN_START_ATTEMPTS})')
         self.args._town_start = True
         try:
-            report = self.guarded_phase('train', 0) if self.identity else self.phase('train')
-        except LiveControlError as exc:
-            if self.identity and (explicit_stop(exc) or WindowsKeyboard().emergency_stop_requested()):
+            report = self.phase('train')
+        except (SessionIdentityChanged, SessionFocusLost):
+            raise
+        except (LiveControlError, TransientFrameUnavailable, WorldPositionError) as exc:
+            if explicit_stop(exc) or (self.identity and WindowsKeyboard().emergency_stop_requested()):
                 raise
-            log_console(f'Run-start town visit unavailable: {exc}; questing instead')
-            report = None
+            log_console(f'Run-start town visit interrupted: {exc}; settling it, then retrying')
+            if self.identity:
+                # The same supervisor that settles a fight between cycles:
+                # defend, or recover the corpse, before the next attempt.
+                self.interrupted(exc, 0)
+            return False
         finally:
             self.args._town_start = False
-        if report is not None:
-            self.steps.append({'cycle': 0, 'action': 'town_start',
-                               'trained_spells': report.get('trained_spells', ()),
-                               'potion_purchase_copper': report.get('potion_purchase_copper', 0)})
+        self.steps.append({'cycle': 0, 'action': 'town_start',
+                           'trained_spells': report.get('trained_spells', ()),
+                           'potion_purchase_copper': report.get('potion_purchase_copper', 0)})
+        return True
+
+    def town_start_pending(self) -> bool:
+        return (getattr(self.args, 'town_start', False) is True
+                and not getattr(self, 'town_start_done', False)
+                and getattr(self, 'town_start_attempts', 0) < self.TOWN_START_ATTEMPTS)
 
     def _run_cycles(self) -> dict:
-        if getattr(self.args, 'town_start', False) is True:
-            self.town_start()
+        while self.town_start_pending() and not self.time_expired():
+            self.town_start_done = self.town_start()
         for cycle in range(1, self.args.max_cycles + 1):
             if self.time_expired():
                 self.reason = 'time_limit'
