@@ -35,6 +35,7 @@ SPOT_MARGIN = 4.
 PATH_MARGIN = 3.
 CAMP_RADIUS = 55.
 MAX_PULLS = 8
+MAX_WALK_FAILURES = 3
 BUDGET_SECONDS = 900.
 
 
@@ -100,13 +101,27 @@ def safe_route(nav, map_id, start, spot, enemies, player_level):
         return None
     if sum(_flat(a, b) for a, b in zip(path, path[1:])) > 260:
         return None
+    route = (start, *path[1:]) if _flat(path[0], start) > .5 else tuple(path)
+    if not legs_clear(nav, map_id, route):
+        return None
     for a, b in zip(path, path[1:]):
         steps = max(1, int(_flat(a, b) // 3))
         for k in range(steps + 1):
             p = Vec3(a.x + (b.x - a.x) * k / steps, a.y + (b.y - a.y) * k / steps, a.z)
             if not outside_everyone(p, enemies, player_level, PATH_MARGIN):
                 return None
-    return (start, *path[1:]) if _flat(path[0], start) > .5 else tuple(path)
+    return route
+
+
+def legs_clear(nav, map_id, route):
+    """The walker refuses a leg that crosses blocked geometry; so does the plan."""
+    check = getattr(nav, 'segment_clear', None)
+    if not callable(check):
+        return True
+    try:
+        return all(check(map_id, a, b) for a, b in zip(route, route[1:]))
+    except (OSError, ValueError, RuntimeError, TimeoutError):
+        return False
 
 
 def sight_line(nav, map_id, spot, target):
@@ -125,7 +140,7 @@ def sight_line(nav, map_id, spot, target):
         return False
 
 
-def plan_next_pull(nav, map_id, start, guards, enemies, player_level):
+def plan_next_pull(nav, map_id, start, guards, enemies, player_level, refused=()):
     """(guard, spot, route) for the safest next pull, or None with a reason."""
     reasons = []
     for guard in sorted(guards, key=lambda e: (neighbours(e, enemies), _flat(e.position, start))):
@@ -133,6 +148,7 @@ def plan_next_pull(nav, map_id, start, guards, enemies, player_level):
         if not spots:
             reasons.append(f'{guard.guid}: no firing spot outside the others')
             continue
+        spots = [p for p in spots if all(_flat(p, r) > 3 for r in refused)]
         for spot in spots[:10]:
             route = safe_route(nav, map_id, start, spot, enemies, player_level)
             if route is None:
@@ -184,6 +200,7 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
         return False
     started = now()
     pulls = 0
+    refused = []
     while pulls < max_pulls and now() - started < budget:
         state, where = sample()
         if state.player.dead:
@@ -198,7 +215,7 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
             if pulls:
                 log(f'Camp clearing: nothing left that would notice the objective ({pulls} pulls)')
             return True
-        plan, why = plan_next_pull(nav, map_id, where.position, guards, camp, state.player.level)
+        plan, why = plan_next_pull(nav, map_id, where.position, guards, camp, state.player.level, refused)
         if plan is None:
             log(f'Camp clearing: {len(guards)} guards remain but no safe pull: {why}')
             return True if len(guards) == 1 else None
@@ -210,7 +227,12 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
         try:
             state = walk(route, spot)
         except LiveControlError as exc:
-            log(f'Camp clearing: walk to the firing spot stopped: {exc}')
+            # Never pick the same refused spot again: last night one spot was
+            # retried 579 times in seven minutes.
+            refused.append(spot)
+            log(f'Camp clearing: walk to the firing spot stopped ({len(refused)}/{MAX_WALK_FAILURES}): {exc}')
+            if len(refused) >= MAX_WALK_FAILURES:
+                return None
             state, _ = sample()
             if state.player.in_combat:
                 state = driver.on_aggro(state)
