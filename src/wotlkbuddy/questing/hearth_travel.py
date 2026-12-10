@@ -11,7 +11,10 @@ from wotlkbuddy.live.world_travel import validate_nav_path
 RUN_YARDS_PER_SECOND=7.
 HEARTH_SECONDS=15.
 # Allow for small errors in the inn-spawn landing estimate.
-MIN_SAVING_SECONDS=5.
+# The Hearthstone is a 30-minute resource that also abandons the current spot.
+# At 5 s it was spent to save 36 s, leaving a half-cleared camp whose objective
+# was deferred for only two minutes.
+MIN_SAVING_SECONDS=120.
 
 
 def bound_anchor(state,world,memory,spawns):

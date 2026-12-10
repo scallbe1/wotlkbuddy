@@ -345,7 +345,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     alternate=None
     retreating=False
     retreats=0
-    camp_tried=False; anchors=[world.position]
+    camp_tries=0; camp_due=True; anchors=[world.position]
 
     def sample():
         snap=capture()
@@ -368,9 +368,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         guard(s)
         if hypot(world.x-destination.x,world.y-destination.y)<=2.8 and abs(world.z-destination.z)<=5:
             return s
-        if not camp_tried and world.position.distance_to(destination)<=CAMP_REACH:
-            camp_tried=clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
-                travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh) or True
+        if camp_due and camp_tries<3 and world.position.distance_to(destination)<=CAMP_REACH:
+            camp_due=False; camp_tries+=1  # again after a block: one guard left must not end the visit
+            clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
+                travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh)
             s,world=sample(); started=now()
         remaining=max_seconds-(now()-started)
         if remaining<15:
@@ -404,7 +405,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 raise LiveControlError('GameObject transit segment endpoint not confirmed')
             log('GameObject transit segment reached; continuing toward original hotspot')
             continue
-        blocked=unsafe_route_encounter(reason)
+        blocked=unsafe_route_encounter(reason); camp_due=camp_due or blocked
         if not blocked and not encounter_route_failure(reason) and not height_route_failure(reason):
             raise LiveControlError('GameObject navigation stopped: '+reason)
         s,world=sample(); guard(s)

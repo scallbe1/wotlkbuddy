@@ -137,3 +137,31 @@ def test_a_route_the_walker_would_refuse_is_not_planned(monkeypatch):
     camp = apprentices()
     plan, why = cc.plan_next_pull(Ledge(), 0, Vec3(-10., 1290., 59.6), cc.camp_guards(camp, CRATE, 17), camp, 17)
     assert plan is None
+
+
+def test_a_lone_guard_in_spell_range_is_pulled_from_where_we_stand(monkeypatch):
+    """Live: one apprentice 19.6y away, no firing spot found; the bot gave up on
+    the crate and hearthed away instead of pulling it."""
+    monkeypatch.setattr(cc, 'plan_next_pull', lambda *a: (None, 'no safe route'))
+    guard = Enemy('0xG', 1867, 'Dalaran Apprentice', Vec3(-20.1, 1357.4, 59.6), 13, 'normal', 241)
+    alive = [guard]
+    where = SimpleNamespace(position=Vec3(-1.8, 1350.2, 60.2), map_id=0)
+    driver = SimpleNamespace(awareness=SimpleNamespace(survey=lambda s, w, probe=False: (s, tuple(alive), ())))
+    pulled = []
+
+    def pull(state, enemy, **_):
+        pulled.append(enemy.guid)
+        alive.clear()
+        return state, True
+    monkeypatch.setattr(cc, 'pull_exact', pull)
+    ok = cc.clear_camp(_state(), CRATE, map_id=0, sample=lambda: (_state(), where), driver=driver,
+                       nav=OpenMesh(), capture=None, fresh=None, rest=lambda s: s,
+                       walk=lambda r, s: _state(), log=lambda m: None)
+    assert ok is True and pulled == ['0xG']
+
+
+def test_a_lone_guard_with_a_neighbour_close_by_is_not_pulled(monkeypatch):
+    monkeypatch.setattr(cc, 'plan_next_pull', lambda *a: (None, 'no safe route'))
+    guard = Enemy('0xG', 1867, 'Dalaran Apprentice', Vec3(-20.1, 1357.4, 59.6), 13, 'normal', 241)
+    other = Enemy('0xH', 1867, 'Dalaran Apprentice', Vec3(5.0, 1352.0, 60.0), 13, 'normal', 241)
+    assert not cc.lone_guard_in_reach(guard, Vec3(-1.8, 1350.2, 60.2), [guard, other], 17)
