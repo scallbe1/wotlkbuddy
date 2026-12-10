@@ -44,6 +44,9 @@ class ZoneSpan:
 class WorldMapCatalog:
     spans: dict[str, ZoneSpan]
     town_maps: dict[str, frozenset[int]]
+    # AreaTable ExplorationLevel by subzone name; an inn subzone (level 0)
+    # takes its town's level: Gallows' End Tavern -> Brill (5).
+    town_levels: dict[str, int] = None
 
     @classmethod
     def load(cls, source) -> 'WorldMapCatalog':
@@ -66,12 +69,30 @@ class WorldMapCatalog:
         world_maps = {r[0] for r in read_table(source, 'Map.dbc', 66)[0] if r[2] == 0}
         areas, area_strings = read_table(source, 'AreaTable.dbc', 36)
         towns: dict[str, set[int]] = {}
+        by_id = {r[0]: r for r in areas}
+        # An inn subzone has no level of its own and often hangs straight off
+        # its zone (Gallows' End Tavern -> Tirisfal Glades, level 0), so take
+        # the typical level of that zone's other areas instead.
+        zone_levels: dict[int, list[int]] = {}
+        for r in areas:
+            if r[10] > 0:
+                zone_levels.setdefault(r[2], []).append(r[10])
+        def typical(zone_id):
+            values = sorted(zone_levels.get(zone_id, ()))
+            return values[len(values) // 2] if values else 0
+        levels: dict[str, set[int]] = {}
         for r in areas:
             name = text_at(area_strings, r[11]).strip().casefold()
             if name and r[1] in world_maps:
                 towns.setdefault(name, set()).add(r[1])
+                level, parent = r[10], by_id.get(r[2])
+                if level <= 0 and parent is not None:
+                    level = parent[10] if parent[2] != 0 and parent[10] > 0 else typical(parent[0])
+                if level > 0:
+                    levels.setdefault(name, set()).add(level)
         return cls({k: v[0] for k, v in spans.items() if len(v) == 1},
-                   {k: frozenset(v) for k, v in towns.items()})
+                   {k: frozenset(v) for k, v in towns.items()},
+                   {k: next(iter(v)) for k, v in levels.items() if len(v) == 1})
 
     def zone_span(self, map_token: str) -> ZoneSpan | None:
         return self.spans.get(map_token)
@@ -80,6 +101,11 @@ class WorldMapCatalog:
         """Continent of a subzone name such as GetBindLocation reports, if unique."""
         maps = self.town_maps.get((town or '').strip().casefold(), frozenset())
         return next(iter(maps)) if len(maps) == 1 else None
+
+
+    def town_level(self, town: str) -> int | None:
+        """The realm's level for a town or inn subzone name, if known and unique."""
+        return (self.town_levels or {}).get((town or '').strip().casefold())
 
 
 @lru_cache(maxsize=4)
@@ -101,3 +127,8 @@ def zone_span(map_token: str) -> ZoneSpan | None:
 def town_map(town: str) -> int | None:
     catalog = world_map_catalog()
     return None if catalog is None else catalog.town_map(town)
+
+
+def town_level(town: str) -> int | None:
+    catalog = world_map_catalog()
+    return None if catalog is None else catalog.town_level(town)

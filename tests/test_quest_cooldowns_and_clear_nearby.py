@@ -120,3 +120,30 @@ def test_held_vendor_roads_are_not_walked_below_their_level():
     assert open_only((wallace, edwin), level=17, log=logs.append) == [edwin]
     assert open_only((wallace,), level=17, log=logs.append) == []
     assert open_only((wallace,), level=18) == [wallace]
+
+
+def test_hearth_never_binds_in_a_town_far_below_the_character():
+    from wotlkbuddy.live.world_map_catalog import town_level
+    from wotlkbuddy.questing.hearth import inn_too_low
+    assert town_level("Gallows' End Tavern") == 8   # Brill's inn: Tirisfal's typical level
+    assert town_level('The Sepulcher') == 10
+    assert inn_too_low(5688, 17) == 8               # Innkeeper Renee, Brill
+    assert inn_too_low(6739, 17) is None            # Innkeeper Bates, the Sepulcher
+    assert inn_too_low(5688, 12) is None
+
+
+def test_run_start_skips_the_trainer_when_this_level_is_covered(monkeypatch):
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing import session_training as st
+    goal = NS(level=16, pending=False, clean_audit_holds=lambda level: level in (16, 17))
+    state = NS(player=NS(level=17, guid='g'), resources=NS(money_copper=1))
+    monkeypatch.setattr(st, 'training_priority', lambda *a, **k: (state, goal, False))
+    monkeypatch.setattr(st, 'missing_frost_requires_check', lambda *a: False)
+    monkeypatch.setattr(st, 'rank_training_due', lambda *a: False)
+    logs = []
+    args = NS(only='train', _town_start=True)
+    assert st.execute_training_phase(args, quest_profile=None, profiles_root=None, cap=None,
+        driver=None, location=None, pid=1, nav=None, db=None, hud=None,
+        set_native_status=None, serialize_vendor_sale=None, report={},
+        log=logs.append) is None
+    assert any('already trained' in line for line in logs)
