@@ -122,7 +122,7 @@ def wire_trip(monkeypatch, visit, attempts):
     from wotlkbuddy.questing import potion_procurement
     from wotlkbuddy.live import world_position
 
-    vendor = PotionVendor(entry=3534, name='Wallace the Blind', item=929,
+    vendor = PotionVendor(entry=9001, name='Ambermill Supplier', item=929,
                           required_level=12, price=300, stock=2)
 
     def counted(target, **kwargs):
@@ -132,8 +132,8 @@ def wire_trip(monkeypatch, visit, attempts):
     monkeypatch.setattr(potion_procurement, 'catalog_path', lambda db: 'catalog')
     monkeypatch.setattr(potion_procurement, 'load_catalog', lambda path: (vendor,))
     monkeypatch.setattr(potion_procurement, 'local_suppliers',
-                        lambda *a, **k: [(NS(entry=3534, position=Vec3(-755.0, 1497.0, 17.0)),
-                                          'Wallace the Blind', (vendor,))])
+                        lambda *a, **k: [(NS(entry=9001, position=Vec3(-755.0, 1497.0, 17.0)),
+                                          'Ambermill Supplier', (vendor,))])
     monkeypatch.setattr(potion_procurement, 'visit_potion_supplier', counted)
     monkeypatch.setattr(world_position, 'verified_live_position',
                         lambda state, pid: (pid, NS(map_id=0,
@@ -162,7 +162,7 @@ def test_an_interrupted_trip_does_not_spend_the_visit_cooldown(monkeypatch):
                 nav=NS(), db=NS(), pid=1, log=lambda _: None, now=clock)
         except LiveControlError:
             pass
-    assert attempts == ['Wallace the Blind', 'Wallace the Blind']
+    assert attempts == ['Ambermill Supplier', 'Ambermill Supplier']
     assert memory == {}
 
 
@@ -178,7 +178,7 @@ def test_a_completed_trip_waits_out_the_visit_cooldown(monkeypatch):
     clock.value += 300
     assert module.replenish_local_potions(cap=lambda: trip_state(), driver=driver,
         nav=NS(), db=NS(), pid=1, log=lambda _: None, now=clock) == 0
-    assert attempts == ['Wallace the Blind']
+    assert attempts == ['Ambermill Supplier']
     assert memory == {'owner': 1600.0}
 
 
@@ -198,7 +198,7 @@ def test_an_unreachable_vendor_is_tried_again_soon(monkeypatch):
         clock.value = value
         assert module.replenish_local_potions(cap=lambda: trip_state(), driver=driver,
             nav=NS(), db=NS(), pid=1, log=lambda _: None, now=clock) == 0
-    assert attempts == ['Wallace the Blind', 'Wallace the Blind']
+    assert attempts == ['Ambermill Supplier', 'Ambermill Supplier']
     # Each failed attempt pays only the short retry, stamped when it fails.
     assert memory == {'owner': 1121.0}
 
@@ -258,9 +258,9 @@ def test_a_blocked_vendor_does_not_abandon_the_potion_trip(monkeypatch):
 
 def test_a_held_vendor_road_yields_to_the_open_one(monkeypatch):
     # Live: at level 16 the trip to Wallace the Blind spent minutes on
-    # `rejected route: hostile clearance` short of the camp. The road is
-    # recorded as walkable from 18, so below that the open road goes first --
-    # demoted, not deleted, because an empty reserve still beats a hard road.
+    # `rejected route: hostile clearance` short of the camp, and at 17 three
+    # walks along that road ended in three deaths at the Dalaran Apprentice
+    # camps. Below its level a held road is not walked at all.
     def bought(name, **kwargs):
         return 300 if name == 'Wallace the Blind' else 100
 
@@ -270,8 +270,8 @@ def test_a_held_vendor_road_yields_to_the_open_one(monkeypatch):
     notes = []
     spent = module.replenish_local_potions(cap=lambda: trip_state(level=16), driver=driver,
         nav=NS(), db=NS(), pid=1, log=notes.append, now=Clock())
-    assert attempts == ['Edwin Harly', 'Wallace the Blind']
-    assert spent == 400
+    assert attempts == ['Edwin Harly']
+    assert spent == 100
     assert any('Vendor road held until level 18: Wallace the Blind' in note
                for note in notes)
 

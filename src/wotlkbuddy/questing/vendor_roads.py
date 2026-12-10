@@ -45,6 +45,24 @@ def held_for_level(entry, level, *, path=None):
     return None if minimum is None or minimum <= level else minimum
 
 
+def open_only(options, *, level, log=lambda _: None, path=None):
+    """Journey options whose road is open at this level; held roads are dropped.
+
+    A held road used to be only demoted, so it was still walked whenever it was
+    the sole offer. Wallace the Blind's road crosses the Dalaran Apprentice
+    camps near Ambermill: three potion walks there ended in three deaths in one
+    run. Below its level a held road is not walked at all; the potion waits.
+    """
+    kept = []
+    for target in options:
+        gate = held_for_level(target[0].entry, level, path=path)
+        if gate is None:
+            kept.append(target)
+        else:
+            log(f'Vendor road held until level {gate}: {target[1]}; not walking it')
+    return kept
+
+
 def open_first(options, *, level, log=lambda _: None, path=None):
     """Order rank-first supplier options by open road first, then held roads.
 
