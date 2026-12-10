@@ -201,8 +201,11 @@ def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,go
         log(f'Camp clearing gave up: {exc}')
         cleared=None
     if cleared is None:
-        # Two or more guards and no safe pull: walking in is how he died.
-        raise EncounterRouteUnavailable('Objective camp guarded and no safe single pull; refreshing next cycle')
+        # No planned single pull: fall back to the walker's own approach, which
+        # circles for a verified firing angle. Deferring the objective here
+        # gave up on the crate camp.
+        log('Camp clearing: no planned pull; circling for a firing angle instead')
+        return False
     log('Objective camp clear; walking in to the objective')
     return True
 
