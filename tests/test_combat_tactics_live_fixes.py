@@ -169,3 +169,28 @@ def test_green_mobs_are_not_trivial():
     from wotlkbuddy.questing.encounter import trivial_pack
     player = NS(level=17, max_health=347)
     assert not trivial_pack(player, (_gray(13, 273), _gray(7, 137)))
+
+
+def test_one_weaker_bear_is_worth_fighting_at_59_percent_mana():
+    from wotlkbuddy.questing.encounter import weaker_pack, WEAKER_MIN_MANA
+    player = NS(level=17, max_health=347)
+    assert weaker_pack(player, (_gray(13, 328),))
+    assert WEAKER_MIN_MANA <= 501 / 850
+
+
+def test_even_level_or_three_mobs_are_not_weaker_packs():
+    from wotlkbuddy.questing.encounter import weaker_pack
+    player = NS(level=17, max_health=347)
+    assert not weaker_pack(player, (_gray(15, 300),))
+    assert not weaker_pack(player, (_gray(12, 200),) * 3)
+
+
+def test_a_trainer_export_that_stops_at_level_4_filters_nothing(tmp_path):
+    from wotlkbuddy.questing.trainer_eligibility import eligible_trainers
+    (tmp_path / 'MageTrainerSpells.local.tsv').write_text(
+        'entry\tspell\trequired_level\n2128\t1459\t1\n2128\t116\t4\n', encoding='utf-8')
+    db = NS(path=str(tmp_path / 'CreatureSpawns.db'))
+    state = NS(player=NS(level=17, guid='g'), action_spells=(), resources=None)
+    goal = NS(level=14, pending=False)
+    trainer = NS(entry=2128)
+    assert eligible_trainers((trainer,), db, state, goal, NS()) == (trainer,)

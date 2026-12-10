@@ -87,6 +87,21 @@ TRIVIAL_MIN_HEALTH=.60
 TRIVIAL_MIN_MANA=.40
 
 
+# One or two normal enemies at least three levels below: a level 13 bear was
+# refused at level 17 with 59% mana under the 65% fresh-pull rule. One such
+# mob costs about a third of the mana bar.
+WEAKER_MIN_HEALTH=.60
+WEAKER_MIN_MANA=.45
+
+
+def weaker_pack(player,pack):
+    """One or two ordinary enemies, each at least three levels below."""
+    return (1<=len(pack)<=2 and all(
+        m.classification=='normal' and m.level is not None
+        and 0<m.level<=player.level-3 and 0<m.health<=player.max_health for m in pack)
+        and sum(m.health for m in pack)<=1.8*player.max_health)
+
+
 def trivial_pack(player,pack):
     """Every enemy is an ordinary gray mob, and together they are small."""
     return (1<=len(pack)<=3 and all(
@@ -124,6 +139,8 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
         return PullPlan(False,pack,'too many potential attackers')
     if trivial_pack(player,pack) and hp>=TRIVIAL_MIN_HEALTH and mana>=TRIVIAL_MIN_MANA:
         return PullPlan(True,pack,'gray enemies only; resources cover them')
+    if weaker_pack(player,pack) and hp>=WEAKER_MIN_HEALTH and mana>=WEAKER_MIN_MANA:
+        return PullPlan(True,pack,'one or two clearly weaker enemies; resources cover them')
     if hp<.80 or mana<.65:
         return PullPlan(False,pack,'health or mana too low for a fresh pull')
     if len(pack)==1:
