@@ -112,8 +112,12 @@ def test_far_from_the_recorded_silverpine_corridor_walk_to_its_start():
     assert corridor_entry(0, Vec3(450, 1350, 90), Vec3(-755, 1497, 17)) is None
 
 
-def test_held_vendor_roads_are_not_walked_below_their_level():
-    from wotlkbuddy.questing.vendor_roads import open_only
+def test_held_vendor_roads_are_not_walked_below_their_level(tmp_path):
+    from wotlkbuddy.questing import vendor_roads
+    policy = tmp_path / 'roads.tsv'
+    policy.write_text('3534\tWallace the Blind\t28\ttest\n')
+    def open_only(options, **kw):
+        return vendor_roads.open_only(options, path=policy, **kw)
     wallace = (NS(entry=3534), 'Wallace the Blind')
     edwin = (NS(entry=2140), 'Edwin Harly')
     logs = []

@@ -233,6 +233,8 @@ def wire_two_suppliers(monkeypatch, visit):
 
 
 def test_a_blocked_vendor_does_not_abandon_the_potion_trip(monkeypatch):
+    from wotlkbuddy.questing import vendor_roads
+    monkeypatch.setattr(vendor_roads, 'gates', lambda path=None: {3534: 28})  # a level-gated road
     # Live: the walk to the best-ranked vendor was stopped by a known elite
     # patrol, and the errand gave up on potions entirely instead of buying from
     # the next usable rank -- which was the closer vendor.
@@ -257,6 +259,8 @@ def test_a_blocked_vendor_does_not_abandon_the_potion_trip(monkeypatch):
 
 
 def test_a_held_vendor_road_yields_to_the_open_one(monkeypatch):
+    from wotlkbuddy.questing import vendor_roads
+    monkeypatch.setattr(vendor_roads, 'gates', lambda path=None: {3534: 28})  # a level-gated road
     # Live: at level 16 the trip to Wallace the Blind spent minutes on
     # `rejected route: hostile clearance` short of the camp, and at 17 three
     # walks along that road ended in three deaths at the Dalaran Apprentice
