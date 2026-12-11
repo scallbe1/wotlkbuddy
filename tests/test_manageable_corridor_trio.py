@@ -12,6 +12,7 @@ def scenario():
     state=NS(player=NS(guid='mage',target_guid=chosen.guid,target_name=chosen.name,
         dead=False,in_combat=False,health=237,max_health=237,level=14),
         resources=NS(mana=643,max_mana=673),
+        mage_supplies=NS(bandage_totals=(0,5)+(0,)*12),  # a way to heal mid-fight
         combat_target=NS(entry_id=chosen.entry,attackable=True,dead=False,
             health=chosen.health,reaction=2,level=chosen.level,classification='normal'))
     return state,enemies
@@ -546,3 +547,14 @@ def test_camera_pitch_finds_guard_without_character_steering():
     mouse.tilt_view.assert_called_once_with(65)
     mouse.orbit_view.assert_not_called()
     mouse.left_click.assert_called_once()
+
+
+def test_a_trio_with_no_potion_and_no_bandage_is_not_approached():
+    """Live: three Moonrage Gluttons, no potion, no bandage; died in 25 s."""
+    from wotlkbuddy.questing.threat_scan import weaker_corridor
+    state,enemies=scenario()
+    state.mage_supplies=NS(bandage_totals=(0,)*14)
+    positions=[e.position for e in enemies]
+    assert not weaker_corridor(state,enemies,(),positions,NS(),origin=Vec3(0,0,0))
+    state.mage_supplies=NS(bandage_totals=(0,5)+(0,)*12)
+    assert weaker_corridor(state,enemies,(),positions,NS(),origin=Vec3(0,0,0))

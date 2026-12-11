@@ -8,7 +8,10 @@ from wotlkbuddy.questing.realm_patrols import ALWAYS_AVOID
 PATROL_CLEARANCE=50.
 PATROL_MEMORY_SECONDS=600.
 EVACUATION_CLEARANCE=90.
-EXCEPTIONAL_RANKS={'elite','rareelite','rare elite','worldboss','world boss','rare'}
+# Gold dragons only. Silver portraits ('rare', 'rareelite') are winnable at
+# questing level -- the user's rule, and Ivar the Foul's camp was abandoned as
+# an 'elite patrol' under the old set. Level and health checks below still apply.
+EXCEPTIONAL_RANKS={'elite','worldboss','world boss'}
 
 
 def unwinnable_enemy(player,mob):
