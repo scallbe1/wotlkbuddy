@@ -297,7 +297,7 @@ def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries
     if (state.player.health<.95*state.player.max_health or
             state.resources.mana<.85*state.resources.max_mana or
             any(e.level is None or not 0<e.level<=state.player.level+2 or
-                e.classification in ('elite','rareelite','worldboss','rare')
+                e.classification in ('elite','worldboss')
                 for e in plan.enemies) or chosen.classification!='normal'):
         log(f'Linked pull deferred: HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}; enemies {[(e.entry,e.level,e.classification) for e in plan.enemies]}')
         return state,denied

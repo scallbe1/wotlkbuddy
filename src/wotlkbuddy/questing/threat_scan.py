@@ -360,7 +360,23 @@ def weaker_corridor(state,enemies,unknown,pack_positions,driver=None,*,origin=No
     # Without a measured origin there is no evidence to exclude any unit.
     return (not unknown and (origin is not None or len(pack)==len(enemies))
             and not any(is_caster(e) for e in pack)
+            and (len(pack)<3 or heal_reserve(state))
             and manageable_corridor_budget(state.player,state.resources,pack,approach=True))
+
+
+def heal_reserve(state):
+    """A healing potion or a bandage in the bags.
+
+    Live: three Moonrage Gluttons were judged a weak corridor pack with no
+    potion and no bandage on hand; two melee attackers killed the mage in
+    25 seconds. Three is only an approach with a way to heal mid-fight.
+    """
+    from wotlkbuddy.combat.consumables import HEALING_POTIONS
+    supplies=getattr(state,'mage_supplies',None)
+    if sum(getattr(supplies,'bandage_totals',()) or ())>0:
+        return True
+    obs=getattr(state,'potion_inventory',None)
+    return any(s.item in HEALING_POTIONS and s.quantity>0 for s in getattr(obs,'stacks',()) or ())
 
 
 def weak_bend_step(state,enemies,unknown,points,origin,path_ahead,candidates,behind,driver,*,strength_only=False):
