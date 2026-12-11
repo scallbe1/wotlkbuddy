@@ -247,9 +247,9 @@ def test_a_blocked_vendor_does_not_abandon_the_potion_trip(monkeypatch):
     memory = {}
     driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
                 potion_procurement_memory=memory)
-    # Level 18 keeps this scenario's premise: the road to the best-ranked vendor
+    # Level 28 keeps this scenario's premise: the road to the best-ranked vendor
     # is open, so he is chosen first and the test is about the blocked visit.
-    spent = module.replenish_local_potions(cap=lambda: trip_state(level=18), driver=driver,
+    spent = module.replenish_local_potions(cap=lambda: trip_state(level=28), driver=driver,
         nav=NS(), db=NS(), pid=1, log=lambda _: None, now=Clock())
     assert spent == 300
     assert attempts == ['Wallace the Blind', 'Edwin Harly']
@@ -272,12 +272,12 @@ def test_a_held_vendor_road_yields_to_the_open_one(monkeypatch):
         nav=NS(), db=NS(), pid=1, log=notes.append, now=Clock())
     assert attempts == ['Edwin Harly']
     assert spent == 100
-    assert any('Vendor road held until level 18: Wallace the Blind' in note
+    assert any('Vendor road held until level 28: Wallace the Blind' in note
                for note in notes)
 
     attempts.clear()
     driver.potion_procurement_memory.clear()
-    spent = module.replenish_local_potions(cap=lambda: trip_state(level=18), driver=driver,
+    spent = module.replenish_local_potions(cap=lambda: trip_state(level=28), driver=driver,
         nav=NS(), db=NS(), pid=1, log=lambda _: None, now=Clock())
     assert attempts == ['Wallace the Blind', 'Edwin Harly']
     assert spent == 400

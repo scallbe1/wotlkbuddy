@@ -5,4 +5,4 @@
 # elite) patrol whose exclusion band the route planner keeps demanding. A held
 # vendor is demoted, never deleted: he is still chosen when he is the only offer
 # for the potion, and when he is already within reach on a town errand.
-3534	Wallace the Blind	18	Direct road from central Silverpine passes Dalaran Apprentice camps and the Son of Arugal patrol; Edwin Harly (2140) sells the usable rank until the level band closes
+3534	Wallace the Blind	28	Direct road from central Silverpine passes Dalaran Apprentice camps (13-14, grey only from 21) and the Son of Arugal patrol (level 24 elite, a real threat until ~28). Level 18 was a guess: at 18 the walk face-pulled two apprentices and a bear. Edwin Harly (2140) and other open roads first

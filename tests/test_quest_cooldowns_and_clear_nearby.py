@@ -119,7 +119,7 @@ def test_held_vendor_roads_are_not_walked_below_their_level():
     logs = []
     assert open_only((wallace, edwin), level=17, log=logs.append) == [edwin]
     assert open_only((wallace,), level=17, log=logs.append) == []
-    assert open_only((wallace,), level=18) == [wallace]
+    assert open_only((wallace,), level=28) == [wallace]
 
 
 def test_hearth_never_binds_in_a_town_far_below_the_character():
