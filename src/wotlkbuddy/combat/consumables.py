@@ -13,6 +13,12 @@ MANA_HEALTH_FLOOR=.60
 # frame cannot burn a stack, while a real 15-minute potion cooldown is enforced
 # by the client rather than remembered here.
 REPEAT_FLOOR_SECONDS=15.
+# Below half health a potion is considered, but not spent on a fight that the
+# measured damage race says is already won: live, two potions went at ~43%
+# health on mobs one Fire Blast from dead. Below this floor it always drinks.
+ALWAYS_DRINK_BELOW=.25
+TRACE_SECONDS=10.
+MIN_TRACE_SECONDS=3.
 UNCONFIRMED_RETRY_SECONDS=120.
 
 
@@ -86,6 +92,33 @@ def mark_potion_combat_end(state,driver):
         combat_memory(driver).pop('potion_attempt',None)
 
 
+def winning_without_potion(state, memory, now):
+    """True when the target dies before health falls to ALWAYS_DRINK_BELOW.
+
+    Uses the last few seconds of this fight: health lost per second against
+    damage dealt per second to the current target.
+    """
+    player=state.player
+    target=getattr(state,'combat_target',None)
+    guid=getattr(player,'target_guid',None)
+    if target is None or not guid or getattr(target,'dead',False):
+        return False
+    trace=memory.setdefault('hp_trace',[])
+    trace.append((now,player.health,guid,target.health))
+    trace[:]=[s for s in trace if now-s[0]<=TRACE_SECONDS]
+    same=[s for s in trace if s[2]==guid]
+    if len(same)<2 or same[-1][0]-same[0][0]<MIN_TRACE_SECONDS:
+        return False
+    span=same[-1][0]-same[0][0]
+    incoming=max(0.,(same[0][1]-same[-1][1])/span)
+    outgoing=(same[0][3]-same[-1][3])/span
+    if outgoing<=0:
+        return False
+    seconds_to_kill=target.health/outgoing
+    floor=ALWAYS_DRINK_BELOW*max(1,player.max_health)
+    return player.health-incoming*seconds_to_kill*1.25>floor
+
+
 def emergency_heal(state, *, driver, fresh, log, now=monotonic):
     """Compatibility name: health first, mana only with healthy player.
 
@@ -95,8 +128,12 @@ def emergency_heal(state, *, driver, fresh, log, now=monotonic):
     """
     if not state.player.in_combat:
         mark_potion_combat_end(state,driver)
+        memory=combat_memory(driver)
+        memory.pop('hp_trace',None); memory.pop('potion_saved_logged',None)
         return state
     selected=potion_choice(state)
+    if selected is None:
+        winning_without_potion(state,combat_memory(driver),now())  # keep the trace current
     memory=combat_memory(driver)
     owner=state.player.guid
     # A confirmed drink is governed by the client's own potion cooldown, which
@@ -107,6 +144,11 @@ def emergency_heal(state, *, driver, fresh, log, now=monotonic):
     elapsed=now()-getattr(driver,'last_healing_potion_attempt',float('-inf'))
     if (not owner or selected is None or elapsed<REPEAT_FLOOR_SECONDS
             or (unconfirmed and elapsed<UNCONFIRMED_RETRY_SECONDS)):
+        return state
+    if selected[0]=='health' and winning_without_potion(state,memory,now()):
+        if not memory.get('potion_saved_logged'):
+            memory['potion_saved_logged']=True
+            log('Health potion held: the measured damage race wins this fight above 25% health')
         return state
     confirmed=fresh(state,.10)
     if (confirmed.player.guid!=owner or potion_choice(confirmed)!=selected

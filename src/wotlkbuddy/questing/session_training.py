@@ -9,7 +9,7 @@ from wotlkbuddy.questing.merchant import (
     estimated_vendor_copper, should_vendor_before_training, free_bag_space)
 from wotlkbuddy.questing.gear import equip_mage_upgrades
 from wotlkbuddy.questing.npc_catalog import nearby_service_npcs
-from wotlkbuddy.questing.service_travel import service_candidates, visit_service_npc
+from wotlkbuddy.questing.service_travel import visit_service_npc
 from wotlkbuddy.questing.npc_visit import visit_npc, NpcTargetUnavailable
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.questing.npc_service_turnin import turnin_ready_quests_at_npc
@@ -198,16 +198,17 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
 def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
                     cap, driver, pid, nav, db, hud, set_native_status, report, log):
     """Visit a verified trainer, record purchases and reconcile the character."""
-    trainers = service_candidates(
-        profile=quest_profile, spawns=db,
-        origin=current.position, map_id=current.map_id,
-        role='train', profiles_root=profiles_root,catalog=nearby_service_npcs)
-    if not trainers:
+    # The same widening search the trip decision used: the first radius held
+    # a trainer with nothing to teach, so this check refused Cain Firesong
+    # right after the bot had decided to go to him.
+    from wotlkbuddy.questing.trainer_eligibility import widening_trainers
+    found,trainers=widening_trainers(profile=quest_profile,db=db,where=current,
+        profiles_root=profiles_root,catalog=nearby_service_npcs,state=cap(),
+        goal=training_goal,driver=driver)
+    if not found:
         raise EncounterRouteUnavailable(
             'No nearby Mage TrainClass vendor found in local Horde '
             'profile XML and corroborated by CreatureSpawns.db')
-    from wotlkbuddy.questing.trainer_eligibility import eligible_trainers
-    trainers=eligible_trainers(trainers,db,cap(),training_goal,driver)
     if not trainers:
         raise EncounterRouteUnavailable('No trainer offering an appropriate Mage spell rank')
     trainer = trainers[0]
