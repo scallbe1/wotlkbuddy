@@ -194,6 +194,14 @@ def buy_from_potion_vendor(state,*,npc_name,npc_id,cap,driver,log,budget,kinds,
             reason=decline_reason(state,kinds,budget,policy)
             if reason:
                 log(f'Potion purchase declined at {npc_name}: {reason}')
+                if reason=='no potion of that kind on the shelf':
+                    # Vendor stock is limited and restocks slowly: walking back
+                    # to the same empty shelf is a wasted trip.
+                    shelves=getattr(driver,'empty_potion_shelves',None)
+                    if not isinstance(shelves,dict):
+                        shelves={}
+                        driver.empty_potion_shelves=shelves
+                    shelves[npc_id]=now()+EMPTY_SHELF_SECONDS
     finally:
         observed=cap()
         guard(observed)
@@ -244,6 +252,15 @@ def visit_potion_supplier(target,*,cap,driver,nav,db,pid,log,budget,kinds,policy
                       nav=nav,spawns=db,visit=visit_npc,destination_hint=spawn.position,
                       log=log,now=now,sleep=sleep,service=service)
     return purchase[0][1] if purchase else 0
+
+
+EMPTY_SHELF_SECONDS=1800.
+BANDAGES_INSTEAD=5
+
+
+def bandages_on_hand(state):
+    supplies=getattr(state,'mage_supplies',None)
+    return sum(getattr(supplies,'bandage_totals',()) or ())
 
 
 def supply_radius(counts,kinds,*,town,policy,start=False):
@@ -311,6 +328,11 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
         raise LiveControlError('WoW process changed before potion supplier visit')
     wanted=set((HEALTH_RANKS if 'health' in kinds else ())+(MANA_RANKS if 'mana' in kinds else ()))
     radius=supply_radius(counts,kinds,town=town,policy=policy,start=start)
+    if radius>policy.local_radius and not start and bandages_on_hand(state)>=BANDAGES_INSTEAD:
+        # Live: an empty potion reserve turned the mage around halfway through
+        # the Arugal's Folly cave for a 579 y walk. Bandages cover the gap;
+        # potions are bought nearby or on the next town visit.
+        radius=policy.local_radius
     if radius>policy.local_radius and not healthy_enough_for_trip(state,policy):
         log(f'Potion supply trip deferred: health below {policy.trip_min_health_percent} percent')
         return 0
@@ -327,6 +349,12 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
                 log(f'Potion supplier {option[1]} skipped: the way there passes '
                     f'{site.x:.0f},{site.y:.0f}, where this character just died')
         options=safe
+    shelves=getattr(driver,'empty_potion_shelves',None)
+    if isinstance(shelves,dict) and options:
+        empty=[o for o in options if shelves.get(o[0].entry,0)>now()]
+        for o in empty:
+            log(f'Potion supplier {o[1]} skipped: shelf was empty on the last visit')
+        options=[o for o in options if o not in empty]
     if not options:
         return 0
     if radius>policy.local_radius:

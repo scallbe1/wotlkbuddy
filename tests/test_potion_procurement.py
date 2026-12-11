@@ -421,3 +421,36 @@ def test_a_trip_without_a_profile_buys_and_leaves(monkeypatch):
                                   cap=lambda: NS(), driver=NS(), nav=NS(), db=NS(), pid=1,
                                   log=lambda _: None, budget=1600, kinds=('health',))
     assert spent == 300
+
+
+def test_bandages_on_hand_keep_the_mage_on_the_quest_instead_of_a_potion_trip(monkeypatch):
+    """Live: zero health potions turned the mage around halfway through the
+    Arugal's Folly cave for a 579 y walk while he carried a stack of bandages."""
+    attempts, notes = [], []
+    module = wire_trip(monkeypatch, lambda **kwargs: 300, attempts)
+    everyone = module.local_suppliers
+    # The supplier stands ~650 y away: only a trip-sized search reaches him.
+    monkeypatch.setattr(module, 'local_suppliers', lambda *a, radius, **k:
+                        everyone(*a, radius=radius, **k) if radius > 650 else [])
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+                potion_procurement_memory={})
+    def with_bandages():
+        state = trip_state()
+        state.mage_supplies = NS(bandage_totals=(0, 12) + (0,) * 12)
+        return state
+    module.replenish_local_potions(cap=with_bandages, driver=driver, nav=NS(), db=NS(), pid=1,
+                                   log=notes.append, now=Clock())
+    assert attempts == []   # the 'Ambermill Supplier' is ~650 y away: no trip
+    module.replenish_local_potions(cap=lambda: trip_state(), driver=driver, nav=NS(), db=NS(),
+                                   pid=1, log=notes.append, now=Clock())
+    assert attempts == ['Ambermill Supplier']   # no bandages: the trip still happens
+
+
+def test_an_empty_shelf_is_not_walked_back_to(monkeypatch):
+    attempts, notes = [], []
+    module = wire_trip(monkeypatch, lambda **kwargs: 0, attempts)
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+                potion_procurement_memory={}, empty_potion_shelves={9001: 10_000.})
+    module.replenish_local_potions(cap=lambda: trip_state(), driver=driver, nav=NS(), db=NS(), pid=1,
+                                   log=notes.append, now=Clock())
+    assert attempts == [] and any('shelf was empty' in n for n in notes)
