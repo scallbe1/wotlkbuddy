@@ -140,6 +140,11 @@ def retreat_separates_group(state,driver,origin,dest,enemies,unknown,*,nova_plan
         if (nova_planned and before<=NOVA_RADIUS-1.
                 and (after>=before or after>MELEE_REACH)):
             continue
+        # After an emergency root, getting off the rooted group matters more
+        # than keeping every distant mob farther away: only a step into
+        # another mob's melee reach is refused.
+        if getattr(driver,'nova_emergency',False) is True and after>MELEE_REACH+2.:
+            continue
         # Unplanned melee adds need not belong to a sheep encounter.
         reactive=not isinstance(fight,LinkedFight) and mob in enemies
         emergency=needs_first_aid(state) and mob in enemies
@@ -193,6 +198,43 @@ def nova_geometry(state,driver):
         return None
 
 
+EMERGENCY_HEALTH=.60
+
+
+def emergency_nova(state,driver):
+    """Root melee attackers standing on the mage, whatever the step plan says.
+
+    Live: two Moonrage Gluttons in melee, a third arriving and a sheep 8-12 y
+    away. Every planned retreat was vetoed by one of them, so the ready Frost
+    Nova was never cast and the mage died at full mana. Rooting everything in
+    reach and walking away from the rooted group is the mage's answer; only a
+    sheep inside the blast (Nova damage breaks Polymorph) holds it.
+    """
+    locate=getattr(driver,'combat_position',None)
+    awareness=getattr(driver,'awareness',None)
+    if not callable(locate) or awareness is None or state.combat_target is None:
+        return None
+    try:
+        where=locate(state)
+        origin=where.position
+        _,enemies,_=awareness.survey(state,where,probe=False)
+    except (OSError,ValueError,RuntimeError,TimeoutError):
+        return None
+    reach=NOVA_RADIUS-1.
+    melee=[e for e in enemies if not mob_roles.is_caster(e.entry)
+           and abs(e.position.z-origin.z)<=2 and e.position.distance_to(origin)<=reach]
+    hurt=state.player.health<EMERGENCY_HEALTH*state.player.max_health
+    if not (len(melee)>=2 or (melee and hurt)):
+        return None
+    fight=getattr(driver,'linked_fight',None)
+    if isinstance(fight,LinkedFight) and fight.secondary is not None and monotonic()<fight.expires:
+        sheep=next((e for e in enemies if e.guid==fight.secondary.guid),None)
+        if sheep is not None and sheep.position.distance_to(origin)<=NOVA_RADIUS+1:
+            return None
+    primary=next((e for e in melee if e.guid==state.player.target_guid),melee[0])
+    return where,primary.position
+
+
 def same_rooted_target(state,owner,target_guid,entry,driver):
     t=state.combat_target
     return (not state.truncated and not state.player.dead and state.player.in_combat
@@ -239,14 +281,18 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     # seconds idled the spell through most of a multi-mob fight.
     if isinstance(previous,(int,float)) and stamp-previous<9:
         return state
-    if not nova_geometry(state,driver):
+    planned=nova_geometry(state,driver)
+    if not planned and not emergency_nova(state,driver):
         return state
     owner,target_guid=state.player.guid,state.player.target_guid
     entry=state.combat_target.entry_id
     state=fresh(state)
     if (state.player.guid!=owner or state.player.target_guid!=target_guid
-            or nova_ready(state,driver)!=action or not nova_geometry(state,driver)):
+            or nova_ready(state,driver)!=action
+            or not (nova_geometry(state,driver) or emergency_nova(state,driver))):
         return state
+    if not planned:
+        log('Frost Nova: emergency root, melee attackers in reach; backing off the rooted group')
     driver.last_frost_kite=stamp
     cast(state,action.spell_id)
     log('Frost Nova: verified close attacker; waiting for root aura')
@@ -266,7 +312,11 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
         log('Linked fight: Frost Nova confirmed; preserving sheep and checking retreat geometry')
     if not same_rooted_target(state,owner,target_guid,entry,driver):
         return state
-    return finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
+    driver.nova_emergency=not planned
+    try:
+        return finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
+    finally:
+        driver.nova_emergency=False
 
 
 def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
