@@ -11,6 +11,7 @@ hard road.
 from pathlib import Path
 
 _CACHE = {}
+NEVER = 10**6  # 'never' in the policy file: the road is closed at every level
 
 
 def gates(path=None):
@@ -29,8 +30,9 @@ def gates(path=None):
             parts = line.split('\t')
             if len(parts) < 3:
                 raise ValueError('Invalid vendor road policy row')
-            entry, minimum = int(parts[0]), int(parts[2])
-            if entry <= 0 or not 1 <= minimum <= 80:
+            entry = int(parts[0])
+            minimum = NEVER if parts[2].strip().lower() == 'never' else int(parts[2])
+            if entry <= 0 or not (1 <= minimum <= 80 or minimum == NEVER):
                 raise ValueError('Invalid vendor road policy level')
             if entry in table and table[entry] != minimum:
                 raise ValueError('Conflicting vendor road policy rows')
@@ -58,6 +60,8 @@ def open_only(options, *, level, log=lambda _: None, path=None):
         gate = held_for_level(target[0].entry, level, path=path)
         if gate is None:
             kept.append(target)
+        elif gate == NEVER:
+            log(f'Vendor road closed: {target[1]} is never walked to; not walking it')
         else:
             log(f'Vendor road held until level {gate}: {target[1]}; not walking it')
     return kept
@@ -72,6 +76,8 @@ def open_first(options, *, level, log=lambda _: None, path=None):
     """
     held = [(target, held_for_level(target[0].entry, level, path=path))
             for target in options]
+    held = [(target, gate) for target, gate in held if gate != NEVER]
+    options = tuple(target for target, _ in held)
     ready = [target for target, gate in held if gate is None]
     if not ready:
         names = ', '.join(f'{target[1]} (level {gate})' for target, gate in held)
