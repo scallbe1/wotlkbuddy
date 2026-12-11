@@ -126,18 +126,51 @@ def recipe_cost(rank):
     return 2 if rank % 2 == 0 else 1
 
 
+def tier_rank(best, tier):
+    """The best learned bandage made from `tier` cloth (heavy when known)."""
+    heavy = 2*tier + 2
+    return heavy if best >= heavy else heavy - 1
+
+
 def craftable_rank(supply):
     """Best learned bandage the bags have cloth for, or None.
 
-    Learning a higher rank keeps the lower ones, so linen can still become
-    Heavy Linen or Linen bandages after the wool recipe is learned.
+    Only the best known recipe for each fabric is used: with Heavy Linen
+    learned, an odd last linen waits for the next one instead of becoming a
+    plain Linen Bandage. A better fabric is used before a worse one.
     """
     best = getattr(supply, 'bandage_rank', -1)
     cloth = getattr(supply, 'cloth_totals', ())
     if not 1 <= best <= len(BANDAGE_IDS) or len(cloth) != 7:
         return None
-    return next((rank for rank in range(best, 0, -1)
-                 if cloth[(rank-1)//2] >= recipe_cost(rank)), None)
+    for tier in range((best-1)//2, -1, -1):
+        rank = tier_rank(best, tier)
+        if cloth[tier] >= recipe_cost(rank):
+            return rank
+    return None
+
+
+def stocked(supply, rank):
+    """Bandages at least as good as `rank`: the stack the reserve counts."""
+    totals = getattr(supply, 'bandage_totals', ())
+    return sum(totals[rank-1:]) if len(totals) == len(BANDAGE_IDS) else 0
+
+
+def cloth_needed(supply):
+    """Cloth per fabric still needed to bring the best bandages up to 20."""
+    best = getattr(supply, 'bandage_rank', -1)
+    cloth = getattr(supply, 'cloth_totals', ())
+    need = [0]*7
+    if not 1 <= best <= len(BANDAGE_IDS) or len(cloth) != 7:
+        return tuple(need)
+    planned = 0
+    for tier in range((best-1)//2, -1, -1):
+        rank = tier_rank(best, tier)
+        deficit = max(0, BANDAGE_RESERVE - stocked(supply, rank) - planned)
+        crafts = min(cloth[tier] // recipe_cost(rank), deficit)
+        need[tier] = crafts * recipe_cost(rank)
+        planned += crafts
+    return tuple(need)
 
 
 def bandage_recipe(rank):
@@ -153,7 +186,13 @@ def first_aid_sale_allowed(item, supply):
     if not 1 <= rank <= len(BANDAGE_IDS) or len(totals) != len(BANDAGE_IDS):
         return False
     if item.item_id in CLOTH_IDS:
-        return CLOTH_IDS.index(item.item_id) < (rank-1)//2
+        tier = CLOTH_IDS.index(item.item_id)
+        if tier > (rank-1)//2:
+            return False  # Cloth for recipes not learned yet: keep for later.
+        cloth = getattr(supply, 'cloth_totals', ())
+        held = max(cloth[tier] if len(cloth) == 7 else 0, item.quantity)
+        # Sell what the 20-bandage stack will not use; keep the rest.
+        return held - item.quantity >= cloth_needed(supply)[tier]
     index = BANDAGE_IDS.index(item.item_id)
     if index >= rank:
         return False  # Never discard better bandages found as loot.
@@ -182,8 +221,8 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
         cost = recipe_cost(rank)
         if before < cost or (state.resources.free_bag_slots < 1 and stock % BANDAGE_RESERVE == 0):
             break
-        if supply.first_aid_cap and supply.first_aid_skill >= supply.first_aid_cap and stock >= BANDAGE_RESERVE:
-            break
+        if stocked(supply, rank) >= BANDAGE_RESERVE:
+            break  # A full stack of 20; spare cloth is sold, not crafted.
         driver.chat(f'/wbtcraft {rank}')
         state = fresh(state, 4.0)
         after = state.mage_supplies
@@ -204,11 +243,7 @@ def crafting_opportunity(supply):
     if not 1<=rank<=len(BANDAGE_IDS) or len(cloth)!=7 or len(totals)!=14:
         return True  # Preserve the initial recipe-discovery path.
     rank=craftable_rank(supply)
-    if rank is None:
-        return False
-    cap=getattr(supply,'first_aid_cap',0)
-    skill=getattr(supply,'first_aid_skill',0)
-    return not (cap>0 and skill>=cap and totals[rank-1]>=BANDAGE_RESERVE)
+    return rank is not None and stocked(supply,rank)<BANDAGE_RESERVE
 
 
 def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,

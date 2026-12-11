@@ -44,7 +44,8 @@ def _supply(rank, cloth):
 
 def test_linen_still_crafts_after_wool_is_learned():
     assert craftable_rank(_supply(3, (4, 0, 0, 0, 0, 0, 0))) == 2   # Heavy Linen
-    assert craftable_rank(_supply(3, (1, 0, 0, 0, 0, 0, 0))) == 1   # plain Linen
+    assert craftable_rank(_supply(3, (1, 0, 0, 0, 0, 0, 0))) is None  # no plain Linen once Heavy is known
+    assert craftable_rank(_supply(1, (1, 0, 0, 0, 0, 0, 0))) == 1   # plain Linen when it is the best known
     assert craftable_rank(_supply(3, (4, 1, 0, 0, 0, 0, 0))) == 3   # Wool first
 
 

@@ -247,10 +247,10 @@ def test_first_aid_reserve_and_fabric_transition():
     def sale(item, qty, rank, stock):
         return first_aid.first_aid_sale_allowed(
             NS(item_id=item, quantity=qty), _tier_supply(rank, stock=stock))
-    assert not sale(2589, 20, 1, 40)
-    assert not sale(2589, 20, 2, 40)
-    assert sale(2589, 20, 3, 0)
-    assert not sale(2592, 20, 3, 40)
+    assert sale(2589, 20, 1, 40)  # 40 bandages: spare linen is sold
+    assert sale(2589, 20, 2, 40)  # 40 Heavy Linen: spare linen is sold
+    assert not sale(2589, 20, 3, 0)  # no wool cloth: linen still makes the stack
+    assert sale(2592, 20, 3, 40)     # 40 wool bandages: spare wool cloth is sold
     assert not sale(4306, 20, 3, 40)
     assert not sale(3530, 20, 3, 39)
     assert sale(3530, 20, 3, 40)
@@ -280,20 +280,20 @@ def _native_driver():
 
 def test_known_recipe_crafting_verifies_both_inventory_deltas():
     driver = _native_driver()
-    states = iter([_native_state(4, 20, 81, True),
-                   _native_state(2, 21, 82, True),
-                   _native_state(0, 22, 83, True),
-                   _native_state(0, 22, 83, False)])
-    final = first_aid.craft_all_cloth(_native_state(4, 20, 81, False),
+    states = iter([_native_state(4, 10, 81, True),
+                   _native_state(2, 11, 82, True),
+                   _native_state(0, 12, 83, True),
+                   _native_state(0, 12, 83, False)])
+    final = first_aid.craft_all_cloth(_native_state(4, 10, 81, False),
         driver=driver, fresh=lambda *_: next(states), log=lambda _: None)
     assert driver.chat_log == ['/wbtcraft open', '/wbtcraft 4', '/wbtcraft 4', '/wbtcraft close']
-    assert final.mage_supplies.bandage_totals[3] == 22
+    assert final.mage_supplies.bandage_totals[3] == 12
     assert final.mage_supplies.first_aid_open is False
 
 
 def test_native_crafting_requires_verified_window_and_recipe():
     driver = _native_driver()
-    state = _native_state(4, 20, 81, False)
+    state = _native_state(4, 10, 81, False)
     first_aid.craft_all_cloth(state, driver=driver, fresh=lambda *_: state,
                              log=lambda _: None)
     assert driver.chat_log == ['/wbtcraft open', '/wbtcraft close']
@@ -301,8 +301,8 @@ def test_native_crafting_requires_verified_window_and_recipe():
 
 def test_native_crafting_stops_on_missing_inventory_delta():
     driver = _native_driver()
-    opened = _native_state(4, 20, 81, True)
-    closed = _native_state(4, 20, 81, False)
+    opened = _native_state(4, 10, 81, True)
+    closed = _native_state(4, 10, 81, False)
     states = iter([opened, opened, closed])
     first_aid.craft_all_cloth(closed, driver=driver, fresh=lambda *_: next(states),
                              log=lambda _: None)
@@ -351,3 +351,19 @@ def test_completed_audit_persists_numeric_skill_not_purchase_boolean(monkeypatch
         memory_root=tmp_path)
     memory=first_aid.load_memory('GUID-1','Aarr',tmp_path)
     assert memory.skill==73 and memory.skill_observed
+
+
+def test_stack_of_20_best_bandages_then_sell_the_spare_cloth():
+    """Live: Heavy Linen known, yet Linen Bandages were made from odd cloth,
+    and spare linen was never sold."""
+    def supply(linen, heavy_linen_stock):
+        counts = [0]*14
+        counts[1] = heavy_linen_stock
+        return NS(bandage_rank=2, cloth_totals=(linen, 0, 0, 0, 0, 0, 0),
+                  bandage_totals=tuple(counts), first_aid_skill=90, first_aid_cap=150)
+    assert first_aid.craftable_rank(supply(3, 0)) == 2
+    assert first_aid.craftable_rank(supply(1, 0)) is None
+    assert first_aid.cloth_needed(supply(30, 12))[0] == 16      # 8 more Heavy Linen
+    assert not first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=20), supply(30, 12))  # 10 left < 16
+    assert first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=14), supply(30, 12))      # 16 left
+    assert first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=20), supply(30, 20))      # stack full
