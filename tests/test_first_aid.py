@@ -249,7 +249,9 @@ def test_first_aid_reserve_and_fabric_transition():
             NS(item_id=item, quantity=qty), _tier_supply(rank, stock=stock))
     assert sale(2589, 20, 1, 40)  # 40 bandages: spare linen is sold
     assert sale(2589, 20, 2, 40)  # 40 Heavy Linen: spare linen is sold
-    assert not sale(2589, 20, 3, 0)  # no wool cloth: linen still makes the stack
+    no_wool = NS(bandage_rank=3, cloth_totals=(20, 0, 0, 0, 0, 0, 0), bandage_totals=(0,)*14,
+                 first_aid_skill=90, first_aid_cap=150)
+    assert not first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=20), no_wool)  # linen still makes the stack
     assert sale(2592, 20, 3, 40)     # 40 wool bandages: spare wool cloth is sold
     assert not sale(4306, 20, 3, 40)
     assert not sale(3530, 20, 3, 39)
