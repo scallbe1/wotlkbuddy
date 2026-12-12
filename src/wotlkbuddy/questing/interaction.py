@@ -236,6 +236,10 @@ class KeyboardQuestInput:
             r'/wbtcraft (?:open|close|[1-9]|1[0-4])', command) is not None
         allowed_item_track = re.fullmatch(
             r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None
+        # Escort restart only: the addon abandons the journal entry whose
+        # quest ID matches exactly, nothing else.
+        allowed_item_track = allowed_item_track or re.fullmatch(
+            r'/wbtabandon [1-9][0-9]{0,5}', command) is not None
         if (not allowed_work and not allowed_combat and not allowed_goal and
                 not allowed_npc_travel and not allowed_item_track and
                 not allowed_consumable and not allowed_bandage and

@@ -1,0 +1,170 @@
+"""Escort quests: classification, abandon and re-accept, follow, defend."""
+from types import SimpleNamespace as NS
+from xml.etree import ElementTree as ET
+
+import pytest
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.questing import escort as E
+
+ERLAND_ROUTE = (Vec3(1406.3, 1083.1, 52.6), Vec3(1370.2, 1084.0, 52.3), Vec3(1290.8, 1168.7, 52.6))
+ROUTES = {1978: ERLAND_ROUTE}
+ERLAND_XML = ('<Quest id="435" title="Escorting Erland" level="11">'
+              '<Requirements SpecialFlags="2"/>'
+              '<Receiver kind="creature" entry="1950" name="Rane Yorick"/>'
+              '<Giver kind="creature" entry="1978" name="Deathstalker Erland"/>'
+              '<Objectives><Objective type="no_numeric_objective"/></Objectives></Quest>')
+
+
+def erland():
+    return E.escort_definition(ET.fromstring(ERLAND_XML), ROUTES)
+
+
+def test_the_bundled_routes_include_erland():
+    route = E.load_routes()[1978]
+    assert len(route) == 27 and route[0] == Vec3(1406.32, 1083.1, 52.55)
+
+
+def test_an_escort_needs_an_event_flag_and_a_routed_giver():
+    assert erland().npc_entry == 1978 and erland().route == ERLAND_ROUTE
+    assert E.escort_definition(ET.fromstring(ERLAND_XML.replace('SpecialFlags="2"', 'SpecialFlags="0"')),
+                               ROUTES) is None
+    assert E.escort_definition(ET.fromstring(ERLAND_XML), {}) is None
+
+
+def state(quests=(), guid='me', combat=False, dead=False):
+    return NS(quests=tuple(quests), player=NS(guid=guid, in_combat=combat, dead=dead, level=18))
+
+
+def quest(complete=False, failed=False, level=11):
+    return NS(quest_id=435, level=level, complete=complete, failed=failed, title='Escorting Erland')
+
+
+def test_pending_needs_the_journal_entry_and_the_giver_in_reach():
+    catalog = NS(records={435: ET.fromstring(ERLAND_XML)})
+    near = NS(position=Vec3(1300, 1200, 52))
+    far = NS(position=Vec3(500, 1600, 120))
+    assert E.pending_escort(state([quest()]), near, catalog, {}, routes=ROUTES).quest_id == 435
+    assert E.pending_escort(state([quest()]), far, catalog, {}, routes=ROUTES) is None
+    assert E.pending_escort(state([quest(complete=True)]), near, catalog, {}, routes=ROUTES) is None
+    assert E.pending_escort(state([quest()]), near, catalog, {('me', 435): 2}, routes=ROUTES) is None
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+def test_follow_walks_behind_him_defends_him_and_stops_when_complete():
+    clock = Clock()
+    walks, fights, logs = [], [], []
+    frames = iter([state([quest()])]*3 + [state([quest(complete=True)])])
+    npc_at = iter([Vec3(1380, 1084, 52), Vec3(1380, 1084, 52), Vec3(1360, 1085, 52)])
+    wolf = NS(guid='w', entry=1765, name='Worg', position=Vec3(1372, 1086, 52), health=200)
+    seen = iter([[], [wolf], []])
+
+    def census(s, where):
+        return [NS(entry=1978, position=next(npc_at), health=100)]
+
+    result = E.follow(erland(), cap=lambda: next(frames),
+                      position=lambda s: NS(position=Vec3(1400, 1083, 52), map_id=0),
+                      census=census, enemies=lambda s, w: next(seen),
+                      walk=lambda s, w, p: walks.append(p), engage=lambda s, t: fights.append(t.guid),
+                      defend=lambda s: None, log=logs.append, sleep=clock.sleep, now=clock)
+    assert result.quests[0].complete
+    assert walks and walks[0].distance_to(Vec3(1380, 1084, 52)) == pytest.approx(E.FOLLOW_BEHIND)
+    assert fights == ['w'] and any('attacking Deathstalker Erland' in line for line in logs)
+
+
+def test_a_failed_quest_ends_the_follow():
+    clock = Clock()
+    with pytest.raises(E.EscortFailed):
+        E.follow(erland(), cap=lambda: state([quest(failed=True)]), position=None, census=None,
+                 enemies=None, walk=None, engage=None, defend=None, log=lambda _: None,
+                 sleep=clock.sleep, now=clock)
+
+
+def test_losing_sight_of_him_fails_after_a_grace_period():
+    clock = Clock()
+    walked = []
+    with pytest.raises(E.EscortFailed, match='lost sight'):
+        E.follow(erland(), cap=lambda: state([quest()]),
+                 position=lambda s: NS(position=Vec3(1400, 1083, 52), map_id=0),
+                 census=lambda s, w: [], enemies=lambda s, w: [],
+                 walk=lambda s, w, p: (walked.append(p), clock.sleep(1)),
+                 engage=None, defend=None, log=lambda _: None, sleep=clock.sleep, now=clock)
+    assert walked
+
+
+def test_an_escort_in_the_journal_is_abandoned_then_accepted_again():
+    clock = Clock()
+    journal = [quest()]
+    chat, logs = [], []
+    driver = NS(chat=lambda c: (chat.append(c), journal.clear()))
+
+    def take(**kw):
+        assert kw['allowed_quest_ids'] == frozenset({435})
+        assert any(s.kind == 'pickup' and s.quest_id == 435 and s.entry == 1978 for s in kw['profile'].steps)
+        journal.append(quest())
+        return (435,)
+
+    visits = []
+    args = NS()
+    import dataclasses
+
+    @dataclasses.dataclass(frozen=True)
+    class Profile:
+        steps: tuple = ()
+
+    E.run_escort(erland(), args=args, profile=Profile(), cap=lambda: state(journal),
+                 driver=driver, nav=None, db=None, pid=1, log=logs.append,
+                 visit=lambda **kw: visits.append(kw['npc_id']), take=take,
+                 follow_kwargs=dict(position=lambda s: NS(position=Vec3(1400, 1083, 52)),
+                                    census=lambda s, w: [], enemies=None, walk=lambda s, w, p: journal.__setitem__(0, quest(complete=True)),
+                                    engage=None, defend=None),
+                 sleep=clock.sleep, now=clock)
+    assert chat == ['/wbtabandon 435'] and visits == [1978]
+    assert args._escort_memory[('me', 435)] == 1
+
+
+def test_a_running_escort_is_resumed_not_abandoned():
+    clock = Clock()
+    clock.t = 100.
+    chat = []
+    args = NS(_escort_memory={('me', 435): 1, ('started', 'me', 435): 60.})
+    journal = [quest()]
+    E.run_escort(erland(), args=args, profile=None, cap=lambda: state(journal),
+                 driver=NS(chat=chat.append), nav=None, db=None, pid=1, log=lambda _: None,
+                 visit=None, take=None,
+                 follow_kwargs=dict(position=lambda s: NS(position=Vec3(1400, 1083, 52)),
+                                    census=lambda s, w: [], enemies=None,
+                                    walk=lambda s, w, p: journal.__setitem__(0, quest(complete=True)),
+                                    engage=None, defend=None),
+                 sleep=clock.sleep, now=clock)
+    assert chat == [] and args._escort_memory[('me', 435)] == 1
+
+
+def test_only_an_exact_quest_id_abandon_is_an_allowed_chat_command():
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
+    driver = KeyboardQuestInput.__new__(KeyboardQuestInput)
+    for bad in ('/wbtabandon', '/wbtabandon 0', '/wbtabandon 435;AbandonQuest()', '/wbtabandon -1'):
+        with pytest.raises(ValueError, match='Only verified quest-targeting'):
+            driver.chat(bad)
+    import re
+    assert re.fullmatch(r'/wbtabandon [1-9][0-9]{0,5}', '/wbtabandon 435')
+
+
+def test_a_failed_quest_is_decoded_from_the_addon():
+    from wotlkbuddy.live.codec import parse_payload
+    player = (b'P\tYeynot\t0x00112233\t16\t451\t500\t0\t0\t0.45100\t0.62000\t'
+              b'1\t12\tLoch Modan\t\t\n')
+    failed = parse_payload(player + b'Q\t435\t11\t2\tEscorting Erland\n', 1).quests[0]
+    running = parse_payload(player + b'Q\t435\t11\t0\tEscorting Erland\n', 1).quests[0]
+    assert failed.failed and not failed.complete
+    assert not running.failed and not running.complete

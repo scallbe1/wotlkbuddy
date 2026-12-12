@@ -1,0 +1,96 @@
+"""Live wiring for escort quests (see escort.py)."""
+from time import sleep as real_sleep
+
+from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.escort import (EscortFailed, escort_memory, pending_escort,
+                                        run_escort, ESCORT_TRIES)
+
+
+def live_follow_kwargs(*, cap, driver, nav, pid, log):
+    from wotlkbuddy.live.world_position import (verified_live_position,
+                                                verified_nearby_creature_details)
+    from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
+    from wotlkbuddy.questing.defense import defend_against_aggro
+    from wotlkbuddy.combat.runtime import selected_action
+
+    if getattr(driver, 'awareness', None) is None:
+        from wotlkbuddy.questing.combat_awareness import bind_combat_awareness
+        bind_combat_awareness(driver, pid=pid, cap=cap, log=log)
+
+    def position(state):
+        return verified_live_position(state, pid=pid)[1]
+
+    def observe():
+        state = cap()
+        return state, position(state)
+
+    def census(state, where):
+        return verified_nearby_creature_details(state, pid=pid, center=where.position, radius=50)
+
+    def enemies(state, where):
+        _, found, _ = driver.awareness.survey(state, where, probe=False)
+        return found
+
+    def walk(state, where, point):
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise LiveControlError('Escape pressed or WoW lost focus during the escort')
+        try:
+            raw = nav.find_path(where.map_id, where.position, point)
+            path = validate_nav_path(raw, where.position, point, max_distance=80, max_step=5) if raw else None
+        except (OSError, ValueError, RuntimeError, TimeoutError):
+            path = None
+        if not path:
+            real_sleep(.3)
+            return
+        follow_world_path(path, sample=observe, keyboard=driver.keyboard,
+                          stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
+                          expected_map_id=where.map_id, max_seconds=4, arrival_yards=1.5,
+                          progress=None, on_threat=None, on_aggro=None,
+                          can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+
+    def engage(state, threat):
+        state = driver.awareness.acquire(state, threat.guid, threat.entry)
+        if state.player.in_combat or state.player.target_guid != threat.guid:
+            return
+        ability = selected_action(state, opening=True)
+        if ability is None:
+            # Out of range or no ready spell: close in on the fight.
+            walk(state, position(state), threat.position)
+            return
+        driver.cast_action_spell(state, ability.spell_id)
+        log(f'Escort: {ability.name} at {threat.name or threat.entry} via verified action key {ability.key}')
+        real_sleep(.6)
+
+    def defend(state):
+        defend_against_aggro(initial=state, capture=cap, driver=driver, log=log)
+
+    return dict(position=position, census=census, enemies=enemies, walk=walk,
+                engage=engage, defend=defend)
+
+
+def maybe_run_escort(args, *, profile, state, current, cap, driver, nav, db, pid, report, log):
+    """Run a pending escort; True when this cycle was spent on it."""
+    from wotlkbuddy.questing.quest_metadata import metadata_for
+    if getattr(args, 'only', 'objectives') not in ('all', 'objectives'):
+        return False
+    memory = escort_memory(args)
+    escort = pending_escort(state, current, metadata_for(db), memory)
+    if escort is None:
+        return False
+    from wotlkbuddy.questing.npc_visit import visit_npc
+    from wotlkbuddy.questing.quest_offers import accept_npc_offers
+    try:
+        run_escort(escort, args=args, profile=profile, cap=cap, driver=driver, nav=nav, db=db,
+                   pid=pid, log=log, visit=visit_npc, take=accept_npc_offers,
+                   follow_kwargs=live_follow_kwargs(cap=cap, driver=driver, nav=nav, pid=pid, log=log))
+        report['escort'] = {'status': 'complete', 'quest_id': escort.quest_id}
+    except EscortFailed as exc:
+        report['escort'] = {'status': 'failed', 'quest_id': escort.quest_id, 'reason': str(exc)}
+        if cap().player.in_combat or cap().player.dead:
+            raise LiveControlError(str(exc)) from exc  # supervisor settles the fight or the corpse
+    except LiveControlError as exc:
+        key = (state.player.guid, escort.quest_id)
+        log(f'Escort {escort.title!r} stopped: {exc}'
+            + ('' if memory.get(key, 0) < ESCORT_TRIES else '; giving up on it this run'))
+        raise
+    return True

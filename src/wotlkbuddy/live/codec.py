@@ -75,6 +75,7 @@ class QuestRecord:
     complete: bool
     title: str
     objectives: tuple[QuestObjective, ...] = ()
+    failed: bool = False  # addon publishes '2' for GetQuestLogTitle isComplete == -1
 
 
 @dataclass(frozen=True)
@@ -891,8 +892,8 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                 quest_id = int(parts[1])
                 if quest_id <= 0 or quest_id in quests:
                     raise ValueError('Invalid or duplicated quest ID')
-                quests[quest_id] = QuestRecord(quest_id, int(parts[2]),
-                                               parts[3] == '1', parts[4])
+                quests[quest_id] = QuestRecord(quest_id, int(parts[2]), parts[3] == '1',
+                                               parts[4], failed=parts[3] == '2')
                 obj[quest_id] = []
             except ValueError as exc:
                 raise TelemetryError('Malformed quest record') from exc
@@ -1442,7 +1443,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     if len(buttons) != len(set(buttons)):
         raise TelemetryError('Multiple active quest options claim the same UI button')
     entries = tuple(QuestRecord(q.quest_id, q.level, q.complete, q.title,
-                                tuple(obj[q.quest_id])) for q in quests.values())
+                                tuple(obj[q.quest_id]), q.failed) for q in quests.values())
     return ClientTelemetry(sequence, player, entries, truncated=truncated,
                            resources=resources, dialog=dialog,
                            quest_completions=tuple(sorted(completion_states.items())),
