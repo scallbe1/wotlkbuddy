@@ -468,3 +468,30 @@ def test_an_empty_shelf_is_remembered_across_drivers(monkeypatch):
     module.replenish_local_potions(cap=lambda: trip_state(), driver=loop, nav=NS(), db=NS(), pid=1,
                                    log=notes.append, now=Clock())
     assert attempts == [] and any('shelf was empty' in n for n in notes)
+
+
+def test_an_empty_shelf_does_not_start_a_2000_yard_walk_to_the_next(monkeypatch):
+    """Live 20261212-042019: Edwin Harly was empty, so the errand walked on
+    toward Selina Weston 2244y away, with Ivar's Head still undelivered."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import potion_procurement as module
+    from wotlkbuddy.live import world_position
+    here = Vec3(510.0, 1635.0, 126.0)
+    monkeypatch.setattr(world_position, 'verified_live_position',
+                        lambda state, pid: (pid, NS(map_id=0, position=here)))
+    visited, notes = [], []
+    monkeypatch.setattr(module, 'visit_potion_supplier',
+                        lambda target, **kw: visited.append(target[1]) or 0)
+    monkeypatch.setattr(module, 'inventory_counts', lambda state: {'health': 0, 'mana': 4})
+    edwin = (NS(entry=2140, position=Vec3(549.6, 1603.0, 128.6)), 'Edwin Harly', ())
+    near = (NS(entry=1, position=Vec3(560.0, 1610.0, 128.0)), 'Next Door', ())
+    selina = (NS(entry=3548, position=Vec3(2250.0, 250.0, 34.0)), 'Selina Weston', ())
+    module._visit_suppliers([edwin, selina], 0, 1000, cap=lambda: None, driver=NS(), nav=NS(),
+                            db=NS(), pid=7, log=notes.append, kinds=('health',),
+                            policy=module.DEFAULT, profile=None)
+    assert visited == ['Edwin Harly'] and 'not walking on' in notes[-1]
+    visited.clear()
+    module._visit_suppliers([edwin, near], 0, 1000, cap=lambda: None, driver=NS(), nav=NS(),
+                            db=NS(), pid=7, log=notes.append, kinds=('health',),
+                            policy=module.DEFAULT, profile=None)
+    assert visited == ['Edwin Harly', 'Next Door']

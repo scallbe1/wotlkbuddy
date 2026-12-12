@@ -392,11 +392,32 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     return spent
 
 
+def onward_supplier_close(target,*,cap,pid,policy,log):
+    """A second supplier is a short walk from here, or not worth it.
+
+    Live 20261212-042019: Edwin Harly's shelf was empty, so the errand walked
+    on toward Selina Weston, 2244y away, carrying Ivar's Head past its
+    receiver. One supplier is the trip; the next is only an errand nearby.
+    """
+    from wotlkbuddy.live.world_position import verified_live_position
+    try:
+        who,where=verified_live_position(cap(),pid=pid)
+    except (LiveControlError,OSError,ValueError):
+        return False
+    distance=where.position.distance_to(target[0].position)
+    if who!=pid or distance>policy.local_radius:
+        log(f'Potion supplier {target[1]} is {distance:.0f} yards away; not walking on for potions')
+        return False
+    return True
+
+
 def _visit_suppliers(options,spent,budget,*,cap,driver,nav,db,pid,log,kinds,policy,profile):
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
-    for target in options[:3]:
+    for index,target in enumerate(options[:3]):
         if spent>=budget:
+            break
+        if index and not onward_supplier_close(target,cap=cap,pid=pid,policy=policy,log=log):
             break
         try:
             spent+=visit_potion_supplier(target,cap=cap,driver=driver,nav=nav,db=db,pid=pid,
