@@ -317,8 +317,7 @@ def visit_npc(
         path = verified_npc_route(
             nav.find_path(world.map_id, world.position, dest),
             world.position, dest, map_id=world.map_id)
-        if _waypoint is None and not _patrol_watch:
-            path = planned_npc_path(path, world, dest, driver, nav, capture, log)
+        path = path if _waypoint is not None or _patrol_watch else planned_npc_path(path, world, dest, driver, nav, capture, log)
         log(f'Visiting {npc_name} ({npc_id}) via {len(path)-1} Detour legs')
         def sample():
             state = capture()
