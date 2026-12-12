@@ -34,12 +34,16 @@ def test_exclamation_giver_names_pass_the_gate():
     assert _NPC_NAME.fullmatch('! Leading') is None
 
 
-def test_zone_work_beats_lower_level_cross_zone_quest():
+def test_an_old_quest_in_another_zone_beats_newer_zone_work():
+    """Operator: go to other zones to finish quests, especially old ones."""
     profile = _profile((NEAR, FAR))
     state = _state([(1, 10), (2, 4)])
     rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
     candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
-    assert min(candidates, key=rank).quest_id == 1  # zone rule outranks level
+    assert min(candidates, key=rank).quest_id == 2
+    state = _state([(1, 10), (2, 10)])  # same level: the nearer one
+    rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
+    assert min(candidates, key=rank).quest_id == 1
 
 
 def test_priority_line_states_the_zone_verdict():
@@ -110,14 +114,14 @@ def test_object_steps_are_left_to_the_object_path():
 
 
 
-def test_regional_objective_distance_beats_lower_level_remote_trip():
+def test_a_lower_level_remote_quest_beats_a_regional_one():
     near = NS(quest_id=1, objectives=[NS(hotspots=(Vec3(1600, 0, 0),))])
     far = NS(quest_id=2, objectives=[NS(hotspots=(Vec3(4000, 0, 0),))])
     profile = _profile((near, far))
     state = _state([(1, 12), (2, 4)])
     candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
     rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
-    assert min(candidates, key=rank).quest_id == 1
+    assert min(candidates, key=rank).quest_id == 2
 
 
 def test_within_the_zone_the_lowest_level_quest_goes_first():

@@ -233,7 +233,7 @@ def test_decision_trace_explains_winner_and_remote_alternative():
     assert chosen.quest_id==3901
     assert any('SELECTED: Quest priority:' in line and '(3901)' in line for line in lines)
     assert any('NOT SELECTED:' in line and '(5001)' in line and
-               'deciding factor: this zone (within 1500y) first' in line for line in lines)
+               'deciding factor: locality band' in line for line in lines)
 
 
 def test_decision_trace_reflects_death_backoff_and_deferral_keys():
