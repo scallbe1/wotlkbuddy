@@ -892,9 +892,8 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                 quest_id = int(parts[1])
                 if quest_id <= 0 or quest_id in quests:
                     raise ValueError('Invalid or duplicated quest ID')
-                quests[quest_id] = QuestRecord(quest_id, int(parts[2]),
-                                               parts[3] == '1', parts[4],
-                                               failed=parts[3] == '2')
+                quests[quest_id] = QuestRecord(quest_id, int(parts[2]), parts[3] == '1',
+                                               parts[4], failed=parts[3] == '2')
                 obj[quest_id] = []
             except ValueError as exc:
                 raise TelemetryError('Malformed quest record') from exc
