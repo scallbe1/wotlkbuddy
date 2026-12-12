@@ -138,4 +138,5 @@ def test_regional_transit_executes_native_route_without_shortcut_recovery():
                      2000, 0, 1, True)
     assert travel.call_args.kwargs['replan_path'] is None
     assert travel.call_args.kwargs['max_recoveries'] == 0
-    assert travel.call_args.kwargs['continuous_forward'] is False
+    # Operator (20261212): keep moving on long trips too; still no shortcut replans.
+    assert travel.call_args.kwargs['continuous_forward'] is True
