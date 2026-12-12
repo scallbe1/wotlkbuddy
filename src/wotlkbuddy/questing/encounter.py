@@ -432,6 +432,8 @@ def assess_linked_pull(state, plan, chosen, driver, awareness, quest_entries, lo
     if plan is not None and not plan.allowed:
         log(f'Linked encounter budget: {baseline.reason}; enemies '
             f'{[(e.entry,e.level,e.classification,e.health) for e in baseline.enemies]}; '
+            'yards from target '
+            f'{[round(e.position.distance_to(chosen.position),1) for e in baseline.enemies]}; '
             f'player L{state.player.level}, HP {state.player.health}/{state.player.max_health}, '
             f'mana {state.resources.mana}/{state.resources.max_mana}')
     if plan is not None:
