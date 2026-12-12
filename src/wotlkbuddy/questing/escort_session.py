@@ -100,6 +100,8 @@ def maybe_run_escort(args, *, profile, state, current, location, cap, driver, na
     escort = pending_escort(state, current, metadata_for(db), memory, deferred=deferred)
     if escort is None:
         return False
+    from wotlkbuddy.questing.goal_commitment import remember_goal
+    remember_goal(args, state, escort.quest_id, 'escort', log)
     from wotlkbuddy.questing.quest_offers import accept_npc_offers
     try:
         run_escort(escort, args=args, profile=profile, cap=cap, driver=driver, nav=nav, db=db,

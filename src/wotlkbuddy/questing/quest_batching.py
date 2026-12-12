@@ -149,6 +149,8 @@ def choose_ready_turnin(args,profile,state,current,*,log):
     risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)
     resumed=resume_ready_delivery(args,profile,state,log=log)
     if resumed is not None and resumed.quest_id not in risky:
+        from wotlkbuddy.questing.goal_commitment import remember_goal
+        remember_goal(args,state,resumed.quest_id,'hand-in',log)
         return resumed
     excluded=set(active_delivery_deferrals(args,state))|risky
     if risky:
@@ -168,6 +170,8 @@ def choose_ready_turnin(args,profile,state,current,*,log):
         log(f'Quest decision: completed quest {ready.title!r} ({ready.quest_id}); '
             f'nearest eligible ready receiver (unknown receiver retains XML order), '
             f'estimated distance {distance:.1f}y; no eligible local batching override')
+        from wotlkbuddy.questing.goal_commitment import remember_goal
+        remember_goal(args,state,ready.quest_id,'hand-in',log)
     return ready
 
 

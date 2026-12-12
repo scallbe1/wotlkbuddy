@@ -181,6 +181,10 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
                         location, pid, nav, db, hud, set_native_status,
                         serialize_vendor_sale, report, log):
     """Class training priority first, unless a nearby object objective is ready."""
+    from wotlkbuddy.questing.goal_commitment import errand_waits
+    if (getattr(args,'_town_start',False) is not True
+            and errand_waits(args,cap(),'Trainer and town visits',log)):
+        return
     from wotlkbuddy.questing.local_object_priority import finish_local_object_first
     if (getattr(args,'_town_start',False) is not True
             and finish_local_object_first(args,quest_profile,location,driver,pid,log)):

@@ -144,6 +144,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     report_active_journal(quest_profile,state,target_quest,report,log,db=db,current=current)
     if target_quest is not None:
         from wotlkbuddy.questing.quest_priority import describe_priority
+        from wotlkbuddy.questing.goal_commitment import remember_goal
+        remember_goal(args,state,target_quest.quest_id,'objective',log)
         log(describe_priority(quest_profile,state,current,target_quest))
         from wotlkbuddy.questing.quest_priority import active_deferrals
         deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))

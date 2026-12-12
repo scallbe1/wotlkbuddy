@@ -161,7 +161,8 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         set_native_status=set_native_status,log=log,memory=memory if local else None,
         recovery_memory=recovery_memory)
     report['local_accepted_quests' if local else 'accepted_quests']=offers
-    if local:
+    from wotlkbuddy.questing.goal_commitment import errand_waits
+    if local and not errand_waits(args,cap(),'Flight path discovery',log):
         from wotlkbuddy.questing.flightpath_discovery import (discover_local_flightpath,
             discover_zone_flightpath)
         discover_local_flightpath(args,location=location,cap=cap,driver=driver,
