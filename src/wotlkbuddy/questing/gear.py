@@ -1,4 +1,4 @@
-"""Mage cloth and supported main-hand upgrades from live inventory telemetry.
+"""Mage cloth, main-hand and wand upgrades from live inventory telemetry.
 
 Weapon scoring uses caster stats and item level, with a proficiency gate.
 Off-hand combinations are not automatically replaced. Verify exact slots.
@@ -12,9 +12,10 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.activity_priority_hud import restores_priority, show_activity_priority
 
 SLOT_NAMES = {1: 'head', 3: 'shoulders', 5: 'chest', 6: 'waist', 7: 'legs',
-              8: 'feet', 9: 'wrists', 10: 'hands', 15: 'back', 16: 'main hand'}
+              8: 'feet', 9: 'wrists', 10: 'hands', 15: 'back', 16: 'main hand',
+              18: 'ranged (wand)'}
 _STAT_WORDS = {'SPD': 'Spell Power', 'INT': 'Intellect', 'SPI': 'Spirit',
-               'STA': 'Stamina', 'HST': 'Haste', 'CRT': 'Crit'}
+               'STA': 'Stamina', 'HST': 'Haste', 'CRT': 'Crit', 'DPS': 'damage per second'}
 
 
 def _stats_human(stats: str) -> str:
@@ -151,7 +152,7 @@ def equip_mage_upgrades(
         if verified is None:
             log('Gear inventory changed before equip; reassessing next phase')
             break
-        kind='weapon' if candidate.inventory_slot==16 else 'cloth'
+        kind={16:'weapon',18:'wand'}.get(candidate.inventory_slot,'cloth')
         worn = {i.inventory_slot: i for i in verified.equipped_armor}.get(
             candidate.inventory_slot)
         place = SLOT_NAMES.get(candidate.inventory_slot,

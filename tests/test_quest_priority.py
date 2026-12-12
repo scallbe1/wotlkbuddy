@@ -168,8 +168,11 @@ def test_short_local_deferral_does_not_trigger_long_trip():
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==3901
     from wotlkbuddy.questing.elite_evacuation import EliteEvacuation
     remember_quest_deferral(state,3901,memory,EliteEvacuation('elite'),now=lambda:100.)
-    # Elite patrols move on: three minutes, not ten.
-    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:279.)).quest_id==5001
+    # Elite patrols move on: three minutes, not ten. A pause that short is
+    # waited out; it is no reason for a 2,900-yard trip to the other quest.
+    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:279.)).quest_id==3901
+    from wotlkbuddy.questing.quest_priority import active_deferrals
+    assert active_deferrals(state,memory,now=lambda:281.)=={}
 
 
 def test_nearby_transient_pull_cooldown_keeps_current_quest():
@@ -249,3 +252,28 @@ def test_decision_trace_reflects_death_backoff_and_deferral_keys():
     trace.emit(base,state,where,selected,lines.append)
     assert selected.quest_id==5001
     assert any('deciding factor: geographic death backoff' in line for line in lines)
+
+
+def test_paused_lower_quest_keeps_him_out_of_other_regions():
+    # Live 20261212-160848: a two-minute pause on A Recipe For Death sent Tras
+    # 1,800 yards south to Arugal's Folly, so every retry began at the far end.
+    import pytest
+    from wotlkbuddy.questing.quest_priority import defer_blocked_quest,rank_with_deferrals
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+    recipe=replace(active(3901,'A Recipe For Death'),level=12)
+    folly=replace(active(5001,"Arugal's Folly"),level=15)
+    state=snap(quests=(recipe,folly))
+    memory={}
+    with pytest.raises(EncounterRouteUnavailable):
+        with defer_blocked_quest(state,3901,memory,now=lambda:100.):
+            raise EncounterRouteUnavailable('Distant camp transit blocked')
+    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
+    def placed(recipe_yards,folly_yards):
+        specs=list(profile().quests)
+        for index,yards in ((1,recipe_yards),(2,folly_yards)):
+            specs[index]=replace(specs[index],objectives=(replace(specs[index].objectives[0],
+                hotspots=(Vec3(yards,0,0),)),))
+        rank=quest_ranker(replace(profile(),quests=tuple(specs)),state,NS(position=Vec3(0,0,0)))
+        return min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id
+    assert placed(900,1800)==3901      # wait for the paused quest; no trip south
+    assert placed(900,200)==5001       # nearby work may fill the pause
