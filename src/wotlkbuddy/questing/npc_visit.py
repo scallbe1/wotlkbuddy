@@ -314,9 +314,8 @@ def visit_npc(
     if not nav.ping():
         raise LiveControlError('Navmesh helper not responding')
     if hypot(world.x-dest.x, world.y-dest.y) > (1.0 if _patrol_watch in ('chase_open','intercept') else 3) or abs(world.z-dest.z) > 5:
-        path = verified_npc_route(
-            nav.find_path(world.map_id, world.position, dest),
-            world.position, dest, map_id=world.map_id)
+        path = verified_npc_route(nav.find_path(world.map_id, world.position, dest),
+                                  world.position, dest, map_id=world.map_id)
         path = path if _waypoint is not None or _patrol_watch else planned_npc_path(path, world, dest, driver, nav, capture, log)
         log(f'Visiting {npc_name} ({npc_id}) via {len(path)-1} Detour legs')
         def sample():
