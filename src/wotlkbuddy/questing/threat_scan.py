@@ -673,7 +673,9 @@ def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
             try:
                 if not direct_path_clear(origin,enemy.position):
                     blocked_nearby.append((distance,enemy.guid))
-                    log(f'Hostile {enemy.entry} at {distance:.1f}y: ranged approach geometry not verified')
+                    log(f'Stopping: {getattr(enemy,"name",None) or enemy.entry} (level '
+                        f'{getattr(enemy,"level","?")}) is {distance:.0f} yards ahead out of sight, '
+                        'so he cannot shoot it first; looking for a spot with a clear shot')
                     continue
             except (OSError,RuntimeError,ValueError,TimeoutError) as exc:
                 blocked_nearby.append((distance,enemy.guid))
@@ -681,6 +683,23 @@ def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
                 continue
         candidates.append((distance,enemy.guid,enemy.entry))
     return candidates,blocked_nearby,pack_positions
+
+
+def ignore_gray(player,enemies,log=lambda _:None):
+    """Gray mobs never attack on sight, so they never block a route.
+
+    Live 20261212-215726: a level 12 Rot Hide Mystic 34 yards off the path
+    stopped level 19 Tras 19 times ("route closes into unverified caster
+    aggro range"). A mob that low cannot pull him by proximity at all; if one
+    attacks anyway, ordinary defense answers it.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    kept=tuple(e for e in enemies if not gray_to(player,e))
+    if len(kept)<len(enemies):
+        names=sorted({f'{getattr(e,"name",None) or e.entry} (level {e.level})'
+                      for e in enemies if gray_to(player,e)})
+        log(f'Ignoring {", ".join(names)}: far below his level, they do not attack on sight')
+    return kept
 
 
 def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fresh,
@@ -696,6 +715,7 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
     for sample in range(6):
         state,enemies,unknown=(awareness.survey(state,position,relevant) if sample==0
                                else awareness.survey(state,position,relevant,probe=False))
+        enemies=ignore_gray(state.player,enemies,log)
         if state.player.in_combat or patrol_scan_gate(driver,state.player,enemies,unknown,
                 origin,path_ahead,log,map_id=position.map_id):
             return state,enemies,unknown,[],[],[],True
