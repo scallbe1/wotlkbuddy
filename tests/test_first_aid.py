@@ -256,11 +256,17 @@ def test_first_aid_reserve_and_fabric_transition():
     assert not sale(4306, 20, 3, 40)
     assert not sale(3530, 20, 3, 39)
     assert sale(3530, 20, 3, 40)
-    assert sale(1251, 20, 3, 19)
-    assert sale(1251, 20, 2, 1)
-    assert sale(1251, 20, 2, 0)
-    assert not sale(2581, 1, 2, 20)
-    assert sale(1251, 20, 3, 20)
+    def old_stack(item, qty, rank, better):
+        counts = [0]*14
+        counts[rank-1] = better
+        counts[first_aid.BANDAGE_IDS.index(item)] += qty
+        return first_aid.first_aid_sale_allowed(NS(item_id=item, quantity=qty), NS(
+            bandage_rank=rank, cloth_totals=(0,)*7, bandage_totals=tuple(counts)))
+    assert not old_stack(1251, 20, 3, 19)  # only 19 Wool Bandages: keep the linen ones
+    assert not old_stack(2581, 4, 3, 0)    # live: Wool learned, no wool cloth, 4 Heavy Linen sold
+    assert not old_stack(2581, 1, 2, 19)   # 20 held: never trims the best stack below 20
+    assert old_stack(2581, 1, 2, 20)       # 21 held: one spare
+    assert old_stack(1251, 20, 3, 20)      # a full stack of Wool Bandages replaces them
     assert not sale(3531, 20, 3, 20)
     assert first_aid.first_aid_sale_allowed(NS(item_id=2589,quantity=20), None) is False
     assert first_aid.first_aid_sale_allowed(NS(item_id=777,quantity=1), None) is None

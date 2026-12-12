@@ -196,9 +196,10 @@ def first_aid_sale_allowed(item, supply):
     index = BANDAGE_IDS.index(item.item_id)
     if index >= rank:
         return False  # Never discard better bandages found as loot.
-    if index == rank-1:
-        return totals[index]-item.quantity >= BANDAGE_RESERVE
-    return True  # A verified learned higher rank supersedes old bandages.
+    # Keep a stack of 20 at least as good as this one. Learning Wool Bandage
+    # once sold every Heavy Linen Bandage he had while he held no wool, and he
+    # then fought three losing fights with nothing to heal with.
+    return sum(totals[index:])-item.quantity >= BANDAGE_RESERVE
 
 
 def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
