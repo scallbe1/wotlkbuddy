@@ -213,8 +213,7 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
                 if turn_key is None and abs(error)>.075:
                     turn_key=_MOVEMENT_SCANCODES['turn-right' if error*right_sign>0 else 'turn-left']
                     travel_input.key_down(turn_key)
-                    hold=(.40 if abs(error)>.30 else .14) if living else .09
-                    turn_end=now()+min(hold,max(.035,abs(error)/turn_rate*(.90 if living else .70)))
+                    turn_end=now()+min(((.40 if abs(error)>.30 else .14) if living else .09),max(.035,abs(error)/turn_rate*(.90 if living else .70)))
                     steering+=1
                 last=pos
                 next_read=now()+(.09 if living else .06)
