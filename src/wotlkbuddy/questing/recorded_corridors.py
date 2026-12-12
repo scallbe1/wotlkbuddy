@@ -50,8 +50,10 @@ def corridor_entry(map_id, origin, destination):
     `destination` but `origin` is too far away to join it directly.
 
     Returns (corridor name, entry point) or None. The entry is the corridor end
-    farther from where the corridor meets the destination, so the corridor is
-    then walked in its recorded direction toward the camp.
+    nearer to `origin` (at least MIN_PASSAGE from where the corridor meets the
+    destination): the side he is coming from. Choosing the end farther from the
+    camp sent him from the south toward the track's north end (1163,1996),
+    walking round the patrol the track exists to avoid.
     """
     best = None
     for name, points in recorded_corridors(map_id):
@@ -60,9 +62,10 @@ def corridor_entry(map_id, origin, destination):
             continue
         if min(origin.distance_to(p) for p in points) <= JOIN_RADIUS:
             continue  # already joinable: nearby_passage handles it
-        entry = points[0] if exit >= len(points) - 1 - exit else points[-1]
-        if entry.distance_to(points[exit]) < MIN_PASSAGE:
+        ends = [p for p in (points[0], points[-1]) if p.distance_to(points[exit]) >= MIN_PASSAGE]
+        if not ends:
             continue
+        entry = min(ends, key=origin.distance_to)
         if best is None or origin.distance_to(entry) < origin.distance_to(best[1]):
             best = (name, entry)
     return best

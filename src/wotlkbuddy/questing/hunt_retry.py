@@ -257,6 +257,25 @@ def retreat_improves_clearance(origin,point,hazards):
     return min(point.distance_to(h) for h in nearby) >= min(origin.distance_to(h) for h in nearby)+3
 
 
+def recorded_corridor_legs(nav,world,staging,driver,capture,guard,log):
+    """The operator's recorded safe track, if it serves this camp.
+
+    Live 20261212-213558: Tras reached (987,1483), 360 yards from the start
+    of the recorded Silverpine track that leads to the spiders, but the retry
+    planner here only tried its own detours; all 15 were refused for the Son
+    of Arugal's loop, and the track was never used. The first planner already
+    used the track; this one now tries it first too.
+    """
+    from wotlkbuddy.questing.elite_avoidance import route_patrols
+    from wotlkbuddy.questing.hunt_navigation import toward_recorded_corridor
+    from wotlkbuddy.questing.recorded_corridors import plan_recorded_passage
+    legs=plan_recorded_passage(nav,world,staging,driver,capture,guard,log,max_distance=800.)
+    if legs:
+        driver.hunt_recorded_corridor=True
+        return legs
+    return toward_recorded_corridor(nav,world,staging,route_patrols(driver,world.map_id),log,800.)
+
+
 def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
                           nav, capture, guard, world_position, pid,
                           clear_remaining_aggro, navigate, log, spawn_key=None):
@@ -272,6 +291,12 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
     log(f'Alternate hunt planning: {len(nearby)} spawn candidates, {len(hazards)} remembered threats')
     try:
         supervise()
+        legs=recorded_corridor_legs(nav,world,staging,driver,capture,guard,log)
+        if legs:
+            return follow_local_hunt_bypass(routes=routes,world=world,staging=legs[-1],
+                path=legs,driver=driver,navigate=navigate,capture=capture,guard=guard,
+                world_position=world_position,clear_remaining_aggro=clear_remaining_aggro,
+                log=log,spawn_key=spawn_key)
         log('Checking local bypass before searching distant spawn staging positions')
         if meaningful_hunt_staging(world.position,staging,routes.staging_visited):
             path=detour_around_encounters(nav,world.map_id,world.position,staging,hazards,
