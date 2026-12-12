@@ -111,6 +111,23 @@ def trivial_pack(player,pack):
         and sum(m.health for m in pack)<=2.5*player.max_health)
 
 
+def gray_level(level):
+    """Highest mob level that is gray (no XP, no proximity aggro) in 3.3.5."""
+    if level<=5:
+        return 0
+    if level<=39:
+        return level-5-level//10
+    if level<=59:
+        return level-1-level//5
+    return level-9
+
+
+def gray_to(player,mob):
+    level=getattr(mob,'level',None)
+    return (isinstance(level,int) and 0<level<=gray_level(player.level)
+            and getattr(mob,'classification','normal') in ('normal','unknown'))
+
+
 def assess_encounter(player, resources, position, chosen, enemies, quest_entries=()):
     """Estimate proximity-linked adds; do not claim exact server aggro rules."""
     # Mobs answer a call for help from the creature being attacked, not from
@@ -123,7 +140,11 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
     for mob in enemies:
         if mob.guid in group:
             continue
-        close_to_player=mob.position.distance_to(position)<=15
+        # A gray mob never attacks on sight, so walking past one does not
+        # add it. Live 20261212-035834: two gray Ravenclaw Slaves near the
+        # mage, plus the two at Ivar's side, made 'four linked enemies'.
+        close_to_player=(mob.position.distance_to(position)<=15
+                         and not gray_to(player,mob))
         close_to_target=(abs(mob.position.z-chosen.position.z)<=4 and
             hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=13)
         if close_to_player or close_to_target:
