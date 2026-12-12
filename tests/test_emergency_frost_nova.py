@@ -46,3 +46,18 @@ def test_one_attacker_at_good_health_is_not_an_emergency():
     assert mt.emergency_nova(state, driver) is None
     state, driver = setup([mob('g1', 3, 0)], health=150)
     assert mt.emergency_nova(state, driver) is not None
+
+
+def test_the_driver_casts_an_emergency_nova_instead_of_refusing_it(monkeypatch):
+    """Live: the cast guard re-checked only the planned geometry, raised, and
+    the defence aborted every two seconds until the mage died."""
+    from wotlkbuddy.combat import frost_kite
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
+    driver = KeyboardQuestInput.__new__(KeyboardQuestInput)
+    taps = []
+    driver._tap = lambda code, **k: taps.append(code)
+    monkeypatch.setattr(frost_kite, 'nova_ready', lambda s, d: NS(spell_id=122, key='0'))
+    monkeypatch.setattr(frost_kite, 'nova_geometry', lambda s, d: None)
+    monkeypatch.setattr(frost_kite, 'emergency_nova', lambda s, d: ('where', 'target'))
+    driver.cast_frost_nova(NS(), 122)
+    assert taps
