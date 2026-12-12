@@ -118,3 +118,15 @@ def test_regional_objective_distance_beats_lower_level_remote_trip():
     candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
     rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
     assert min(candidates, key=rank).quest_id == 1
+
+
+def test_within_the_zone_the_lowest_level_quest_goes_first():
+    """Operator: clean up the journal with the easiest XP first. Live: Beren's
+    Peril (level 21, 130y) ranked against A Recipe For Death (level 12)."""
+    near = NS(quest_id=1, objectives=[NS(hotspots=(Vec3(100, 0, 0),))])
+    farther = NS(quest_id=2, objectives=[NS(hotspots=(Vec3(1200, 0, 0),))])
+    profile = _profile((near, farther))
+    state = _state([(1, 21), (2, 12)])
+    candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
+    rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
+    assert min(candidates, key=rank).quest_id == 2

@@ -491,12 +491,29 @@ def approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log
             or (objective and decisive_weaker_pull(state,plan,chosen,driver,quest_entries))
             or (objective and len(pack)==1 and manageable_corridor_budget(state.player,state.resources,pack))):
         return None
+    if one_at_a_time(state,pack,log):
+        return None
     log(f'Encounter: PULL {len(pack)} weaker ordinary enemies '
         f'{[(e.entry,e.level,e.health,e.classification) for e in pack]}; '
         f'player L{state.player.level}, HP {state.player.health}/{state.player.max_health}, '
         f'mana {state.resources.mana}/{state.resources.max_mana}; '
         'whole-group combat budget approved; no isolated pull window required')
     return plan
+
+
+def one_at_a_time(state,pack,log=lambda _:None):
+    """True (refuse) for two or more non-gray enemies with nothing to heal with.
+
+    Live 20261212-071509: 7 of 8 deaths were 2-3 Moonrage or Dalaran enemies
+    pulled together after the potions and bandages were gone.
+    """
+    from wotlkbuddy.questing.threat_scan import heal_reserve
+    fighting=[m for m in pack if not gray_to(state.player,m)]
+    if len(fighting)<2 or heal_reserve(state):
+        return False
+    log(f'Encounter: no potion or bandage left; {len(fighting)} enemies would fight at once, '
+        'so waiting for one to come alone')
+    return True
 
 
 def approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,log):
@@ -551,6 +568,8 @@ def approved_direct_weak_corridor(state,chosen,enemies,unknown,driver,position,l
         return None
     pack=direct_pull_neighbors(chosen,census,position.position)
     if not direct_weak_budget(player,resources,pack):
+        return None
+    if one_at_a_time(state,pack,log):
         return None
     log(f'Encounter: PULL exact weak corridor target {chosen.entry} {chosen.guid}; '
         f'{len(pack)} direct potential attackers, {len(census)} observed hostiles; '
