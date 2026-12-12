@@ -21,7 +21,6 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 
 ROUTES = Path(__file__).with_name('escort_routes.tsv')
-ESCORT_REACH = 600.      # NPC visit search limit; farther escorts wait until work brings him close
 ESCORT_TRIES = 2         # accept attempts per quest per run
 ESCORT_SECONDS = 480.    # whole escort, after acceptance
 FOLLOW_CLOSE = 6.        # stay within this of the NPC
@@ -86,12 +85,17 @@ def escort_memory(args):
     return memory
 
 
-def pending_escort(state, current, catalog, memory, *, routes=None):
-    """The escort to do now: in the journal, unfinished, giver within reach."""
+def pending_escort(state, current, catalog, memory, *, routes=None, deferred=()):
+    """The escort to do now, wherever its NPC is, in lowest-level-first order.
+
+    It waits only for an unfinished, not-deferred journal quest of a lower
+    level, the same order the quest ranker uses for everything else.
+    """
     records = getattr(catalog, 'records', None)
     if not records:
         return None
-    for quest in sorted(state.quests, key=lambda q: (q.level or 99, q.quest_id)):
+    escorts = []
+    for quest in state.quests:
         if quest.complete or quest.quest_id not in records:
             continue
         escort = escort_definition(records[quest.quest_id], routes)
@@ -103,9 +107,16 @@ def pending_escort(state, current, catalog, memory, *, routes=None):
                    and not getattr(quest, 'failed', False))
         if memory.get(key, 0) >= ESCORT_TRIES and not running:
             continue
-        if current.position.distance_to(escort.route[0]) <= ESCORT_REACH:
+        if running:
             return escort
-    return None
+        escorts.append((quest.level or escort.level, escort))
+    if not escorts:
+        return None
+    level, escort = min(escorts, key=lambda pair: (pair[0], pair[1].quest_id))
+    ids = {e.quest_id for _, e in escorts}
+    lower = [q for q in state.quests if not q.complete and q.quest_id not in ids
+             and q.quest_id not in deferred and 0 < (q.level or 0) < level]
+    return None if lower else escort
 
 
 def behind(npc, player, distance=FOLLOW_BEHIND):
@@ -158,8 +169,7 @@ def accept(escort, *, profile, cap, driver, nav, db, pid, log, visit, take):
         if profile is not None:
             profile = replace(profile, steps=profile.steps + (pickup,))
     log(f'Escort {escort.title!r}: walking to {escort.npc_name} to accept and start the escort')
-    visit(npc_name=escort.npc_name, npc_id=escort.npc_entry, pid=pid, capture=cap, driver=driver,
-          nav=nav, spawns=db, radius=ESCORT_REACH, destination_hint=None, log=log)
+    visit(escort, profile=profile)
     taken = take(npc_name=escort.npc_name, npc_id=escort.npc_entry, capture=cap, driver=driver,
                  max_quests=1, profile=profile, allowed_quest_ids=frozenset({escort.quest_id}), log=log)
     if escort.quest_id not in tuple(taken or ()) and journal_quest(cap(), escort.quest_id) is None:

@@ -40,14 +40,17 @@ def quest(complete=False, failed=False, level=11):
     return NS(quest_id=435, level=level, complete=complete, failed=failed, title='Escorting Erland')
 
 
-def test_pending_needs_the_journal_entry_and_the_giver_in_reach():
+def test_pending_goes_anywhere_in_lowest_level_order():
     catalog = NS(records={435: ET.fromstring(ERLAND_XML)})
-    near = NS(position=Vec3(1300, 1200, 52))
     far = NS(position=Vec3(500, 1600, 120))
-    assert E.pending_escort(state([quest()]), near, catalog, {}, routes=ROUTES).quest_id == 435
-    assert E.pending_escort(state([quest()]), far, catalog, {}, routes=ROUTES) is None
-    assert E.pending_escort(state([quest(complete=True)]), near, catalog, {}, routes=ROUTES) is None
-    assert E.pending_escort(state([quest()]), near, catalog, {('me', 435): 2}, routes=ROUTES) is None
+    other = lambda level, qid=99: NS(quest_id=qid, level=level, complete=False, failed=False, title='x')
+    assert E.pending_escort(state([quest()]), far, catalog, {}, routes=ROUTES).quest_id == 435
+    assert E.pending_escort(state([quest(), other(21)]), far, catalog, {}, routes=ROUTES).quest_id == 435
+    assert E.pending_escort(state([quest(), other(8)]), far, catalog, {}, routes=ROUTES) is None
+    assert E.pending_escort(state([quest(), other(8)]), far, catalog, {}, routes=ROUTES,
+                            deferred={99: 1.}).quest_id == 435  # a blocked lower quest does not hold it
+    assert E.pending_escort(state([quest(complete=True)]), far, catalog, {}, routes=ROUTES) is None
+    assert E.pending_escort(state([quest()]), far, catalog, {('me', 435): 2}, routes=ROUTES) is None
 
 
 class Clock:
@@ -124,7 +127,7 @@ def test_an_escort_in_the_journal_is_abandoned_then_accepted_again():
 
     E.run_escort(erland(), args=args, profile=Profile(), cap=lambda: state(journal),
                  driver=driver, nav=None, db=None, pid=1, log=logs.append,
-                 visit=lambda **kw: visits.append(kw['npc_id']), take=take,
+                 visit=lambda escort, profile=None: visits.append(escort.npc_entry), take=take,
                  follow_kwargs=dict(position=lambda s: NS(position=Vec3(1400, 1083, 52)),
                                     census=lambda s, w: [], enemies=None, walk=lambda s, w, p: journal.__setitem__(0, quest(complete=True)),
                                     engage=None, defend=None),
