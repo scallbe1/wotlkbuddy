@@ -64,14 +64,20 @@ def flightmaster_check(master,owner,driver):
     return verified
 
 
-def open_taxi_map(state,master,*,capture,driver,owner,sleep=real_sleep):
-    """Open the exact NPC's taxi map; the complete live view, or None."""
+def open_taxi_map(state,master,*,capture,driver,owner,sleep=real_sleep,log=lambda _:None):
+    """Open the exact NPC's taxi map; the complete live view, or None.
+
+    Live 20261212-145837: the first talk to Timothy Cunningham (the click
+    that discovers a new flight path) opened no verifiable map in 6s. Talk
+    once more if nothing opened, and say what was on screen if it still fails.
+    """
     verified=flightmaster_check(master,owner,driver)
     verified(state)
     if not state.taxi.visible:
         driver.interact()
     selected=False
-    for _ in range(24):
+    talked_again=False
+    for attempt in range(40):
         sleep(.25)
         state=verified(capture())
         if state.taxi.complete:
@@ -82,6 +88,16 @@ def open_taxi_map(state,master,*,capture,driver,owner,sleep=real_sleep):
             if len(matches)==1 and 1<=matches[0].index<=32:
                 driver.chat(f'/run SelectGossipOption({matches[0].index})')
                 selected=True
+        nothing_open=not state.taxi.visible and (state.dialog is None or state.dialog.kind=='none')
+        if attempt==12 and nothing_open and not talked_again:
+            log(f'{master.name}: nothing opened after the first talk (a new flight path is '
+                'discovered on that click); talking again')
+            driver.interact()
+            talked_again=True
+    gossip=[(o.index,o.kind) for o in getattr(state,'gossip_services',())]
+    log(f'{master.name}: taxi map not verified; on screen: taxi visible={state.taxi.visible}, '
+        f'complete={state.taxi.complete}, dialog={getattr(state.dialog,"kind",None)}, '
+        f'gossip options={gossip}')
     return None
 
 
@@ -112,7 +128,7 @@ def observe_flightmaster(state,candidate,network,*,capture,driver,owner,log,slee
     if team is None:
         raise LiveControlError('Character faction unknown; flight nodes cannot be verified')
     try:
-        opened=open_taxi_map(state,master,capture=capture,driver=driver,owner=owner,sleep=sleep)
+        opened=open_taxi_map(state,master,capture=capture,driver=driver,owner=owner,sleep=sleep,log=log)
         if opened is not None:
             known=observed_nodes(network,opened.taxi,map_id=candidate.node.map_id,
                 team=team,source_id=candidate.node.node_id)
