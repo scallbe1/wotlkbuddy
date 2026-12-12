@@ -157,6 +157,9 @@ class SessionInventory:
                 self.report['vendor']={'status':'bag space verified',
                                        'free_slots':cap().resources.free_bag_slots}
         self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
+        from wotlkbuddy.questing.goal_commitment import errand_waits
+        if errand_waits(args,cap(),'Repairs and potion restock',log):
+            return
         from wotlkbuddy.questing.repair import maintain_equipment
         result=maintain_equipment(
             profile=quest_profile, profiles_root=profiles_root, location=location,

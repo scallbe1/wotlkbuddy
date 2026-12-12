@@ -46,6 +46,7 @@ class QuestSession:
     quest_deferrals: dict = field(default_factory=dict)
     delivery_deferrals: dict = field(default_factory=dict)
     delivery_resume: dict = field(default_factory=dict)
+    goal_memory: dict = field(default_factory=dict)
     death_hazards: DeathHazards = field(default_factory=DeathHazards)
     identity: dict = field(default_factory=dict)
 
@@ -73,6 +74,8 @@ class QuestSession:
         child._quest_deferrals = self.quest_deferrals
         child._delivery_deferrals = self.delivery_deferrals
         child._delivery_resume = self.delivery_resume
+        child._goal_memory = self.goal_memory
+        child._goal_memory = self.goal_memory
         owner = {'objectives': Activity.OBJECTIVES, 'quests': Activity.OFFERS,
                  'train': Activity.TRAINING}[mode]
         try:

@@ -388,6 +388,8 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                 state, current = location()
                 quest = choose_ready_turnin(args,quest_profile,state,current,log=log)
                 if quest is not None:
+                    from wotlkbuddy.questing.goal_commitment import remember_goal
+                    remember_goal(args,state,quest.quest_id,'hand-in',log)
                     hud.set(goal=f'Turn in ready quest: {quest.title}',
                             action='Checking reward bag space')
                     ensure_reward_bag_space()
