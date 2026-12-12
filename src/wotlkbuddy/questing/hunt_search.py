@@ -20,7 +20,7 @@ class SpawnSearch:
 def search_spawn_candidates(*, spawns, world, spec, allowed_sources, expected,
                             refresh_rounds, unhittable_positions, failed_navigation,
                             reference_search_points, collect_items, nearest_objective_spawns,
-                            distant_objective_spawns, log) -> SpawnSearch:
+                            distant_objective_spawns, log, patrols=()) -> SpawnSearch:
     """Search exact local source IDs first, then distant profile/reference camps."""
     nearby = []
     # Exact authorized source IDs, on the current map, are enough for a
@@ -106,8 +106,30 @@ def search_spawn_candidates(*, spawns, world, spec, allowed_sources, expected,
     # Patrol refreshes may reset visits, but not proven terrain failures.
     nearby = [p for p in nearby
               if (round(p.x), round(p.y), round(p.z)) not in failed_navigation]
+    nearby=outside_patrols(nearby,patrols,log)
     nearby=rank_spawn_density(nearby,spawns,world,reference_only=reference_only,log=log)
     return SpawnSearch(nearby, reference_only, remote_camp)
+
+
+def outside_patrols(candidates, patrols, log=lambda _:None):
+    """Drop camp sites inside a known elite patrol's exclusion.
+
+    Every route into such a site is refused by the patrol gate, so choosing it
+    ends in 'no verified bypass of realm elite patrol'. Live: the Skittering
+    Blood camp was planned at (1192,1875), 34y from the Son of Arugal's loop,
+    while dozens of spiders sit 60-200y clear of it. Keep them all if every
+    site is inside, so the normal refusal still explains itself.
+    """
+    if not patrols or not candidates:
+        return candidates
+    from math import hypot
+    from wotlkbuddy.questing.elite_avoidance import PATROL_CLEARANCE
+    clear = [c for c in candidates if min(
+        hypot(c.position.x-p.x, c.position.y-p.y) for p in patrols) >= PATROL_CLEARANCE]
+    if clear and len(clear) < len(candidates):
+        log(f'Camp planning: {len(candidates)-len(clear)} of {len(candidates)} sites are inside '
+            'a known elite patrol; choosing among the rest')
+    return clear or candidates
 
 
 def next_unvisited_spawn(candidates, recently_visited):

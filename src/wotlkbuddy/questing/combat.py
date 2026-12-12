@@ -338,13 +338,15 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
         # No eligible target ready. Search locations are not live target proof.
         routes.force_spawn_search=False
         _pid, world = world_position(s)
+        from wotlkbuddy.questing.elite_avoidance import static_patrols
         search = search_spawn_candidates(
             spawns=spawns, world=world, spec=spec, allowed_sources=allowed_sources,
             expected=expected, refresh_rounds=routes.refresh_rounds,
             unhittable_positions=unhittable_positions, failed_navigation=routes.failed_navigation,
             reference_search_points=reference_search_points, collect_items=collect_items,
             nearest_objective_spawns=nearest_objective_spawns,
-            distant_objective_spawns=distant_objective_spawns, log=log)
+            distant_objective_spawns=distant_objective_spawns, log=log,
+            patrols=static_patrols(driver, world.map_id))
         nearby, reference_only, remote_camp = (
             search.candidates, search.reference_only, search.remote_camp)
         goal = select_spawn_goal(
