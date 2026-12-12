@@ -128,7 +128,7 @@ def locality_band(distance):
 
 
 def quest_ranker(profile,state,current):
-    """Current objective proximity first; within a band prefer easier quests."""
+    """Lowest quest level first; within a level, nearer work first."""
     if not hasattr(state,'quests'):
         return None
     keys={q.quest_id:(q.level if isinstance(getattr(q,'level',None),int)
@@ -137,9 +137,12 @@ def quest_ranker(profile,state,current):
         distance=objective_travel_distance(profile,state,current,candidate)
         level,progress=keys.get(candidate.quest_id,(inf,0.))
         band=locality_band(distance)
-        # Once leaving the nearby area, avoid selecting a much longer trip
-        # merely because its quest level or journal progress is lower/higher.
-        return (band,distance if band>=2 else 0.,level,progress,distance,candidate.profile_step)
+        # Within this zone, lowest quest level first (operator policy): it
+        # clears the journal and is the easiest XP; travel breaks ties.
+        if band<=2:  # this zone, within 1500y
+            return (0,level,band,distance if band>=2 else 0.,progress,distance,candidate.profile_step)
+        # Another zone or unknown: never chosen for a lower level alone.
+        return (band-2,band,distance,level,progress,distance,candidate.profile_step)
     return rank
 
 
@@ -147,7 +150,9 @@ def describe_priority(profile,state,current,selected):
     rank=quest_ranker(profile,state,current)
     if rank is None:
         return f'Quest priority: {selected.title}'
-    band,_,level,progress,distance,step=rank(selected)
+    key=rank(selected)
+    level,progress,distance,step=(key[1] if key[0]==0 else key[3]),key[4],key[5],key[6]
+    band=locality_band(distance)
     locality=('nearby work','local work','regional work','distant / cross-zone work',
               'objective location unknown')[band]
     return (f'Quest priority: {selected.title!r} ({selected.quest_id}); '
@@ -273,19 +278,20 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
         expires=deferred.get(candidate.quest_id)
         base=rank(candidate)
         distance=base[-2]
+        group=base[0]
         if expires is None:
-            return (base[0],False,0.,*base[1:])
+            return (group,False,0.,*base)
         remaining=max(0.,expires-stamp)
-        # Only short ordinary obstructions may compete with distant work.
+        # Only short ordinary obstructions may compete with other work.
         record=memory.get((state.player.guid,candidate.quest_id),())
         short=ordinary_objective_deferral(record)
-        # Stay in the current camp if there is no other ready nearby objective.
+        # Stay in the current camp if there is no other ready objective.
         # A temporary obstruction must never turn a 30y task into a 2km trip.
         if short and distance<=250:
-            return (base[0],True,expires,*base[1:])
+            return (group,True,expires,*base)
         if short and distance<=800:
-            return (locality_band(distance+7.*min(120.,remaining)),True,expires,*base[1:])
-        return (5,True,expires,*base[1:])
+            return (group+(locality_band(distance+7.*min(120.,remaining))>2),True,expires,*base)
+        return (5,True,expires,*base)
     return ranked
 
 

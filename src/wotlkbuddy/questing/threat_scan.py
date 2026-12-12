@@ -360,7 +360,7 @@ def weaker_corridor(state,enemies,unknown,pack_positions,driver=None,*,origin=No
     # Without a measured origin there is no evidence to exclude any unit.
     return (not unknown and (origin is not None or len(pack)==len(enemies))
             and not any(is_caster(e) for e in pack)
-            and (len(pack)<3 or heal_reserve(state))
+            and (len([m for m in pack if not gray_to(state.player,m)])<2 or heal_reserve(state))
             and manageable_corridor_budget(state.player,state.resources,pack,approach=True))
 
 
@@ -369,6 +369,11 @@ def rest_can_help(state):
     player,res=state.player,getattr(state,'resources',None)
     return not (res is not None and player.health>=.95*max(1,player.max_health)
                 and res.mana>=.85*max(1,res.max_mana))
+
+
+def gray_to(player,mob):
+    from wotlkbuddy.questing.encounter import gray_to as gray
+    return gray(player,mob)
 
 
 def heal_reserve(state):

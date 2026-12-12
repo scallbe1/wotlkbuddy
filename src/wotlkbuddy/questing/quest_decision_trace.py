@@ -21,11 +21,13 @@ class QuestDecisionTrace:
             labels.append('geographic death backoff')
         if self.local_batch:
             labels.append('eligible local objective before remote reward')
-        base = ['locality band', 'regional travel distance', 'quest level',
+        base = ['this zone (within 1500y) first',
+                'quest level, lowest first (other zones: locality band)',
+                'locality band (other zones: travel distance)',
+                'regional travel distance (other zones: quest level)',
                 'journal progress (more is better)', 'objective distance', 'XML order']
-        if len(key) - len(labels) == 8:
-            base[0:1] = ['effective locality/deferral band', 'temporary deferral',
-                         'deferral expiry']
+        if len(key) - len(labels) == len(base)+3:
+            base[0:0] = ['deferral group', 'temporary deferral', 'deferral expiry']
         return labels + base
 
     def emit(self, profile, state, current, selected, log):
