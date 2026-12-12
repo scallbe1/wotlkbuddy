@@ -96,10 +96,10 @@ def test_a_node_without_one_clear_master_waits_instead_of_retrying_every_cycle(m
 
 def test_a_refused_visit_is_retried_but_a_death_leaves_no_stamp(monkeypatch):
     args, state, known, learned, _, kwargs = sweep_world(monkeypatch,
-        (node(10, 440.),), [spawn(455.)], learn=lambda candidate, net, **kw: False)
+        (node(10, 440.),), [spawn(455.)], learn=lambda candidate, net, **kw: None)
     flightpath_discovery.discover_zone_flightpath(args, **kwargs)
     memo = args._hunt_memory['owner']['flight_discovery']
-    assert memo['zone_retry'][10] > 0
+    assert 0 < memo['zone_retry'][10] < float('inf')
 
     memo['zone_retry'].clear()
 
@@ -191,3 +191,24 @@ def sweep_state():
               resources=NS(mana=100, max_mana=100, race_token='Scourge'),
               player=NS(guid='owner', health=300, max_health=300, dead=False,
                         in_combat=False, zone_name='Silverpine Forest'))
+
+
+def test_a_talked_but_unverified_node_is_not_walked_back_to_this_run(monkeypatch):
+    """Live 20261212-145837: Tras talked to Timothy Cunningham (which teaches
+    the node), the map check failed, and 11 minutes later the sweep walked
+    1080y back to him."""
+    args, state, known, learned, _, kwargs = sweep_world(monkeypatch,
+        (node(10, 440.),), [spawn(455.)], learn=lambda candidate, net, **kw: False)
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    memo = args._hunt_memory['owner']['flight_discovery']
+    assert memo['zone_retry'][10] == float('inf')
+
+
+def test_completed_quests_are_handed_in_before_the_sweep(monkeypatch):
+    """Live 20261212-145837: 32y from Gunther Arcanus with Return the Book done,
+    the sweep walked him 1080y away to a flight master."""
+    args, state, known, learned, _, kwargs = sweep_world(monkeypatch,
+        (node(10, 440.),), [spawn(455.)])
+    state.quests = (NS(quest_id=366, complete=True),)
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert learned == []
