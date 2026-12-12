@@ -51,6 +51,11 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
         blast=next((a for a in sorted(observed,key=lambda a:a.spell_id,reverse=True)
                     if a.name=='Fire Blast' and a.available and a.in_range is True),None)
         limit,note=fire_blast_limit(snapshot,blast.spell_id) if blast else (None,'')
+        weave=fire_blast_now(blast,ctx,target.health,snapshot)
+        if weave is not None:
+            if log is not None:
+                log(weave)
+            return blast
         finish=finishing_action(observed,ctx,target.health,blast_limit=limit)
         if finish is not None:
             if finish.name=='Fire Blast' and log is not None:
@@ -109,6 +114,39 @@ def fire_blast_limit(snapshot,spell_id):
     if base is None:
         return None,'unknown rank; no observed sample'
     return base[0],'rank minimum damage; no matching observed sample'
+
+
+# Fire Blast is instant: whenever it is ready and mana is not short, it is
+# more damage per second than another cast (the operator: "chain-cast Fire
+# Blast"). Live 20261212-215726: with Fire Blast kept only for a sure kill,
+# a target at 72-81 HP got a whole extra Frostbolt, and Fire Blast was cast
+# once per fight at most. Below this share of mana it is kept for the kill.
+FIRE_BLAST_WEAVE_MANA=.40
+
+
+def fire_blast_likely(snapshot,spell_id):
+    """Health a normal Fire Blast hit usually removes: the highest observed hit."""
+    row=next((r for r in getattr(snapshot,'fire_blast_samples',())
+              if r[0]==spell_id and r[1]==snapshot.player.level),None)
+    if row and row[3]>=3:
+        return row[5]
+    base=FIRE_BLAST_BASE.get(spell_id)
+    bonus=row[2] if row else 0
+    return base[1]+int(FIRE_BLAST_COEFFICIENT*max(0,bonus)) if base else None
+
+
+def fire_blast_now(blast,ctx,health,snapshot):
+    """Why to cast Fire Blast right now, or None."""
+    if (blast is None or blast.mana_cost>ctx.mana or ctx.is_casting or not ctx.player_alive
+            or not ctx.target_alive or not ctx.target_is_hostile or health<=0):
+        return None
+    likely=fire_blast_likely(snapshot,blast.spell_id)
+    if likely is not None and health<=likely:
+        return f'Fire Blast to finish: target HP {health}, a normal hit does up to {likely}'
+    # Open with a real cast; weave the instant in once the fight is on.
+    if ctx.mana_fraction>=FIRE_BLAST_WEAVE_MANA and ctx.target_health_fraction<1:
+        return f'Fire Blast is ready: instant damage between casts (target HP {health})'
+    return None
 
 
 def finishing_action(abilities,ctx,health,*,blast_limit=None):
