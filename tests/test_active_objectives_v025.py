@@ -25,7 +25,7 @@ def profile(*, conditions=()):
         'Test source profile', 'horde.xml',
         (quest_spec(376, 'The Damned', 'CollectItem', 2858),
          quest_spec(3901, 'Rattling the Rattlecages', 'KillMob', 1890),
-         quest_spec(5001, 'Later kill quest', 'KillMob', 2601)),
+         quest_spec(5003, 'Later kill quest', 'KillMob', 2601)),
         (), (
             OrderStep('pickup', quest_id=376, name='The Damned', entry=1661),
             OrderStep('objective', quest_id=376, name='The Damned',
@@ -34,7 +34,7 @@ def profile(*, conditions=()):
                       name='Rattling the Rattlecages',
                       entry=1890, objective_type='KillMob',
                       count=8, conditions=conditions),
-            OrderStep('objective', quest_id=5001, name='Later kill quest',
+            OrderStep('objective', quest_id=5003, name='Later kill quest',
                       entry=2601, objective_type='KillMob', count=8),
         ), 0.2, 2, ())
 
@@ -59,15 +59,15 @@ class ActiveQuestSelectionTests(unittest.TestCase):
     def test_server_completed_and_fully_journal_complete_excluded(self):
         state = snap(quests=(
             active(3901, 'Rattling the Rattlecages'),
-            active(5001, 'Later kill quest')),
+            active(5003, 'Later kill quest')),
             quest_completions=((3901, True),))
         chosen = next_active_kill_quest(profile(), state, map_id=0)
-        self.assertEqual(chosen.quest_id, 5001)
+        self.assertEqual(chosen.quest_id, 5003)
         finished = replace(
             state, quests=(replace(state.quests[0], complete=True),
                            state.quests[1]))
         self.assertEqual(next_active_kill_quest(profile(), finished,
-                                                map_id=0).quest_id, 5001)
+                                                map_id=0).quest_id, 5003)
 
     def test_bad_journal_objective_never_authorizes_kill(self):
         for journal_kind in ('item', 'object', 'unknown'):

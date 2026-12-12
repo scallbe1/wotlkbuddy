@@ -52,8 +52,8 @@ class RealmQuestCatalog(QuestCatalog):
         return quest_id in self.givers.get((kind,entry),())
 
 
-# QuestInfo.dbc: 62 Raid, 81 Dungeon, 85 Heroic, 88 Raid (10), 89 Raid (25).
-GROUP_CONTENT_INFO=frozenset((62,81,85,88,89))
+# QuestInfo.dbc: 1 Group, 62 Raid, 81 Dungeon, 85 Heroic, 88 Raid (10), 89 Raid (25).
+GROUP_CONTENT_INFO=frozenset((1,62,81,85,88,89))
 
 
 def other_requirements_ready(node,state,active,done):
@@ -65,7 +65,7 @@ def other_requirements_ready(node,state,active,done):
     # state, do not send the leveling planner to holiday quests.
     if int(req.get('QuestSortID',0)) in (-22,-364,-365,-366,-368,-369,-370,-374,-375,-376):
         return False
-    # Dungeon, raid and heroic quests are never taken: a solo character cannot
+    # Group, dungeon, raid and heroic quests are never taken: a solo character cannot
     # do them (the user's rule). Arugal Must Die and Deathstalkers in Shadowfang
     # used to be skipped only by accident ('objective plan not verified').
     if int(req.get('QuestInfoID',0)) in GROUP_CONTENT_INFO:

@@ -16,7 +16,9 @@ from wotlkbuddy.live.control import LiveControlError
 
 def select_objective(args, quest_profile, state, current, *, rank_override=None, decision_log=None):
     """Rank every eligible objective by observed quest level, progress and proximity."""
+    from wotlkbuddy.questing.group_quests import solo_profile
     from wotlkbuddy.questing.quest_priority import quest_ranker, rank_with_deferrals
+    quest_profile=solo_profile(quest_profile)
     rank=rank_override or rank_with_deferrals(quest_ranker(quest_profile,state,current),state,
                              getattr(args,'_quest_deferrals',None))
     from wotlkbuddy.questing.death_hazards import objective_risky
