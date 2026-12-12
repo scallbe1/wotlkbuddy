@@ -100,3 +100,24 @@ def test_gameobject_receiver_is_not_scheduled_as_same_numbered_npc(monkeypatch):
     explicit=replace(profile,steps=(replace(step,giver_type='object'),))
     assert not realm_profile.classify_profile_receivers(
         explicit,NS(),active_ids=set()).steps[0].supported
+
+
+def test_dungeon_and_raid_quests_are_never_offered(monkeypatch):
+    """User rule: no quest that needs a dungeon. Arugal Must Die (QuestInfoID
+    81) was skipped only by accident before."""
+    def quest(info):
+        return ET.fromstring(
+            '<Quest id="99" title="Arugal Must Die" minLevel="1" level="2" maxLevel="0" raceMask="0" '
+            'classMask="0" questType="2" disabled="false"><Requirements PrevQuestID="0" ExclusiveGroup="0" '
+            f'NextQuestID="0" QuestInfoID="{info}"/><LogDescription>Speak to Receiver.</LogDescription>'
+            '<Giver kind="creature" entry="10" name="Giver"/><Receiver kind="creature" entry="11" name="Receiver"/>'
+            '<Objectives><Objective type="no_numeric_objective"/></Objectives></Quest>')
+    profile=QuestingProfile('zone','test.xml',(),(),(),.2,2,())
+    state=NS(truncated=False,player=NS(level=2),resources=NS(race_token='Scourge',class_token='MAGE'),quests=(),quest_completions=())
+    world=NS(map_id=0,position=Vec3(0,0,0))
+    db=NS(find=lambda entry,map_id,limit:(NS(position=Vec3(entry,0,0)),))
+    for info in (81,62,85):
+        monkeypatch.setattr(realm_profile,'metadata_for',lambda db,c=RealmQuestCatalog({99:quest(info)},'test'):c)
+        assert realm_profile.augment_profile(profile,state,world,db)==profile
+    monkeypatch.setattr(realm_profile,'metadata_for',lambda db:RealmQuestCatalog({99:quest(0)},'test'))
+    assert realm_profile.augment_profile(profile,state,world,db)!=profile
