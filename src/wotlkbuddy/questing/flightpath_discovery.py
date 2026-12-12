@@ -212,7 +212,7 @@ def learn_flightmaster(candidate,network,*,cap,driver,nav,db,pid,owner,known,sto
                 driver.emergency_stop_requested() or not driver.wow_is_foreground()):
             raise
         log(f'Flight visit deferred: {exc}')
-        return False
+        return None
     nodes,observation=observe_flightmaster(arrived,candidate,network,capture=cap,
         driver=driver,owner=owner,log=log)
     known.update(nodes)
@@ -288,6 +288,13 @@ def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
         map_id=where.map_id)
     if not pending:
         return
+    ready=[q for q in getattr(state,'quests',()) if q.complete]
+    if ready:
+        # Live 20261212-145837: 32y from Gunther Arcanus with Return the Book
+        # complete, the sweep walked him 1080y back to The Bulwark instead.
+        # Quest XP first; the sweep waits until the hand-ins are done.
+        log(f'Flight sweep waits: {len(ready)} completed quest(s) to hand in first')
+        return
     retries=memo.setdefault('zone_retry',{})
     now=monotonic()
     for node in sorted(pending,key=lambda n:n.position.distance_to(where.position)):
@@ -305,7 +312,14 @@ def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
             pid=pid,owner=state.player.guid,known=known,store=store,realm=realm,log=log,
             budget=trip_budget(candidate.approach_yards),
             far=candidate.approach_yards>LOCAL_YARDS)
-        if not learned:
+        if learned is False:
+            # He reached and talked to the flight master, which teaches the
+            # node in game; only the map check failed. Do not walk back this
+            # run: the next flight master he opens confirms it.
+            retries[node.node_id]=float('inf')
+            log(f'Flight sweep: {node.name} was learned when he talked to '
+                f'{candidate.master.name}; it will be confirmed at the next flight master')
+        elif learned is None:
             # A refused visit retries later. Dying on the road raises past here
             # and leaves no stamp, so the next safe pass tries again.
             retries[node.node_id]=monotonic()+ZONE_RETRY_SECONDS
