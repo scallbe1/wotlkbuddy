@@ -24,6 +24,14 @@ def test_helpers_are_counted_near_the_target_not_chained_mob_to_mob():
                  for i,(x,y) in enumerate(((1283.1,1279.4),(1272.4,1277.5),(1282.7,1268.6),(1277.0,1264.2))))
     plan=assess_encounter(p,r,Vec3(1310.0,1290.0,53.0),ivar,(ivar,*slaves),(1971,))  # 32.7 y out, as logged
     assert {e.guid for e in plan.enemies}=={'ivar','s0','s1'}
+    # Live 20261212-035834: from the south door, a gray slave 14 y from the
+    # mage made it 'four linked enemies'. Gray mobs do not attack on sight.
+    plan=assess_encounter(p,r,Vec3(1262.67,1263.35,52.55),ivar,(ivar,*slaves),(1971,))
+    assert {e.guid for e in plan.enemies}=={'ivar','s0','s1'}
+    # A mob that is not gray still counts when the mage walks right past it.
+    green=Enemy('g',1866,'Ravenclaw Slave',Vec3(1277.0,1264.2,52.8),13,'normal',247)
+    plan=assess_encounter(p,r,Vec3(1262.67,1263.35,52.55),ivar,(ivar,*slaves[:2],green),(1971,))
+    assert 'g' in {e.guid for e in plan.enemies}
 
 def test_three_substantially_weaker_quest_enemies_allowed_at_full_resources():
     p=SimpleNamespace(level=9,health=150,max_health=150)
