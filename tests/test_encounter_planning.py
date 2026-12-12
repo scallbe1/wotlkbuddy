@@ -8,9 +8,22 @@ def mob(g,x,level=5,kind='normal',entry=1506):
 def test_linked_named_nonobjective_enemy_changes_pull_decision():
     p=SimpleNamespace(level=6,health=100,max_health=100)
     r=SimpleNamespace(mana=100,max_mana=100)
-    a,b,c=mob('a',20),mob('b',29),mob('named',39,kind='rare',entry=1667)
+    # A gold elite standing beside the target joins the pull and changes it.
+    a,b,c=mob('a',20),mob('b',29),mob('named',30,kind='elite',entry=1667)
     plan=assess_encounter(p,r,Vec3(0,0,0),a,(a,b,c),(1506,))
     assert not plan.allowed and len(plan.enemies)==3
+
+
+def test_helpers_are_counted_near_the_target_not_chained_mob_to_mob():
+    # Live: Ivar the Foul with two Ravenclaw Slaves beside him became 'five
+    # linked enemies' by hopping slave to slave 18-22 y out.
+    p=SimpleNamespace(level=18,health=362,max_health=362)
+    r=SimpleNamespace(mana=966,max_mana=966)
+    ivar=Enemy('ivar',1971,'Ivar the Foul',Vec3(1277.4,1286.3,53.0),13,'normal',273)
+    slaves=tuple(Enemy(f's{i}',1866,'Ravenclaw Slave',Vec3(x,y,52.8),12,'normal',247)
+                 for i,(x,y) in enumerate(((1283.1,1279.4),(1272.4,1277.5),(1282.7,1268.6),(1277.0,1264.2))))
+    plan=assess_encounter(p,r,Vec3(1310.0,1290.0,53.0),ivar,(ivar,*slaves),(1971,))  # 32.7 y out, as logged
+    assert {e.guid for e in plan.enemies}=={'ivar','s0','s1'}
 
 def test_three_substantially_weaker_quest_enemies_allowed_at_full_resources():
     p=SimpleNamespace(level=9,health=150,max_health=150)
