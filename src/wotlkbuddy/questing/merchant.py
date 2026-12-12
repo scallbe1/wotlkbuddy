@@ -478,6 +478,29 @@ def free_bag_space(*,driver,**kwargs):
         driver.vendor_trip_active=False
 
 
+def static_merchants(options,spawns,map_id,log):
+    """An optional sale is not worth waiting for a vendor walking his rounds.
+
+    Live: after a turn-in in Undercity the bot waited about a minute at Morley
+    Bates' patrol crossing to sell junk, with a new quest waiting at the NPC it
+    had just left.
+    """
+    lookup=getattr(spawns,'patrol',None)
+    if not callable(lookup):
+        return options
+    kept=[]
+    for target in options:
+        try:
+            moving=bool(lookup(target.entry,map_id,target.position))
+        except (OSError,ValueError):
+            moving=False
+        if moving:
+            log(f'Opportunistic sale: skipping {target.name}, who walks a patrol route')
+        else:
+            kept.append(target)
+    return type(options)(kept) if isinstance(options,tuple) else kept
+
+
 def _free_bag_space(
     *, profile: QuestingProfile, profiles_root: str, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav, spawns,
@@ -506,6 +529,8 @@ def _free_bag_space(
     def position(state):
         return verified_live_position(state,pid=pid)
     options=catalog(world.position,world.map_id)
+    if local_only:
+        options=static_merchants(options,spawns,world.map_id,log)
     if not local_only and vendor_hearth(state=initial,where=world,options=options,catalog=catalog,
             spawns=spawns,driver=driver,capture=capture,world_position=position,log=log):
         initial=capture()
