@@ -52,3 +52,17 @@ def test_out_of_spells_with_a_wand_shoots_instead_of_swinging_the_staff():
     defend_against_aggro(initial=armed(1), capture=lambda: next(samples), driver=driver,
                          sleep=lambda _: None)
     driver.chat.assert_called_once_with('/cast Shoot')
+
+
+def test_real_keyboard_allowlist_accepts_wand_commands():
+    # Live 20261212-212708: the wand was found, then the real chat allowlist
+    # refused '/run EquipItemByName(...,18)' and stopped the run.
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
+    driver = KeyboardQuestInput.__new__(KeyboardQuestInput)
+    typed = []
+    driver._tap = lambda *a, **k: typed.append(a)
+    for command in ('/run EquipItemByName(5207,18)', '/cast Shoot',
+                    '/wbtequip 0 2 5207 18', '/wbtequipconfirm 1 5207 18'):
+        typed.clear()
+        driver.chat(command)
+        assert typed, command
