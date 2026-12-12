@@ -142,6 +142,28 @@ def resume_ready_delivery(args,profile,state,*,log):
     return quest
 
 
+def paused_quest_holds(args,state,profile,ready,current,log):
+    """A quest paused for a few minutes is not dropped for a far hand-in.
+
+    Live 20261212-215726: an elite patrol paused A Recipe For Death for three
+    minutes, and Tras set off on the 2,900-yard trip to hand in Journey to
+    Hillsbrad Foothills instead. Hand-ins more than 800 yards away now wait
+    while another journal quest is only paused; he resumes the paused quest.
+    """
+    from wotlkbuddy.questing.quest_priority import active_deferrals,paused_goal_level,locality_band
+    memory=getattr(args,'_quest_deferrals',None)
+    deferred=active_deferrals(state,memory)
+    if not deferred or paused_goal_level(state,memory,deferred) is None:
+        return False
+    distance=receiver_distance(profile,ready.quest_id,current.position)
+    if locality_band(distance)<2:
+        return False
+    paused=next((q.title for q in state.quests if q.quest_id in deferred),'the paused quest')
+    log(f'Not leaving for {ready.title!r} ({distance:.0f} yards away) while {paused!r} '
+        'is only paused; going back to it when the pause ends')
+    return True
+
+
 def choose_ready_turnin(args,profile,state,current,*,log):
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
@@ -165,6 +187,8 @@ def choose_ready_turnin(args,profile,state,current,*,log):
                 f'local quest {candidate.title!r}, nearest possible objective '
                 f'{objective_distance(profile,candidate,current,state):.1f}y away')
             return None
+    if ready is not None and paused_quest_holds(args,state,profile,ready,current,log):
+        return None
     if ready is not None:
         distance=receiver_distance(profile,ready.quest_id,current.position)
         log(f'Quest decision: completed quest {ready.title!r} ({ready.quest_id}); '
