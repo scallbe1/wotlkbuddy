@@ -272,8 +272,23 @@ def creature_relation(mob: NearbyCreature, *, race_token: str = '') -> str:
     return 'unknown'
 
 
+def reputation_neutral(mob: NearbyCreature, *, race_token: str = '') -> bool:
+    """A reputation faction with no hostile template relation.
+
+    Live 20261212-042019: the elite Argent Defenders guarding The Bulwark
+    read as 'unknown' (Argent Dawn keeps a reputation), so their posts became
+    elite patrol exclusions and Tras could not reach the flight master 39y away.
+    """
+    from wotlkbuddy.live.faction_catalog import realm_factions
+    catalog = realm_factions()
+    return catalog is not None and catalog.reputation_only(
+        getattr(mob, 'faction', None), getattr(mob, 'player_faction', None), race_token)
+
+
 def passive_creature(mob: NearbyCreature, *, race_token: str = '') -> bool:
-    return creature_relation(mob, race_token=race_token) in ('neutral', 'friendly')
+    relation = creature_relation(mob, race_token=race_token)
+    return relation in ('neutral', 'friendly') or (
+        relation == 'unknown' and reputation_neutral(mob, race_token=race_token))
 
 
 def observed_race_token(snapshot: ClientTelemetry) -> str:
