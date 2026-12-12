@@ -1,0 +1,115 @@
+"""How many fights a route will start, from AzerothCore spawns and templates.
+
+creature_threats.tsv (tools/extract_creature_threats.py) lists every
+attackable open-world creature: its level range, faction template, rank and
+detection range, and every spawn position. A route walks into a fight with a
+creature when it passes inside that creature's aggro range for the player's
+level (patrol_model.aggro_radius). Creatures that are not hostile to this
+character (realm faction catalog) or are gray to him do not count.
+
+Static spawns can be dead or moved; this is a cost estimate for choosing
+between routes, never a safety check. Live scans still decide what to fight.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+from importlib import resources
+from math import hypot
+
+from wotlkbuddy.navigation.patrol_model import aggro_radius
+
+CELL = 64.0
+FIGHT_SECONDS = 12.0        # a normal fight plus looting, as a travel-time cost
+GOLD_RANKS = {1, 3}         # elites are the patrol planner's business
+
+
+@dataclass(frozen=True)
+class Template:
+    entry: int
+    minlevel: int
+    maxlevel: int
+    faction: int
+    rank: int
+    detection: float
+
+
+@lru_cache(maxsize=1)
+def load_crowd():
+    """(templates by entry, {(map, cx, cy): [(entry, x, y, z), ...]})."""
+    text = resources.files('wotlkbuddy.navigation').joinpath('creature_threats.tsv').read_text('utf-8')
+    templates, grid = {}, {}
+    for line in text.splitlines():
+        if not line or line[0] == '#':
+            continue
+        c = line.split('\t')
+        if c[0] == 'T':
+            templates[int(c[1])] = Template(int(c[1]), int(c[2]), int(c[3]), int(c[4]),
+                                            int(c[5]), float(c[6]))
+        elif c[0] == 'S':
+            x, y = float(c[3]), float(c[4])
+            grid.setdefault((int(c[2]), int(x//CELL), int(y//CELL)), []).append(
+                (int(c[1]), x, y, float(c[5])))
+    return templates, grid
+
+
+def gray_level(level):
+    if level <= 5:
+        return 0
+    if level <= 39:
+        return level-5-level//10
+    if level <= 59:
+        return level-1-level//5
+    return level-9
+
+
+@lru_cache(maxsize=4096)
+def hostile_template(faction, race_token):
+    from wotlkbuddy.live.faction_catalog import realm_factions
+    catalog = realm_factions()
+    if catalog is None:
+        return False
+    return catalog.route_relation(faction, None, race_token) == 'hostile'
+
+
+class Crowd:
+    """Fights a path would start for one character."""
+
+    def __init__(self, map_id, player_level, race_token, *, hostile=None):
+        self.map_id, self.level, self.race = map_id, player_level, race_token
+        self.templates, self.grid = load_crowd()
+        self.hostile = hostile or (lambda t: hostile_template(t.faction, race_token))
+        self._radius = {}
+
+    def radius(self, template):
+        """Aggro range for this character, or None if the creature never starts a fight."""
+        if template.entry not in self._radius:
+            level = template.maxlevel
+            ignored = (template.rank in GOLD_RANKS or level <= gray_level(self.level)
+                       or not self.hostile(template))
+            self._radius[template.entry] = None if ignored else aggro_radius(
+                template.detection, level, self.level)
+        return self._radius[template.entry]
+
+    def near(self, point, reach):
+        cx, cy = int(point.x//CELL), int(point.y//CELL)
+        span = int(reach//CELL)+1
+        for gx in range(cx-span, cx+span+1):
+            for gy in range(cy-span, cy+span+1):
+                yield from self.grid.get((self.map_id, gx, gy), ())
+
+    def fights(self, points):
+        """Distinct spawns whose aggro range the path points pass through."""
+        hit = set()
+        for p in points:
+            for spawn in self.near(p, 45.0):
+                if spawn in hit:
+                    continue
+                template = self.templates.get(spawn[0])
+                radius = self.radius(template) if template else None
+                if radius is not None and abs(spawn[3]-p.z) <= 12 and hypot(spawn[1]-p.x, spawn[2]-p.y) <= radius:
+                    hit.add(spawn)
+        return hit
+
+    def cost(self, points):
+        return FIGHT_SECONDS*len(self.fights(points))

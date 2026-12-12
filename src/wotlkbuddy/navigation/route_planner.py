@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from math import cos, hypot, pi, sin
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
 from wotlkbuddy.navigation.patrol_model import Patrol, Standing, threats_near
 
 RUN_YARDS = 7.0             # player run speed
@@ -48,6 +49,7 @@ class RoutePlan:
     approaches: list = field(default_factory=list)
     via: str = 'direct'
     lookout: bool = False
+    fights: int = 0
 
     def explain(self):
         parts = []
@@ -56,7 +58,10 @@ class RoutePlan:
                          'near the target to watch it; ')
         if self.wait >= 1:
             parts.append(f'waiting {self.wait:.0f} seconds for the patrol to move on, then ')
-        parts.append(f'taking the {self.via} route ({self.seconds-self.wait:.0f} seconds of walking)')
+        walking = self.seconds-self.wait-FIGHT_SECONDS*self.fights
+        parts.append(f'taking the {self.via} route ({walking:.0f} seconds of walking'
+                     + (f', about {self.fights} fight{"s" if self.fights != 1 else ""} on the way)'
+                        if self.fights else ', no fights expected)'))
         near = [a for a in self.approaches if a.closest < a.radius+40]
         if near:
             parts.append('; ' + ', '.join(
@@ -179,7 +184,39 @@ def _route(nav, map_id, points):
     return tuple(out) if len(out) >= 2 else None
 
 
-def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sightings, now, corridors):
+SIDE_OFFSETS = (40.0, 80.0)     # yards either side of the straight line
+
+
+def side_routes(nav, map_id, origin, destination):
+    """Routes bent out to either side, so a crowded middle can be skirted.
+
+    A point beside the straight line, snapped to the navmesh, pulls the route
+    toward the edge of the area (a hillside, a wall, the far bank) where
+    fewer creatures stand; the crowd cost decides whether that is worth it.
+    """
+    dx, dy = destination.x-origin.x, destination.y-origin.y
+    span = hypot(dx, dy)
+    if span < 60:
+        return []
+    nx, ny = -dy/span, dx/span
+    snap = getattr(nav, 'nearest_point', None)
+    out = []
+    for f in (.5, .33, .67):
+        mx, my = origin.x+dx*f, origin.y+dy*f
+        for side, word in ((1, 'left'), (-1, 'right')):
+            for offset in SIDE_OFFSETS:
+                want = Vec3(mx+nx*offset*side, my+ny*offset*side, origin.z+(destination.z-origin.z)*f)
+                point = snap(map_id, want) if callable(snap) else want
+                if point is None or hypot(point.x-want.x, point.y-want.y) > 12:
+                    continue
+                route = _route(nav, map_id, [origin, point, destination])
+                if route:
+                    out.append((f'{word}-side', route))
+    return out
+
+
+def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sightings, now, corridors,
+                 crowd=None):
     """A route to a safe spot near the destination, to see the patrol from.
 
     Without a recent sighting a patrol could be anywhere on its loop, so a
@@ -197,7 +234,7 @@ def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sig
         if hypot(spot.x-origin.x, spot.y-origin.y) < 10:
             return None     # already standing at the best lookout
         plan = plan_route(nav, map_id, origin, spot, player_level=player_level, sightings=sightings,
-                          now=now, corridors=corridors, max_wait=0.0, _lookout=True)
+                          now=now, corridors=corridors, max_wait=0.0, _lookout=True, crowd=crowd)
         if plan is not None:
             plan.lookout = True
             return plan
@@ -205,7 +242,7 @@ def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sig
 
 
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
-               corridors=(), log=lambda _: None, max_wait=None, _lookout=False):
+               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None):
     """The quickest safe route, or None when every option comes within an elite's range."""
     direct = _route(nav, map_id, [origin, destination])
     threats = threats_near(map_id, direct or (origin, destination), REACH)
@@ -226,6 +263,9 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
             route = _route(nav, map_id, [origin, point, destination])
             if route:
                 candidates.append((f'way round {threat.name}', route))
+    if crowd is not None and direct:
+        for via, route in side_routes(nav, map_id, origin, destination):
+            candidates.append((via, route))
     candidates.sort(key=lambda c: length(c[1]))
     best = None
     for via, path in candidates:
@@ -238,11 +278,13 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
         if result is None:
             continue
         wait, approaches = result
-        if best is None or walk+wait < best.seconds:
-            best = RoutePlan(path, wait, walk+wait, approaches, via)
+        fights = len(crowd.fights([p for p, _ in samples(path)])) if crowd is not None else 0
+        total = walk+wait+FIGHT_SECONDS*fights
+        if best is None or total < best.seconds:
+            best = RoutePlan(path, wait, total, approaches, via, fights=fights)
     if best is None and threats and not _lookout:
         best = lookout_plan(nav, map_id, origin, destination, threats, player_level=player_level,
-                            sightings=sightings, now=now, corridors=corridors)
+                            sightings=sightings, now=now, corridors=corridors, crowd=crowd)
     if best is None:
         log(f'Route planner: no route keeps clear of {", ".join(sorted({t.name for t in threats}))}'
             if threats else 'Route planner: no navmesh route')
