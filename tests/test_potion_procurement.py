@@ -454,3 +454,17 @@ def test_an_empty_shelf_is_not_walked_back_to(monkeypatch):
     module.replenish_local_potions(cap=lambda: trip_state(), driver=driver, nav=NS(), db=NS(), pid=1,
                                    log=notes.append, now=Clock())
     assert attempts == [] and any('shelf was empty' in n for n in notes)
+
+
+def test_an_empty_shelf_is_remembered_across_drivers(monkeypatch):
+    """Live 20261212-035834: run-start found the shelf empty; the quest loop's
+    driver walked 236y back to the same vendor two minutes later."""
+    attempts, notes = [], []
+    module = wire_trip(monkeypatch, lambda **kwargs: 0, attempts)
+    start = NS(empty_potion_shelves={9001: 10_000.})
+    module.empty_shelves(start)
+    loop = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True,
+              potion_procurement_memory={})
+    module.replenish_local_potions(cap=lambda: trip_state(), driver=loop, nav=NS(), db=NS(), pid=1,
+                                   log=notes.append, now=Clock())
+    assert attempts == [] and any('shelf was empty' in n for n in notes)
