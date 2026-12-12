@@ -70,10 +70,18 @@ def test_unconfirmed_root_never_moves():
     assert a.commands==['nova']
 
 
-def test_blocked_geometry_or_other_creature_prevents_nova():
-    for a in (Arena(clear=False),Arena(extra=True)):
-        a.run()
-        assert not a.commands
+def test_blocked_geometry_with_one_attacker_at_good_health_prevents_nova():
+    a=Arena(clear=False)
+    a.run()
+    assert not a.commands
+
+
+def test_two_melee_attackers_in_reach_get_the_nova():
+    # The old rule held the Nova whenever a second creature stood nearby; live,
+    # two Moonrage Gluttons in melee killed the mage with Nova ready.
+    a=Arena(extra=True)
+    a.run()
+    assert a.commands[0]=='nova'
 
 
 def test_polymorphed_linked_fight_prevents_nova():
@@ -176,14 +184,13 @@ def test_a_rooted_cluster_does_not_stop_the_back_pedal():
     assert a.x < 0
 
 
-def test_an_unrooted_cluster_still_holds_his_ground():
-    # Without a verified root the caution is unchanged: stepping back toward a
-    # second attacker would just close on it.
+def test_an_unrooted_cluster_is_rooted_first_then_backed_off():
+    # Two melee attackers in reach at low health: Nova both, then step back.
     a = WoundedArena(extra=True)
     a.rooted = False
     a.run()
-    assert not a.commands
-    assert a.x == 0
+    assert a.commands[0] == 'nova'
+    assert a.x < 0
 
 
 def test_linked_nova_still_refuses_a_pack_outside_the_root_radius():
