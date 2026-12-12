@@ -1116,6 +1116,7 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
         state=isolate_opening_pull(state,driver=driver,fresh=fresh,log=log,
                                    guid=chosen_guid,entry=chosen_entry)
     lost_target = False
+    followed = False
     for _ in range(4):
         if state.player.in_combat:
             return defend(state)
@@ -1125,6 +1126,14 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
         target = state.combat_target
         if target and (target.dead or target.health < before_hp):
             break
+        if not followed and ability is not None and callable(cast_action):
+            # The opener is still in flight: start the next cast now, as a
+            # player would, instead of standing still until combat registers.
+            followed = True
+            follow = selected_action(state, log=log)
+            if follow is not None and verified_ranged_target(target, chosen_entry):
+                cast_action(state, follow.spell_id)
+                log(f'Follow-up {follow.name} while the opener flies (key {follow.key})')
         state = fresh(state, .65)
     if state.player.in_combat:
         return defend(state)
