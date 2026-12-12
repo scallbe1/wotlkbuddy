@@ -1,0 +1,87 @@
+"""Elite-aware route planning on real realm data (Silverpine, the Son of Arugal)."""
+from math import hypot
+from types import SimpleNamespace as NS
+
+import pytest
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.navigation.patrol_model import (
+    Patrol, Standing, aggro_radius, entry_from_guid, load_threats)
+from wotlkbuddy.navigation.route_planner import plan_route, samples
+from wotlkbuddy.questing import planned_route
+
+ROAD = Vec3(987.3, 1483.8, 38.6)          # where Tras stood, live 20261212-213558
+SPIDERS = Vec3(1231.6, 1892.0, 13.3)      # Skittering Blood camp past the patrol
+NAV = NS(find_path=lambda m, a, b: [a, b])
+
+
+def son():
+    return next(t for t in load_threats()[0] if isinstance(t, Patrol) and t.entry == 2529)
+
+
+def test_realm_data_has_the_son_of_arugal_loop_and_his_wandering_twins():
+    loop = son()
+    assert loop.level == 25 and 70 < loop.period < 90 and len(loop.points) == 13
+    assert loop.position_at(0) == loop.position_at(loop.period)
+    standing = [t for t in load_threats()[0] if isinstance(t, Standing) and t.entry == 2529]
+    assert len(standing) == 2 and all(t.wander == 10 for t in standing)
+    # AzerothCore aggro: 20 yards, one more per level he is below the elite.
+    assert aggro_radius(20, 25, 19) == 26 and aggro_radius(20, 10, 40) == 5
+    assert entry_from_guid('0xF130000763000ECE') == 1891
+
+
+def far_enough(plan, loop, phase, level=19):
+    radius = loop.radius(level)
+    return all(hypot(p.x-q.x, p.y-q.y) >= radius - .01
+               for p, t in samples(plan.path)
+               for q in (loop.position_at(phase+plan.wait+t),))
+
+
+@pytest.mark.parametrize('seen_at', [0, 13, 26, 39, 52, 65])
+def test_with_a_sighting_the_route_never_comes_inside_his_range(seen_at):
+    loop = son()
+    seen = loop.position_at(seen_at)
+    plan = plan_route(NAV, 0, ROAD, SPIDERS, player_level=19,
+                      sightings=[(2529, seen, 100.)], now=100.)
+    assert plan is not None and not plan.lookout
+    assert plan.path[-1] == SPIDERS
+    phases = [p for p in loop.phases_near(seen)]
+    assert all(far_enough(plan, loop, phase) for phase in phases)
+    assert 'Son of Arugal gets no closer than' in plan.explain()
+
+
+def test_without_a_sighting_he_goes_to_a_safe_lookout_by_the_spiders():
+    loop = son()
+    logs = []
+    plan = plan_route(NAV, 0, ROAD, SPIDERS, player_level=19, log=logs.append)
+    assert plan.lookout and 'watch it' in logs[0]
+    spot = plan.path[-1]
+    assert hypot(spot.x-SPIDERS.x, spot.y-SPIDERS.y) < 40
+    assert all(loop.clearance(p) >= loop.radius(19) for p, _ in samples(plan.path))
+
+
+def test_a_planned_route_replaces_the_fixed_patrol_buffers():
+    from time import monotonic
+    from wotlkbuddy.questing.elite_avoidance import gate_realm_route
+    from wotlkbuddy.questing.elite_evacuation import threat_zones
+    loop = son()
+    now = [monotonic()]
+    driver = NS(realm_patrol_geometry={0: tuple(p for p, _, _ in loop.points)},
+                elite_patrol_memory={})
+    state = NS(player=NS(level=19, guid='me'))
+    captures = iter([state]*5)
+    plan = planned_route.plan_patrol_route(
+        NAV, NS(map_id=0, position=ROAD), SPIDERS, driver, lambda: next(captures),
+        lambda s: None, lambda _: None, max_distance=6000, now=lambda: now[0], wait=lambda s: None)
+    assert plan and isinstance(driver.route_plan, planned_route.ActivePlan)
+    # Near the loop (inside the old 50-yard buffer) but on the plan: allowed.
+    point = min(plan, key=loop.clearance)
+    here = NS(map_id=0, position=point)
+    gate_realm_route(driver, state, here, plan[plan.index(point)+1:])
+    # A live sighting inside his range of the path ahead still stops him.
+    driver.elite_patrol_memory[(0, '0xF1300009E1004A65')] = (point, now[0])
+    with pytest.raises(LiveControlError, match='closer than planned'):
+        gate_realm_route(driver, state, here, plan[plan.index(point)+1:])
+    # Evacuation uses his real range (32 yards), not 90.
+    assert [round(r) for _, r in threat_zones(driver, 0)] == [32]

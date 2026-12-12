@@ -1,0 +1,110 @@
+"""Use the elite-aware route planner on live travel, and let its plan stand.
+
+When a route is refused for a gold-elite patrol, patrol_aware_bypass asks
+navigation/route_planner.py for the quickest route that keeps outside each
+elite's real aggro range at the moment he passes. If it finds one, it waits
+the planned seconds (watching for combat) and returns the route.
+
+While that plan is being walked, the patrol checks that used fixed 50- and
+90-yard buffers around every place the elite ever walks check instead where
+the elite actually is now, against its aggro range for his level plus a
+margin. A live elite that does come that close still stops him.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import hypot
+from time import monotonic, sleep
+
+from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.navigation.patrol_model import aggro_radius, entry_from_guid, load_threats, MARGIN
+
+FOLLOW_YARDS = 25.0     # the plan applies while he is this close to its path
+FRESH_SECONDS = 20.0    # live sightings this recent are checked against the plan
+EXTRA_SECONDS = 90.0    # a plan expires this long after its planned duration
+
+
+@dataclass
+class ActivePlan:
+    path: tuple
+    map_id: int
+    player_level: int
+    expires: float
+    explanation: str
+
+
+def sightings(driver, map_id):
+    """(entry, position, seen) for each remembered gold-elite sighting on this map."""
+    memory = getattr(driver, 'elite_patrol_memory', None)
+    out = []
+    if isinstance(memory, dict):
+        for (seen_map, key), (position, stamp) in memory.items():
+            guid = key[0] if isinstance(key, tuple) else key
+            entry = entry_from_guid(guid)
+            if entry is not None and (seen_map is None or seen_map == map_id):
+                out.append((entry, position, stamp))
+    return out
+
+
+def active_plan(driver, map_id, position, *, now=monotonic):
+    plan = getattr(driver, 'route_plan', None)
+    if not isinstance(plan, ActivePlan):
+        return None
+    if plan.map_id != map_id or now() > plan.expires:
+        driver.route_plan = None
+        return None
+    if min(hypot(p.x-position.x, p.y-position.y) for p in plan.path) > FOLLOW_YARDS:
+        return None
+    return plan
+
+
+def elite_radius(entry, map_id, player_level):
+    """Aggro range plus margin for this elite entry, from realm data (20 yards if unknown)."""
+    for threat in load_threats().get(map_id, ()):
+        if threat.entry == entry:
+            return aggro_radius(threat.detection, threat.level, player_level)+MARGIN
+    return aggro_radius(20.0, player_level+2, player_level)+MARGIN
+
+
+def live_threats(driver, map_id, player_level, *, now=monotonic):
+    """(position, radius) for each fresh live sighting of a gold elite."""
+    stamp = now()
+    return [(position, elite_radius(entry, map_id, player_level))
+            for entry, position, seen in sightings(driver, map_id) if stamp-seen <= FRESH_SECONDS]
+
+
+def plan_clear(driver, map_id, points, player_level, *, now=monotonic):
+    """True when no fresh live elite is inside its range of any of the points."""
+    return all(hypot(p.x-q.x, p.y-q.y) >= radius for q, radius in
+               live_threats(driver, map_id, player_level, now=now) for p in points)
+
+
+def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, max_distance,
+                      now=monotonic, wait=sleep):
+    """A planned route around gold elites, after any planned wait; or None."""
+    from wotlkbuddy.navigation.route_planner import plan_route
+    from wotlkbuddy.questing.recorded_corridors import recorded_corridors
+    if not callable(getattr(nav, 'find_path', None)):
+        return None
+    state = capture()
+    guard(state)
+    level = getattr(getattr(state, 'player', None), 'level', None)
+    if not isinstance(level, int):
+        return None
+    plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
+                      sightings=sightings(driver, world.map_id), now=now(),
+                      corridors=recorded_corridors(world.map_id), log=log)
+    if plan is None or sum(a.distance_to(b) for a, b in zip(plan.path, plan.path[1:])) > max_distance:
+        return None
+    waited = 0.0
+    while waited < plan.wait:
+        step = min(1.0, plan.wait-waited)
+        wait(step)
+        waited += step
+        state = capture()
+        guard(state)
+        if state.player.in_combat:
+            raise LiveControlError('Combat began while waiting for the patrol to move on')
+    driver.route_plan = ActivePlan(tuple(plan.path), world.map_id, level,
+                                   now()+plan.seconds+EXTRA_SECONDS, plan.explain())
+    return tuple(plan.path)
