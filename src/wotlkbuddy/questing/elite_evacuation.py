@@ -16,8 +16,32 @@ def clearance(point,patrols):
     return min((hypot(point.x-p.x,point.y-p.y) for p in patrols),default=float('inf'))
 
 
+# An elite that stands still only bites inside its aggro range (about 20y).
+# Live 20261212-034226: the Son of Arugal standing at his spawn 64y from the
+# recorded safe corridor made the 90y patrol buffer evacuate the camp twice
+# and defer both quests, though he never moved.
+STATIONARY_CLEARANCE=45.
+
+
+def threat_zones(driver,map_id):
+    """(position, radius) per remembered elite: 90y once it has moved."""
+    remembered_patrols(driver,map_id)  # prunes stale memory
+    memory=getattr(driver,'elite_patrol_memory',None)
+    if not isinstance(memory,dict):
+        return ()
+    moved={key[0] for (_,key) in memory if isinstance(key,tuple)}
+    return tuple((pos,EVACUATION_CLEARANCE if isinstance(key,tuple) or key in moved
+                  else STATIONARY_CLEARANCE)
+                 for (seen_map,key),(pos,_) in memory.items()
+                 if seen_map is None or map_id is None or seen_map==map_id)
+
+
+def threatened_at(driver,point,map_id):
+    return any(hypot(point.x-p.x,point.y-p.y)<radius for p,radius in threat_zones(driver,map_id))
+
+
 def threatened(driver,where):
-    return clearance(where.position,remembered_patrols(driver,where.map_id))<EVACUATION_CLEARANCE
+    return threatened_at(driver,where.position,where.map_id)
 
 
 def patrol_scan_gate(driver,player,enemies,unknown,origin,path,log,*,map_id):
@@ -25,7 +49,7 @@ def patrol_scan_gate(driver,player,enemies,unknown,origin,path,log,*,map_id):
     escaping=reject_unsafe_corridor(driver,player,enemies,unknown,origin,path,log,map_id=map_id)
     hazards=remembered_patrols(driver,map_id)
     evacuating=getattr(driver,'hunt_travel_kind',None)=='elite_evacuation'
-    if clearance(origin,hazards)<EVACUATION_CLEARANCE:
+    if threatened_at(driver,origin,map_id):
         if not evacuating and getattr(driver,'hunt_evacuation_enabled',False) is True:
             raise EliteEvacuation('Unsafe encounter: elite evacuation required before further hunting')
         if not patrol_path_clear((origin,*path),hazards,radius=EVACUATION_CLEARANCE):
