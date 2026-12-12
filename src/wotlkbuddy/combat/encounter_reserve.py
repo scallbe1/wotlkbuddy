@@ -53,3 +53,31 @@ def record_completed(driver,before,after,attackers=(),log=lambda _:None):
     if reserve.mana_goal!=old or len(observed)>=2:
         log(f'Encounter readiness: {len(observed)} verified enemies; '
             f'post-combat mana target {reserve.mana_goal:.0%}')
+
+
+# WotLK 3.3.5a base mana costs of the mage damage spells by spell ID.
+SPELL_MANA={116:25,205:35,837:50,7322:65,8406:80,8407:95,8408:115,10179:130,
+            133:30,143:45,145:65,3140:95,8400:115,8401:140,8402:170,
+            2136:40,2137:75,2138:115,8412:140,8413:165,
+            122:55,865:85,6131:115}
+NEXT_FIGHT_CASTS=3        # casts a normal fight takes after the opener
+NEXT_FIGHT_MARGIN=1.25
+
+
+def next_fight_mana(state,reserve):
+    """Mana the next ordinary fight needs, from the spells on the bar; or None.
+
+    Three of the dearest damage casts, one Fire Blast and one Frost Nova, a
+    quarter on top, and more after recent multi-enemy fights (the reserve).
+    The operator: drink only when mana is below what the next pull needs.
+    """
+    costs={}
+    for spell in getattr(state,'action_spells',()) or ():
+        cost=SPELL_MANA.get(spell.spell_id)
+        if cost:
+            costs[spell.name]=max(cost,costs.get(spell.name,0))
+    cast=max(costs.get('Frostbolt',0),costs.get('Fireball',0))
+    if not cast:
+        return None
+    need=NEXT_FIGHT_CASTS*cast+costs.get('Fire Blast',0)+costs.get('Frost Nova',0)
+    return int(need*NEXT_FIGHT_MARGIN*(1+reserve.pressure))

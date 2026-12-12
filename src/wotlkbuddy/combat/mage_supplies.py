@@ -149,6 +149,25 @@ class SupplySession:
         ratio=self.resource_ratio(state,kind)
         memory[(self.guid,kind)]=[monotonic(),ratio,ratio]
 
+    def start_meal(self,state,health_goal,mana_goal):
+        """Eat at once when both food and drink are needed: they run together.
+
+        Waiting for the drink to finish before starting the food doubled the
+        rest. The food portion starts here without waiting; the water pass
+        then waits for both, and the food pass sees its meal already running.
+        """
+        supply=state.mage_supplies
+        if (supply is None or supply.food_count<1 or supply.water_count<1
+                or self.resource_ratio(state,'food')>=health_goal
+                or self.resource_ratio(state,'water')>=mana_goal
+                or self.healing_in_progress(state,'food')
+                or not (0<=supply.food_bag<=4 and 1<=supply.food_slot<=36 and supply.food_item_id>0)):
+            return state
+        self.log(f'Eating and drinking together: food item {supply.food_item_id} first')
+        self.driver.chat(f'/use {supply.food_bag} {supply.food_slot}')
+        self.mark_healing(state,'food')
+        return self.fresh(state,.4)
+
     def consume(self,state,kind,low_mark):
         state = self.capture()
         self.guard(state)
@@ -225,6 +244,7 @@ def maintain_mage_supplies(
     state=first
     session.guard(state)
 
+    state=session.start_meal(state,health_goal,mana_goal)
     for kind, goal in (('water', mana_goal), ('food', health_goal)):
         # Consume existing supplies first, then replenish only if necessary.
         state=session.consume(state,kind,goal)
@@ -279,6 +299,19 @@ def maintain_mage_supplies(
 
 
 
+def enough_for_next_fight(state,reserve,log):
+    """Skip the drink when mana already covers the next fight and health is fine."""
+    from wotlkbuddy.combat.encounter_reserve import next_fight_mana
+    need=next_fight_mana(state,reserve)
+    if (need is None or state.resources is None
+            or state.player.health<.70*max(1,state.player.max_health)
+            or state.resources.mana<need):
+        return False
+    log(f'Mana {state.resources.mana} covers the next fight (needs about {need}); '
+        'no drink, mana recovers while walking')
+    return True
+
+
 def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:None,
                             sleep=real_sleep, max_rounds=4, quick_clear=False):
     """Finish interrupted rests without leaving a verified active encounter.
@@ -317,6 +350,8 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
                     state=check(defend(state))
             continue
         if _post_recovery_satisfied(state,reserve.mana_goal):
+            return state
+        if enough_for_next_fight(state,reserve,log):
             return state
         state=bandage_if_hurt(state,driver=driver,log=log,
             fresh=lambda previous,delay=.6:(sleep(delay),check(capture()))[1])
