@@ -103,6 +103,8 @@ def smooth_forward(before, waypoint, snapshot, *, guard, fast_observe,
 
 # A living character keeps W held through bends up to this many radians
 # (about 57 degrees), turning as he runs; sharper corners stop and turn.
+# Live: 2.3 yards a second over 46 minutes of travel, W held only a third
+# of the time, when every bend over 0.3 radians stopped to pulse-turn.
 TURN_WHILE_RUNNING=1.0
 # Longest single held-W stretch before a full checked observation.
 BURST_SECONDS=20.
@@ -130,11 +132,7 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
         return None
     target=waypoints[index]
     error=_angle(atan2(target.y-pos.y,target.x-pos.x)-pos.facing_rad)
-    # Living travel turns while running, like a player, instead of stopping
-    # to pulse-turn at every bend (live: 2.3 yards a second over 46 minutes,
-    # W held only a third of the time). Ghosts keep their tighter limit.
-    start_limit=TURN_WHILE_RUNNING if living else .30
-    if abs(error)>start_limit or _distance_xy(pos.position,target)<=arrival_yards:
+    if abs(error)>(TURN_WHILE_RUNNING if living else .30) or _distance_xy(pos.position,target)<=arrival_yards:
         return None
     scan=_MOVEMENT_SCANCODES['forward']
     started=now()
