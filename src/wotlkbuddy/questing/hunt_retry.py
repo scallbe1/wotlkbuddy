@@ -186,20 +186,34 @@ def tactical_navigate(driver,navigate,state,destination,path,kind):
         driver.hunt_travel_kind=prior
 
 
+SEARCH_SECONDS=10.         # a firing-spot search ends with what it has found
+SEARCH_GOOD_ENOUGH=3       # stop once this many usable spots are known
+SEARCH_CHECK_SECONDS=.5    # live safety check interval during the search
+
+
 def search_remote_hunt_alternative(*,routes,world,nearby,hazards,nav,supervise,
                                    capture,guard,clear_remaining_aggro,driver=None,log=lambda _:None):
     """Search remaining staging locations under the same live guard."""
     from time import monotonic
     started=monotonic()
+    fought=0.
     update=getattr(driver,'set_work_status',None)
+    last=[0.]
+    def watched():
+        # Live: a full telemetry check before every one of ~400 mesh queries
+        # made one search take over a minute. Check at most twice a second.
+        if monotonic()-last[0]>=SEARCH_CHECK_SECONDS:
+            last[0]=monotonic()
+            supervise()
     def progress(done,total):
         if callable(update):
             update('routes',done,total)
     try:
         candidates=[p for p in nearby if routes.recently_visited.get((round(p.x),round(p.y),round(p.z)),0)<2][:6]
         alternatives=alternate_hunt_routes(nav,world.map_id,world.position,candidates,hazards,
-            routes.recently_visited,excluded_staging=routes.staging_visited,guard=supervise,progress=progress,
-            patrol_hazards=route_patrols(driver,world.map_id))
+            routes.recently_visited,excluded_staging=routes.staging_visited,guard=watched,progress=progress,
+            patrol_hazards=route_patrols(driver,world.map_id),limit=SEARCH_GOOD_ENOUGH,
+            deadline=started+SEARCH_SECONDS)
         supervise()
         if alternatives:
             return alternatives[0],False
@@ -207,12 +221,15 @@ def search_remote_hunt_alternative(*,routes,world,nearby,hazards,nav,supervise,
         current=capture()
         guard(current)
         if current.player.in_combat:
+            began=monotonic()
             clear_remaining_aggro(current)
+            fought=monotonic()-began
         return None,True
     finally:
         if callable(update):
             update('clear')
-        log(f'Alternate firing-position search finished after {monotonic()-started:.1f}s')
+        log(f'Alternate firing-position search finished after {monotonic()-started-fought:.1f}s'
+            + (f' (plus {fought:.0f}s fighting)' if fought else ''))
     # An exhaustive search from the same position will not improve by
     # blacklisting one remote spawn at a time. Refresh live patrols instead.
     raise EncounterRouteUnavailable('No verified alternate corridor; reobserve patrols before retry')

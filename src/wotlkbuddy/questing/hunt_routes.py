@@ -89,8 +89,13 @@ def path_avoids_pack(path, hazards, radius=15):
     return True
 
 
-def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,excluded_staging=(),guard=lambda:None,progress=lambda done,total:None,patrol_hazards=()):
-    """Rank reachable ranged staging positions, not the closest spawn alone."""
+def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,excluded_staging=(),guard=lambda:None,progress=lambda done,total:None,patrol_hazards=(),deadline=None,now=None):
+    """Rank reachable ranged staging positions, not the closest spawn alone.
+
+    `deadline` (a `now()` time) ends the search with what it has found.
+    """
+    from time import monotonic
+    now=now or monotonic
     ranked=[]
     checked=0
     total=24*len(spawns)
@@ -102,6 +107,8 @@ def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,ex
         if visited.get(key,0)>=2:
             continue
         heading=atan2(origin.y-center.y,origin.x-center.x)
+        if deadline is not None and now()>=deadline:
+            break
         for radius in (32.,28.,23.,17.):
             for offset in (0.,pi/3,-pi/3,2*pi/3,-2*pi/3,pi):
                 angle=heading+offset
