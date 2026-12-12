@@ -68,20 +68,44 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
                 engage=engage, defend=defend)
 
 
-def maybe_run_escort(args, *, profile, state, current, cap, driver, nav, db, pid, report, log):
+def escort_visit(*, location, cap, driver, nav, db, pid, log):
+    """Travel to the escort NPC from anywhere on this map, then open him."""
+    from types import SimpleNamespace
+    from wotlkbuddy.questing.npc_visit import visit_npc
+    from wotlkbuddy.questing.quest_travel import visit_remote_quest_giver
+
+    def visit(escort, profile=None):
+        _, where = location()
+        spawns = db.find(escort.npc_entry, where.map_id, 10)
+        if not spawns:
+            raise LiveControlError(f'No spawn of {escort.npc_name} ({escort.npc_entry}) on this map')
+        spawn = min(spawns, key=lambda s: s.position.distance_to(where.position)).position
+        giver = SimpleNamespace(name=escort.npc_name, entry=escort.npc_entry, position=spawn)
+        log(f'Escort {escort.title!r}: {escort.npc_name} is '
+            f'{where.position.distance_to(spawn):.0f}y away')
+        return visit_remote_quest_giver(giver, location=location, driver=driver, nav=nav,
+                                        visit=visit_npc, pid=pid, capture=cap, spawns=db, log=log)
+    return visit
+
+
+def maybe_run_escort(args, *, profile, state, current, location, cap, driver, nav, db, pid,
+                     report, log):
     """Run a pending escort; True when this cycle was spent on it."""
     from wotlkbuddy.questing.quest_metadata import metadata_for
     if getattr(args, 'only', 'objectives') not in ('all', 'objectives'):
         return False
+    from wotlkbuddy.questing.quest_priority import active_deferrals
     memory = escort_memory(args)
-    escort = pending_escort(state, current, metadata_for(db), memory)
+    deferred = active_deferrals(state, getattr(args, '_quest_deferrals', None))
+    escort = pending_escort(state, current, metadata_for(db), memory, deferred=deferred)
     if escort is None:
         return False
-    from wotlkbuddy.questing.npc_visit import visit_npc
     from wotlkbuddy.questing.quest_offers import accept_npc_offers
     try:
         run_escort(escort, args=args, profile=profile, cap=cap, driver=driver, nav=nav, db=db,
-                   pid=pid, log=log, visit=visit_npc, take=accept_npc_offers,
+                   pid=pid, log=log, visit=escort_visit(location=location, cap=cap, driver=driver,
+                                                        nav=nav, db=db, pid=pid, log=log),
+                   take=accept_npc_offers,
                    follow_kwargs=live_follow_kwargs(cap=cap, driver=driver, nav=nav, pid=pid, log=log))
         report['escort'] = {'status': 'complete', 'quest_id': escort.quest_id}
     except EscortFailed as exc:

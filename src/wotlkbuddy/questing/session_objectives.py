@@ -130,8 +130,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     audit_deferrals(args,state,report,log)
     refresh_live_deferrals(state,current,driver,getattr(args,'_quest_deferrals',None),log)
     from wotlkbuddy.questing.escort_session import maybe_run_escort
-    if maybe_run_escort(args,profile=quest_profile,state=state,current=current,cap=cap,
-                        driver=driver,nav=nav,db=db,pid=pid,report=report,log=log):
+    if maybe_run_escort(args,profile=quest_profile,state=state,current=current,location=location,
+                        cap=cap,driver=driver,nav=nav,db=db,pid=pid,report=report,log=log):
         return
     from wotlkbuddy.questing.quest_batching import local_batch_plan
     target_mode, target_quest, kill, collection = (local_batch_plan(
