@@ -23,7 +23,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import verified_live_position
 from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path, report_needs_replan
-from wotlkbuddy.live.transport_plan import elevator_source
+from wotlkbuddy.questing.elevator_ride import elevator_source
 
 
 MAX_DELIVERY_RADIUS = 4000
@@ -426,7 +426,7 @@ def return_and_turnin(
 def elevator_delivery(*,profile,step,quest_id,pid,capture,driver,nav,world,
                       world_position,player,destination,path,start_time,max_seconds,travel,turnin,log):
     """Deliver via the same tested elevator handoff as merchant/trainer visits."""
-    from wotlkbuddy.questing.transport_visit import walk_with_elevator
+    from wotlkbuddy.questing.elevator_ride import walk_with_elevator
     from wotlkbuddy.questing.npc_visit import walk_npc_path
 
     def sample():

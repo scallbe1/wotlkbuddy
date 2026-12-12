@@ -15,8 +15,7 @@ from wotlkbuddy.questing.worlddata import distance_world
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.transport_route import TransportRequired
-from wotlkbuddy.live.transport_plan import elevator_source
-from wotlkbuddy.questing.transport_visit import walk_with_elevator
+from wotlkbuddy.questing.elevator_ride import elevator_source, walk_with_elevator
 from wotlkbuddy.live.world_position import verified_live_position
 from wotlkbuddy.live.world_travel import validate_nav_path, follow_world_path, report_needs_replan
 from wotlkbuddy.questing.combat import creature_entry_from_guid
