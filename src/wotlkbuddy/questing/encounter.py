@@ -111,6 +111,12 @@ def trivial_pack(player,pack):
         and sum(m.health for m in pack)<=2.5*player.max_health)
 
 
+# AzerothCore CreatureFamilyAssistanceRadius is 10y, measured with the two
+# bodies' combat reach. 13y counted a fourth Moonrage at Grimson the Pale's
+# cave as linked and the pull was abandoned.
+ASSIST_YARDS=11.5
+
+
 def gray_level(level):
     """Highest mob level that is gray (no XP, no proximity aggro) in 3.3.5."""
     if level<=5:
@@ -146,7 +152,7 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
         close_to_player=(mob.position.distance_to(position)<=15
                          and not gray_to(player,mob))
         close_to_target=(abs(mob.position.z-chosen.position.z)<=4 and
-            hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=13)
+            hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=ASSIST_YARDS)
         if close_to_player or close_to_target:
             group[mob.guid]=mob
     pack=tuple(group.values())
