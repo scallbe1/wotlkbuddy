@@ -189,6 +189,13 @@ def gate_realm_route(driver,state,player_position,path_ahead):
     found=False
     if callable(wide):
         found=observe_dangerous_patrols(driver,state,player_position,wide(state,player_position.position))
+    from wotlkbuddy.questing.planned_route import active_plan,plan_clear
+    plan=active_plan(driver,player_position.map_id,player_position.position)
+    if plan is not None and not watched:
+        ahead=(player_position.position,*path_ahead[:20])
+        if not plan_clear(driver,player_position.map_id,ahead,state.player.level):
+            raise LiveControlError('Unsafe encounter: elite closer than planned; replanning')
+        return
     hazards=route_patrols(driver,player_position.map_id)
     if watched:
         from wotlkbuddy.questing.elite_evacuation import threatened

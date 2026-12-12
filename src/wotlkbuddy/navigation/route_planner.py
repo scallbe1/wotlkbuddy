@@ -1,0 +1,251 @@
+"""Plan the quickest route that no gold elite will notice.
+
+This replaces "refuse any route within 50 (or 90) yards of a patrol" with a
+plan built from realm data, the way a player would do it:
+
+* every gold elite near the trip comes from elite_patrols.tsv, with its loop,
+  pauses, speed and level (navigation/patrol_model.py);
+* each one is avoided by its real aggro range for this player's level plus a
+  margin, not a fixed buffer; anything else on the way is fought as usual;
+* a patrol seen in the last few minutes fixes where it is on its loop, so the
+  planner knows where it will be at each moment of the walk and can wait a
+  few seconds for it to walk away instead of going the long way round;
+* routes tried: the direct navmesh path, paths through points around each
+  elite that blocks it, and any operator-recorded corridor that fits.
+
+The plan is the route with the least travel plus waiting time that never
+comes inside an elite's range. plan.explain() says in plain words what it
+does and how close each elite gets.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from math import cos, hypot, pi, sin
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.navigation.patrol_model import Patrol, Standing, threats_near
+
+RUN_YARDS = 7.0             # player run speed
+SAMPLE_YARDS = 2.0
+WAIT_STEP = 2.0             # seconds between start times tried
+RING_ANGLES = 12
+REACH = 160.0               # elites farther than this from the trip are ignored
+SIGHTING_SECONDS = 300.0    # a sighting older than this no longer fixes the phase
+
+
+@dataclass
+class Approach:
+    name: str
+    closest: float
+    radius: float
+
+
+@dataclass
+class RoutePlan:
+    path: tuple
+    wait: float
+    seconds: float
+    approaches: list = field(default_factory=list)
+    via: str = 'direct'
+    lookout: bool = False
+
+    def explain(self):
+        parts = []
+        if self.lookout:
+            parts.append('not sure where the patrol is on its loop, so first going to a safe spot '
+                         'near the target to watch it; ')
+        if self.wait >= 1:
+            parts.append(f'waiting {self.wait:.0f} seconds for the patrol to move on, then ')
+        parts.append(f'taking the {self.via} route ({self.seconds-self.wait:.0f} seconds of walking)')
+        near = [a for a in self.approaches if a.closest < a.radius+40]
+        if near:
+            parts.append('; ' + ', '.join(
+                f'{a.name} gets no closer than {a.closest:.0f} yards (notices at {a.radius:.0f})'
+                for a in near))
+        return ''.join(parts)
+
+
+def samples(path):
+    """(point, seconds from start) every SAMPLE_YARDS along a path."""
+    out, elapsed = [(path[0], 0.0)], 0.0
+    for a, b in zip(path, path[1:]):
+        length = a.distance_to(b)
+        steps = max(1, int(length/SAMPLE_YARDS))
+        for k in range(1, steps+1):
+            f = k/steps
+            out.append((Vec3(a.x+(b.x-a.x)*f, a.y+(b.y-a.y)*f, a.z+(b.z-a.z)*f),
+                        elapsed+length*f/RUN_YARDS))
+        elapsed += length/RUN_YARDS
+    return out
+
+
+def length(path):
+    return sum(a.distance_to(b) for a, b in zip(path, path[1:]))
+
+
+def phases(threat, sightings, now):
+    """Possible loop times of a patrol right now, from recent sightings; None if unknown."""
+    if not isinstance(threat, Patrol):
+        return None
+    found = None
+    for entry, point, stamp in sightings:
+        age = now-stamp
+        if entry != threat.entry or not 0 <= age <= SIGHTING_SECONDS or threat.clearance(point) > 8:
+            continue
+        here = {round((p+age) % threat.period, 1) for p in threat.phases_near(point)}
+        found = here if found is None else (found & here or found | here)
+    return tuple(sorted(found)) if found else None
+
+
+def nearby(threat, points, radius):
+    """Only path samples that could ever be inside the threat's range."""
+    if isinstance(threat, Patrol):
+        centre, reach = threat.centre, threat.extent+radius+40
+    else:
+        centre, reach = threat.position, radius+40
+    return [(p, t) for p, t in points if hypot(p.x-centre.x, p.y-centre.y) <= reach]
+
+
+def closest_pass(threat, points, phase_list, wait, limit=0.0):
+    """Closest the player comes to the threat: timed when the phase is known.
+
+    Stops early (returning the offending gap) once a pass under `limit` is found.
+    """
+    best = float('inf')
+    for p, t in points:
+        if phase_list is None:
+            gap = threat.clearance(p)
+            best = min(best, gap)
+        else:
+            for phase in phase_list:
+                q = threat.position_at(phase+wait+t)
+                best = min(best, hypot(p.x-q.x, p.y-q.y))
+        if best < limit:
+            return best
+    return best
+
+
+def evaluate(path, threats, player_level, sightings, now, max_wait):
+    """(wait, approaches) for the earliest safe start, or None."""
+    every = samples(path)
+    timed, fixed = [], []
+    for threat in threats:
+        radius = threat.radius(player_level)
+        points = nearby(threat, every, radius)
+        if not points:
+            continue
+        phase_list = phases(threat, sightings, now)
+        if phase_list is None or isinstance(threat, Standing):
+            gap = closest_pass(threat, points, None, 0, radius)
+            if gap < radius:
+                return None
+            fixed.append(Approach(threat.name, gap, radius))
+        else:
+            timed.append((threat, radius, phase_list, points))
+    wait = 0.0
+    while wait <= max_wait:
+        approaches, ok = list(fixed), True
+        for threat, radius, phase_list, points in timed:
+            gap = closest_pass(threat, points, phase_list, wait, radius)
+            if gap < radius:
+                ok = False
+                break
+            approaches.append(Approach(threat.name, gap, radius))
+        if ok:
+            return wait, approaches
+        wait += WAIT_STEP
+    return None
+
+
+def ring(threat, player_level):
+    if isinstance(threat, Patrol):
+        centre, reach = threat.centre, threat.extent+threat.radius(player_level)+4
+    else:
+        centre, reach = threat.position, threat.radius(player_level)+4
+    return [Vec3(centre.x+reach*cos(2*pi*k/RING_ANGLES), centre.y+reach*sin(2*pi*k/RING_ANGLES),
+                 centre.z) for k in range(RING_ANGLES)]
+
+
+def _route(nav, map_id, points):
+    out = []
+    for a, b in zip(points, points[1:]):
+        try:
+            leg = list(nav.find_path(map_id, a, b) or ())
+        except (OSError, RuntimeError, ValueError, TimeoutError):
+            return None
+        if not leg or leg[0].distance_to(a) > 6 or leg[-1].distance_to(b) > 6:
+            return None
+        out.extend(leg if not out else leg[1:])
+    return tuple(out) if len(out) >= 2 else None
+
+
+def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sightings, now, corridors):
+    """A route to a safe spot near the destination, to see the patrol from.
+
+    Without a recent sighting a patrol could be anywhere on its loop, so a
+    destination its loop passes near is never safe. A spot clear of the whole
+    loop, as close to the destination as possible, lets the live census see
+    the patrol; the next plan, made from there, knows its timing.
+    """
+    spots = []
+    for threat in threats:
+        for relay in ring(threat, player_level):
+            if all(t.clearance(relay) >= t.radius(player_level) for t in threats):
+                spots.append(relay)
+    spots.sort(key=lambda p: hypot(p.x-destination.x, p.y-destination.y))
+    for spot in spots[:4]:
+        if hypot(spot.x-origin.x, spot.y-origin.y) < 10:
+            return None     # already standing at the best lookout
+        plan = plan_route(nav, map_id, origin, spot, player_level=player_level, sightings=sightings,
+                          now=now, corridors=corridors, max_wait=0.0, _lookout=True)
+        if plan is not None:
+            plan.lookout = True
+            return plan
+    return None
+
+
+def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
+               corridors=(), log=lambda _: None, max_wait=None, _lookout=False):
+    """The quickest safe route, or None when every option comes within an elite's range."""
+    direct = _route(nav, map_id, [origin, destination])
+    threats = threats_near(map_id, direct or (origin, destination), REACH)
+    candidates = []
+    if direct:
+        candidates.append(('direct', direct))
+    for name, points in corridors:
+        route = _route(nav, map_id, [origin, points[0]])
+        tail = _route(nav, map_id, [points[-1], destination])
+        if route and tail:
+            candidates.append((f'recorded {name}', route+tuple(points)+tail[1:]))
+    for threat in threats:
+        for relay in ring(threat, player_level):
+            snapped = getattr(nav, 'nearest_point', None)
+            point = snapped(map_id, relay) if callable(snapped) else relay
+            if point is None or hypot(point.x-relay.x, point.y-relay.y) > 8:
+                continue
+            route = _route(nav, map_id, [origin, point, destination])
+            if route:
+                candidates.append((f'way round {threat.name}', route))
+    candidates.sort(key=lambda c: length(c[1]))
+    best = None
+    for via, path in candidates:
+        walk = length(path)/RUN_YARDS
+        limit = max_wait if max_wait is not None else max(
+            (t.period for t in threats if isinstance(t, Patrol)), default=0.0)
+        if best is not None and walk >= best.seconds:
+            continue
+        result = evaluate(path, threats, player_level, sightings, now, limit)
+        if result is None:
+            continue
+        wait, approaches = result
+        if best is None or walk+wait < best.seconds:
+            best = RoutePlan(path, wait, walk+wait, approaches, via)
+    if best is None and threats and not _lookout:
+        best = lookout_plan(nav, map_id, origin, destination, threats, player_level=player_level,
+                            sightings=sightings, now=now, corridors=corridors)
+    if best is None:
+        log(f'Route planner: no route keeps clear of {", ".join(sorted({t.name for t in threats}))}'
+            if threats else 'Route planner: no navmesh route')
+    else:
+        log('Route planner: ' + best.explain())
+    return best

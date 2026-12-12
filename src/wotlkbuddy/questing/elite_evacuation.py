@@ -30,6 +30,16 @@ def threat_zones(driver,map_id):
     if not isinstance(memory,dict):
         return ()
     moved={key[0] for (_,key) in memory if isinstance(key,tuple)}
+    plan=getattr(driver,'route_plan',None)
+    from time import monotonic
+    if plan is not None and getattr(plan,'map_id',None)==map_id and getattr(plan,'expires',0)>monotonic():
+        # On a planned route, an elite is a threat inside its real range, not 90 yards.
+        from wotlkbuddy.questing.planned_route import elite_radius
+        from wotlkbuddy.navigation.patrol_model import entry_from_guid
+        return tuple((pos,elite_radius(entry_from_guid(key[0] if isinstance(key,tuple) else key),
+                                       map_id,plan.player_level))
+                     for (seen_map,key),(pos,_) in memory.items()
+                     if seen_map is None or seen_map==map_id)
     return tuple((pos,EVACUATION_CLEARANCE if isinstance(key,tuple) or key in moved
                   else STATIONARY_CLEARANCE)
                  for (seen_map,key),(pos,_) in memory.items()

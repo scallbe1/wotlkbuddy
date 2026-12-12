@@ -9,9 +9,14 @@ from wotlkbuddy.live.control import LiveControlError
 
 
 def patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,*,max_distance):
-    """Prefer a strictly clear route, then a short live-watched contour."""
+    """Plan round the elites first; then a strictly clear route, then a short live-watched contour."""
     map_id=world.map_id
     origin=world.position
+    if getattr(driver,'hunt_travel_kind',None)!='elite_evacuation':
+        from wotlkbuddy.questing.planned_route import plan_patrol_route
+        planned=plan_patrol_route(nav,world,dest,driver,capture,guard,log,max_distance=max_distance)
+        if planned:
+            return planned
     static=static_patrols(driver,map_id)
     live=remembered_patrols(driver,map_id)
     if getattr(driver,'hunt_travel_kind',None)=='elite_evacuation':
@@ -70,6 +75,9 @@ def requires_patrol_watch(driver,world,legs):
     """Only the selected mesh route may take a watched static-envelope crossing."""
     if getattr(driver,'hunt_travel_kind',None)=='elite_evacuation':
         return False
+    from wotlkbuddy.questing.planned_route import active_plan
+    if active_plan(driver,world.map_id,world.position) is not None:
+        return False    # the plan already times the crossing against the patrol
     static=static_patrols(driver,world.map_id)
     return bool(static and not patrol_path_clear(legs,static))
 

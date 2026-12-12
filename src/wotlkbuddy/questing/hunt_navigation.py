@@ -95,6 +95,9 @@ def preserved_route_interrupted(report):
 
 def verify_patrol_clearance(legs,driver,map_id):
     from wotlkbuddy.questing.elite_avoidance import route_patrols,patrol_path_clear,remembered_patrols
+    from wotlkbuddy.questing.planned_route import active_plan
+    if legs and active_plan(driver,map_id,legs[0]) is not None:
+        return
     hazards=remembered_patrols(driver,map_id) if getattr(driver,'hunt_patrol_watch',False) is True else route_patrols(driver,map_id)
     if not patrol_path_clear(legs,hazards):
         raise LiveControlError('Unsafe encounter: remembered elite patrol near route; detour or defer')
