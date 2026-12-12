@@ -117,3 +117,19 @@ def test_resume_pin_cleared_when_receiver_no_longer_eligible():
     state=replace(state,quests=(state.quests[0],))
     assert choose_ready_turnin(args,profile,state,current,log=lambda _:None) is None
     assert args._delivery_resume=={}
+
+
+def test_a_finished_collect_item_no_longer_sets_the_quest_distance():
+    """Live 20261212-042019: A Recipe For Death's finished bear hearts (85y)
+    outranked Ivar the Foul's cleared house; the spiders were 650y away."""
+    from wotlkbuddy.questing.quest_batching import objective_distance
+    from wotlkbuddy.questing.hunt_objective_state import COMPLETED_COLLECT_ITEMS
+    profile,state,current,args=fixture()
+    _,objective,*_=local_batch_plan(args,profile,state,current)
+    before=objective_distance(profile,objective,current,state)
+    COMPLETED_COLLECT_ITEMS.add((354,2830))  # the nearest item, 37y away
+    try:
+        after=objective_distance(profile,objective,current,state)
+    finally:
+        COMPLETED_COLLECT_ITEMS.clear()
+    assert after!=before and after>before

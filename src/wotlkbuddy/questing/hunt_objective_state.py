@@ -28,6 +28,13 @@ def seed_objective_names(driver, spec, observed, allowed_sources, *, collect_ite
             log(f'Objective targeting: {name} (entry {entry}) from verified live journal')
 
 
+# (quest, item) pairs the journal has shown complete, for the whole process.
+# Live 20261212-042019: A Recipe For Death's finished Grizzled Bear Hearts
+# (bears 85y away) kept ranking it as nearby work over Ivar the Foul, whose
+# house Tras had just cleared, and he walked off toward the spiders 650y out.
+COMPLETED_COLLECT_ITEMS=set()
+
+
 @dataclass
 class HuntObjectiveState:
     active_tracked_item: int = 0
@@ -110,6 +117,7 @@ class HuntObjectiveState:
                 return None
             verified_spec, verified_journal = verified_objective
             if verified_spec.entry != spec.entry:
+                COMPLETED_COLLECT_ITEMS.add((quest_id, spec.entry))
                 log(f'Item {spec.entry} already completed; '
                     'switching to next source item')
                 return None

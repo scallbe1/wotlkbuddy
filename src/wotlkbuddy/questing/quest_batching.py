@@ -61,6 +61,14 @@ def objective_distance(profile,candidate,current,state):
                         for q in pending):
                     continue
                 entries.add(spec.entry)
+    from wotlkbuddy.questing.hunt_objective_state import COMPLETED_COLLECT_ITEMS
+    if step.objective_type=='CollectItem':
+        unfinished={e for e in entries if (candidate.quest_id,e) not in COMPLETED_COLLECT_ITEMS}
+        if not unfinished:
+            unfinished={spec.entry for spec in definition.objectives
+                        if spec.kind=='CollectItem'
+                        and (candidate.quest_id,spec.entry) not in COMPLETED_COLLECT_ITEMS}
+        entries=unfinished or entries
     points=[p for spec in definition.objectives
             if spec.kind==step.objective_type and spec.entry in entries
             for p in spec.hotspots]
