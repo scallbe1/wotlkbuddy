@@ -74,7 +74,10 @@ def collection_row(obj,db,current):
             positions=creature_points(db,entry,current)
             source=Source('mob',entry,name)
         elif kind=='gameobject':
-            positions=object_search_points(db,entry,current)
+            # Same reach as a clicked-object objective. Live: The Lich's
+            # Identity's spellbook lies in Gunther's Books ~2600y from
+            # Silverpine, and the 600y default left the quest unplanned.
+            positions=object_search_points(db,entry,current,radius=OBJECTIVE_TRAVEL_RADIUS)
             source=Source('gameobject',entry,name)
         else:
             continue

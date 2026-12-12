@@ -48,3 +48,16 @@ def test_provided_item_delivery_not_farmed():
 def test_hidden_prerequisites_and_scripted_credit_defer():
     assert compile_objectives(node('<Objective type="creature_credit" entry="7" count="3" name="Wolf" text="Rescue Wolf"/>'),None,DB,WORLD) is None
     assert compile_objectives(node('<QuestDropItem entry="99"/><Objective type="creature_credit" entry="7" count="3" name="Wolf"/>'),None,DB,WORLD) is None
+
+
+def test_a_distant_object_source_in_another_zone_is_planned(tmp_path):
+    """Live: The Lich's Identity's book in Gunther's Books lies ~2600y from
+    Silverpine; the old 600y object radius left the quest unplanned."""
+    obj=('<Objective type="collect_item" entry="2833" count="1" name="The Lich\'s Spellbook">'
+         '<QuestItemAssociation kind="gameobject" entry="1165" name="Gunther\'s Books"/></Objective>')
+    q=node(obj,'Bring the Lich\'s Spellbook to Bethor Iceshard in the Undercity.')
+    (tmp_path/'QuestObjectSpawns.realm.tsv').write_text('1165\t0\t2569.4\t-37.7\t33.3\n')
+    db=NS(path=tmp_path/'CreatureSpawns.db')
+    silverpine=NS(map_id=0,position=Vec3(500,1600,120))
+    specs=compile_objectives(q,journal('item',"The Lich's Spellbook: 0/1"),db,silverpine)
+    assert specs and specs[0].sources[0].entry==1165
