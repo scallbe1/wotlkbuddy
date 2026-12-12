@@ -197,11 +197,7 @@ def buy_from_potion_vendor(state,*,npc_name,npc_id,cap,driver,log,budget,kinds,
                 if reason=='no potion of that kind on the shelf':
                     # Vendor stock is limited and restocks slowly: walking back
                     # to the same empty shelf is a wasted trip.
-                    shelves=getattr(driver,'empty_potion_shelves',None)
-                    if not isinstance(shelves,dict):
-                        shelves={}
-                        driver.empty_potion_shelves=shelves
-                    shelves[npc_id]=now()+EMPTY_SHELF_SECONDS
+                    empty_shelves(driver)[npc_id]=now()+EMPTY_SHELF_SECONDS
     finally:
         observed=cap()
         guard(observed)
@@ -255,6 +251,22 @@ def visit_potion_supplier(target,*,cap,driver,nav,db,pid,log,budget,kinds,policy
 
 
 EMPTY_SHELF_SECONDS=1800.
+# Kept for the whole process, not on one driver: live 20261212-035834 found
+# Edwin Harly's shelf empty during the run-start town visit, then the quest
+# loop (a different driver object) walked 236y back to him two minutes later.
+_EMPTY_SHELVES={}
+
+
+def empty_shelves(driver):
+    """Vendor entry -> time the empty-shelf memory expires."""
+    own=getattr(driver,'empty_potion_shelves',None)
+    if isinstance(own,dict) and own is not _EMPTY_SHELVES:
+        _EMPTY_SHELVES.update(own)
+    try:
+        driver.empty_potion_shelves=_EMPTY_SHELVES
+    except AttributeError:
+        pass
+    return _EMPTY_SHELVES
 BANDAGES_INSTEAD=5
 
 
@@ -349,8 +361,8 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
                 log(f'Potion supplier {option[1]} skipped: the way there passes '
                     f'{site.x:.0f},{site.y:.0f}, where this character just died')
         options=safe
-    shelves=getattr(driver,'empty_potion_shelves',None)
-    if isinstance(shelves,dict) and options:
+    shelves=empty_shelves(driver)
+    if options:
         empty=[o for o in options if shelves.get(o[0].entry,0)>now()]
         for o in empty:
             log(f'Potion supplier {o[1]} skipped: shelf was empty on the last visit')
