@@ -166,7 +166,7 @@ def visit_known_patrol(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         return None
     if getattr(driver,'awareness',None) is None:
         raise NpcTargetUnavailable(f'{npc_name}: verified server patrol requires live NPC awareness')
-    log(f'{npc_name} ({npc_id}): moving NPC identified from server patrol ({len(points)} waypoints)')
+    log(f'{npc_name} ({npc_id}) does not stand still: he walks a {len(points)}-point patrol route')
     def walk(point,budget,watch=False):
         return visit_npc(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
             driver=driver,nav=nav,spawns=spawns,sleep=sleep,now=now,

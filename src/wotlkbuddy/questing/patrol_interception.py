@@ -126,7 +126,7 @@ def intercept_patrol(*,points,npc_name,npc_id,owner,observe,capture,driver,sleep
         goal=wait_point(points,where.position,route_length)
     if goal is None:
         raise NpcTargetUnavailable(f'{npc_name}: no reachable patrol intercept')
-    log(f'{npc_name}: intercepting recorded patrol waypoint; no trailing pursuit')
+    log(f'{npc_name} walks a patrol route; heading to a spot on his route instead of chasing him')
     approach=now()+min(900.,max(120.,120.+where.position.distance_to(goal)))
     for _ in range(3):
         try:
@@ -142,7 +142,7 @@ def intercept_patrol(*,points,npc_name,npc_id,owner,observe,capture,driver,sleep
             _,where=observe()
             continue
         break
-    log(f'{npc_name}: holding patrol crossing; preselecting and interacting on approach')
+    log(f'Waiting here for {npc_name} to walk past on his route; will talk to him when he arrives')
     opened=wait_for_window(observe=observe,capture=capture,driver=driver,npc_name=npc_name,
         npc_id=npc_id,owner=owner,sleep=sleep,now=now,deadline=now()+patrol_sweep_budget(points),
         log=log,open_window=open_window)
