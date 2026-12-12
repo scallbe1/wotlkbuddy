@@ -8,16 +8,18 @@ exact live taxi map, book only the verified affordable node and ride.
 
 Anything ambiguous falls back to walking: an unknown node, no single spawn at
 the source, a taxi map that does not show the destination, or a booking that
-does not board. A failed booking is never repeated in the same 10 minutes.
+does not board. A failed booking is not repeated for 5 minutes.
 """
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.live.control import LiveControlError
 
-MIN_STRAIGHT_YARDS = 450.
-MIN_SAVING_SECONDS = 60.
+# CopilotBuddy (FlightPaths.ShouldTakeFlightpath): fly when the full trip
+# beats the walk by more than 30 seconds.
+MIN_SAVING_SECONDS = 30.
+BOARDING_SECONDS = 25.
 FARE_RESERVE = 100
-RETRY_SECONDS = 600.
+RETRY_SECONDS = 300.  # CopilotBuddy blacklists an unreachable flight master for 5 minutes
 
 
 def flight_context(driver, map_id):
@@ -41,7 +43,10 @@ def plan_flight(state, world, destination, *, driver, nav, log):
     """The best flight TransportChoice, or None to walk."""
     from wotlkbuddy.live.faction_catalog import character_team
     from wotlkbuddy.questing.transport_choices import choose_transport, travel_choices
-    if world.position.distance_to(destination) < MIN_STRAIGHT_YARDS:
+    from wotlkbuddy.questing.hearth_travel import RUN_YARDS_PER_SECOND
+    # Not a distance rule: even a straight walk this short is quicker than
+    # boarding a flight and saving the required margin, so skip the path work.
+    if world.position.distance_to(destination)/RUN_YARDS_PER_SECOND <= BOARDING_SECONDS+MIN_SAVING_SECONDS:
         return None
     context = flight_context(driver, world.map_id)
     if context is None:
@@ -56,7 +61,7 @@ def plan_flight(state, world, destination, *, driver, nav, log):
     try:
         choices = travel_choices(nav, network, map_id=world.map_id, origin=world.position,
                                  destination=destination, known=known, team=team, cash=cash,
-                                 reserve=FARE_RESERVE)
+                                 reserve=FARE_RESERVE, boarding_seconds=BOARDING_SECONDS)
     except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
         log(f'Flight travel: comparison unavailable: {exc}')
         return None
@@ -68,7 +73,7 @@ def plan_flight(state, world, destination, *, driver, nav, log):
         src, dst = network.nodes[flight.source_id], network.nodes[flight.destination_id]
         walking = f'walk {walk.seconds:.0f}s' if walk else 'no complete walk route'
         log(f'Flight travel: {walking}; {src.name} -> {dst.name} est. {flight.seconds:.0f}s, fare {flight.price}c; '
-            f'{"flying" if best is flight else "walking (saving under a minute)"}')
+            f'{"flying" if best is flight else f"walking (saves under {MIN_SAVING_SECONDS:.0f}s)"}')
     return best if best is not None and best.mode == 'flight' else None
 
 

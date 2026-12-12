@@ -122,3 +122,16 @@ def test_learned_nodes_persist_without_a_realm_setting(monkeypatch, tmp_path):
     context = fd.discovery_context(None, memo, 'me', lambda m: None)
     network, masters, known, store, realm = context
     assert store is not None and realm == 'default'
+
+
+def test_flies_when_it_saves_over_thirty_seconds_like_copilotbuddy(monkeypatch):
+    """CopilotBuddy flies when the full trip beats the walk by more than 30s;
+    the old 60s rule walked a 45s saving."""
+    a = TaxiNode(20, 0, Vec3(0, 0, 0), 'A', (2224, 0))
+    b = TaxiNode(21, 0, Vec3(700, 0, 0), 'B', (2224, 0))
+    network = TaxiNetwork({20: a, 21: b}, (TaxiEdge(2, 20, 21, 50, 840.),))  # 25s + 30s flight
+    driver = NS(flight_memo={'catalog': (network, {}), 'db': object(), 'known': {20, 21}})
+    world = NS(map_id=0, position=Vec3(0, 0, 0))
+    choice = ft.plan_flight(_state(), world, Vec3(700, 0, 0), driver=driver, nav=StraightNav(),
+                            log=lambda m: None)  # walk 100s
+    assert choice is not None and choice.mode == 'flight'
