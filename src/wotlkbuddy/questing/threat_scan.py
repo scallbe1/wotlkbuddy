@@ -364,6 +364,13 @@ def weaker_corridor(state,enemies,unknown,pack_positions,driver=None,*,origin=No
             and manageable_corridor_budget(state.player,state.resources,pack,approach=True))
 
 
+def rest_can_help(state):
+    """False at full health and mana: resting cannot change the verdict."""
+    player,res=state.player,getattr(state,'resources',None)
+    return not (res is not None and player.health>=.95*max(1,player.max_health)
+                and res.mana>=.85*max(1,res.max_mana))
+
+
 def heal_reserve(state):
     """A healing potion or a bandage in the bags.
 
@@ -705,6 +712,13 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
         recover=getattr(driver,'recover_corridor_resources',None)
         if (manageable or bend) and (candidates or behind) and callable(recover) and not (bend_ready or weaker_corridor(
                 state,enemies,unknown,points,driver,origin=origin)):
+            if not rest_can_help(state):
+                # Live: 613 refusals in a row at full health and mana (a
+                # pack of 3 with no potion or bandage). Rest cannot make a
+                # potion, so this is a real unsafe pack, not a drink-first wait.
+                log('Route guards are too many to fight, and he is already at full health and mana; '
+                    'resting will not help, so finding another way')
+                raise LiveControlError('Unsafe encounter: route pack too strong even at full health and mana')
             if rested or sample>=5:
                 raise LiveControlError('Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective')
             log('Manageable guards at current route: restoring health and mana here before advancing')
