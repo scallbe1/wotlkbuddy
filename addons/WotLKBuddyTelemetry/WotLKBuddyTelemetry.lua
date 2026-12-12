@@ -186,6 +186,22 @@ SlashCmdList['WOTLKBUDDYTRACK'] = function(message)
     trackedQuestItemId = id
 end
 
+-- Escort restart: abandon exactly the journal entry with this quest ID.
+SLASH_WOTLKBUDDYABANDON1 = '/wbtabandon'
+SlashCmdList['WOTLKBUDDYABANDON'] = function(message)
+    local id = tonumber(message or '')
+    if not id or id ~= math.floor(id) or id <= 0 or id > 999999 then return end
+    for i = 1, (GetNumQuestLogEntries() or 0) do
+        local _, _, _, _, isHeader, _, _, _, questID = GetQuestLogTitle(i)
+        if not isHeader and questID == id then
+            SelectQuestLogEntry(i)
+            SetAbandonQuest()
+            AbandonQuest()
+            return
+        end
+    end
+end
+
 -- BEGIN VERIFIED QUEST VENDOR PURCHASE
 -- Only this exact server-validated, single-unit purchase is authorized.
 SLASH_WOTLKBUDDYBUYTHREAD1 = '/wbtbuythread'
@@ -1629,7 +1645,7 @@ local function tickData()
         if not isHeader and questID and questID > 0 then
             recentlyObservedQuestIds[questID] = true
             local qid = tostring(questID)
-            local complete = (isComplete == 1) and '1' or '0'
+            local complete = (isComplete == 1) and '1' or ((isComplete == -1) and '2' or '0')
             if not appendLine(table.concat({'Q', qid, tostring(level or 0), complete,
                 safe(title, 70)}, '\t')) then break end
             local objectiveCount = GetNumQuestLeaderBoards(i) or 0
