@@ -33,7 +33,8 @@ def test_patrol_detection_preempts_camp_retry_and_moves_out():
 
 def test_bear_pull_is_not_allowed_just_beyond_old_50_yard_boundary():
     driver=NS(hunt_evacuation_enabled=True)
-    remember_patrol(driver,'elite',Vec3(0,0,0),0)
+    remember_patrol(driver,'elite',Vec3(-15,0,0),0)
+    remember_patrol(driver,'elite',Vec3(0,0,0),0)  # it walks: a patrol
     player=NS(level=14,max_health=237)
     with pytest.raises(EliteEvacuation,match='evacuation required'):
         patrol_scan_gate(driver,player,(),(),Vec3(65,0,0),(Vec3(75,0,0),),lambda _:None,map_id=0)
@@ -48,3 +49,17 @@ def test_patrol_footprint_survives_movement():
     remember_patrol(driver,'elite',old,0,now=lambda:100)
     remember_patrol(driver,'elite',new,0,now=lambda:110)
     assert set(remembered_patrols(driver,0,now=lambda:120))=={old,new}
+
+
+def test_a_standing_elite_64y_away_does_not_empty_the_camp():
+    """Live 20261212-034226: the Son of Arugal at his spawn, 64y from the
+    recorded corridor, evacuated the spider camp twice though he never moved."""
+    driver=NS(hunt_evacuation_enabled=True)
+    remember_patrol(driver,'son',Vec3(714,1462,62),0)
+    remember_patrol(driver,'son',Vec3(715,1461,62),0)
+    player=NS(level=18,max_health=362)
+    assert not patrol_scan_gate(driver,player,(),(),Vec3(675,1411,70),(Vec3(660,1400,78),),
+                                lambda _:None,map_id=0)
+    with pytest.raises(EliteEvacuation,match='evacuation required'):
+        patrol_scan_gate(driver,player,(),(),Vec3(690,1430,66),(Vec3(680,1420,68),),
+                         lambda _:None,map_id=0)
