@@ -37,14 +37,14 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
         try:
             raw = nav.find_path(where.map_id, where.position, point)
             path = validate_nav_path(raw, where.position, point, max_distance=80, max_step=5) if raw else None
-        except (OSError, ValueError, RuntimeError, TimeoutError):
-            path = None
+        except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError):
+            path = None  # no usable short path this tick; look again
         if not path:
             real_sleep(.3)
             return
         follow_world_path(path, sample=observe, keyboard=driver.keyboard,
                           stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
-                          expected_map_id=where.map_id, max_seconds=4, arrival_yards=1.5,
+                          expected_map_id=where.map_id, max_seconds=15, arrival_yards=1.5,
                           progress=None, on_threat=None, on_aggro=None,
                           can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
 

@@ -171,3 +171,26 @@ def test_a_failed_quest_is_decoded_from_the_addon():
     running = parse_payload(player + b'Q\t435\t11\t0\tEscorting Erland\n', 1).quests[0]
     assert failed.failed and not failed.complete
     assert not running.failed and not running.complete
+
+
+def test_the_live_walk_passes_the_travel_parameter_checks(monkeypatch):
+    """Live 20261212: 'Invalid bounded travel parameters' (max_seconds=4)
+    stopped the run right after Erland started walking."""
+    from wotlkbuddy.questing import escort_session
+    from wotlkbuddy.live import world_position
+
+    class Sampled(Exception):
+        pass
+
+    def sample_raises(*a, **k):
+        raise Sampled
+
+    monkeypatch.setattr(world_position, 'verified_live_position', sample_raises)
+    here = NS(map_id=0, position=Vec3(1403, 1084, 52.6))
+    nav = NS(find_path=lambda m, a, b: [a, b], segment_clear=lambda m, a, b: True)
+    driver = NS(awareness=object(), emergency_stop_requested=lambda: False,
+                wow_is_foreground=lambda: True, keyboard=None)
+    walk = escort_session.live_follow_kwargs(cap=lambda: None, driver=driver, nav=nav, pid=1,
+                                             log=lambda _: None)['walk']
+    with pytest.raises(Sampled):  # got past parameter validation to the first sample
+        walk(None, here, Vec3(1406, 1085, 52.8))
