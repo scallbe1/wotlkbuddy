@@ -145,9 +145,9 @@ def observe_dangerous_patrols(driver,state,where,mobs):
     """Remember distant hazards from the read-only census before target selection."""
     from wotlkbuddy.live.world_position import passive_creature, observed_race_token
     found=False
+    race=observed_race_token(state)
     for mob in mobs:
-        if (mob.entry in ALWAYS_AVOID or not passive_creature(
-                mob,race_token=observed_race_token(state))) and patrol_relevant(
+        if (mob.entry in ALWAYS_AVOID or not passive_creature(mob,race_token=race)) and patrol_relevant(
                     state.player,mob,where.position):
             remember_patrol(driver,mob.guid,mob.position,where.map_id)
             found=True

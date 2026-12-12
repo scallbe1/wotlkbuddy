@@ -84,14 +84,37 @@ class Template:
         return 'neutral'
 
 
+RACE_IDS = {'human': 1, 'orc': 2, 'dwarf': 3, 'nightelf': 4, 'scourge': 5, 'undead': 5,
+            'tauren': 6, 'gnome': 7, 'troll': 8, 'bloodelf': 10, 'draenei': 11}
+HOSTILE_BELOW = -3000  # Hostile standing starts at -3001 and attacks on sight
+
+
+def signed(value):
+    return value - 2**32 if value >= 2**31 else value
+
+
 @dataclass(frozen=True)
 class Faction:
     id: int
     reputation_index: int
+    race_masks: tuple = ()
+    base_reputation: tuple = ()
 
     @classmethod
     def from_row(cls, row):
-        return cls(row[0], -1 if row[1] == 0xffffffff else row[1])
+        return cls(row[0], -1 if row[1] == 0xffffffff else row[1],
+                   tuple(row[2:6]), tuple(signed(v) for v in row[10:14]))
+
+    def starting_reputation(self, race):
+        """Base standing for this race, or None when the race is unknown."""
+        race_id = RACE_IDS.get((race or '').replace(' ', '').replace('_', '').casefold())
+        if race_id is None:
+            return None
+        bit = 1 << (race_id-1)
+        for mask, base in zip(self.race_masks, self.base_reputation):
+            if mask & bit:
+                return base
+        return 0
 
 
 @dataclass(frozen=True)
@@ -148,6 +171,26 @@ class FactionCatalog:
             # Reputation/at-war is character-specific and not in these DBCs.
             return 'unknown'
         return 'neutral'
+
+    def reputation_only(self, creature_template, player_template=None, race=''):
+        """True when the route relation is 'unknown' only because the NPC's
+        faction keeps a reputation (Argent Dawn, Cenarion Circle...): no
+        hostile template relation and no hates-all or PvP flags."""
+        npc = self.templates.get(creature_template)
+        player = self.player(player_template, race)
+        if npc is None or player is None:
+            return False
+        if npc.relation(player) == 'hostile' or player.relation(npc) == 'hostile':
+            return False
+        if npc.flags & (0x1000 | 0x2000):
+            return False
+        faction = self.factions.get(npc.faction)
+        if faction is None or faction.reputation_index < 0:
+            return False
+        # A faction that starts Hostile (Timbermaw, Bloodsail, Syndicate)
+        # attacks on sight; Argent Dawn starts Neutral (+200).
+        base = faction.starting_reputation(race)
+        return base is not None and base >= HOSTILE_BELOW
 
 
 def faction_source():
