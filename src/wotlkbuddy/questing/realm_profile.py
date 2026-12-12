@@ -11,6 +11,9 @@ DISCOVERY_RADIUS=600.
 RECEIVER_RADIUS=4000.
 
 
+PICKUP_LEVEL_MARGIN=2
+
+
 def local_relation_step(node,role,db,current):
     """Require a named creature relation and a bounded same-map spawn."""
     radius=DISCOVERY_RADIUS if role=='pickup' else RECEIVER_RADIUS
@@ -62,6 +65,7 @@ def augment_profile(profile,state,current,db,log=lambda _:None):
     existing={s.quest_id for s in profile.steps if s.kind in ('pickup','turnin','objective')}
     new_steps=[]
     definitions=[]
+    pickup_only=[]
     for qid,rule in catalog.items():
         if qid in existing or qid in done:
             continue
@@ -82,6 +86,15 @@ def augment_profile(profile,state,current,db,log=lambda _:None):
             from wotlkbuddy.questing.realm_execution import compile_objectives
             objectives=compile_objectives(node,quest,db,current)
         if objectives is None:
+            if quest is None and giver is not None and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN:
+                # Accept what the giver offers even before its objectives can be
+                # planned: live, Anastasia Hartwell offered the Mage quest
+                # 'Investigate the Alchemist Shop' right after a turn-in and the
+                # bot walked away. The quest waits in the journal (like an
+                # escort) until it can be planned or the player does it.
+                log(f'Realm catalog: accepting quest {qid} ({node.attrib["title"]}) from {giver.npc_name}; objective plan not verified yet')
+                pickup_only.append(giver)
+                continue
             log(f'Realm catalog: eligible quest {qid} ({node.attrib["title"]}) deferred: objective plan not verified')
             continue
         if giver is not None:
@@ -90,9 +103,11 @@ def augment_profile(profile,state,current,db,log=lambda _:None):
         new_steps.extend(OrderStep('objective',quest_id=qid,name=node.attrib['title'],
                           entry=o.entry,count=o.count,objective_type=o.kind) for o in objectives)
         new_steps.append(receiver)
+    new_steps.extend(pickup_only)
     if not new_steps:
         return profile
-    log(f'Realm catalog: {len(definitions)} additional locally executable quests')
+    log(f'Realm catalog: {len(definitions)} additional locally executable quests'
+        + (f', {len(pickup_only)} to accept for later' if pickup_only else ''))
     return replace(profile,quests=profile.quests+tuple(definitions),
                    steps=profile.steps+tuple(new_steps))
 

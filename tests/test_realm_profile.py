@@ -121,3 +121,27 @@ def test_dungeon_and_raid_quests_are_never_offered(monkeypatch):
         assert realm_profile.augment_profile(profile,state,world,db)==profile
     monkeypatch.setattr(realm_profile,'metadata_for',lambda db:RealmQuestCatalog({99:quest(0)},'test'))
     assert realm_profile.augment_profile(profile,state,world,db)!=profile
+
+
+def test_an_offered_quest_is_accepted_before_its_objectives_can_be_planned(monkeypatch):
+    """Live: Anastasia offered the Mage quest 'Investigate the Alchemist Shop'
+    after a turn-in; with no objective plan the bot walked away."""
+    from wotlkbuddy.questing import realm_execution
+    node=ET.fromstring(
+        '<Quest id="1960" title="Investigate the Alchemist Shop" minLevel="15" level="16" maxLevel="0" '
+        'raceMask="0" classMask="0" questType="2" disabled="false"><Requirements PrevQuestID="0" '
+        'ExclusiveGroup="0" NextQuestID="0"/><LogDescription>Bring the item.</LogDescription>'
+        '<Giver kind="creature" entry="4568" name="Anastasia Hartwell"/>'
+        '<Receiver kind="creature" entry="4568" name="Anastasia Hartwell"/>'
+        '<Objectives><Objective type="collect_item" entry="7247" count="1" name="Chest"/></Objectives></Quest>')
+    monkeypatch.setattr(realm_profile,'metadata_for',lambda db:RealmQuestCatalog({1960:node},'test'))
+    monkeypatch.setattr(realm_execution,'compile_objectives',lambda *a:None)
+    profile=QuestingProfile('zone','test.xml',(),(),(),.2,2,())
+    state=NS(truncated=False,player=NS(level=18),resources=NS(race_token='Scourge',class_token='MAGE'),quests=(),quest_completions=())
+    db=NS(find=lambda entry,map_id,limit:(NS(position=Vec3(5,0,0)),))
+    logs=[]
+    extended=realm_profile.augment_profile(profile,state,NS(map_id=0,position=Vec3(0,0,0)),db,log=logs.append)
+    assert [(s.kind,s.quest_id,s.entry) for s in extended.steps]==[('pickup',1960,4568)]
+    assert any('accepting quest 1960' in m for m in logs)
+    node.set('level','21')   # more than 2 levels above an 18: leave it for later
+    assert realm_profile.augment_profile(profile,state,NS(map_id=0,position=Vec3(0,0,0)),db)==profile
