@@ -287,7 +287,7 @@ do
             not (InCombatLockdown and InCombatLockdown())
     end
     local equipSlots={[1]=true,[3]=true,[5]=true,[6]=true,[7]=true,[8]=true,
-                      [9]=true,[10]=true,[15]=true,[16]=true}
+                      [9]=true,[10]=true,[15]=true,[16]=true,[18]=true}
     SLASH_WOTLKBUDDYEQUIP1='/wbtequip'
     SlashCmdList['WOTLKBUDDYEQUIP']=function(message)
         local bag,slot,id,inv=string.match(message or '', '^(%d+) (%d+) (%d+) (%d+)$')
@@ -1741,7 +1741,8 @@ local function tickData()
         local _,_,_,_,_,_,sub = GetItemInfo(mainLink)
         mainSubtype = sub
     end
-    local weaponSkills = {Staves='Staves', Daggers='Daggers', Swords='Swords', ['One-Handed Swords']='Swords'}
+    local weaponSkills = {Staves='Staves', Daggers='Daggers', Swords='Swords', ['One-Handed Swords']='Swords',
+                          Wands='Wands'}
     local function hasWeaponSkill(subtype)
         if mainSubtype == subtype then return true end
         local wanted = weaponSkills[subtype]
@@ -1760,9 +1761,10 @@ local function tickData()
         local name, _, _, level, req, category, subtype, _, equip =
             GetItemInfo(link)
         if not name then return nil, true end
-        local weapon = category=='Weapon' and weaponSkills[subtype] and
+        local wand = category=='Weapon' and subtype=='Wands' and equip=='INVTYPE_RANGEDRIGHT'
+        local weapon = not wand and category=='Weapon' and weaponSkills[subtype] and
             (equip=='INVTYPE_WEAPON' or equip=='INVTYPE_WEAPONMAINHAND' or equip=='INVTYPE_2HWEAPON')
-        if not weapon and (category ~= 'Armor' or subtype ~= 'Cloth' or not armorSlots[equip]) then
+        if not weapon and not wand and (category ~= 'Armor' or subtype ~= 'Cloth' or not armorSlots[equip]) then
             return nil, false
         end
         local id = tonumber(string.match(link, 'item:(%d+)')) or 0
@@ -1776,7 +1778,9 @@ local function tickData()
             5*(stats.ITEM_MOD_SPIRIT_SHORT or 0) +
             3*(stats.ITEM_MOD_STAMINA_SHORT or 0) +
             6*(stats.ITEM_MOD_SPELL_HASTE_RATING_SHORT or 0) +
-            6*(stats.ITEM_MOD_SPELL_CRIT_RATING_SHORT or 0) + 0.5)
+            6*(stats.ITEM_MOD_SPELL_CRIT_RATING_SHORT or 0) +
+            -- A wand's damage is what it is for; score it beside the caster stats.
+            (wand and 10*(stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT or 0) or 0) + 0.5)
         -- Human-readable caster stat list for the Python side to narrate
         -- the worn-vs-found comparison; only non-zero scored stats.
         local shown = {}
@@ -1790,10 +1794,12 @@ local function tickData()
         pushStat('STA', stats.ITEM_MOD_STAMINA_SHORT)
         pushStat('HST', stats.ITEM_MOD_SPELL_HASTE_RATING_SHORT)
         pushStat('CRT', stats.ITEM_MOD_SPELL_CRIT_RATING_SHORT)
+        if wand then pushStat('DPS', math.floor(stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT or 0)) end
         local canEquip = IsEquippableItem and IsEquippableItem(link) and 1 or 0
         if weapon and (not hasWeaponSkill(subtype) or offLink) then canEquip=0 end
+        if wand and not hasWeaponSkill(subtype) then canEquip=0 end
         return {id=id, name=safe(name, 55), ilvl=tonumber(level) or -1,
-                req=tonumber(req) or -1, inv=weapon and 16 or armorSlots[equip],
+                req=tonumber(req) or -1, inv=(weapon and 16) or (wand and 18) or armorSlots[equip],
                 score=score, allowed=canEquip,
                 statstr=safe(table.concat(shown, ','), 96)}, false
     end

@@ -263,6 +263,23 @@ def ordinary_objective_deferral(record):
     return len(record)>5 and 0<record[5]<=120.
 
 
+def paused_goal_level(state,memory,deferred):
+    """(level, expiry) of the lowest quest on a pause of a few minutes, or None.
+
+    Live 20261212-160848: each time 'A Recipe For Death' (level 12) was
+    paused for two or three minutes on the way to its spiders, the ranker
+    sent Tras 1,800 yards the other way to Arugal's Folly or a quest giver,
+    so every retry started from the wrong end of Silverpine and failed again.
+    Work in another region now waits for the paused quest; nearby work
+    (within 800 yards) can still fill the pause.
+    """
+    levels={q.quest_id:q.level for q in state.quests
+            if isinstance(getattr(q,'level',None),int) and q.level>0}
+    paused=[(levels[qid],expires) for qid,expires in deferred.items() if qid in levels
+            and 0<(memory.get((state.player.guid,qid),())[5:6] or (0,))[0]<=ELITE_PATROL_COOLDOWN]
+    return min(paused) if paused else None
+
+
 def rank_with_deferrals(rank,state,memory,*,now=monotonic):
     if rank is None:
         return None
@@ -272,12 +289,17 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
     # A short wait near a destination can cost less than a journey to
     # another zone. The executor still refuses to execute deferred work.
     stamp=now()
+    hold=paused_goal_level(state,memory,deferred)
     def ranked(candidate):
         expires=deferred.get(candidate.quest_id)
         base=rank(candidate)
         distance=base[-2]
         head,level,band,rest=base[0],base[1],base[2],base[3:]
         if expires is None:
+            # A lower quest only paused for a few minutes keeps him where he
+            # is: no trip to another region while it waits (see below).
+            if hold is not None and 2<=band<=3 and level>=hold[0]:
+                return (2,level,band,True,hold[1],*rest)
             return (head,level,band,False,0.,*rest)
         remaining=max(0.,expires-stamp)
         # Only short ordinary obstructions may compete with other work.

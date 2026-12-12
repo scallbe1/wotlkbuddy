@@ -130,6 +130,11 @@ def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,tar
         state=fresh(state)
 
 
+def wand_equipped(state):
+    """A wand worn in the ranged slot (18): Shoot instead of a staff swing."""
+    return any(item.inventory_slot == 18 for item in getattr(state, 'equipped_armor', ()))
+
+
 def readiness_delay(state):
     """Poll near-ready actions on their observed cooldown rather than a fixed wait."""
     cooldowns=[a.cooldown_ms for a in state.action_spells
@@ -155,9 +160,13 @@ def await_ready_spell(state, *, driver, fresh, log, target_guid,
     if (not (state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0)
             and melee_target != target_guid and readiness_waits >= 3):
         if verified_attacker(state):
-            driver.chat('/startattack')
+            if wand_equipped(state):
+                driver.chat('/cast Shoot')
+                log('No ready damage spell; shooting the wand at the verified aggressor')
+            else:
+                driver.chat('/startattack')
+                log('No ready damage spell; enabling staff autoattack against verified aggressor')
             melee_target = target_guid
-            log('No ready damage spell; enabling staff autoattack against verified aggressor')
     return fresh(state, readiness_delay(state)), readiness_waits, melee_target
 
 
