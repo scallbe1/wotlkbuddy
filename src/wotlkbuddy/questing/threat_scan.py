@@ -969,8 +969,7 @@ def scan_and_clear_hostiles(
     if not candidates:
         if awareness is not None:
             require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
-            reject_blocked_caster_route(driver,enemies,blocked_nearby,player_position.position,path_ahead,
-                                        player=state.player,log=log)
+            reject_blocked_caster_route(driver,enemies,blocked_nearby,player_position.position,path_ahead,player=state.player,log=log)
         if weak and blocked_nearby:
             log('Weaker corridor pack behind geometry: advancing on verified route; defense armed')
         if state.player.target_guid:
