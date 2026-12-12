@@ -679,41 +679,8 @@ def _register_world_observation_commands(sub):
     transport.add_argument('--monitor', type=int, default=0)
     transport.add_argument('--pid', type=int)
     transport.add_argument('--platforms', action='store_true',
-                           help='Include raw transport GameObject candidate pose and state')
+                           help='Include the live pose of nearby elevators from the game data')
     transport.set_defaults(func=record_transport_trace)
-    from wotlkbuddy.live.transport_visual import capture_door_visual
-    visual = sub.add_parser('transport-visual',
-                            help='Record timestamped elevator door images without movement')
-    visual.add_argument('--floor', choices=('upper', 'lower'), required=True)
-    visual.add_argument('--seconds', type=float, default=36)
-    visual.add_argument('--interval', type=float, default=.5)
-    visual.add_argument('--countdown', type=float, default=5)
-    visual.add_argument('--monitor', type=int, default=1)
-    visual.add_argument('--output', default='elevator-door-frames.zip')
-    visual.set_defaults(func=capture_door_visual)
-    from wotlkbuddy.live.transport_door import watch_upper_door
-    door = sub.add_parser('transport-door-watch',
-                          help='Observe calibrated elevator door and estimate phase')
-    door.add_argument('--floor', choices=('upper', 'lower'), default='upper')
-    door.add_argument('--seconds', type=float, default=45)
-    door.add_argument('--interval', type=float, default=.25)
-    door.add_argument('--countdown', type=float, default=5)
-    door.add_argument('--monitor', type=int, default=1)
-    door.set_defaults(func=watch_upper_door)
-    from wotlkbuddy.live.transport_board import trial_board
-    board = sub.add_parser('transport-board',
-                           help='Supervised elevator boarding trial; dry run by default')
-    board.add_argument('--floor', choices=('lower', 'upper'), default='lower')
-    board.add_argument('--seconds', type=float, default=60)
-    board.add_argument('--countdown', type=float, default=5)
-    board.add_argument('--monitor', type=int, default=1)
-    board.add_argument('--enable-input', action='store_true',
-                       help='Permit one bounded forward boarding attempt; manual exit')
-    board.add_argument('--ride-through', action='store_true',
-                       help='After successful lower boarding, attempt one predicted upper exit')
-    board.add_argument('--collision-guided', action='store_true',
-                       help='Try direct coordinate-guided movement through lift doors (lower ride-through)')
-    board.set_defaults(func=trial_board)
 
 
 def _add_run_parser(sub):

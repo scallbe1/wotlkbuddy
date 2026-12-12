@@ -16,6 +16,23 @@ def position_trace_row(world, previous, elapsed):
     return row
 
 
+def elevator_poses(pid, world, radius=60):
+    """Live matrix pose of each data elevator near the player, for checking."""
+    from math import hypot
+    from wotlkbuddy.game.win32 import ProcessMemory
+    from wotlkbuddy.live.elevator import load_elevators, read_platform
+    near = [e for e in load_elevators() if e.map_id == world.map_id
+            and (hypot(e.x-world.x, e.y-world.y) <= radius
+                 or max(abs(world.x), abs(world.y)) <= 40)]
+    poses = []
+    with ProcessMemory(pid, writable=False) as memory:
+        for elevator in near:
+            pose = read_platform(memory, elevator)
+            poses.append({'entry': elevator.entry, 'pose': None if pose is None else
+                          [round(pose.x, 2), round(pose.y, 2), round(pose.z, 2), round(pose.yaw, 3)]})
+    return poses
+
+
 def record_transport_trace(args):
     from wotlkbuddy.live.capture import capture_monitor
     from wotlkbuddy.live.world_position import PositionDiscontinuity, verified_live_position
@@ -59,8 +76,7 @@ def record_transport_trace(args):
         elapsed=round(time.monotonic()-started,3)
         row=position_trace_row(world, previous, elapsed)
         if getattr(args, 'platforms', False):
-            from wotlkbuddy.live.transport_platform import verified_platform_candidates
-            row['platform_candidates'] = verified_platform_candidates(snap, pid=pid, map_id=map_id)
+            row['elevators'] = elevator_poses(pid, world)
         print(json.dumps(row),flush=True)
         previous=world
         count+=1
