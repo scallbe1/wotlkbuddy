@@ -7,6 +7,7 @@ from wotlkbuddy.questing.quest_priority import quest_ranker, active_deferrals
 LOCAL_OBJECTIVE_YARDS=120.
 REMOTE_RECEIVER_YARDS=350.
 MAX_PENDING_REWARDS=4
+SHORT_PAUSE=30.
 
 
 def receiver_distance(profile,quest_id,origin):
@@ -98,7 +99,10 @@ def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
     levels={q.quest_id:q.level for q in state.quests}
     local_radius = 800. if distance > 1500. else LOCAL_OBJECTIVE_YARDS
     def local(candidate):
-        return (candidate.quest_id not in deferred
+        # A few-second 'reobserve' pause at the objective is not a reason to
+        # walk 900y to a receiver. Live: Grimson the Pale's cave, deferred
+        # 15s while a guard moved, was left for Ivar's turn-in.
+        return (deferred.get(candidate.quest_id,0)-monotonic()<=SHORT_PAUSE
                 and 0<levels.get(candidate.quest_id,0)<=state.player.level
                 and objective_distance(profile,candidate,current,state)<=local_radius)
     def rank(candidate):
