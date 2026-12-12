@@ -10,10 +10,10 @@ from test_postquest_v021 import snap
 
 def test_lower_level_later_kill_quest_beats_earlier_one():
     state=snap(quests=(replace(active(3901,'Rattling the Rattlecages'),level=10),
-                       replace(active(5001,'Later kill quest'),level=4)))
+                       replace(active(5003,'Later kill quest'),level=4)))
     mode,chosen,_,_=select_objective(Namespace(only='all'),profile(),state,
                                       NS(map_id=0,position=Vec3(0,0,0)))
-    assert mode=='kill' and chosen.quest_id==5001
+    assert mode=='kill' and chosen.quest_id==5003
 
 
 def test_lower_level_collect_quest_beats_higher_level_kill():
@@ -26,20 +26,20 @@ def test_lower_level_collect_quest_beats_higher_level_kill():
 
 def test_progress_then_hotspot_then_profile_order_break_level_ties():
     a=active(3901,'Rattling the Rattlecages')
-    b=active(5001,'Later kill quest')
+    b=active(5003,'Later kill quest')
     b=replace(b,objectives=(replace(b.objectives[0],description='7/8'),))
     base=profile()
     state=snap(quests=(a,b))
-    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
+    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5003,profile_step=4)]
     where=NS(position=Vec3(0,0,0))
-    assert min(candidates,key=quest_ranker(base,state,where)).quest_id==5001
+    assert min(candidates,key=quest_ranker(base,state,where)).quest_id==5003
     b=replace(b,objectives=a.objectives)
     state=snap(quests=(a,b))
     specs=list(base.quests)
     for index,distance in ((1,100),(2,10)):
         specs[index]=replace(specs[index],objectives=(replace(specs[index].objectives[0],
             hotspots=(Vec3(distance,0,0),)),))
-    assert min(candidates,key=quest_ranker(replace(base,quests=tuple(specs)),state,where)).quest_id==5001
+    assert min(candidates,key=quest_ranker(replace(base,quests=tuple(specs)),state,where)).quest_id==5003
     assert min(candidates,key=quest_ranker(base,state,where)).quest_id==3901
 
 
@@ -48,15 +48,15 @@ def test_route_failure_temporarily_demotes_lower_level_quest():
     from wotlkbuddy.questing.quest_priority import defer_blocked_quest,rank_with_deferrals
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     a=replace(active(3901,'Rattling the Rattlecages'),level=4)
-    b=replace(active(5001,'Later kill quest'),level=10)
+    b=replace(active(5003,'Later kill quest'),level=10)
     state=snap(quests=(a,b))
     memory={}
     with pytest.raises(EncounterRouteUnavailable):
         with defer_blocked_quest(state,3901,memory,now=lambda:100.):
             raise EncounterRouteUnavailable('blocked terrain')
-    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
+    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5003,profile_step=4)]
     rank=quest_ranker(profile(),state,NS(position=Vec3(0,0,0)))
-    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==5001
+    assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==5003
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:221.)).quest_id==3901
 
 
@@ -137,11 +137,11 @@ def geographic_fixture():
         specs[index]=replace(specs[index],objectives=(replace(specs[index].objectives[0],
             hotspots=(Vec3(distance,0,0),)),))
     # A nearby pickup must not make the distant unfinished objective local.
-    steps=list(base.steps)+[replace(base.steps[0],quest_id=5001,
+    steps=list(base.steps)+[replace(base.steps[0],quest_id=5003,
         world_position=Vec3(5,0,0))]
     base=replace(base,quests=tuple(specs),steps=tuple(steps),zone_anchor_hint=(2921,0))
     a=replace(active(3901,'Nearby Scarlet quest'),level=12)
-    b=replace(active(5001,'Distant collection'),level=12)
+    b=replace(active(5003,'Distant collection'),level=12)
     a=replace(a,objectives=(replace(a.objectives[0],description='2/8'),))
     b=replace(b,objectives=(replace(b.objectives[0],description='4/8'),))
     state=snap(quests=(a,b))
@@ -154,7 +154,7 @@ def test_actual_local_objective_beats_remote_progress_and_loaded_profile():
     assert chosen.quest_id==3901
     where.position=Vec3(2921,0,0)
     _,chosen,_,_=select_objective(Namespace(only='objectives'),base,state,where)
-    assert chosen.quest_id==5001
+    assert chosen.quest_id==5003
 
 
 def test_short_local_deferral_does_not_trigger_long_trip():
@@ -162,7 +162,7 @@ def test_short_local_deferral_does_not_trigger_long_trip():
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     base,state,where=geographic_fixture()
     rank=quest_ranker(base,state,where)
-    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
+    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5003,profile_step=4)]
     memory={}
     remember_quest_deferral(state,3901,memory,EncounterRouteUnavailable('blocked'),now=lambda:100.)
     assert min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id==3901
@@ -180,7 +180,7 @@ def test_nearby_transient_pull_cooldown_keeps_current_quest():
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     base,state,where=geographic_fixture()
     rank=quest_ranker(base,state,where)
-    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
+    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5003,profile_step=4)]
     memory={}
     remember_quest_deferral(state,3901,memory,
         EncounterRouteUnavailable('independent pull window changed; reobserve'),now=lambda:100.)
@@ -235,7 +235,7 @@ def test_decision_trace_explains_winner_and_remote_alternative():
                                  decision_log=lines.append)
     assert chosen.quest_id==3901
     assert any('SELECTED: Quest priority:' in line and '(3901)' in line for line in lines)
-    assert any('NOT SELECTED:' in line and '(5001)' in line and
+    assert any('NOT SELECTED:' in line and '(5003)' in line and
                'deciding factor: locality band' in line for line in lines)
 
 
@@ -244,13 +244,13 @@ def test_decision_trace_reflects_death_backoff_and_deferral_keys():
     from wotlkbuddy.questing.quest_priority import quest_ranker
     base,state,where=geographic_fixture()
     candidates=[NS(quest_id=3901,profile_step=3,title='Near'),
-                NS(quest_id=5001,profile_step=4,title='Far')]
+                NS(quest_id=5003,profile_step=4,title='Far')]
     rank=quest_ranker(base,state,where)
     trace=QuestDecisionTrace(lambda c:(c.quest_id==3901,*rank(c)),hazard=True)
     selected=min(candidates,key=trace)
     lines=[]
     trace.emit(base,state,where,selected,lines.append)
-    assert selected.quest_id==5001
+    assert selected.quest_id==5003
     assert any('deciding factor: geographic death backoff' in line for line in lines)
 
 
@@ -261,13 +261,13 @@ def test_paused_lower_quest_keeps_him_out_of_other_regions():
     from wotlkbuddy.questing.quest_priority import defer_blocked_quest,rank_with_deferrals
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     recipe=replace(active(3901,'A Recipe For Death'),level=12)
-    folly=replace(active(5001,"Arugal's Folly"),level=15)
+    folly=replace(active(5003,"Arugal's Folly"),level=15)
     state=snap(quests=(recipe,folly))
     memory={}
     with pytest.raises(EncounterRouteUnavailable):
         with defer_blocked_quest(state,3901,memory,now=lambda:100.):
             raise EncounterRouteUnavailable('Distant camp transit blocked')
-    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5001,profile_step=4)]
+    candidates=[NS(quest_id=3901,profile_step=3),NS(quest_id=5003,profile_step=4)]
     def placed(recipe_yards,folly_yards):
         specs=list(profile().quests)
         for index,yards in ((1,recipe_yards),(2,folly_yards)):
@@ -276,4 +276,4 @@ def test_paused_lower_quest_keeps_him_out_of_other_regions():
         rank=quest_ranker(replace(profile(),quests=tuple(specs)),state,NS(position=Vec3(0,0,0)))
         return min(candidates,key=rank_with_deferrals(rank,state,memory,now=lambda:101.)).quest_id
     assert placed(900,1800)==3901      # wait for the paused quest; no trip south
-    assert placed(900,200)==5001       # nearby work may fill the pause
+    assert placed(900,200)==5003       # nearby work may fill the pause

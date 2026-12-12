@@ -469,10 +469,25 @@ def blocked_caster_hazards(enemies,blocked_nearby,origin,path_ahead):
     return hazards
 
 
-def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead):
+def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead,*,player=None,log=lambda _:None):
+    """Stop for an out-of-sight caster only when he could not win the fight.
+
+    Live 20261212-215726 and earlier runs: level 14-15 Dalaran Apprentices and
+    Moonrage casters, four or more levels below him, stopped Tras over and
+    over because he could not see them to shoot first. He beats them easily,
+    so he now walks on and fights them when they come; only a caster group he
+    could not beat (an elite, or too strong or too many) still stops him.
+    """
+    from wotlkbuddy.questing.encounter import weak_approach_strength
     from wotlkbuddy.questing.hunt_routes import remember_pack
     from time import monotonic
     hazards=blocked_caster_hazards(enemies,blocked_nearby,origin,path_ahead)
+    casters=[m for m in enemies if m.position in hazards]
+    if hazards and player is not None and weak_approach_strength(player,casters):
+        names=sorted({f'{getattr(m,"name",None) or m.entry} (level {m.level})' for m in casters})
+        log(f'Out of sight ahead: {", ".join(names)}; weak enough to fight, so he keeps going '
+            'and will fight them if they come')
+        return
     if hazards:
         remember_pack(driver,hazards,monotonic())
         raise LiveControlError('Unsafe encounter: route closes into unverified caster aggro range; seek a verified firing approach')
@@ -954,7 +969,8 @@ def scan_and_clear_hostiles(
     if not candidates:
         if awareness is not None:
             require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
-            reject_blocked_caster_route(driver,enemies,blocked_nearby,player_position.position,path_ahead)
+            reject_blocked_caster_route(driver,enemies,blocked_nearby,player_position.position,path_ahead,
+                                        player=state.player,log=log)
         if weak and blocked_nearby:
             log('Weaker corridor pack behind geometry: advancing on verified route; defense armed')
         if state.player.target_guid:
