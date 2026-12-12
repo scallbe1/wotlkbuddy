@@ -372,7 +372,7 @@ def test_weak_chain_does_not_block_exact_corridor_pull(monkeypatch):
     from wotlkbuddy.questing.encounter import assess_encounter
     state,enemies,where=weak_chain_scenario()
     baseline=assess_encounter(state.player,state.resources,where.position,enemies[0],enemies)
-    assert not baseline.allowed and len(baseline.enemies)==7
+    assert len(baseline.enemies)==2  # only the neighbour of the target, no mob-to-mob chain
     def unexpected(*a,**kw):
         pytest.fail('Bounded direct weak pull must not enter patrol wait')
     monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)

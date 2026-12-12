@@ -113,20 +113,21 @@ def trivial_pack(player,pack):
 
 def assess_encounter(player, resources, position, chosen, enemies, quest_entries=()):
     """Estimate proximity-linked adds; do not claim exact server aggro rules."""
+    # Mobs answer a call for help from the creature being attacked, not from
+    # every helper: count those near the target or near the mage, without
+    # chaining. Chaining turned Ivar the Foul plus the two Ravenclaw Slaves at
+    # his side into 'five linked enemies' by hopping slave to slave 18-22 y
+    # out, and the quest was abandoned. A floor apart (4+ y of height) is not
+    # the same room.
     group={chosen.guid:chosen}
-    changed=True
-    while changed:
-        changed=False
-        for mob in enemies:
-            if mob.guid in group:
-                continue
-            close_to_player=mob.position.distance_to(position)<=15
-            close_to_group=any(abs(mob.position.z-other.position.z)<=6 and
-                hypot(mob.position.x-other.position.x,mob.position.y-other.position.y)<=13
-                for other in group.values())
-            if close_to_player or close_to_group:
-                group[mob.guid]=mob
-                changed=True
+    for mob in enemies:
+        if mob.guid in group:
+            continue
+        close_to_player=mob.position.distance_to(position)<=15
+        close_to_target=(abs(mob.position.z-chosen.position.z)<=4 and
+            hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=13)
+        if close_to_player or close_to_target:
+            group[mob.guid]=mob
     pack=tuple(group.values())
     hp=player.health/max(1,player.max_health)
     mana=resources.mana/max(1,resources.max_mana)
