@@ -108,3 +108,38 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, max_dist
     driver.route_plan = ActivePlan(tuple(plan.path), world.map_id, level,
                                    now()+plan.seconds+EXTRA_SECONDS, plan.explain())
     return tuple(plan.path)
+
+
+CROWD_MIN_YARDS = 150.0     # shorter legs are not worth re-planning
+CROWD_MIN_SAVING = 8.0      # seconds a side route must save over the direct one
+
+
+def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=monotonic):
+    """A route that skirts crowds when that beats fighting through them; or None.
+
+    The operator: run along the edges of the terrain when it makes sense.
+    Each normal hostile creature the direct route walks into costs about a
+    fight (crowd_model.FIGHT_SECONDS); a route bent to one side wins when it
+    saves CROWD_MIN_SAVING seconds overall. Gold elites are still avoided.
+    """
+    from wotlkbuddy.navigation.crowd_model import Crowd
+    from wotlkbuddy.navigation.route_planner import RUN_YARDS, length, plan_route, samples
+    if not legs or length(legs) < CROWD_MIN_YARDS or not callable(getattr(nav, 'find_path', None)):
+        return None
+    state = capture()
+    guard(state)
+    level = getattr(getattr(state, 'player', None), 'level', None)
+    race = getattr(getattr(state, 'resources', None), 'race_token', '') or ''
+    if not isinstance(level, int) or not race:
+        return None
+    crowd = Crowd(world.map_id, level, race)
+    direct = length(legs)/RUN_YARDS+crowd.cost([p for p, _ in samples(legs)])
+    plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
+                      sightings=sightings(driver, world.map_id), now=now(), crowd=crowd)
+    if plan is None or plan.lookout or plan.via == 'direct' or plan.wait > 0 or plan.seconds > direct-CROWD_MIN_SAVING:
+        return None
+    log(f'Route planner: {plan.explain()} instead of the direct route '
+        f'({direct-plan.seconds:.0f} seconds quicker counting fights)')
+    driver.route_plan = ActivePlan(tuple(plan.path), world.map_id, level,
+                                   now()+plan.seconds+EXTRA_SECONDS, plan.explain())
+    return tuple(plan.path)
