@@ -101,6 +101,15 @@ def smooth_forward(before, waypoint, snapshot, *, guard, fast_observe,
     return now()-began,interrupted,steering
 
 
+# A living character keeps W held through bends up to this many radians
+# (about 57 degrees), turning as he runs; sharper corners stop and turn.
+# Live: 2.3 yards a second over 46 minutes of travel, W held only a third
+# of the time, when every bend over 0.3 radians stopped to pulse-turn.
+TURN_WHILE_RUNNING=1.0
+# Longest single held-W stretch before a full checked observation.
+BURST_SECONDS=20.
+
+
 def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe,
                       expected_map_id, guid, now, travel_input, arrival_yards,
                       right_sign, turn_rate, sleep, living=False):
@@ -123,7 +132,7 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
         return None
     target=waypoints[index]
     error=_angle(atan2(target.y-pos.y,target.x-pos.x)-pos.facing_rad)
-    if abs(error)>.30 or _distance_xy(pos.position,target)<=arrival_yards:
+    if abs(error)>(TURN_WHILE_RUNNING if living else .30) or _distance_xy(pos.position,target)<=arrival_yards:
         return None
     scan=_MOVEMENT_SCANCODES['forward']
     started=now()
@@ -140,7 +149,7 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
         for _ in range(400):
             guard()
             t=now()
-            if t-started>=10.:
+            if t-started>=(BURST_SECONDS if living else 10.):
                 break
             if turn_key is not None and t>=turn_end:
                 travel_input.key_up(turn_key)
@@ -199,12 +208,12 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
                 last_distance=distance
                 aim=corner_aim(waypoints,index,pos.position,tolerance) if living else target
                 error=_angle(atan2(aim.y-pos.y,aim.x-pos.x)-pos.facing_rad)
-                if abs(error)>.40:
+                if abs(error)>(TURN_WHILE_RUNNING if living else .40):
                     break
                 if turn_key is None and abs(error)>.075:
                     turn_key=_MOVEMENT_SCANCODES['turn-right' if error*right_sign>0 else 'turn-left']
                     travel_input.key_down(turn_key)
-                    turn_end=now()+min(.14 if living else .09,max(.035,abs(error)/turn_rate*(.90 if living else .70)))
+                    turn_end=now()+min(((.40 if abs(error)>.30 else .14) if living else .09),max(.035,abs(error)/turn_rate*(.90 if living else .70)))
                     steering+=1
                 last=pos
                 next_read=now()+(.09 if living else .06)

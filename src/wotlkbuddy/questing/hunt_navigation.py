@@ -223,7 +223,8 @@ def travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
             verify_watched_departure(driver,state,world)
         announce_hunt_route(legs,driver,world.map_id,log,height_replans,height_limit,camp_transit)
         regional=camp_transit and remaining_xy>REGIONAL_TRANSIT_YARDS
-        smooth=not regional and not recorded and not watched and not preserve_approach and (not precise or (len(legs)>=4 and remaining_xy>=15))
+        # Long trips keep moving too; only recorded/watched/precise legs step carefully.
+        smooth=not recorded and not watched and not preserve_approach and (not precise or (len(legs)>=4 and remaining_xy>=15))
         kb=getattr(driver,'keyboard',driver)
         def sample():
             snap=capture()
