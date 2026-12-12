@@ -47,6 +47,8 @@ class QuestSession:
     delivery_deferrals: dict = field(default_factory=dict)
     delivery_resume: dict = field(default_factory=dict)
     goal_memory: dict = field(default_factory=dict)
+    escort_memory: dict = field(default_factory=dict)
+    summon_memory: dict = field(default_factory=dict)
     death_hazards: DeathHazards = field(default_factory=DeathHazards)
     identity: dict = field(default_factory=dict)
 
@@ -75,6 +77,9 @@ class QuestSession:
         child._delivery_deferrals = self.delivery_deferrals
         child._delivery_resume = self.delivery_resume
         child._goal_memory = self.goal_memory
+        # Attempt counts and a running escort must survive the per-phase copy.
+        child._escort_memory = self.escort_memory
+        child._summon_memory = self.summon_memory
         child._goal_memory = self.goal_memory
         owner = {'objectives': Activity.OBJECTIVES, 'quests': Activity.OFFERS,
                  'train': Activity.TRAINING}[mode]

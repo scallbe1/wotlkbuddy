@@ -188,7 +188,7 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
                             spawns,max_seconds=450,log=lambda _:None,
                             world_position=None,travel=None,turnin=None,
                             observe_objects=None,mouse=None,
-                            completes_on_delivery=False):
+                            completes_on_delivery=False,block_reason=None,after_click=None):
     """Reuse the object route executor, then double-confirm exact GO and tooltip."""
     from wotlkbuddy.questing.gameobject_quests import (navigate_object_destination,
         approach_loaded_object,object_probe_range)
@@ -203,8 +203,11 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
     owner=first.player.guid
     started=monotonic()
     def guard(s):
-        reason=receiver_block_reason(s,quest_id=quest_id,step=step,owner=owner,driver=driver,
-                                     completes_on_delivery=completes_on_delivery)
+        # Callers that pick up a quest at the object pass their own reason:
+        # the quest is not in the journal yet.
+        reason=(block_reason(s,owner) if block_reason is not None else
+                receiver_block_reason(s,quest_id=quest_id,step=step,owner=owner,driver=driver,
+                                      completes_on_delivery=completes_on_delivery))
         if reason:
             raise LiveControlError(f'GameObject receiver unavailable: {reason}')
     def fresh(s,delay=.2):
@@ -255,5 +258,7 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
             raise EncounterRouteUnavailable('Object receiver identity changed before click')
         guard(state)
         mouse.right_click()
+        if after_click is not None:
+            return after_click(step,initial=state,capture=capture,driver=driver,log=log)
         return reward_open_object(step,initial=state,capture=capture,driver=driver,log=log)
     raise EncounterRouteUnavailable('Exact gameobject receiver tooltip not verified')
