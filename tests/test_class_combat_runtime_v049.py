@@ -55,7 +55,7 @@ class PlannerRuntimeTests(unittest.TestCase):
         self.assertIsNone(selected_action(state(actions=(a,))))
         snap0=state(actions=(replace(a,cooldown_ms=0),))
         self.assertIsNone(selected_action(replace(snap0,
-            combat_target=replace(snap0.combat_target,reaction=4))))
+            combat_target=replace(snap0.combat_target,reaction=4,attacks_player=False))))
         self.assertIsNone(selected_action(replace(snap0,
             current_cast_name='Frostbolt',current_cast_remaining_ms=700)))
 
@@ -174,3 +174,14 @@ class TalentRuntimeTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+
+def test_a_neutral_creature_hitting_him_is_fought():
+    # Live 20261213-231930: two revealed Rift Spawns (neutral) beat Tras to
+    # death while Fireball and Frostbolt stood ready unused.
+    actions=(ActionSpell(2,116,'Frostbolt',True,True,0),ActionSpell(3,133,'Fireball',True,True,0))
+    s=state(actions=actions)
+    neutral=replace(s,combat_target=replace(s.combat_target,health=60,reaction=4,attacks_player=False))
+    assert selected_action(neutral) is None
+    attacking=replace(neutral,combat_target=replace(neutral.combat_target,attacks_player=True))
+    assert selected_action(attacking).name=='Frostbolt'
