@@ -226,7 +226,9 @@ def test_delivery_replans_from_live_lower_terrain_after_height_mismatch():
         capture=snapshot,driver=FakeDriver(),nav=ReplanNav(),spawns=FakeDb((far,)),
         world_position=position,travel=travel,turnin=handin)
     assert result.status=='turned_in'
-    assert state['starts']==[START,lower]
+    # The first plan (with the route planner's own queries) starts at START;
+    # the replan starts from the measured lower terrain.
+    assert state['starts'][0]==START and state['starts'][-1]==lower
     assert state['turnin']==1
 
 

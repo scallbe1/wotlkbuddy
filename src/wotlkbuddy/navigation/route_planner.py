@@ -348,6 +348,25 @@ def best_candidate(candidates, threats, map_id, player_level, race, sightings, n
     return best
 
 
+def recorded_candidate(nav, map_id, origin, destination, points):
+    """Origin -> recording -> destination, joining the recording where the mesh connects.
+
+    A recorded point can sit on a scrap of navmesh that leads nowhere (the
+    Silverpine track's south end, (1156,1805), reaches only 4 yards); the
+    next few recorded points are tried instead.
+    """
+    ends = range(min(6, len(points)-1))
+    route = next((r for k in ends if (r := _route(nav, map_id, [origin, points[k]]))), None)
+    if route is None:
+        return None
+    first = next(k for k in ends if flat(route[-1], points[k]) <= 6)
+    for k in ends:
+        tail = _route(nav, map_id, [points[-1-k], destination])
+        if tail:
+            return route+tuple(points[first+1:len(points)-k])+tail[1:]
+    return None
+
+
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
                corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race=''):
     """The quickest safe route, or None when every option comes within an elite's range."""
@@ -356,11 +375,12 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     candidates = []
     if direct:
         candidates.append(('direct', direct))
-    for name, points in corridors:
-        route = _route(nav, map_id, [origin, points[0]])
-        tail = _route(nav, map_id, [points[-1], destination])
-        if route and tail:
-            candidates.append((f'recorded {name}', route+tuple(points)+tail[1:]))
+    for name, recorded in corridors:
+        # Either way along the recording: out to a camp, or back from it.
+        for points in (tuple(recorded), tuple(reversed(recorded))):
+            joined = recorded_candidate(nav, map_id, origin, destination, points)
+            if joined:
+                candidates.append((f'recorded {name}', joined))
     for threat in threats:
         for relay in ring(threat, player_level):
             snapped = getattr(nav, 'nearest_point', None)
