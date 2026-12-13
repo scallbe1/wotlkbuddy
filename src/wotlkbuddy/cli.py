@@ -241,6 +241,8 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     cross-checked against the local creature spawn DB. No fixed NPC catalog.
     """
     from pathlib import Path
+    from wotlkbuddy.questing import threat_scan
+    threat_scan.FIGHT_GRAY = bool(getattr(args, 'fight_gray', False))
     from wotlkbuddy.questing.gear import equip_mage_upgrades
     from wotlkbuddy.questing.return_turnin import return_and_turnin
     from wotlkbuddy.questing.quest_batching import choose_ready_turnin, deliver_with_deferral
@@ -721,6 +723,10 @@ def _add_run_parser(sub):
                              help='Bound total continuous questing session (5..720)')
     progression.add_argument('--no-hud', action='store_true',
                              help='Disable click-through Goal/Action overlay')
+    progression.add_argument('--fight-gray', action='store_true',
+                             help='Fight gray (far lower level) creatures met on the way instead of '
+                                  'running past them; gray creatures the current quest needs are '
+                                  'always fought')
     progression.set_defaults(func=_run_progress)
 
 
