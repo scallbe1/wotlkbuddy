@@ -222,6 +222,23 @@ def learn_flightmaster(candidate,network,*,cap,driver,nav,db,pid,owner,known,sto
     return bool(nodes)
 
 
+def load_flight_memo(args,state,*,driver,db,log):
+    """Make known flight paths usable for travel even while discovery waits.
+
+    Live 20261213-031527: discovery waited for A Recipe For Death, so the
+    known Sepulcher and Undercity bats were never loaded and the hand-in
+    was planned as a 2,400-yard walk.
+    """
+    memory=getattr(args,'_hunt_memory',None)
+    if not isinstance(memory,dict) or getattr(driver,'flight_memo',None) is not None:
+        return
+    memo=memory.setdefault(state.player.guid,{}).setdefault('flight_discovery',{})
+    if discovery_context(db,memo,state.player.guid,log) is None:
+        return
+    memo['db']=db
+    driver.flight_memo=memo
+
+
 def discover_local_flightpath(args,*,location,cap,driver,nav,db,pid,log):
     if not continuous_objective_phase(args):
         return

@@ -1,5 +1,5 @@
 """Destination-agnostic travel comparison using the verified home bind."""
-from math import isfinite
+from math import hypot, isfinite
 from time import monotonic, sleep
 
 from wotlkbuddy.questing.hearth import (
@@ -10,11 +10,11 @@ from wotlkbuddy.live.world_travel import validate_nav_path
 
 RUN_YARDS_PER_SECOND=7.
 HEARTH_SECONDS=15.
-# Allow for small errors in the inn-spawn landing estimate.
-# The Hearthstone is a 30-minute resource that also abandons the current spot.
-# At 5 s it was spent to save 36 s, leaving a half-cleared camp whose objective
-# was deferred for only two minutes.
-MIN_SAVING_SECONDS=120.
+# The same rule CopilotBuddy uses for a flight shortcut: take it when the
+# whole trip beats walking by more than 30 seconds. (A 120-second rule kept
+# him walking 2,400 yards to the Undercity when Hearthstone plus the
+# Sepulcher bat saved 80 seconds, before counting fights on the way.)
+MIN_SAVING_SECONDS=30.
 
 
 def bound_anchor(state,world,memory,spawns):
@@ -53,7 +53,8 @@ def walking_cost(nav,map_id,start,destination):
         return 0.
     try:
         raw=nav.find_path(map_id,start,destination)
-        if not raw or raw[0].distance_to(start)>3 or raw[-1].distance_to(destination)>3:
+        if (not raw or raw[0].distance_to(start)>3
+                or hypot(raw[-1].x-destination.x,raw[-1].y-destination.y)>3):
             return None
         path=validate_nav_path(raw,start,destination,max_step=18.)
         return sum(a.distance_to(b) for a,b in zip(path,path[1:]))
@@ -61,16 +62,53 @@ def walking_cost(nav,map_id,start,destination):
         return None
 
 
-def travel_saving(nav,map_id,origin,anchor,destination):
-    """Return estimated time saving, or None when no comparison is justified."""
-    direct=walking_cost(nav,map_id,origin,destination)
-    onward=walking_cost(nav,map_id,anchor,destination)
+def quickest_seconds(nav,map_id,origin,destination,*,state=None,driver=None):
+    """Seconds by the quickest known way from origin: walking, or a known flight."""
+    walked=walking_cost(nav,map_id,origin,destination)
+    best=None if walked is None else walked/RUN_YARDS_PER_SECOND
+    flown=flight_seconds(nav,map_id,origin,destination,state=state,driver=driver)
+    if flown is not None and (best is None or flown<best):
+        best=flown
+    return best
+
+
+def flight_seconds(nav,map_id,origin,destination,*,state,driver):
+    from wotlkbuddy.questing.flight_travel import BOARDING_SECONDS, FARE_RESERVE, flight_context
+    context=flight_context(driver,map_id) if driver is not None else None
+    if context is None or state is None:
+        return None
+    from wotlkbuddy.live.faction_catalog import character_team
+    from wotlkbuddy.questing.transport_choices import travel_choices
+    network,_,known,_,_=context
+    team=character_team(state)
+    cash=getattr(getattr(state,'resources',None),'money_copper',None)
+    if team is None or cash is None:
+        return None
+    try:
+        choices=travel_choices(nav,network,map_id=map_id,origin=origin,destination=destination,
+                               known=known,team=team,cash=cash,reserve=FARE_RESERVE,
+                               boarding_seconds=BOARDING_SECONDS)
+    except (OSError,ValueError,RuntimeError,TimeoutError):
+        return None
+    return min((c.seconds for c in choices if c.mode=='flight'),default=None)
+
+
+def travel_saving(nav,map_id,origin,anchor,destination,*,state=None,driver=None):
+    """Return estimated time saving, or None when no comparison is justified.
+
+    After the Hearthstone a known flight may carry him on (live
+    20261213-031527: from the spiders the walk to the Undercity is 2,275
+    yards; from the Sepulcher inn it is 2,450, but the Sepulcher bat to the
+    Undercity and a 483-yard walk takes about three minutes).
+    """
+    direct=quickest_seconds(nav,map_id,origin,destination,state=state,driver=driver)
+    onward=quickest_seconds(nav,map_id,anchor,destination,state=state,driver=driver)
     if onward is None:
         return None
     if direct is None:
         # Only use the shortcut if even the straight-line lower bound wins.
-        direct=origin.distance_to(destination)
-    saving=(direct-onward)/RUN_YARDS_PER_SECOND-HEARTH_SECONDS
+        direct=origin.distance_to(destination)/RUN_YARDS_PER_SECOND
+    saving=direct-onward-HEARTH_SECONDS
     return saving if isfinite(saving) else None
 
 
@@ -101,7 +139,7 @@ def consider_hearth(initial,world,destination,*,spawns=None,capture,driver,nav,
         return flight_instead(initial,world,destination,capture=capture,driver=driver,
             nav=nav,world_position=world_position,pid=pid,log=log)
     entry,anchor=resolved
-    saving=travel_saving(nav,world.map_id,world.position,anchor,destination)
+    saving=travel_saving(nav,world.map_id,world.position,anchor,destination,state=initial,driver=driver)
     if saving is None or saving<=MIN_SAVING_SECONDS:
         return flight_instead(initial,world,destination,capture=capture,driver=driver,
             nav=nav,world_position=world_position,pid=pid,log=log)
@@ -130,4 +168,6 @@ def consider_hearth(initial,world,destination,*,spawns=None,capture,driver,nav,
             or state.player.guid!=initial.player.guid or state.player.dead
             or state.player.in_combat):
         raise LiveControlError('Unsafe or changed player state after Hearthstone check')
-    return state,where
+    # From the inn a known flight may be the rest of the way.
+    return flight_instead(state,where,destination,capture=capture,driver=driver,
+        nav=nav,world_position=world_position,pid=pid,log=log)

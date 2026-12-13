@@ -145,3 +145,17 @@ def test_a_pass_narrower_than_the_margin_is_walked_outside_aggro_range():
     path = (Vec3(c.x-60, c.y+gap, c.z), Vec3(c.x+60, c.y+gap, c.z))
     assert evaluate(path, [son_road], 19, (), 0.0, 0.0) is None
     assert evaluate(path, [son_road], 19, (), 0.0, 0.0, MARGIN) is not None
+
+
+def test_a_recording_is_walked_back_and_joined_past_a_dead_end_point():
+    # Live 20261213-031527, replayed: home from the spiders the track is
+    # walked backwards; its last point (1156,1805) sits on a scrap of mesh
+    # that leads nowhere, so the route leaves from the next recorded point.
+    from wotlkbuddy.navigation.route_planner import recorded_candidate
+    island = Vec3(0, 0, 0)
+    points = (Vec3(0, 100, 0), Vec3(0, 50, 0), Vec3(0, 5, 0), island)
+    home = Vec3(100, -100, 0)
+    def find_path(m, a, b):
+        return [a, Vec3(a.x+1, a.y, a.z)] if a == island else [a, b]
+    route = recorded_candidate(NS(find_path=find_path), 0, Vec3(0, 120, 0), home, points)
+    assert route[-1] == home and island not in route and Vec3(0, 5, 0) in route

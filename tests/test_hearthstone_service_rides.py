@@ -720,7 +720,22 @@ def test_strategic_hearth_prefers_actual_route_over_straight_line():
     assert travel_saving(NS(find_path=path),0,origin,anchor,dest)>MIN_SAVING_SECONDS
 
 
-def test_hearth_is_not_spent_to_save_half_a_minute():
-    """Live: 36 s saved, Hearthstone spent, camp position abandoned."""
+def test_hearth_follows_copilotbuddys_shortcut_rule():
+    """Taken when the whole trip beats walking by more than 30 seconds."""
     from wotlkbuddy.questing.hearth_travel import MIN_SAVING_SECONDS
-    assert MIN_SAVING_SECONDS >= 120
+    from wotlkbuddy.questing.flight_travel import MIN_SAVING_SECONDS as FLIGHT
+    assert MIN_SAVING_SECONDS == FLIGHT == 30
+
+
+def test_hearthstone_then_a_known_flight_counts_as_the_way_home(monkeypatch):
+    # Live 20261213-031527, replayed on the realm mesh: from the spiders the
+    # walk is 325 s; from the Sepulcher inn the bat to the Undercity is 229 s.
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import hearth_travel
+    spiders, inn, apothecary = Vec3(1222, 1900, 12), Vec3(511, 1636, 126), Vec3(1434, 405, -85)
+    walk = {spiders: 325., inn: 350.}
+    fly = {inn: 229.}
+    monkeypatch.setattr(hearth_travel, 'walking_cost', lambda nav, m, a, b: walk[a]*7)
+    monkeypatch.setattr(hearth_travel, 'flight_seconds', lambda nav, m, a, b, **kw: fly.get(a))
+    saving = hearth_travel.travel_saving(None, 0, spiders, inn, apothecary)
+    assert round(saving) == 325-229-15 and saving > hearth_travel.MIN_SAVING_SECONDS
