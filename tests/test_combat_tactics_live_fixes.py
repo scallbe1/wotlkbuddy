@@ -253,3 +253,19 @@ def test_fire_blast_samples_ride_right_after_the_player_line():
     lua = Path('addons/WotLKBuddyTelemetry/WotLKBuddyTelemetry.lua').read_text(encoding='utf-8')
     player = lua.index('    appendLine(playerLine)\n')
     assert player < lua.index("appendLine(table.concat({'FB'") < lua.index('    appendPotionRows(appendLine,CAPACITY')
+
+
+def test_the_same_town_route_failure_twice_starts_questing():
+    # Live 20261213-235319: the potion trip failed the same way three times
+    # (unverified elevator on the planned route), ~45s before questing.
+    from wotlkbuddy.live.control import LiveControlError
+    calls = []
+
+    def progress(child, **kw):
+        calls.append(child.only)
+        raise LiveControlError('Route requires unverified vertical transport at leg 56')
+
+    session, _ = _session(progress)
+    while session.town_start_pending():
+        session.town_start_done = session.town_start()
+    assert calls == ['train', 'train']
