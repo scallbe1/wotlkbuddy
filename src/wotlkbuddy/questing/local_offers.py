@@ -10,6 +10,20 @@ from wotlkbuddy.questing.missed_quests import offer_retry_due, CATCHUP_RADIUS
 from wotlkbuddy.questing.quest_travel import DISCOVERY_RADIUS, plan_recovery_offer, visit_remote_quest_giver
 
 
+def offer_already_open(profile,state,giver):
+    """The state, when this giver's quest offer is already on screen.
+
+    Live 20261213-221914: the Corpse Laden Boat's next quest was open 2 yards
+    away; the visit closed it first and clicking the boat again opened
+    nothing. A detail panel the profile has this giver offer is accepted
+    where it stands.
+    """
+    from wotlkbuddy.questing.quest_offers import matching_direct_offer
+    if getattr(state,'dialog',None) is None or state.dialog.kind!='detail':
+        return None
+    return state if matching_direct_offer(profile,state,giver.entry,giver.name) is not None else None
+
+
 def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=None):
     """One shared acceptance path; only object-specific failures are deferred."""
     is_object=getattr(giver,'role','quest')=='object'
@@ -106,7 +120,10 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         log(f'Profile quest giver: {giver.name} ({giver.entry}) from {giver.source}')
         driver.last_offer_panel_checked=False
         try:
-            if recovery:
+            open_offer=offer_already_open(profile,cap(),giver)
+            if open_offer is not None:
+                visited=open_offer
+            elif recovery:
                 visited=visit_remote_quest_giver(giver,location=location,driver=driver,nav=nav,
                     visit=visit_npc,now=now,pid=pid,capture=cap,spawns=db,log=log,
                     object_giver=(getattr(giver,'role','quest')=='object'))
