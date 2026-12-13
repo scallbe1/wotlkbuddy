@@ -31,3 +31,17 @@ def test_help_lists_fight_gray(capsys):
     with pytest.raises(SystemExit):
         main(['run', '--help'])
     assert '--fight-gray' in capsys.readouterr().out
+
+
+def test_a_gray_whose_own_aggro_range_reaches_the_route_is_not_walked_into():
+    # Live 20261213-031527: two Giant Grizzled Bears (level 12) beside the
+    # path were 'not stopped for', face-pulled together and killed him.
+    from wotlkbuddy.game.types import Vec3
+    player = NS(level=19)
+    beside = NS(entry=1797, name='Giant Grizzled Bear', level=12, classification='normal',
+                position=Vec3(5, 6, 0))
+    far_off = NS(entry=1797, name='Giant Grizzled Bear', level=12, classification='normal',
+                 position=Vec3(5, 40, 0))
+    kept = threat_scan.ignore_gray(player, (beside, far_off), origin=Vec3(0, 0, 0),
+                                   path_ahead=(Vec3(30, 0, 0),))
+    assert kept == (beside,)

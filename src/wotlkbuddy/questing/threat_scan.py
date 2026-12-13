@@ -704,7 +704,7 @@ def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
 FIGHT_GRAY = False
 
 
-def ignore_gray(player,enemies,log=lambda _:None,*,quest_entries=()):
+def ignore_gray(player,enemies,log=lambda _:None,*,quest_entries=(),origin=None,path_ahead=()):
     """Gray mobs are too weak to block a route, so he runs past them.
 
     Live 20261212-215726: a level 12 Rot Hide Mystic 34 yards off the path
@@ -721,7 +721,18 @@ def ignore_gray(player,enemies,log=lambda _:None,*,quest_entries=()):
     if FIGHT_GRAY:
         return tuple(enemies)
     wanted=set(quest_entries) if isinstance(quest_entries,(tuple,list,set,frozenset)) else set()
-    skip=lambda e:gray_to(player,e) and getattr(e,'entry',None) not in wanted
+    def on_route(e):
+        # A gray still attacks inside its own (small) aggro range: walking
+        # through two Giant Grizzled Bears face-pulled both and killed him.
+        # Those stay route threats, to be pulled on his terms.
+        if origin is None or not path_ahead:
+            return False
+        from wotlkbuddy.navigation.patrol_model import aggro_radius
+        from wotlkbuddy.navigation.route_planner import PATH_FOLLOW_YARDS
+        reach=aggro_radius(mob_roles.detection_yards(e.entry) or 20.,e.level,player.level)+PATH_FOLLOW_YARDS
+        return (e.position.distance_to(origin)<=reach
+                or distance_to_corridor(e.position,origin,path_ahead)<=reach)
+    skip=lambda e:gray_to(player,e) and getattr(e,'entry',None) not in wanted and not on_route(e)
     kept=tuple(e for e in enemies if not skip(e))
     if len(kept)<len(enemies):
         names=sorted({f'{getattr(e,"name",None) or e.entry} (level {e.level})'
@@ -743,7 +754,8 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
     for sample in range(6):
         state,enemies,unknown=(awareness.survey(state,position,relevant) if sample==0
                                else awareness.survey(state,position,relevant,probe=False))
-        enemies=ignore_gray(state.player,enemies,log,quest_entries=getattr(driver,'active_quest_entries',()))
+        enemies=ignore_gray(state.player,enemies,log,quest_entries=getattr(driver,'active_quest_entries',()),
+                            origin=origin,path_ahead=path_ahead)
         if state.player.in_combat or patrol_scan_gate(driver,state.player,enemies,unknown,
                 origin,path_ahead,log,map_id=position.map_id):
             return state,enemies,unknown,[],[],[],True
