@@ -36,3 +36,14 @@ def test_no_food_or_drink_while_swimming():
     assert swimming(NS(swimming=True), logs.append) and 'Swimming' in logs[0]
     assert not swimming(NS(swimming=False), logs.append)
     assert not swimming(NS(), logs.append)   # older addon: unknown, carry on
+
+
+def test_after_a_fight_in_the_water_he_moves_on_instead_of_waiting():
+    from wotlkbuddy.combat import mage_supplies
+    state = NS(player=NS(guid='p', dead=False, in_combat=False, health=200, max_health=377, name='Tras'),
+               resources=NS(class_token='MAGE', mana=300, max_mana=993), truncated=False, swimming=True)
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
+    logs = []
+    out = mage_supplies.recover_after_encounter(initial=state, capture=lambda: state, driver=driver,
+                                                defend=lambda s: s, log=logs.append, sleep=lambda s: None)
+    assert out is state and any('moving on to recover on land' in line for line in logs)

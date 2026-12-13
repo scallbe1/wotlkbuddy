@@ -367,6 +367,12 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
             return state
         if enough_for_next_fight(state,reserve,log):
             return state
+        if getattr(state,'swimming',None) is True:
+            # No food, water or sitting in the water (live 20261213-165915:
+            # he trod water for half a minute after each fight). Move on;
+            # the rest happens once he is on land.
+            log('In the water after the fight: moving on to recover on land')
+            return state
         state=bandage_if_hurt(state,driver=driver,log=log,
             fresh=lambda previous,delay=.6:(sleep(delay),check(capture()))[1])
         log('Combat cleared; restoring health and mana before movement')
