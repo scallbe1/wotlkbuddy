@@ -14,6 +14,17 @@ from wotlkbuddy.questing.gear import equip_mage_upgrades
 from wotlkbuddy.live.control import LiveControlError
 
 
+def prefer_lower_first(args,state,rank,rank_override):
+    """Work the quest a hand-in was held back for, ahead of everything else."""
+    wanted=getattr(args,'_lower_first',None)
+    if rank_override is not None or rank is None or not wanted:
+        return rank
+    if all(q.quest_id!=wanted or q.complete for q in state.quests):
+        args._lower_first=None
+        return rank
+    return lambda candidate:(candidate.quest_id!=wanted,*rank(candidate))
+
+
 def select_objective(args, quest_profile, state, current, *, rank_override=None, decision_log=None):
     """Rank every eligible objective by observed quest level, progress and proximity."""
     from wotlkbuddy.questing.group_quests import solo_profile
@@ -26,11 +37,13 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None,
     if memory is not None and rank is not None:
         base_rank=rank
         rank=lambda candidate:(objective_risky(memory,quest_profile,state,current,candidate),*base_rank(candidate))
+    rank=prefer_lower_first(args,state,rank,rank_override)
     trace = None
     if decision_log is not None and rank is not None:
         from wotlkbuddy.questing.quest_decision_trace import QuestDecisionTrace
         trace = QuestDecisionTrace(rank,local_batch=rank_override is not None,
-                                   hazard=memory is not None)
+                                   hazard=memory is not None,
+                                   lower_first=rank_override is None and bool(getattr(args,'_lower_first',None)))
         rank = trace
     priority={'rank':rank} if rank is not None else {}
     kill = (next_active_kill_quest(

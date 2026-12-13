@@ -167,3 +167,37 @@ def test_why_a_lower_quest_is_not_done_first_is_logged():
     explain_lower_quests(args,profile,state,current,letter,logs.append)
     assert logs==["Lowest level first: 'Unknown Errand' (level 5) is not being done before "
                   "'A Letter Undelivered': no objective steps in the loaded profiles"]
+
+
+def test_a_lower_quest_further_down_the_list_still_holds_the_hand_in(monkeypatch):
+    # Live 20261213-165915: only the top choice was checked; when it did not
+    # qualify, The Dead Fields (14) was never looked at and Tras swam toward
+    # Tarren Mill for a level 20 hand-in.
+    import wotlkbuddy.questing.quest_batching as batching
+    from math import inf
+    profile,state,current,args=fixture()
+    real=batching.objective_distance
+    monkeypatch.setattr(batching,'objective_distance',
+        lambda p,c,cur,st:inf if c.quest_id==354 else real(p,c,cur,st))
+    family=replace(state.quests[0],level=9)
+    rats=QuestRecord(364,10,False,'The Mindless Ones',(
+        QuestObjective(1,False,'monster','Mindless Zombie slain: 0/8'),
+        QuestObjective(2,False,'monster','Wretched Zombie slain: 0/8')))
+    letter=replace(state.quests[1],level=20)
+    state=replace(state,quests=(family,rats,letter))
+    logs=[]
+    assert choose_ready_turnin(args,profile,state,current,log=logs.append) is None
+    assert any("Lowest level first: 'The Mindless Ones'" in line for line in logs)
+    assert args._lower_first==364
+
+
+def test_the_held_back_quest_is_worked_next():
+    from wotlkbuddy.questing.session_objectives import select_objective
+    profile,state,current,args=fixture()
+    rats=QuestRecord(364,10,False,'The Mindless Ones',(
+        QuestObjective(1,False,'monster','Mindless Zombie slain: 0/8'),
+        QuestObjective(2,False,'monster','Wretched Zombie slain: 0/8')))
+    state=replace(state,quests=(state.quests[0],rats))
+    assert select_objective(args,profile,state,current)[1].quest_id==354
+    args._lower_first=364
+    assert select_objective(args,profile,state,current)[1].quest_id==364

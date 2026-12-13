@@ -3,8 +3,9 @@ from wotlkbuddy.questing.quest_priority import describe_priority
 
 
 class QuestDecisionTrace:
-    def __init__(self, rank, *, local_batch=False, hazard=False):
+    def __init__(self, rank, *, local_batch=False, hazard=False, lower_first=False):
         self.rank = rank
+        self.lower_first = lower_first
         self.local_batch = local_batch
         self.hazard = hazard
         self.evaluated = {}
@@ -16,7 +17,7 @@ class QuestDecisionTrace:
         return key
 
     def labels(self, key):
-        labels = []
+        labels = ['lower-level quest a hand-in waits for'] if self.lower_first else []
         if self.hazard:
             labels.append('geographic death backoff')
         if self.local_batch:

@@ -52,3 +52,21 @@ def test_a_partial_route_to_an_object_is_walked_when_it_gets_nearer():
     nowhere = [V(0, 0, 0), V(0, 30, 0)]
     assert object_leg_end(nearer, world, table, False) == V(60, 0, 0)
     assert object_leg_end(nowhere, world, table, False) == table
+
+
+def test_a_destination_found_unreachable_is_not_searched_again():
+    # Live 20261213-165915: the same 10-minute search, ending the same way,
+    # ran again every cycle while Tras trod water in Lordamere Lake.
+    from wotlkbuddy.navigation import route_planner
+    from wotlkbuddy.game.types import Vec3
+    calls=[]
+    class Nav:
+        def nearest_point(self,m,p): return None
+        def find_path(self,m,a,b): calls.append(1); return []
+    route_planner.NO_LONG_ROUTE.clear()
+    logs=[]
+    for _ in range(2):
+        assert route_planner.long_plan(Nav(),0,Vec3(0,0,0),Vec3(900,0,0),player_level=19,
+                                       race='Scourge',crowd=None,log=logs.append) is None
+    assert any('not searching again' in line for line in logs)
+    assert sum('searching safe ground' in line for line in logs)==1
