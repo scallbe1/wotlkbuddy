@@ -222,3 +222,28 @@ def test_a_profile_counts_its_delivery_quests_for_journal_loyalty():
     from wotlkbuddy.questing.profile import _profile_quest_ids
     root=Path(__file__).resolve().parents[1]
     assert 361 in _profile_quest_ids(root/'src/wotlkbuddy/profiles/Horde/Starter/Tirisfal-Glades-1-12.xml')
+
+
+def test_work_here_comes_before_a_hand_in_for_the_next_region_whatever_its_level():
+    # The operator: Beren's Peril (21) before Hillsbrad's level 20 hand-in;
+    # travel to a higher-level region is low priority.
+    profile,state,current,args=fixture()
+    family=replace(state.quests[0],level=14)
+    letter=replace(state.quests[1],level=12)
+    state=replace(state,quests=(family,letter))
+    logs=[]
+    assert choose_ready_turnin(args,profile,state,current,log=logs.append) is None
+    assert any("Lowest level first: 'Deaths in the Family' (level 14)" in line
+               and 'not below his level' in line for line in logs)
+
+
+def test_a_quest_object_receiver_is_a_local_hand_in():
+    # Live 20261213-212047: The Hidden Niche (hand-in at the Dusty Shelf) was
+    # 'deferred: no verified same-map receiver'.
+    import xml.etree.ElementTree as ET
+    from wotlkbuddy.questing.realm_profile import local_relation_step
+    root=Path(__file__).resolve().parents[1]/'datadb'
+    node=next(q for q in ET.parse(root/'QuestCatalog.realm.xml').getroot().iter('Quest') if q.get('id')=='461')
+    db=NS(path=str(root/'CreatureSpawns.db'),find=lambda *a:())
+    step=local_relation_step(node,'turnin',db,NS(map_id=0,position=Vec3(1000,700,60)))
+    assert step is not None and step.giver_type=='object' and step.npc_name=='Dusty Shelf'

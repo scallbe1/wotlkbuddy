@@ -188,12 +188,14 @@ def explain_lower_quests(args,profile,state,current,ready,log):
     from wotlkbuddy.questing.quest_priority import active_deferrals
     deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
     ceiling=next((q.level for q in state.quests if q.quest_id==ready.quest_id),0)
+    if ceiling>=state.player.level:
+        ceiling=inf  # a higher-level region waits for everything here
     seen=getattr(args,'_lower_quest_notes',None)
     if not isinstance(seen,dict):
         seen={}
         args._lower_quest_notes=seen
     for quest in state.quests:
-        if quest.complete or not 0<(quest.level or 0)<ceiling:
+        if quest.complete or quest.quest_id==ready.quest_id or not 0<(quest.level or 0)<ceiling:
             continue
         note=(f'Lowest level first: {quest.title!r} (level {quest.level}) is not being done before '
               f'{ready.title!r}: {why_not_workable(profile,state,quest,current,deferred)}')
@@ -216,6 +218,14 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     ceiling=levels.get(ready.quest_id,0)
     if ceiling<=0:
         return None
+    # A hand-in not below his level, farther off than other work, belongs to
+    # the next, harder region: that nearer work comes first whatever its
+    # level (the operator: Beren's Peril, level 21, before Hillsbrad's level
+    # 20 hand-in; 'travel to higher-level regions is low priority').
+    region=receiver_distance(profile,ready.quest_id,current.position) if ceiling>=player else -1.
+    def qualifies(c):
+        level=levels.get(c.quest_id,0)
+        return level>0 and (level<ceiling or objective_distance(profile,c,current,state)<region)
     from wotlkbuddy.questing.quest_priority import active_deferrals
     deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
     from wotlkbuddy.questing.session_objectives import select_objective
@@ -233,7 +243,8 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
         candidate=select_objective(plain,profile,state,current,rank_override=lowest)[1]
         if candidate is None or candidate.quest_id in rejected:
             break
-        if (candidate.quest_id not in deferred and 0<levels.get(candidate.quest_id,0)<ceiling
+        if (candidate.quest_id not in deferred and candidate.quest_id!=ready.quest_id
+                and qualifies(candidate)
                 and objective_distance(profile,candidate,current,state)<inf):
             return candidate
         rejected.add(candidate.quest_id)
@@ -243,7 +254,7 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
         memory=getattr(args,'_summon_memory',None)
         plan=pending_summon(state,current,metadata_for(db),memory if isinstance(memory,dict) else {},
                             deferred=deferred)
-        if plan is not None and 0<plan.level<ceiling:
+        if plan is not None and 0<plan.level and (plan.level<ceiling or region>0):
             return plan
     return None
 
@@ -261,7 +272,9 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
     if lower is not None:
         levels={q.quest_id:q.level for q in state.quests}
         log(f'Lowest level first: {lower.title!r} (level {levels.get(lower.quest_id)}) '
-            f'before handing in {first.title!r} (level {levels.get(first.quest_id)})')
+            f'before handing in {first.title!r} (level {levels.get(first.quest_id)})'
+            +(f'; that hand-in is not below his level {state.player.level}, so work here comes first'
+              if levels.get(first.quest_id,0)>=state.player.level else ''))
         args._lower_first=lower.quest_id
         return None
     if resumed is not None and resumed.quest_id not in risky:
