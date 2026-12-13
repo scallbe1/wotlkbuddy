@@ -721,6 +721,10 @@ def _add_run_parser(sub):
                              help='Bound total continuous questing session (5..720)')
     progression.add_argument('--no-hud', action='store_true',
                              help='Disable click-through Goal/Action overlay')
+    progression.add_argument('--fight-gray', action='store_true',
+                             help='Fight gray (far lower level) creatures met on the way instead of '
+                                  'running past them; gray creatures the current quest needs are '
+                                  'always fought')
     progression.set_defaults(func=_run_progress)
 
 

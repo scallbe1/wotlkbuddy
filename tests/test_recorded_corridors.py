@@ -139,3 +139,9 @@ def test_long_transit_keeps_normal_recovery():
     assert travel.call_args.kwargs['max_recoveries'] == 4
     # Operator (20261212): keep moving on long trips too; still no shortcut replans.
     assert travel.call_args.kwargs['continuous_forward'] is True
+
+
+def test_already_at_the_camp_he_does_not_walk_back_to_the_corridor_start():
+    from wotlkbuddy.questing.recorded_corridors import corridor_entry
+    at_spiders, next_spider = Vec3(1193.05, 2002.65, 8.8), Vec3(1181.6, 2015.1, 11.1)
+    assert corridor_entry(0, at_spiders, next_spider) is None

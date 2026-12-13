@@ -700,20 +700,32 @@ def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
     return candidates,blocked_nearby,pack_positions
 
 
-def ignore_gray(player,enemies,log=lambda _:None):
-    """Gray mobs are too weak to block a route.
+# --fight-gray: fight gray creatures met on the way instead of running past.
+FIGHT_GRAY = False
+
+
+def ignore_gray(player,enemies,log=lambda _:None,*,quest_entries=()):
+    """Gray mobs are too weak to block a route, so he runs past them.
 
     Live 20261212-215726: a level 12 Rot Hide Mystic 34 yards off the path
     stopped level 19 Tras 19 times ("route closes into unverified caster
     aggro range"). A mob that low notices him only within a few yards and
     dies in two casts; the route planner steers round them, and if one
     attacks anyway, ordinary defense answers it.
+
+    Never a creature the current quest needs (live 20261213-031527: Moss
+    Stalkers, level 13, carry the Skittering Blood and were walked past),
+    and nothing at all with --fight-gray.
     """
     from wotlkbuddy.questing.encounter import gray_to
-    kept=tuple(e for e in enemies if not gray_to(player,e))
+    if FIGHT_GRAY:
+        return tuple(enemies)
+    wanted=set(quest_entries) if isinstance(quest_entries,(tuple,list,set,frozenset)) else set()
+    skip=lambda e:gray_to(player,e) and getattr(e,'entry',None) not in wanted
+    kept=tuple(e for e in enemies if not skip(e))
     if len(kept)<len(enemies):
         names=sorted({f'{getattr(e,"name",None) or e.entry} (level {e.level})'
-                      for e in enemies if gray_to(player,e)})
+                      for e in enemies if skip(e)})
         log(f'Not stopping for {", ".join(names)}: far below his level (they notice him only up close)')
     return kept
 
@@ -731,7 +743,7 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
     for sample in range(6):
         state,enemies,unknown=(awareness.survey(state,position,relevant) if sample==0
                                else awareness.survey(state,position,relevant,probe=False))
-        enemies=ignore_gray(state.player,enemies,log)
+        enemies=ignore_gray(state.player,enemies,log,quest_entries=getattr(driver,'active_quest_entries',()))
         if state.player.in_combat or patrol_scan_gate(driver,state.player,enemies,unknown,
                 origin,path_ahead,log,map_id=position.map_id):
             return state,enemies,unknown,[],[],[],True

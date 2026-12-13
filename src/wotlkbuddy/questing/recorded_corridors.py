@@ -66,6 +66,11 @@ def corridor_entry(map_id, origin, destination):
         if not ends:
             continue
         entry = min(ends, key=origin.distance_to)
+        # Already on the camp's side: walking back to the start would only
+        # cross the patrol twice (live 20261213-031527: at the spiders, 12
+        # yards from the next one, he walked 200 yards back to the start).
+        if origin.distance_to(destination) <= entry.distance_to(destination):
+            continue
         if best is None or origin.distance_to(entry) < origin.distance_to(best[1]):
             best = (name, entry)
     return best
