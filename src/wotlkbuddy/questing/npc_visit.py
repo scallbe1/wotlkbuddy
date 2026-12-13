@@ -156,6 +156,37 @@ def plan_npc_detour(driver,nav,map_id,measured,dest,hazards,rejected,guard,log,w
     return raw
 
 
+def planned_npc_path(path, world, dest, driver, nav, capture, log):
+    """Send NPC trips through the route planner, like quest-camp trips.
+
+    A path past a gold-elite patrol is re-planned around it (elite timing);
+    any other path may be bent along the side of a crowd when that is
+    quicker than fighting through. Elevator routes stay as they are.
+    """
+    from wotlkbuddy.questing.elevator_ride import elevator_source
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear, route_patrols
+    from wotlkbuddy.questing.planned_route import crowd_route, plan_patrol_route
+    if elevator_source(path, world.position, dest, world.map_id) is not None:
+        return path
+    def guard(state):
+        if state.player.dead or state.player.in_combat:
+            raise EncounterRouteUnavailable('Combat or death while planning the NPC route')
+    try:
+        if not patrol_path_clear(path, route_patrols(driver, world.map_id)):
+            planned = plan_patrol_route(nav, world, dest, driver, capture, guard, log, max_distance=6000.)
+        else:
+            planned = crowd_route(nav, world, dest, path, driver, capture, guard, log)
+    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+        log(f'Route planner skipped for this NPC trip: {exc}')
+        return path
+    if not planned:
+        return path
+    try:
+        return verified_npc_route(planned, world.position, dest, map_id=world.map_id)
+    except EncounterRouteUnavailable:
+        return path
+
+
 def visit_known_patrol(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                        world,owner,dest,sleep,now,world_position,travel,log,open_window=True):
     from wotlkbuddy.questing.npc_patrol import visit_patrolling_npc
@@ -283,9 +314,9 @@ def visit_npc(
     if not nav.ping():
         raise LiveControlError('Navmesh helper not responding')
     if hypot(world.x-dest.x, world.y-dest.y) > (1.0 if _patrol_watch in ('chase_open','intercept') else 3) or abs(world.z-dest.z) > 5:
-        path = verified_npc_route(
-            nav.find_path(world.map_id, world.position, dest),
-            world.position, dest, map_id=world.map_id)
+        path = verified_npc_route(nav.find_path(world.map_id, world.position, dest),
+                                  world.position, dest, map_id=world.map_id)
+        path = path if _waypoint is not None or _patrol_watch else planned_npc_path(path, world, dest, driver, nav, capture, log)
         log(f'Visiting {npc_name} ({npc_id}) via {len(path)-1} Detour legs')
         def sample():
             state = capture()
