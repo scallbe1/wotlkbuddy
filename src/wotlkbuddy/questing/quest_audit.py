@@ -1,6 +1,7 @@
 """Read-only reconciliation of profile quests with live journal and observed history."""
 from collections import Counter
 import re
+from wotlkbuddy.questing.combat import profile_journal
 from wotlkbuddy.questing.profile import condition_value
 from wotlkbuddy.questing.quest_metadata import character_tokens
 from wotlkbuddy.live.control import LiveControlError
@@ -49,7 +50,7 @@ def audit_profile_quests(profile, state, *, map_id=None):
         title=q.title if q is not None else next((s.name for _,s in steps if s.name),'')
         issues=[]
         if q is not None and not q.complete:
-            if spec is not None and len(spec.objectives)!=len(q.objectives):
+            if spec is not None and len(spec.objectives)!=len(profile_journal(spec,q).objectives):
                 issues.append(f'objective count differs: {len(spec.objectives)} XML vs {len(q.objectives)} live')
             if any(not s.supported for _,s in steps):
                 issues.append('unsupported profile action')

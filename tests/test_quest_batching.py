@@ -201,3 +201,15 @@ def test_the_held_back_quest_is_worked_next():
     assert select_objective(args,profile,state,current)[1].quest_id==354
     args._lower_first=364
     assert select_objective(args,profile,state,current)[1].quest_id==364
+
+
+def test_an_enter_the_area_row_the_profile_does_not_list_is_not_a_mismatch():
+    # Live 20261213: The Dead Fields shows 'Enter the Dead Fields' (event)
+    # above 'Essence of Nightlash: 0/1'; the profile lists only the item, so
+    # the quest looked unworkable and he left for Tarren Mill.
+    from wotlkbuddy.questing.session_objectives import select_objective
+    profile,state,current,args=fixture()
+    family=state.quests[0]
+    family=replace(family,objectives=(QuestObjective(0,False,'event','Enter the Mills'),)+family.objectives)
+    state=replace(state,quests=(family,))
+    assert select_objective(args,profile,state,current)[1].quest_id==354
