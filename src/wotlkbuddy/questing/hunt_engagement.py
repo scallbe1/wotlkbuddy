@@ -180,10 +180,17 @@ def advance_to_target_floor(s,where,target,*,nav,navigate,driver,world_position,
 
 
 @first_aid_gate
-def in_fireball_range(s, expected):
+def in_fireball_range(s, expected, log=lambda _: None):
+    """After an approach: is the target now in range?
+
+    If it moved while he walked (Nightlash, live 20261213-204710), the hunt
+    goes after it again instead of dropping back to the static spawn search.
+    """
     t = s.combat_target
-    return bool(t and t.entry_id == expected and t.attackable and not t.dead
-                and t.fireball_in_range is True)
+    if t and t.entry_id == expected and t.attackable and not t.dead and t.fireball_in_range is True:
+        return True
+    log(f'Target {expected} moved out of range during the approach; following it')
+    return False
 
 
 def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids,
@@ -248,13 +255,8 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     routes.route_replans+=1
                     log('Unsafe live-target approach; planning alternate quest hunting route: '+str(exc))
                     return s, expected, corpse_xyz, 'retry'
-                if s.player.in_combat:
-                    s = clear_remaining_aggro(s)
-                    return s, expected, corpse_xyz, 'retry'
-                if not in_fireball_range(s, expected):
-                    # She moved while he walked: go after her again instead of
-                    # dropping back to the static spawn search.
-                    log(f'Target {expected} moved out of range during the approach; following it')
+                if s.player.in_combat or not in_fireball_range(s, expected, log):
+                    s = clear_remaining_aggro(s) if s.player.in_combat else s
                     return s, expected, corpse_xyz, 'retry'
             else:
                 log('No live NPC XYZ; will use nearby profile-filtered spawn below')
