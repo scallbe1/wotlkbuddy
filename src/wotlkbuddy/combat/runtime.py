@@ -14,7 +14,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 
 
-def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_entry: int | None = None, log=None) -> Ability | None:
+def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_entry: int | None = None, log=None, incoming: int = 0) -> Ability | None:
     """Select a ready, ranged, class-appropriate spell from live action slots."""
     if (snapshot.truncated or snapshot.player.dead or
             snapshot.resources is None or snapshot.combat_target is None):
@@ -51,7 +51,7 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
         blast=next((a for a in sorted(observed,key=lambda a:a.spell_id,reverse=True)
                     if a.name=='Fire Blast' and a.available and a.in_range is True),None)
         limit,note=fire_blast_limit(snapshot,blast.spell_id) if blast else (None,'')
-        weave=fire_blast_now(blast,ctx,target.health,snapshot)
+        weave=fire_blast_now(blast,ctx,target.health,snapshot,incoming=incoming,sure=limit)
         if weave is not None:
             if log is not None:
                 log(weave)
@@ -116,12 +116,13 @@ def fire_blast_limit(snapshot,spell_id):
     return base[0],'rank minimum damage; no matching observed sample'
 
 
-# Fire Blast is instant: whenever it is ready and mana is not short, it is
-# more damage per second than another cast (the operator: "chain-cast Fire
-# Blast"). Live 20261212-215726: with Fire Blast kept only for a sure kill,
-# a target at 72-81 HP got a whole extra Frostbolt, and Fire Blast was cast
-# once per fight at most. Below this share of mana it is kept for the kill.
-FIRE_BLAST_WEAVE_MANA=.40
+# Fire Blast is the finisher (the operator: "if Frostbolt hits properly I can
+# just chain-cast Fire Blast instantly"). Weaving it in at 125-168 HP left
+# targets alive (live 20261213-001917), so it is cast only to kill: on a
+# likely kill, or straight after a Frostbolt/Fireball that is still in the
+# air when that bolt's least damage plus Fire Blast's least damage kills.
+SPELL_MIN_DAMAGE={116:18,205:31,837:51,7322:74,8406:101,8407:130,8408:165,
+                  133:14,143:31,145:53,3140:84,8400:139,8401:199,8402:255}
 
 
 def fire_blast_likely(snapshot,spell_id):
@@ -135,17 +136,17 @@ def fire_blast_likely(snapshot,spell_id):
     return base[1]+int(FIRE_BLAST_COEFFICIENT*max(0,bonus)) if base else None
 
 
-def fire_blast_now(blast,ctx,health,snapshot):
-    """Why to cast Fire Blast right now, or None."""
+def fire_blast_now(blast,ctx,health,snapshot,*,incoming=0,sure=None):
+    """Why to cast Fire Blast right now (it kills), or None."""
     if (blast is None or blast.mana_cost>ctx.mana or ctx.is_casting or not ctx.player_alive
             or not ctx.target_alive or not ctx.target_is_hostile or health<=0):
         return None
+    if incoming>0 and sure is not None and health-incoming<=sure:
+        return (f'Fire Blast chained behind the bolt in flight: target HP {health}, '
+                f'the bolt does at least {incoming} and Fire Blast at least {sure}')
     likely=fire_blast_likely(snapshot,blast.spell_id)
     if likely is not None and health<=likely:
         return f'Fire Blast to finish: target HP {health}, a normal hit does up to {likely}'
-    # Open with a real cast; weave the instant in once the fight is on.
-    if ctx.mana_fraction>=FIRE_BLAST_WEAVE_MANA and ctx.target_health_fraction<1:
-        return f'Fire Blast is ready: instant damage between casts (target HP {health})'
     return None
 
 

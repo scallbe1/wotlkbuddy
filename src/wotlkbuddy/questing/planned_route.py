@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from math import hypot
 from time import monotonic, sleep
 
-from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.navigation.patrol_model import aggro_radius, entry_from_guid, load_threats, MARGIN
 
 FOLLOW_YARDS = 25.0     # the plan applies while he is this close to its path
@@ -104,7 +103,8 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, max_dist
         state = capture()
         guard(state)
         if state.player.in_combat:
-            raise LiveControlError('Combat began while waiting for the patrol to move on')
+            from wotlkbuddy.questing.hunt_routes import RouteCombatInterrupted
+            raise RouteCombatInterrupted('Combat began while waiting for the patrol to move on')
     driver.route_plan = ActivePlan(tuple(plan.path), world.map_id, level,
                                    now()+plan.seconds+EXTRA_SECONDS, plan.explain())
     return tuple(plan.path)

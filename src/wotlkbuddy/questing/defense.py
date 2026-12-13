@@ -191,6 +191,17 @@ def confirm_fight_state(state, *, driver, log, target_guid, target_entry):
     return state, False, False
 
 
+def bolt_in_flight(flying, state, target_guid):
+    """Least damage of the last bolt if it has not landed yet, else 0."""
+    from wotlkbuddy.combat.runtime import SPELL_MIN_DAMAGE
+    if flying is None or state.combat_target is None:
+        return 0
+    guid, hp_before, spell_id = flying
+    if guid != target_guid or state.combat_target.health != hp_before:
+        return 0
+    return SPELL_MIN_DAMAGE.get(spell_id, 0)
+
+
 def settle_previous_cast(state, pending, no_damage, *, log):
     """Confirm the last cast's damage from the frame we already needed.
 
@@ -270,7 +281,7 @@ def defend_against_aggro(
     critical_logged = False
     melee_target=None
     readiness_waits=0
-    pending=None
+    pending=flying=None
     from wotlkbuddy.combat.consumables import emergency_heal
     # Only issued casts count against max_casts. Readiness waits, focus
     # reacquisition, and unauthorized beats are bounded by their own larger
@@ -326,7 +337,7 @@ def defend_against_aggro(
             raise CombatInterrupted('Learned Fireball not verified during defense')
         before_hp=t.health
         from wotlkbuddy.combat.runtime import selected_action
-        ability=selected_action(state,log=log)
+        ability=selected_action(state,log=log,incoming=bolt_in_flight(flying,state,target_guid))
         cast_action=getattr(driver,'cast_action_spell',None)
         if callable(cast_action):
             if ability is None:
@@ -379,5 +390,5 @@ def defend_against_aggro(
         # confirms it on the next decision, when a fresh frame arrives anyway,
         # which removes both this wait and its too-early 'no damage' readings.
         pending=(target_guid,target_entry,before_hp,
-                 ability.name if ability is not None else 'Fireball')
+                 ability.name if ability is not None else 'Fireball'); flying=(target_guid,before_hp,getattr(ability,'spell_id',0))
     raise CombatInterrupted('Defensive fight cast limit reached')

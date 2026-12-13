@@ -31,18 +31,26 @@ def test_unknown_rank_needs_three_real_hits():
     assert fire_blast_limit(_state(((8412, 17, 0, 3, 99, 110),)), 8412)[0] == 99
 
 
-def test_fire_blast_is_woven_in_and_finishes_a_likely_kill():
-    # Live 20261212-215726: at 72 HP (hits of 65-72 observed) he cast a whole
-    # extra Frostbolt; Fire Blast came once per fight at most.
+def test_fire_blast_finishes_and_chains_behind_a_bolt_in_flight():
+    # Live 20261213-001917: woven in at 168 and 125 HP it left targets alive.
+    # The operator: if Frostbolt hits properly, chain Fire Blast instantly.
     from types import SimpleNamespace as NS
     from wotlkbuddy.combat.runtime import fire_blast_now
-    blast = NS(mana_cost=75)
+    blast = NS(mana_cost=75, spell_id=2137)
     snap = NS(player=NS(level=19), fire_blast_samples=((2137, 19, 0, 5, 65, 72),))
-    blast.spell_id = 2137
-    def ctx(mana, hp_fraction=.5):
-        return NS(mana=mana*10, mana_fraction=mana/100, is_casting=False, player_alive=True,
-                  target_alive=True, target_is_hostile=True, target_health_fraction=hp_fraction)
-    assert 'finish' in fire_blast_now(blast, ctx(20), 72, snap)          # likely kill, even low on mana
-    assert fire_blast_now(blast, ctx(20), 90, snap) is None              # low mana: keep it for the kill
-    assert 'ready' in fire_blast_now(blast, ctx(80), 200, snap)          # plenty of mana: weave it in
-    assert fire_blast_now(blast, ctx(80, 1.0), 300, snap) is None        # open with a real cast
+    ctx = NS(mana=800, mana_fraction=.8, is_casting=False, player_alive=True,
+             target_alive=True, target_is_hostile=True, target_health_fraction=.5)
+    assert fire_blast_now(blast, ctx, 125, snap) is None                 # no filler casts
+    assert 'finish' in fire_blast_now(blast, ctx, 72, snap)              # likely kill
+    assert 'chained' in fire_blast_now(blast, ctx, 108, snap, incoming=51, sure=57)
+    assert fire_blast_now(blast, ctx, 125, snap, incoming=51, sure=57) is None
+
+
+def test_the_last_bolt_counts_only_until_it_lands():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing.defense import bolt_in_flight
+    state = NS(combat_target=NS(health=108))
+    assert bolt_in_flight(('g', 108, 837), state, 'g') == 51             # Frostbolt rank 3 in the air
+    assert bolt_in_flight(('g', 160, 837), state, 'g') == 0              # it landed (HP dropped)
+    assert bolt_in_flight(('g', 108, 2137), state, 'g') == 0             # Fire Blast is no bolt
+    assert bolt_in_flight(('other', 108, 837), state, 'g') == 0
