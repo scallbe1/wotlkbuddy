@@ -176,7 +176,10 @@ def why_not_workable(profile,state,quest,current,deferred):
             try:
                 next_collect_objective(profile,state,quest.quest_id)
             except LiveControlError as exc:
-                return f'journal and profile disagree: {exc}'
+                spec=next((q for q in profile.quests if q.quest_id==quest.quest_id),None)
+                live='; '.join(f'{o.kind} {o.description!r}' for o in quest.objectives) or 'none'
+                xml='; '.join(f'{o.kind} {o.entry} x{o.count}' for o in spec.objectives) if spec else 'none'
+                return f'journal and profile disagree: {exc} (journal: {live}; profile: {xml})'
     return 'no reachable objective location'
 
 
