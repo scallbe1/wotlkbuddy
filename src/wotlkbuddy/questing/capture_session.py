@@ -25,6 +25,50 @@ def plan_capture(args, state, current, db):
                            memory if isinstance(memory, dict) else {}, deferred=deferred)
 
 
+def capture_walker(*, cap, driver, nav, live, stop_check, log):
+    stuck = [0]
+
+    def walk(state, where, point):
+        """A full navmesh trip, or short steps beside the creature; never a silent stall.
+
+        Live 20261213-233626: after resurrecting 19 yards below the shop the
+        short-step walker found no path each time and returned without a
+        word; the capture loop asked again and again and he stood still.
+        """
+        from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
+        stop_check()
+        before = where.position
+        if before.distance_to(point) <= 8:
+            live['walk'](state, where, point)
+        else:
+            try:
+                path = validate_nav_path(nav.find_path(where.map_id, before, point),
+                                         before, point, max_step=18)
+            except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError) as exc:
+                raise CaptureFailed(f'No route to the capture spot from here: {exc}') from exc
+            log(f'Capture quest: walking {before.distance_to(point):.0f} yards to '
+                f'({point.x:.0f}, {point.y:.0f}, {point.z:.0f})')
+
+            def sample():
+                snap = cap()
+                return snap, live['position'](snap)
+            report = follow_world_path(path, sample=sample,
+                keyboard=driver.keyboard, stop_requested=driver.emergency_stop_requested,
+                expected_quest_id=None, expected_map_id=where.map_id, max_seconds=300,
+                progress=None, on_aggro=getattr(driver, 'on_aggro', None),
+                on_threat=getattr(driver, 'scan_hostiles', None),
+                can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+            reason = getattr(report, 'stopped_reason', 'complete')
+            if reason != 'complete':
+                log(f'Capture quest: walk stopped: {reason}')
+        moved = live['position'](cap()).position.distance_to(before)
+        stuck[0] = 0 if moved >= .5 else stuck[0] + 1
+        if stuck[0] >= 3:
+            raise CaptureFailed(f'Stuck {before.distance_to(point):.0f} yards from the capture spot; '
+                                'three walks made no progress')
+    return walk
+
+
 def live_primitives(*, cap, driver, nav, pid, log):
     """Item use, fighting and object clicks for run_capture."""
     from wotlkbuddy.combat.runtime import selected_action
@@ -119,28 +163,7 @@ def live_primitives(*, cap, driver, nav, pid, log):
             state = again
         raise CaptureFailed(f'Could not point at the {name} to click it')
 
-    def walk(state, where, point):
-        """Short steps near the creature; a full navmesh trip from farther off."""
-        if where.position.distance_to(point) <= 60:
-            live['walk'](state, where, point)
-            return
-        from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
-        stop_check()
-        try:
-            path = validate_nav_path(nav.find_path(where.map_id, where.position, point),
-                                     where.position, point, max_step=18)
-        except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError) as exc:
-            raise CaptureFailed(f'No route to the capture spot: {exc}') from exc
-        log(f'Capture quest: walking {where.position.distance_to(point):.0f} yards to the capture spot')
-        def sample():
-            snap = cap()
-            return snap, live['position'](snap)
-        follow_world_path(path, sample=sample,
-                          keyboard=driver.keyboard, stop_requested=driver.emergency_stop_requested,
-                          expected_quest_id=None, expected_map_id=where.map_id, max_seconds=300,
-                          progress=None, on_aggro=getattr(driver, 'on_aggro', None),
-                          on_threat=getattr(driver, 'scan_hostiles', None),
-                          can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+    walk = capture_walker(cap=cap, driver=driver, nav=nav, live=live, stop_check=stop_check, log=log)
 
     return dict(position=live['position'], census=live['census'], walk=walk,
                 defend=live['defend'], strike=strike, have=have, use_item=use_item,

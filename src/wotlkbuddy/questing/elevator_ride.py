@@ -117,8 +117,12 @@ def _board(io, crossing, deadline, log):
     need = (hypot(here.x-centre.x, here.y-centre.y)/RUN_YARDS+1.)*1000
     pose = wait_for_stop(io, start, deadline=deadline, need_ms=need)
     log(f'Elevator level at z {pose.z:.1f}; boarding')
-    gone = lambda p, on: on or p is None or abs(p.z-start.z) > 1
-    step_to(io, Vec3(pose.x, pose.y, start.z), arrive=1.5, deadline=deadline, stop_when=gone)
+    # Walk to the middle of the platform, not just onto its edge: stopping
+    # the moment he was 'on' left him at the doorway, where the moving car
+    # did not carry him (live 20261213-231616: 'Not on the elevator when it
+    # reached the far stop'). Stop early only when the car leaves.
+    gone = lambda p, on: p is None or abs(p.z-start.z) > 1
+    step_to(io, Vec3(pose.x, pose.y, start.z), arrive=1.0, deadline=deadline, stop_when=gone)
     pose = io.pose()
     point, _, on = _world(io, pose)
     if on:
