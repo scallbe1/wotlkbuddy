@@ -17,10 +17,35 @@ HEIGHT_FLOOR_BASE = 5.0
 HEIGHT_SLOPE_ACCEPT_YARDS = 2.5
 HEIGHT_SLOPE_Z_LIMIT = 7.0
 
-def height_floor_exceeded(dxy, dz, base=HEIGHT_FLOOR_BASE):
+def height_floor_exceeded(dxy, dz, base=HEIGHT_FLOOR_BASE, *, map_id=None, live=None, target=None):
     if dz <= base:
         return False
+    same = same_mesh_surface(map_id, live, target)
+    if same is not None:
+        return not same
     return not (dxy <= HEIGHT_SLOPE_ACCEPT_YARDS and dz <= HEIGHT_SLOPE_Z_LIMIT)
+
+
+def same_mesh_surface(map_id, live, target):
+    """Whether the player stands on the surface the waypoint lies on; None if unknown.
+
+    Detour's path corners lie on the coarse polygons, not the detail mesh,
+    so on a hillside a corner can float yards above the ground (live
+    20261213-031527 at (677.5,1399.5): corner z=80.7, the only walkable
+    surface there z=72.2, player z=72.3). The detail mesh at the corner's
+    XY says which floor each height belongs to: the same nearest surface
+    is the same floor; different ones are a real floor change (a bridge,
+    a cave under a hill).
+    """
+    if map_id is None or live is None or target is None:
+        return None
+    from wotlkbuddy.navigation.realm_mesh import default_mesh_atlas
+    atlas = default_mesh_atlas()
+    heights = atlas.heights(map_id, target.x, target.y) if atlas is not None else None
+    if not heights:
+        return None
+    nearest = lambda z: min(heights, key=lambda h: abs(h-z))
+    return nearest(live.z) == nearest(target.z)
 
 def corner_arrival_yards(path,index,default,*,ghost_only=False,log=lambda _:None):
     """Keep measured arrival tight at short, sharply angled mesh corners."""
@@ -69,7 +94,8 @@ def execute_waypoint(state, waypoint, *, index, waypoint_count, arrival_yards,
         # A vertical-only or unreachable waypoint isn't a reason to
         # walk indefinitely; avoid confusing Z with horizontal arrival.
         dxy = _distance_xy(state.world.position, waypoint)
-        if dxy <= arrival_yards and height_floor_exceeded(dxy, abs(state.world.z - waypoint.z)):
+        if dxy <= arrival_yards and height_floor_exceeded(dxy, abs(state.world.z - waypoint.z),
+                map_id=getattr(state.world,'map_id',None), live=state.world, target=waypoint):
             raise LiveControlError('Waypoint reached in 2D but wrong height/floor')
         desired = atan2(waypoint.y - state.world.y, waypoint.x - state.world.x)
         delta = _angle(desired - state.world.facing_rad)
