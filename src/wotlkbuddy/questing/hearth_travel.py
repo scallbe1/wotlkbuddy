@@ -123,8 +123,12 @@ def flight_instead(initial,world,destination,**kw):
 def consider_hearth(initial,world,destination,*,spawns=None,capture,driver,nav,
                     world_position,pid,log,now=monotonic,sleep=sleep):
     """Compare routes before any strategic movement; return fresh origin."""
+    from wotlkbuddy.questing.flight_travel import travel_note
     memory=getattr(driver,'hearth_memory',None)
     hearth=getattr(initial,'hearth',None)
+    cooldown=getattr(hearth,'cooldown_remaining',None)
+    if cooldown:
+        travel_note(driver,log,f'Hearthstone: not ready ({cooldown/60:.0f} min cooldown left)')
     if (not isinstance(memory,dict) or hearth is None or initial.truncated
             or initial.player.dead or initial.player.in_combat
             or hearth.cooldown_remaining!=0 or stone_slot(initial) is None
@@ -141,6 +145,8 @@ def consider_hearth(initial,world,destination,*,spawns=None,capture,driver,nav,
     entry,anchor=resolved
     saving=travel_saving(nav,world.map_id,world.position,anchor,destination,state=initial,driver=driver)
     if saving is None or saving<=MIN_SAVING_SECONDS:
+        travel_note(driver,log,'Hearthstone: not used ('+('no comparable route from the inn' if saving is None
+                    else f'saves {saving:.0f}s, needs over {MIN_SAVING_SECONDS:.0f}s')+')')
         return flight_instead(initial,world,destination,capture=capture,driver=driver,
             nav=nav,world_position=world_position,pid=pid,log=log)
     current=capture()

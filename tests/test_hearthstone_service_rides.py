@@ -739,3 +739,14 @@ def test_hearthstone_then_a_known_flight_counts_as_the_way_home(monkeypatch):
     monkeypatch.setattr(hearth_travel, 'flight_seconds', lambda nav, m, a, b, **kw: fly.get(a))
     saving = hearth_travel.travel_saving(None, 0, spiders, inn, apothecary)
     assert round(saving) == 325-229-15 and saving > hearth_travel.MIN_SAVING_SECONDS
+
+
+def test_every_travel_decision_is_logged_once():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.flight_travel import plan_flight
+    driver, logs = NS(), []
+    world = NS(position=Vec3(0, 0, 0), map_id=0)
+    assert plan_flight(None, world, Vec3(50, 0, 0), driver=driver, nav=None, log=logs.append) is None
+    assert plan_flight(None, world, Vec3(50, 0, 0), driver=driver, nav=None, log=logs.append) is None
+    assert logs == ['Travel: walking 50 yards (too short for a flight to save time)']
