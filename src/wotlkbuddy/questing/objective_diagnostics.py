@@ -5,6 +5,7 @@ combat authorization, and uncertain journal/profile matches stay blocked.
 """
 from __future__ import annotations
 
+from wotlkbuddy.questing.combat import profile_journal
 from wotlkbuddy.questing.combat import next_kill_objective
 from wotlkbuddy.questing.profile import QuestingProfile, condition_value
 from wotlkbuddy.questing.quest_metadata import character_tokens
@@ -45,7 +46,7 @@ def unresolved_profile_objectives(
             reason = 'QuestOrder condition cannot be verified true'
         elif definition is None:
             reason = 'Quest definition missing from active profile XML'
-        elif len(definition.objectives) != len(quest.objectives):
+        elif len(definition.objectives) != len(profile_journal(definition, quest).objectives):
             reason = ('Journal/XML objective count mismatch: '
                       f'{len(quest.objectives)} live vs '
                       f'{len(definition.objectives)} XML')

@@ -64,13 +64,36 @@ def realm_objective_matches(spec,observed):
                         and (objective_progress(observed.description) or (None,None))[1]==spec.count)
 
 
+
+def profile_journal(spec, journal):
+    """The journal entry with exploration rows the profile does not list left out.
+
+    A quest's journal can carry an 'Enter the area' row (kind 'event') the
+    Honorbuddy profile has no objective for: The Dead Fields shows 'Enter the
+    Dead Fields' above 'Essence of Nightlash: 0/1' (live 20261213), and the
+    count mismatch made the quest look unworkable. Walking to the objective
+    (Nightlash is summoned in the Dead Fields) completes it on the way.
+    """
+    if spec is None or journal is None:
+        return journal
+    rows = tuple(journal.objectives)
+    extra = len(rows)-len(spec.objectives)
+    if extra <= 0:
+        return journal
+    kind = lambda r: str(getattr(r, 'kind', '')).lower()
+    events = [r for r in rows if kind(r) == 'event']
+    if len(events) != extra:
+        return journal
+    from dataclasses import replace
+    return replace(journal, objectives=tuple(r for r in rows if kind(r) != 'event'))
+
 def next_kill_objective(profile: QuestingProfile, snap: ClientTelemetry, quest_id: int):
     """Use XML objective ordering and quest journal's observed completion bits.
 
     If the journal and profile cannot be reconciled, do not choose a mob ID.
     """
     spec = next((q for q in profile.quests if q.quest_id == quest_id), None)
-    journal = next((q for q in snap.quests if q.quest_id == quest_id), None)
+    journal = profile_journal(spec, next((q for q in snap.quests if q.quest_id == quest_id), None))
     if spec is None or journal is None:
         raise LiveControlError(f'Quest {quest_id} lacks a profile spec or journal entry')
     if journal.complete:
@@ -106,7 +129,7 @@ def next_collect_objective(
     function returns a *provisional* candidate for tracking, not combat.
     """
     quest_spec = next((q for q in profile.quests if q.quest_id == quest_id), None)
-    journal = next((q for q in snap.quests if q.quest_id == quest_id), None)
+    journal = profile_journal(quest_spec, next((q for q in snap.quests if q.quest_id == quest_id), None))
     if quest_spec is None or journal is None:
         raise LiveControlError(
             f'Quest {quest_id} lacks XML Quest specs or active journal entry')

@@ -116,6 +116,8 @@ def next_active_gameobject_quest(
             continue
         definition=next(
             (q for q in profile.quests if q.quest_id==step.quest_id),None)
+        from wotlkbuddy.questing.combat import profile_journal
+        quest=profile_journal(definition,quest)
         if not definition or len(definition.objectives)!=len(quest.objectives):
             continue
         for spec, observed in zip(definition.objectives,quest.objectives):
