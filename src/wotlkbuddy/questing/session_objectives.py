@@ -125,6 +125,10 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     if maybe_run_summon(args,profile=quest_profile,state=state,current=current,location=location,
                         cap=cap,driver=driver,nav=nav,db=db,pid=pid,report=report,log=log):
         return
+    from wotlkbuddy.questing.capture_session import maybe_run_capture
+    if maybe_run_capture(args,state=state,current=current,cap=cap,driver=driver,nav=nav,db=db,
+                         pid=pid,report=report,log=log):
+        return
     from wotlkbuddy.questing.quest_batching import local_batch_plan
     target_mode, target_quest, kill, collection = (local_batch_plan(
         args,quest_profile,state,current,decision_log=log)

@@ -489,6 +489,7 @@ class ClientTelemetry:
     tracked_item_id: int | None = None
     tracked_item_count: int | None = None
     tracked_item_name: str | None = None
+    tracked_item_slot: tuple[int, int] | None = None   # (bag, slot) of the first stack
     reward_choices: tuple[QuestRewardChoice, ...] = ()
     bag_armor: tuple[BagArmor, ...] = ()
     equipped_armor: tuple[EquippedArmor, ...] = ()
@@ -748,6 +749,27 @@ def _parse_visible_hotbar(parts, visible_hotbar):
         raise TelemetryError('Invalid visible hotbar record') from exc
 
 
+def _parse_tracked_item(parts):
+    """J id count [name [bag slot]]: the tracked quest item and where its first stack is."""
+    if len(parts) not in (3, 4, 6) or not parts[1].isdigit() or not parts[2].isdigit():
+        raise TelemetryError('Invalid or repeated quest item tracking')
+    item, count = int(parts[1]), int(parts[2])
+    if not 1 <= item <= 999999 or not 0 <= count <= 200000:
+        raise TelemetryError('Out-of-range quest item tracking')
+    name, slot = None, None
+    if len(parts) == 6:
+        if not (parts[4].isdigit() and parts[5].isdigit()
+                and int(parts[4]) <= 4 and int(parts[5]) <= 36):
+            raise TelemetryError('Invalid quest item bag position')
+        if int(parts[5]):
+            slot = (int(parts[4]), int(parts[5]))
+    if len(parts) >= 4:
+        if len(parts[3]) > 65 or '\\t' in parts[3] or '\\r' in parts[3] or '\\n' in parts[3]:
+            raise TelemetryError('Invalid quest item name')
+        name = parts[3] or None
+    return item, count, name, slot
+
+
 @with_potion_status
 @with_bandage_status
 @with_swim_status
@@ -780,6 +802,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     tracked_item_id = None
     tracked_item_count = None
     tracked_item_name = None
+    tracked_item_slot = None
     reward_options: dict[int, QuestRewardChoice] = {}
     bag_armor: dict[tuple[int, int], BagArmor] = {}
     worn_armor: dict[int, EquippedArmor] = {}
@@ -940,19 +963,10 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
             supplies = _parse_mage_supplies(parts, supplies)
         elif parts[0] == 'HS': hearth = _parse_hearth_row(parts, hearth)
         elif parts[0] == 'J':
-            if (len(parts) not in (3, 4) or tracked_item_id is not None
-                    or not parts[1].isdigit() or not parts[2].isdigit()):
+            if tracked_item_id is not None:
                 raise TelemetryError('Invalid or repeated quest item tracking')
-            tracked_item_id = int(parts[1])
-            tracked_item_count = int(parts[2])
-            if (not 1 <= tracked_item_id <= 999999 or
-                    not 0 <= tracked_item_count <= 200000):
-                raise TelemetryError('Out-of-range quest item tracking')
-            if len(parts) == 4:
-                if (len(parts[3]) > 65 or '\\t' in parts[3] or
-                        '\\r' in parts[3] or '\\n' in parts[3]):
-                    raise TelemetryError('Invalid quest item name')
-                tracked_item_name = parts[3] or None
+            tracked_item_id, tracked_item_count, tracked_item_name, tracked_item_slot = (
+                _parse_tracked_item(parts))
         elif parts[0] == 'G':
             if mouse_world_name is not None:
                 raise TelemetryError('Duplicate WorldFrame hover record')
@@ -1458,6 +1472,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            tracked_item_id=tracked_item_id,
                            tracked_item_count=tracked_item_count,
                            tracked_item_name=tracked_item_name,
+                           tracked_item_slot=tracked_item_slot,
                            reward_choices=tuple(reward_options[i] for i in sorted(reward_options)),
                            bag_armor=tuple(bag_armor.values()),
                            equipped_armor=tuple(worn_armor.values()),

@@ -1,0 +1,175 @@
+"""Live wiring for capture quests (see capture_quests.py)."""
+from time import sleep as real_sleep
+
+from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.capture_quests import CAPTURE_TRIES, CaptureFailed, pending_capture, run_capture
+
+OBJECT_REACH = 5.
+
+
+def spawn_points_from(db):
+    def points(entry, map_id):
+        try:
+            return tuple(s.position for s in db.find(entry, map_id, 100))
+        except (OSError, ValueError, RuntimeError):
+            return ()
+    return points
+
+
+def plan_capture(args, state, current, db):
+    from wotlkbuddy.questing.quest_metadata import metadata_for
+    from wotlkbuddy.questing.quest_priority import active_deferrals
+    memory = getattr(args, '_capture_memory', None)
+    deferred = active_deferrals(state, getattr(args, '_quest_deferrals', None))
+    return pending_capture(state, current, metadata_for(db), spawn_points_from(db),
+                           memory if isinstance(memory, dict) else {}, deferred=deferred)
+
+
+def live_primitives(*, cap, driver, nav, pid, log):
+    """Item use, fighting and object clicks for run_capture."""
+    from wotlkbuddy.combat.runtime import selected_action
+    from wotlkbuddy.live.gameobjects import verified_visible_gameobjects
+    from wotlkbuddy.live.world_mouse import WorldObjectMouse, world_mouse_probe_points
+    from wotlkbuddy.questing.escort_session import live_follow_kwargs
+    from wotlkbuddy.questing.gameobject_quests import collect_object_loot
+    from wotlkbuddy.questing.summon_quests import item_count
+    live = live_follow_kwargs(cap=cap, driver=driver, nav=nav, pid=pid, log=log)
+    mouse = WorldObjectMouse(pid=pid)
+
+    def stop_check():
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise LiveControlError('Escape pressed or WoW lost focus during the capture')
+
+    def fresh(state, delay=.4):
+        stop_check()
+        real_sleep(delay)
+        for _ in range(8):
+            nxt = cap()
+            if nxt.sequence != state.sequence:
+                return nxt
+            real_sleep(.15)
+        raise LiveControlError('Telemetry stalled during the capture')
+
+    def have(item):
+        return item_count(item, cap=cap, driver=driver)
+
+    def use_item(item):
+        stop_check()
+        driver.chat(f'/wbttrack {item}')
+        for _ in range(10):
+            state = cap()
+            if state.tracked_item_id == item and state.tracked_item_slot:
+                bag, slot = state.tracked_item_slot
+                driver.chat(f'/use {bag} {slot}')
+                return
+            real_sleep(.3)
+        raise CaptureFailed(f'Item {item} is not in the bags (or the addon needs reinstalling)')
+
+    def strike(state, target):
+        # Unlike the escort's opener this also fights back once combat has
+        # started: the revealed creature attacks first.
+        state = driver.awareness.acquire(state, target.guid, target.entry)
+        if state.player.target_guid != target.guid:
+            real_sleep(.3)
+            return
+        ability = selected_action(state, opening=not state.player.in_combat)
+        if ability is None:
+            live['walk'](state, live['position'](state), target.position)
+            return
+        driver.cast_action_spell(state, ability.spell_id)
+        real_sleep(.6)
+
+    def click_object(entry, name, near):
+        """Right-click the object of this entry beside `near`, tooltip-confirmed, and loot it."""
+        state = cap()
+        found = ()
+        for _ in range(10):
+            found = [o for o in verified_visible_gameobjects(state, pid=pid, entry=entry)
+                     if o.position.distance_to(near) <= 8]
+            if found:
+                break
+            state = fresh(state, .3)
+        if not found:
+            raise CaptureFailed(f'The {name} did not appear')
+        obj = min(found, key=lambda o: o.position.distance_to(live['position'](state).position))
+        where = live['position'](state)
+        if obj.position.distance_to(where.position) > OBJECT_REACH:
+            live['walk'](state, where, obj.position)
+            state = cap()
+        for x, y in world_mouse_probe_points():
+            stop_check()
+            mouse.move(x, y)
+            first = fresh(state, .15)
+            if (first.mouse_world_name or '').casefold() != name.casefold():
+                state = first
+                continue
+            again = fresh(first, .15)
+            if (again.mouse_world_name or '').casefold() == name.casefold():
+                if again.spell_targeting is True:
+                    raise CaptureFailed(f'A targeting cursor is up; not clicking the {name}')
+                log(f'Capture quest: clicking the {name}')
+                mouse.right_click()
+                state = fresh(again, .9)
+                collect_object_loot(state, driver=driver, fresh=fresh)
+                return
+            state = again
+        raise CaptureFailed(f'Could not point at the {name} to click it')
+
+    def walk(state, where, point):
+        """Short steps near the creature; a full navmesh trip from farther off."""
+        if where.position.distance_to(point) <= 60:
+            live['walk'](state, where, point)
+            return
+        from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
+        stop_check()
+        try:
+            path = validate_nav_path(nav.find_path(where.map_id, where.position, point),
+                                     where.position, point, max_step=18)
+        except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError) as exc:
+            raise CaptureFailed(f'No route to the capture spot: {exc}') from exc
+        log(f'Capture quest: walking {where.position.distance_to(point):.0f} yards to the capture spot')
+        def sample():
+            snap = cap()
+            return snap, live['position'](snap)
+        follow_world_path(path, sample=sample,
+                          keyboard=driver.keyboard, stop_requested=driver.emergency_stop_requested,
+                          expected_quest_id=None, expected_map_id=where.map_id, max_seconds=300,
+                          progress=None, on_aggro=getattr(driver, 'on_aggro', None),
+                          on_threat=getattr(driver, 'scan_hostiles', None),
+                          can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+
+    return dict(position=live['position'], census=live['census'], walk=walk,
+                defend=live['defend'], strike=strike, have=have, use_item=use_item,
+                click_object=click_object)
+
+
+def maybe_run_capture(args, *, state, current, cap, driver, nav, db, pid, report, log):
+    """Run a pending capture quest; True when this cycle was spent on it."""
+    if getattr(args, 'only', 'objectives') not in ('all', 'objectives'):
+        return False
+    plan = plan_capture(args, state, current, db)
+    if plan is None:
+        return False
+    memory = getattr(args, '_capture_memory', None)
+    if not isinstance(memory, dict):
+        memory = {}
+        try:
+            args._capture_memory = memory
+        except AttributeError:
+            pass
+    from wotlkbuddy.questing.goal_commitment import remember_goal
+    remember_goal(args, state, plan.quest_id, 'capture', log)
+    try:
+        count = run_capture(plan, cap=cap, log=log,
+                            **live_primitives(cap=cap, driver=driver, nav=nav, pid=pid, log=log))
+        report['capture_quest'] = {'status': 'complete', 'quest_id': plan.quest_id, 'count': count}
+    except CaptureFailed as exc:
+        key = (state.player.guid, plan.quest_id)
+        memory[key] = memory.get(key, 0) + 1
+        report['capture_quest'] = {'status': 'failed', 'quest_id': plan.quest_id, 'reason': str(exc)}
+        log(f'Capture quest {plan.title!r}: {exc}; '
+            + ('trying again next cycle' if memory[key] < CAPTURE_TRIES else 'giving up on it this run'))
+        latest = cap()
+        if latest.player.dead:
+            raise LiveControlError(str(exc)) from exc
+    return True
