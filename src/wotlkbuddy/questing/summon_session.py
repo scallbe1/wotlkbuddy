@@ -43,7 +43,6 @@ def maybe_run_summon(args, *, profile, state, current, location, cap, driver, na
     from wotlkbuddy.questing.goal_commitment import remember_goal
     remember_goal(args, state, plan.quest_id, 'summon', log)
     key = (state.player.guid, plan.quest_id)
-    memory[key] = memory.get(key, 0) + 1
     from wotlkbuddy.questing.object_rewards import execute_object_delivery
     from wotlkbuddy.questing.profile import OrderStep
     from wotlkbuddy.questing.escort_session import live_follow_kwargs
@@ -65,6 +64,11 @@ def maybe_run_summon(args, *, profile, state, current, location, cap, driver, na
         run_summon(plan, cap=cap, driver=driver, log=log, take_at_object=take_at_object, fight=fight)
         report['summon_quest'] = {'status': 'complete', 'quest_id': plan.quest_id}
     except SummonFailed as exc:
+        # Only a summon that really failed counts against the quest; a trip
+        # interrupted on the way is just tried again (live 20261213-161158:
+        # two interrupted walks to the Crate of Candles used up both tries
+        # and he went back to Hillsbrad).
+        memory[key] = memory.get(key, 0) + 1
         report['summon_quest'] = {'status': 'failed', 'quest_id': plan.quest_id, 'reason': str(exc)}
         log(f'Summon quest {plan.title!r}: {exc}; '
             + ('trying again next cycle' if memory[key] < SUMMON_TRIES else 'giving up on it this run'))

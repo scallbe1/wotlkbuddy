@@ -311,7 +311,7 @@ from wotlkbuddy.questing.objective_clearance import objective_clearance_scope, c
 
 @objective_clearance_scope
 def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample,
-                          goal,map_id,remaining,sleep,now,log):
+                          goal,map_id,remaining,sleep,now,log,held=True):
     # A short path returned by Detour may still end across blocked geometry.
     # Reject it before dispatch so the caller can try a different object/hotspot.
     if len(waypoints)==2 and not nav.segment_clear(map_id,waypoints[0],waypoints[1]):
@@ -321,7 +321,7 @@ def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample
         status(destination,world.position)
     return travel(waypoints,sample=sample,keyboard=getattr(driver,'keyboard',driver),
         stop_requested=driver.emergency_stop_requested,
-        expected_quest_id=goal.quest_id,expected_map_id=map_id,
+        expected_quest_id=goal.quest_id if held else None,expected_map_id=map_id,
         max_seconds=min(600,remaining),
         can_traverse=lambda a,b:nav.segment_clear(map_id,a,b),
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
@@ -349,6 +349,9 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     map_id=world.map_id
     owner=s.player.guid
     height=HeightRecovery(world.position,destination)
+    # Going to take a quest from the object (Candles of Beckoning for Proving
+    # Allegiance): it is not in the journal yet, so it cannot 'disappear'.
+    held=any(q.quest_id==goal.quest_id for q in s.quests)
     encounter_replans=0
     alternate=None
     retreating=False
@@ -362,7 +365,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             raise LiveControlError('GameObject route lost verified player or focus')
         if not snap.player.in_combat:
             guard(snap)
-        if not any(q.quest_id==goal.quest_id for q in snap.quests):
+        if held and not any(q.quest_id==goal.quest_id for q in snap.quests):
             raise LiveControlError('GameObject quest disappeared during navigation')
         opid,wp=world_position(snap)
         if opid!=pid or wp.map_id!=map_id:
@@ -395,7 +398,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             f'{world.position.distance_to(destination):.1f}y to objective hotspot')
         report=travel_object_segment(waypoints,destination=destination,world=world,
             driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
-            remaining=remaining,sleep=sleep,now=now,log=log)
+            remaining=remaining,sleep=sleep,now=now,log=log,held=held)
         reason=report.stopped_reason
         if reason=='complete':
             if retreating:
