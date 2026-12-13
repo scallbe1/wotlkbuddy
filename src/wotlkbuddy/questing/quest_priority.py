@@ -261,78 +261,28 @@ def refresh_live_deferrals(state,where,driver,memory,log):
         log(f'Quest deferral refreshed: {sorted(reopened)} now eligible for reassessment')
 
 
-# Live 20261213-003718: after stepping out of the Son of Arugal's range Tras
-# stood idle for the rest of a 3-minute pause, 126 yards from the spiders.
-ELITE_PATROL_COOLDOWN=45.
-# A deferral this short is a pause: work in other regions waits for it.
-PAUSE_SECONDS=180.
-RUN_YARDS_PER_SECOND=7.
-
-
-def fits_in_pause(distance,remaining):
-    """True when a trip there and back is over before the pause ends."""
-    return distance!=inf and 2*distance/RUN_YARDS_PER_SECOND<=remaining
-
-
 def needs_rest_only(exc):
     """A refusal that only means 'drink first', not a blocked quest."""
     return 'resource-gated corridor pack' in str(exc).lower()
 
 
-def ordinary_objective_deferral(record):
-    """Only short, typed-in-session cooldowns are ordinary retryable failures."""
-    return len(record)>5 and 0<record[5]<=120.
-
-
-def paused_goal_level(state,memory,deferred):
-    """(level, expiry) of the lowest quest on a pause of a few minutes, or None.
-
-    Live 20261212-160848: each time 'A Recipe For Death' (level 12) was
-    paused for two or three minutes on the way to its spiders, the ranker
-    sent Tras 1,800 yards the other way to Arugal's Folly or a quest giver,
-    so every retry started from the wrong end of Silverpine and failed again.
-    Work in another region now waits for the paused quest; nearby work
-    (within 800 yards) can still fill the pause.
-    """
-    levels={q.quest_id:q.level for q in state.quests
-            if isinstance(getattr(q,'level',None),int) and q.level>0}
-    paused=[(levels[qid],expires) for qid,expires in deferred.items() if qid in levels
-            and 0<(memory.get((state.player.guid,qid),())[5:6] or (0,))[0]<=PAUSE_SECONDS]
-    return min(paused) if paused else None
-
-
 def rank_with_deferrals(rank,state,memory,*,now=monotonic):
+    """Quests he cannot win yet (capability blocks) go last; nothing else waits."""
     if rank is None:
         return None
     deferred=active_deferrals(state,memory,now=now)
     if not deferred:
         return rank
-    # A short wait near a destination can cost less than a journey to
-    # another zone. The executor still refuses to execute deferred work.
-    stamp=now()
-    hold=paused_goal_level(state,memory,deferred)
     def ranked(candidate):
-        expires=deferred.get(candidate.quest_id)
         base=rank(candidate)
-        distance=base[-2]
         head,level,band,rest=base[0],base[1],base[2],base[3:]
-        if expires is None:
-            # A lower quest that is only paused keeps him: other work goes
-            # first only when he can get there and back before it resumes.
-            if (hold is not None and level>=hold[0] and distance!=inf
-                    and not fits_in_pause(distance,hold[1]-stamp)):
-                return (3,level,band,True,hold[1],*rest)
-            return (head,level,band,False,0.,*rest)
-        # Only short ordinary obstructions may compete with other work: the
-        # paused quest waits behind work that fits in the pause.
-        record=memory.get((state.player.guid,candidate.quest_id),())
-        if ordinary_objective_deferral(record):
-            return (2.5,level,band,True,expires,*rest)
-        return (3,level,band,True,expires,*rest)
+        if candidate.quest_id in deferred:
+            return (3,level,band,True,0.,*rest)
+        return (head,level,band,False,0.,*rest)
     return ranked
 
 
-def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=monotonic):
+def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=monotonic,unworkable=False):
     """Record temporary obstruction only for a live unfinished quest."""
     if not isinstance(memory,dict):
         return
@@ -340,21 +290,23 @@ def remember_quest_deferral(state,quest_id,memory,exc,*,log=lambda _:None,now=mo
     if quest is None:
         return
     from wotlkbuddy.questing.encounter_readiness import CapabilityBlockedEncounter,capability_signature
-    from wotlkbuddy.questing.elite_evacuation import EliteEvacuation
-    from wotlkbuddy.questing.hunt_routes import transient_pull_interruption
     if needs_rest_only(exc):
         # Low mana is fixed by drinking, not by parking the quest.
         log(f'Quest {quest_id}: {exc}; no cooldown, resting and retrying')
         return
-    # A patrol moves on; ten minutes kept a level-appropriate quest off the
-    # list long after the elite had walked away.
-    duration=(600. if isinstance(exc,CapabilityBlockedEncounter) else
-              ELITE_PATROL_COOLDOWN if isinstance(exc,EliteEvacuation) else
-              15. if transient_pull_interruption(exc) else 120.)
-    memory[(state.player.guid,quest_id)]=(now()+duration,state.player.level,
-        quest_progress(quest),capability_signature(state),deferral_evidence(state,exc),duration)
-    log(f'Quest {quest_id}: {type(exc).__name__}: {exc}; '
-        f'{duration:.0f}s maximum cooldown (nearby ordinary failures eligible for local retry)')
+    # The operator: we are not here to defer quests, we are here to solve
+    # problems. A blocked route, an elite in the way or an interrupted pull
+    # is worked on again straight away from where he now stands (with what
+    # the attempt learned: patrol sightings, rejected routes). Only a fight
+    # he cannot win waits, and only until he can: a level, a new spell or
+    # better gear, the blockers moving or dying, or progress on the quest.
+    if not (unworkable or isinstance(exc,CapabilityBlockedEncounter)):
+        log(f'Quest {quest_id}: problem: {exc}; working on it again now from here')
+        return
+    memory[(state.player.guid,quest_id)]=(inf,state.player.level,
+        quest_progress(quest),capability_signature(state),deferral_evidence(state,exc),inf)
+    log(f'Quest {quest_id}: {exc}; he cannot win this fight yet, so other quests go first '
+        'until he levels, learns a spell, upgrades gear, or the blockers move')
 
 
 @contextmanager

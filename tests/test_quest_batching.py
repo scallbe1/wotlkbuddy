@@ -91,7 +91,7 @@ def test_progressing_delivery_yield_retains_receiver_and_bypasses_local_batch():
     assert args._delivery_resume=={}
 
 
-def test_genuine_delivery_obstruction_clears_resume_and_keeps_deferral():
+def test_genuine_delivery_obstruction_clears_resume_without_a_pause():
     import pytest
     from wotlkbuddy.questing.quest_batching import deliver_with_deferral
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
@@ -106,8 +106,7 @@ def test_genuine_delivery_obstruction_clears_resume_and_keeps_deferral():
         deliver_with_deferral(args,blocked,profile=profile,quest_id=361,
             capture=lambda:state,driver=driver,log=lambda _:None)
     assert args._delivery_resume=={}
-    assert (state.player.guid,361) in args._delivery_deferrals
-    assert choose_ready_turnin(args,profile,state,current,log=lambda _:None) is None
+    assert not args._delivery_deferrals
 
 
 def test_resume_pin_cleared_when_receiver_no_longer_eligible():

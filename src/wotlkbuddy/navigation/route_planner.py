@@ -24,7 +24,8 @@ from math import cos, hypot, pi, sin
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
-from wotlkbuddy.navigation.patrol_model import MARGIN, MAX_AGGRO, MAX_WANDER, Patrol, Standing, threats_near
+from wotlkbuddy.navigation.patrol_model import (MARGIN, MAX_AGGRO, MAX_WANDER, PHASE_STEP, Patrol, Standing,
+                                               threats_near)
 
 RUN_YARDS = 7.0             # player run speed
 SAMPLE_YARDS = 2.0
@@ -33,7 +34,6 @@ RING_ANGLES = 12
 # Game rule: no elite notices anyone farther than its largest aggro range
 # plus its wander, so nothing past that can matter to a route.
 REACH = MAX_AGGRO+MAX_WANDER+MARGIN
-SIGHTING_SECONDS = 300.0    # a sighting older than this no longer fixes the phase
 
 
 @dataclass
@@ -91,17 +91,35 @@ def length(path):
 
 
 def phases(threat, sightings, now):
-    """Possible loop times of a patrol right now, from recent sightings; None if unknown."""
+    """Possible loop times of a patrol right now, from sightings; None if unknown.
+
+    The loop and its timing come from the realm data, so a sighting never
+    goes stale on its own: the newest one fixes the phase, and older ones
+    that agree with it narrow it down. An older one that disagrees (the
+    patrol was held up by a fight since) is ignored.
+    """
     if not isinstance(threat, Patrol):
         return None
+    seen = sorted(((stamp, point) for entry, point, stamp in sightings
+                   if entry == threat.entry and stamp <= now and threat.clearance(point) <= 8),
+                  key=lambda s: s[0], reverse=True)
     found = None
-    for entry, point, stamp in sightings:
-        age = now-stamp
-        if entry != threat.entry or not 0 <= age <= SIGHTING_SECONDS or threat.clearance(point) > 8:
+    for stamp, point in seen:
+        here = [(p+now-stamp) % threat.period for p in threat.phases_near(point)]
+        if not here:
             continue
-        here = {round((p+age) % threat.period, 1) for p in threat.phases_near(point)}
-        found = here if found is None else (found & here or found | here)
-    return tuple(sorted(found)) if found else None
+        if found is None:
+            found = here
+            continue
+        narrowed = [f for f in found if any(loop_gap(f, h, threat.period) <= PHASE_STEP for h in here)]
+        if narrowed:
+            found = narrowed
+    return tuple(sorted(round(f, 1) for f in found)) if found else None
+
+
+def loop_gap(a, b, period):
+    d = abs(a-b) % period
+    return min(d, period-d)
 
 
 def nearby(threat, points, radius):

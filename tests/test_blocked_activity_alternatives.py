@@ -24,7 +24,7 @@ def test_live_session_waits_on_deferred_objective_instead_of_immediate_retry():
     assert report['active_objective']['status']=='temporarily_deferred'
 
 
-def test_blocked_reward_preserved_and_excluded_until_expiry():
+def test_blocked_reward_is_kept_and_tried_again_at_once():
     args=Namespace(_delivery_deferrals={})
     error=EncounterRouteUnavailable('receiver blocked')
     driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
@@ -33,9 +33,7 @@ def test_blocked_reward_preserved_and_excluded_until_expiry():
     with pytest.raises(EncounterRouteUnavailable):
         deliver_with_deferral(args,deliver,quest_id=42,capture=lambda:current,
                               driver=driver,log=Mock())
-    assert active_delivery_deferrals(args,current)==(42,)
-    expires=args._delivery_deferrals[('owner',42)]
-    assert active_delivery_deferrals(args,current,now=lambda:expires+1)==()
+    assert active_delivery_deferrals(args,current)==()
     assert not args._delivery_deferrals
 
 

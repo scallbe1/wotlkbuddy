@@ -22,16 +22,14 @@ def test_combat_recovery_does_not_depend_on_message(error):
 
 @pytest.mark.parametrize('error',[MovementInterrupted,TargetInterrupted,CombatInterrupted,
                                   SupplyInterrupted])
-def test_task_failure_defers_objective_without_permanent_blacklist(error):
+def test_task_failure_never_pauses_the_objective(error):
     state=NS(player=NS(guid='p',level=11),quests=(
         NS(quest_id=42,complete=False,objectives=()),),action_spells=())
     memory={}
     with pytest.raises(error):
         with defer_blocked_quest(state,42,memory,now=lambda:100.):
             raise error('new diagnostic wording')
-    assert active_deferrals(state,memory,now=lambda:101.)=={42:220.}
-    state.player.level=12
-    assert not active_deferrals(state,memory,now=lambda:102.)
+    assert not memory and not active_deferrals(state,memory,now=lambda:101.)
 
 
 def test_focus_and_identity_failures_are_not_ordinary_task_failures():
