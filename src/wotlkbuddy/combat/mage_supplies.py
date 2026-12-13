@@ -157,6 +157,8 @@ class SupplySession:
         then waits for both, and the food pass sees its meal already running.
         """
         supply=state.mage_supplies
+        if swimming(state,self.log):
+            return state
         if (supply is None or supply.food_count<1 or supply.water_count<1
                 or self.resource_ratio(state,'food')>=health_goal
                 or self.resource_ratio(state,'water')>=mana_goal
@@ -173,6 +175,8 @@ class SupplySession:
         self.guard(state)
         ratio = self.resource_ratio(state,kind)
         if ratio >= low_mark:
+            return state
+        if swimming(state,self.log):
             return state
         supply = state.mage_supplies
         count = supply.water_count if kind == 'water' else supply.food_count
@@ -206,6 +210,16 @@ class SupplySession:
             f'mana {after.resources.mana}/{after.resources.max_mana}')
         return after
 
+
+
+def swimming(state,log):
+    """Food and water cannot be used in deep water (live 20261213-060405:
+    after resurrecting in a lake every /use failed, and the run stopped)."""
+    if getattr(state,'swimming',None) is True:
+        log('Swimming: food and water cannot be used in the water; '
+            'mana and health come back on their own until he is on land')
+        return True
+    return False
 
 
 def maintain_mage_supplies(

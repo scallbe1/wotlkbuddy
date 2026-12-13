@@ -540,6 +540,7 @@ class ClientTelemetry:
     recently_bandaged: bool | None = None
     fire_blast_samples: tuple[tuple[int,int,int,int,int,int], ...] = ()
     taxi: object | None = None  # TaxiObservation; absent with older addons
+    swimming: bool | None = None  # IsSwimming(); absent with older addons
 
 
 def _parse_hearth_row(parts, hearth):
@@ -712,6 +713,7 @@ def parse_current_cast(parts,previous):
 
 
 from wotlkbuddy.live.taxi_telemetry import with_taxi_telemetry
+from wotlkbuddy.live.swim_telemetry import with_swim_status
 
 
 from wotlkbuddy.live.bandage_telemetry import with_bandage_status
@@ -748,6 +750,7 @@ def _parse_visible_hotbar(parts, visible_hotbar):
 
 @with_potion_status
 @with_bandage_status
+@with_swim_status
 @with_taxi_telemetry
 def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     content = data.decode('utf-8', errors='replace')
