@@ -230,6 +230,10 @@ def _route(nav, map_id, points):
     return tuple(out) if len(out) >= 2 else None
 
 
+def flat(a, b):
+    return hypot(a.x-b.x, a.y-b.y)
+
+
 def _leg(nav, map_id, a, b):
     """A navmesh path from a to b, joining partial answers.
 
@@ -246,10 +250,13 @@ def _leg(nav, map_id, a, b):
             leg = list(nav.find_path(map_id, here, b) or ())
         except (OSError, RuntimeError, ValueError, TimeoutError):
             return None
-        if not leg or leg[0].distance_to(here) > 6:
+        if not leg or flat(leg[0], here) > 6:
             return None
         out.extend(leg if not out else leg[1:])
-        if leg[-1].distance_to(b) <= 6:
+        # Horizontal: a camp's height comes from the spawn table, not the
+        # mesh (live replay: the spiders' camp at z=11 sits on mesh at z=21,
+        # and every route to it was thrown away as 'no navmesh route').
+        if flat(leg[-1], b) <= 6:
             return out
         if hypot(leg[-1].x-b.x, leg[-1].y-b.y) >= hypot(here.x-b.x, here.y-b.y)-1:
             return None
