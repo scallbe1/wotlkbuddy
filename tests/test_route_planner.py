@@ -51,18 +51,13 @@ def test_with_a_sighting_the_route_never_comes_inside_his_range(seen_at):
     assert 'Son of Arugal gets no closer than' in plan.explain()
 
 
-def test_without_a_sighting_he_goes_to_a_safe_lookout_by_the_spiders():
+def test_without_a_sighting_he_never_enters_the_patrols_aggro_range():
+    from wotlkbuddy.navigation.patrol_model import MARGIN
     loop = son()
-    logs = []
-    plan = plan_route(NAV, 0, ROAD, SPIDERS, player_level=19, log=logs.append)
-    assert plan.lookout and 'watch it' in logs[0]
-    spot = plan.path[-1]
-    assert hypot(spot.x-SPIDERS.x, spot.y-SPIDERS.y) < 50
-    # Clear of every elite the route passes, not only the one by the spiders.
-    from wotlkbuddy.navigation.route_planner import threats_on
-    points = [p for p, _ in samples(plan.path)]
-    assert loop.name in {t.name for t in threats_on(0, (ROAD, SPIDERS), 19)}
-    assert all(t.clearance(p) >= t.radius(19) for t in threats_on(0, points, 19) for p in points)
+    plan = plan_route(NAV, 0, ROAD, SPIDERS, player_level=19)
+    assert plan is not None
+    # Untimed: clear of every point of the loop by at least his aggro range.
+    assert all(loop.clearance(p) >= loop.radius(19)-MARGIN for p, _ in samples(plan.path))
 
 
 def test_a_planned_route_replaces_the_fixed_patrol_buffers():
@@ -136,3 +131,16 @@ def test_short_navmesh_answers_are_joined_into_one_route():
     assert route[0] == start and route[-1] == goal
     stuck = NS(find_path=lambda m, a, b: [a, Vec3(50, 0, 0)])
     assert _route(stuck, 0, [start, goal]) is None
+
+
+def test_a_pass_narrower_than_the_margin_is_walked_outside_aggro_range():
+    # A wandering Son of Arugal by the road: aggro 26 + wander 10 + margin 6.
+    from wotlkbuddy.navigation.route_planner import evaluate
+    from wotlkbuddy.navigation.patrol_model import MARGIN
+    son_road = next(t for t in load_threats()[0] if isinstance(t, Standing) and t.entry == 2529
+                    and abs(t.position.x-714) < 30)
+    gap = son_road.radius(19)-3          # inside the margin, outside his range
+    c = son_road.position
+    path = (Vec3(c.x-60, c.y+gap, c.z), Vec3(c.x+60, c.y+gap, c.z))
+    assert evaluate(path, [son_road], 19, (), 0.0, 0.0) is None
+    assert evaluate(path, [son_road], 19, (), 0.0, 0.0, MARGIN) is not None

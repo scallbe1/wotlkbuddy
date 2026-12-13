@@ -174,12 +174,17 @@ def threats_on(map_id, points, player_level, race=''):
             and hostile_threat(t, race)]
 
 
-def evaluate(path, threats, player_level, sightings, now, max_wait):
-    """(wait, approaches) for the earliest safe start, or None."""
+def evaluate(path, threats, player_level, sightings, now, max_wait, slack=0.0):
+    """(wait, approaches) for the earliest safe start, or None.
+
+    `slack` gives up part of the safety margin: MARGIN of it leaves exactly
+    the game's aggro range (plus a stationary elite's wander), which is the
+    hard limit; inside that he is noticed.
+    """
     every = samples(path)
     timed, fixed = [], []
     for threat in threats:
-        radius = threat.radius(player_level)
+        radius = threat.radius(player_level)-slack
         points = nearby(threat, every, radius)
         if not points:
             continue
@@ -309,6 +314,30 @@ def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sig
     return None
 
 
+def best_candidate(candidates, threats, map_id, player_level, race, sightings, now, max_wait, crowd,
+                   slack):
+    best = None
+    for via, path in candidates:
+        walk = length(path)/RUN_YARDS
+        limit = max_wait if max_wait is not None else max(
+            (t.period for t in threats if isinstance(t, Patrol)), default=0.0)
+        if best is not None and walk >= best.seconds:
+            continue
+        # Each candidate is checked against every elite it passes, not
+        # only those beside the straight line.
+        seen = threats+[t for t in threats_on(map_id, [p for p, _ in samples(path)], player_level, race)
+                        if t not in threats]
+        result = evaluate(path, seen, player_level, sightings, now, limit, slack)
+        if result is None:
+            continue
+        wait, approaches = result
+        fights = len(crowd.fights([p for p, _ in samples(path)])) if crowd is not None else 0
+        total = walk+wait+FIGHT_SECONDS*fights
+        if best is None or total < best.seconds:
+            best = RoutePlan(path, wait, total, approaches, via, fights=fights)
+    return best
+
+
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
                corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race=''):
     """The quickest safe route, or None when every option comes within an elite's range."""
@@ -335,25 +364,17 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
         for via, route in side_routes(nav, map_id, origin, destination):
             candidates.append((via, route))
     candidates.sort(key=lambda c: length(c[1]))
-    best = None
-    for via, path in candidates:
-        walk = length(path)/RUN_YARDS
-        limit = max_wait if max_wait is not None else max(
-            (t.period for t in threats if isinstance(t, Patrol)), default=0.0)
-        if best is not None and walk >= best.seconds:
-            continue
-        # Each candidate is checked against every elite it passes, not
-        # only those beside the straight line.
-        seen = threats+[t for t in threats_on(map_id, [p for p, _ in samples(path)], player_level, race)
-                        if t not in threats]
-        result = evaluate(path, seen, player_level, sightings, now, limit)
-        if result is None:
-            continue
-        wait, approaches = result
-        fights = len(crowd.fights([p for p, _ in samples(path)])) if crowd is not None else 0
-        total = walk+wait+FIGHT_SECONDS*fights
-        if best is None or total < best.seconds:
-            best = RoutePlan(path, wait, total, approaches, via, fights=fights)
+    pick = lambda slack: best_candidate(candidates, threats, map_id, player_level, race, sightings, now,
+                                        max_wait, crowd, slack)
+    best = pick(0.0)
+    if best is None and threats:
+        # The operator: if you are close to an elite, side step away and
+        # follow the contour. A pass narrower than the safety margin is
+        # still walked when it stays outside his real aggro range.
+        best = pick(MARGIN)
+        if best is not None:
+            log('Route planner: no route keeps the extra safety margin; this one stays outside '
+                'every elite\'s aggro range')
     if best is None and threats and not _lookout:
         best = lookout_plan(nav, map_id, origin, destination, threats, player_level=player_level,
                             sightings=sightings, now=now, corridors=corridors, crowd=crowd, race=race)
