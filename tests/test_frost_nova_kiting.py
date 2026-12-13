@@ -36,7 +36,8 @@ class Arena:
         return NS(position=Vec3(self.x,0,0),x=self.x,y=0,z=0,map_id=0,facing_rad=0)
     def survey(self,state,where,probe=False):
         assert not probe
-        selected=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
+        # Unrooted attackers keep up with him; rooted ones stay put.
+        selected=NS(guid='attacker',entry=1504,position=Vec3(4 if self.rooted else self.x+4,0,0))
         other=NS(guid='other',entry=1505,position=Vec3(-4,0,0))
         return state,(selected,other) if self.extra else (selected,),()
     def cast(self,state,spell_id):
@@ -44,7 +45,6 @@ class Arena:
         self.commands.append('nova')
         self.rooted=self.root
     def key_down(self,key):
-        assert self.rooted
         self.commands.append('down')
         self.x-=2
     def key_up(self,key):
@@ -64,10 +64,20 @@ def test_verified_root_allows_one_backward_pulse_then_damage():
     assert a.commands.count('nova')==1
 
 
-def test_unconfirmed_root_never_moves():
+def test_unconfirmed_root_steps_back_once_and_stops_when_the_attacker_keeps_up():
     a=Arena(root=False)
     a.run()
-    assert a.commands==['nova']
+    assert a.commands==['nova','down','up']
+
+
+def test_unconfirmed_root_keeps_backing_off_while_the_gap_grows():
+    # Live 20261213-031527: the selected bear was outside the nova, the
+    # rooted one beside him; he stood still until he died.
+    a=Arena(root=False)
+    a.survey=lambda state,where,probe=False:(state,(NS(guid='attacker',entry=1504,position=Vec3(4,0,0)),),())
+    a.driver.awareness.survey=a.survey
+    a.run()
+    assert a.commands.count('down')==2 and a.x==-4
 
 
 def test_blocked_geometry_with_one_attacker_at_good_health_prevents_nova():

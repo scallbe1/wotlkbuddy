@@ -305,8 +305,12 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
         if same_rooted_target(state,owner,target_guid,entry,driver):
             break
     else:
-        log('Frost Nova root not confirmed; no retreat input')
-        return state
+        # The aura is read from the selected target only; with two bears on
+        # either side the selected one can be outside the nova while the
+        # other is rooted at his elbow (live 20261213-031527: he stood still
+        # and ate both bears' attacks until he died). Step back anyway and
+        # let measured separation say whether they were rooted.
+        return measured_melee_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
     if linked:
         # Only the selected root is confirmed. Do not assume all adds rooted.
         log('Linked fight: Frost Nova confirmed; preserving sheep and checking retreat geometry')
@@ -317,6 +321,38 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
         return finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
     finally:
         driver.nova_emergency=False
+
+
+def melee_distances(state,driver):
+    where=driver.combat_position(state)
+    _,enemies,_=driver.awareness.survey(state,where,probe=False)
+    return where,{e.guid:where.position.distance_to(e.position) for e in enemies
+                  if where.position.distance_to(e.position)<NOVA_RADIUS}
+
+
+def measured_melee_retreat(state,*,driver,fresh,log,sleep):
+    """Back away from the attackers beside him while the gap measurably grows."""
+    if not callable(getattr(driver,'combat_position',None)) or getattr(driver,'awareness',None) is None:
+        log('Frost Nova root not confirmed; no position data to retreat by')
+        return state
+    _,close=melee_distances(state,driver)
+    if not close:
+        return state
+    for _ in range(3):
+        backward_pulse(driver,sleep,.6)
+        state=fresh(state,.12)
+        if state.player.dead or not state.player.in_combat:
+            return state
+        _,after=melee_distances(state,driver)
+        followed=[g for g,d in close.items() if g in after and after[g]<=d+.5]
+        if followed:
+            log('Frost retreat: an attacker kept up (not rooted); fighting from here')
+            return state
+        log(f'Frost retreat: stepped back from {len(close)} rooted attacker(s)')
+        if not after:
+            return state
+        close=after
+    return state
 
 
 def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
