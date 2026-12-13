@@ -48,7 +48,11 @@ def validate_nav_path(raw: Sequence[Vec3], start: Vec3, destination: Vec3,
         raise LiveControlError('Navmesh returned invalid world coordinates')
     if raw[0].distance_to(start) > 6:
         raise LiveControlError('Navmesh route starts away from the verified player position')
-    if raw[-1].distance_to(destination) > 6:
+    # Horizontal only: Detour ends the path where it put the destination on
+    # the mesh. A camp's height comes from the spawn table and can sit ten
+    # yards off the mesh (the Skittering Blood camp: z=11 on mesh at z=21);
+    # a real partial path stops somewhere else on the map.
+    if _distance_xy(raw[-1], destination) > 6:
         raise LiveControlError('Navmesh route does not reach the quest destination (partial path)')
     segments = list(zip(raw, raw[1:]))
     total = sum(a.distance_to(b) for a, b in segments)
