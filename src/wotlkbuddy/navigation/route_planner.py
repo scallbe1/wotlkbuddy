@@ -322,6 +322,10 @@ def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sig
     return None
 
 
+# Destinations the safe-ground search already found unreachable, per level.
+NO_LONG_ROUTE = set()
+
+
 def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, log):
     """A long trip over safe ground (navigation.long_route), as a RoutePlan."""
     from wotlkbuddy.navigation.long_route import long_route
@@ -339,8 +343,18 @@ def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, lo
     def cost(path):
         return crowd.cost([p for p, _ in samples(path)]) if crowd is not None else 0.0
 
+    key = (map_id, round(origin.x/200), round(origin.y/200), round(destination.x/10),
+           round(destination.y/10), player_level)
+    if key in NO_LONG_ROUTE:
+        log(f'Long route: no safe way to this destination at level {player_level} '
+            f'(the search already covered all reachable ground); not searching again')
+        return None
     found = long_route(nav, map_id, origin, destination, refuse=refuse, cost=cost, log=log)
     if found is None:
+        # Live 20261213-165915: the same 10-minute search, ending the same
+        # way, ran again every cycle while he trod water in Lordamere Lake.
+        # Nothing it depends on changes until he levels up.
+        NO_LONG_ROUTE.add(key)
         return None
     path, seconds = found
     return RoutePlan(path, 0.0, seconds, [], 'long route over safe ground')

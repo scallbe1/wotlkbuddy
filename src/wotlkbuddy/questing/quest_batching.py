@@ -1,3 +1,4 @@
+from copy import copy
 """Conservative geographic batching of independently eligible active quests."""
 from math import inf
 from time import monotonic
@@ -206,7 +207,9 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     Investigate the Alchemist Shop (16) in his log, level 19 Tras set off
     for Tarren Mill to hand in Journey to Hillsbrad Foothills (20).
     """
-    levels={q.quest_id:q.level for q in state.quests}
+    player=state.player.level
+    # A scaling quest (level -1) counts as his own level.
+    levels={q.quest_id:(q.level if q.level>0 else player) for q in state.quests}
     ceiling=levels.get(ready.quest_id,0)
     if ceiling<=0:
         return None
@@ -214,14 +217,23 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
     from wotlkbuddy.questing.session_objectives import select_objective
     base=quest_ranker(profile,state,current)
-    # Rank purely by level here: 'this camp first' may put a higher quest
-    # nearby ahead of a lower one far away, and only the lowest matters.
-    lowest=lambda c:(c.quest_id in deferred,levels.get(c.quest_id,999),*base(c))
-    candidate=select_objective(args,profile,state,current,rank_override=lowest)[1]
-    if (candidate is not None and candidate.quest_id not in deferred
-            and 0<levels.get(candidate.quest_id,0)<ceiling
-            and objective_distance(profile,candidate,current,state)<inf):
-        return candidate
+    # Death-site backoff must not reorder this: lowest level wins outright.
+    plain=copy(args)
+    plain._death_hazards=None
+    # Walk down the list: the first choice may not qualify (above the
+    # hand-in's level, set aside, no location) while a lower one further
+    # down does. Live 20261213-165915: only the top choice was checked, so
+    # The Dead Fields (14) never got a look and he swam toward Tarren Mill.
+    rejected=set()
+    while True:
+        lowest=lambda c:(c.quest_id in rejected,c.quest_id in deferred,levels.get(c.quest_id,999),*base(c))
+        candidate=select_objective(plain,profile,state,current,rank_override=lowest)[1]
+        if candidate is None or candidate.quest_id in rejected:
+            break
+        if (candidate.quest_id not in deferred and 0<levels.get(candidate.quest_id,0)<ceiling
+                and objective_distance(profile,candidate,current,state)<inf):
+            return candidate
+        rejected.add(candidate.quest_id)
     if db is not None:
         from wotlkbuddy.questing.quest_metadata import metadata_for
         from wotlkbuddy.questing.summon_quests import pending_summon
@@ -247,6 +259,7 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
         levels={q.quest_id:q.level for q in state.quests}
         log(f'Lowest level first: {lower.title!r} (level {levels.get(lower.quest_id)}) '
             f'before handing in {first.title!r} (level {levels.get(first.quest_id)})')
+        args._lower_first=lower.quest_id
         return None
     if resumed is not None and resumed.quest_id not in risky:
         from wotlkbuddy.questing.goal_commitment import remember_goal
