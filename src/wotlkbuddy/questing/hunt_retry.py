@@ -451,7 +451,14 @@ def remote_camp_bypass(s,*,routes,world,goal,hazards,driver,nav,navigate,
         supervise()
         point=remote_transit_waypoint(nav,world,goal.position)
         log(f'Distant camp blocked locally: planning a {world.position.distance_to(point):.1f}y route prefix; retaining final camp destination')
-        path=detour_around_encounters(nav,world.map_id,world.position,point,hazards,
+        # The elite-aware planner first (live 20261213-001917: the fixed
+        # 50-yard buffer round the wandering Son of Arugal on the road refused
+        # all 12 detours and the quest was parked); then the old detour search.
+        from wotlkbuddy.questing.planned_route import plan_patrol_route
+        path=plan_patrol_route(nav,world,point,driver,capture,guard,log,max_distance=450.)
+        if path and path[-1].distance_to(point)>6:
+            path=None   # a lookout, not the prefix: let the next cycle plan from there
+        path=path or detour_around_encounters(nav,world.map_id,world.position,point,hazards,
             guard=supervise,log=log,max_distance=450.,avoid_radius=15.,candidate_limit=12,
             patrol_hazards=route_patrols(driver,world.map_id))
         supervise()

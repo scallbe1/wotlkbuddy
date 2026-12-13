@@ -30,11 +30,8 @@ class PlannerRuntimeTests(unittest.TestCase):
             ActionSpell(3,133,'Fireball',True,True,0),
         )
         healthy=state(actions=actions)
-        # Operator (20261212): Fire Blast is woven in whenever it is ready in a
-        # fight under way; Frostbolt is the cast while it cools down.
-        self.assertEqual(selected_action(healthy).name,'Fire Blast')
-        cooling=(replace(actions[0],cooldown_ms=2000),)+actions[1:]
-        self.assertEqual(selected_action(replace(healthy,action_spells=cooling)).name,'Frostbolt')
+        # Operator (20261213): Fire Blast is the finisher, not a filler.
+        self.assertEqual(selected_action(healthy).name,'Frostbolt')
         low=replace(healthy,combat_target=replace(healthy.combat_target,health=12))
         self.assertEqual(selected_action(low).name,'Fire Blast')
         waiting=(replace(actions[0],cooldown_ms=2000),)+actions[1:]
