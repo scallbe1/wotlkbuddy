@@ -38,3 +38,9 @@ def test_he_turns_until_the_point_is_ahead():
 def test_the_probe_looks_down_the_centre_line_first():
     points = world_mouse_probe_points()
     assert (.5, .78) in points[:30] and len(points) == len(set(points))
+
+
+def test_every_probe_point_is_inside_the_safe_scan_area():
+    # Live 20261213-225924: the new centre column reached y=0.90 and the
+    # mouse guard (0.16..0.84) stopped the run.
+    assert all(.12 <= x <= .88 and .16 <= y <= .84 for x, y in world_mouse_probe_points())
