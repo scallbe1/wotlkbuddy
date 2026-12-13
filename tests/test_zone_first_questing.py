@@ -134,3 +134,19 @@ def test_within_the_zone_the_lowest_level_quest_goes_first():
     candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
     rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
     assert min(candidates, key=rank).quest_id == 2
+
+
+def test_finish_this_camp_before_walking_to_an_older_quest():
+    """Operator (20261212): gather and hand in efficiently, keeping priorities.
+    A level 16 quest 120 yards away is finished before a level 12 one 900 out;
+    a nearby quest above his level still waits."""
+    here = NS(quest_id=1, objectives=[NS(hotspots=(Vec3(120, 0, 0),))])
+    away = NS(quest_id=2, objectives=[NS(hotspots=(Vec3(900, 0, 0),))])
+    profile = _profile((here, away))
+    candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
+    state = _state([(1, 16), (2, 12)])
+    state.player = NS(level=19)
+    assert min(candidates, key=quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))).quest_id == 1
+    state = _state([(1, 21), (2, 12)])
+    state.player = NS(level=19)
+    assert min(candidates, key=quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))).quest_id == 2
