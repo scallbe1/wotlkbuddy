@@ -103,3 +103,4 @@ def test_he_stays_with_the_nearest_group_of_spawns():
     plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(),
                             lambda e: SHOP + (stormwind,))
     assert nearby_spawns(plan, Vec3(1700, 100, -60)) == list(SHOP)
+
