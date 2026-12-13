@@ -184,6 +184,36 @@ def dispatch_object_delivery(npc_delivery):
     return dispatch
 
 
+def accept_object_followup(step,report,*,profile,capture,driver,log,wait=sleep,tries=10):
+    """Take the next quest the object offers right after the hand-in.
+
+    Live 20261213-221914: handing in The Decrepit Ferry at the Corpse Laden
+    Boat opened its follow-up at once; nothing took it, the next cycle closed
+    the panel, and clicking the boat again opened nothing. An NPC hand-in
+    already accepts its follow-up (turnin.py); an object hand-in now does too,
+    for a quest the profile has the object give.
+    """
+    from dataclasses import replace
+    from wotlkbuddy.questing.quest_offers import accept_npc_offers, matching_direct_offer
+    state=None
+    for _ in range(tries):
+        state=capture()
+        if state.dialog is not None and state.dialog.kind=='detail':
+            break
+        wait(.3)
+    else:
+        return report
+    offer=matching_direct_offer(profile,state,step.entry,step.npc_name,confirmed_completed=(step.quest_id,))
+    if offer is None:
+        log(f'{step.npc_name} offered {state.dialog.title!r}, which no loaded profile has it give; not taking it')
+        return report
+    log(f'Follow-up quest opened automatically: {offer.name!r} ({offer.quest_id})')
+    followup=accept_npc_offers(npc_name=step.npc_name,npc_id=step.entry,capture=capture,driver=driver,
+        profile=profile,max_quests=1,accept_existing_detail=True,
+        confirmed_completed=(step.quest_id,),object_giver=True,log=log)
+    return replace(report,followup_quest_ids=tuple(followup))
+
+
 def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
                             spawns,max_seconds=450,log=lambda _:None,
                             world_position=None,travel=None,turnin=None,
@@ -260,5 +290,6 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
         mouse.right_click()
         if after_click is not None:
             return after_click(step,initial=state,capture=capture,driver=driver,log=log)
-        return reward_open_object(step,initial=state,capture=capture,driver=driver,log=log)
+        report=reward_open_object(step,initial=state,capture=capture,driver=driver,log=log)
+        return accept_object_followup(step,report,profile=profile,capture=capture,driver=driver,log=log)
     raise EncounterRouteUnavailable('Exact gameobject receiver tooltip not verified')
