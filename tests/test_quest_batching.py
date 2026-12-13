@@ -149,6 +149,7 @@ def test_current_goal_is_shown_in_game():
     from wotlkbuddy.questing.goal_commitment import remember_goal
     profile,state,current,args=fixture()
     shown=[]
+    args._goal_memory={}
     args._set_native_status=lambda phase,quest_id:shown.append((phase,quest_id))
     remember_goal(args,state,354,'summon')
     remember_goal(args,state,361,'hand-in')
