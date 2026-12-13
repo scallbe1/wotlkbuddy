@@ -22,10 +22,10 @@ class QuestDecisionTrace:
         if self.local_batch:
             labels.append('eligible local objective before remote reward')
         base = ['this camp first (within 250 yards, not above his level); objective location known',
-                'quest level (lowest first)', 'locality band', 'regional travel distance',
+                'quest level (lowest first)', 'objective location known', 'travel distance (nearer first)',
                 'journal progress (more is better)', 'objective distance', 'XML order']
         if len(key) - len(labels) == len(base)+2:
-            base[0] = 'this camp first; objective location known; long deferrals last'
+            base[0] = 'this camp first; work that fits in a pause; paused quest; long deferrals last'
             base[3:3] = ['temporary deferral', 'deferral expiry']
         return labels + base
 

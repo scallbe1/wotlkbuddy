@@ -149,8 +149,9 @@ def quest_ranker(profile,state,current):
         # Nearby camp first; then old quests first, wherever they are; travel
         # breaks ties within a level. Unknown objective locations go last.
         camp=band==0 and level<=getattr(getattr(state,'player',None),'level',0)
-        return (0 if camp else 2 if band==4 else 1,level,band,distance if band>=2 else 0.,
-                progress,distance,candidate.profile_step)
+        # Within a level the nearer quest wins, by its measured distance.
+        return (0 if camp else 2 if band==4 else 1,level,0 if band<4 else 4,
+                distance if band<4 else 0.,progress,distance,candidate.profile_step)
     return rank
 
 
@@ -265,6 +266,12 @@ def refresh_live_deferrals(state,where,driver,memory,log):
 ELITE_PATROL_COOLDOWN=45.
 # A deferral this short is a pause: work in other regions waits for it.
 PAUSE_SECONDS=180.
+RUN_YARDS_PER_SECOND=7.
+
+
+def fits_in_pause(distance,remaining):
+    """True when a trip there and back is over before the pause ends."""
+    return distance!=inf and 2*distance/RUN_YARDS_PER_SECOND<=remaining
 
 
 def needs_rest_only(exc):
@@ -310,21 +317,17 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
         distance=base[-2]
         head,level,band,rest=base[0],base[1],base[2],base[3:]
         if expires is None:
-            # A lower quest only paused for a few minutes keeps him where he
-            # is: no trip to another region while it waits (see below).
-            if hold is not None and 2<=band<=3 and level>=hold[0]:
+            # A lower quest that is only paused keeps him: other work goes
+            # first only when he can get there and back before it resumes.
+            if (hold is not None and level>=hold[0] and distance!=inf
+                    and not fits_in_pause(distance,hold[1]-stamp)):
                 return (3,level,band,True,hold[1],*rest)
             return (head,level,band,False,0.,*rest)
-        remaining=max(0.,expires-stamp)
-        # Only short ordinary obstructions may compete with other work.
+        # Only short ordinary obstructions may compete with other work: the
+        # paused quest waits behind work that fits in the pause.
         record=memory.get((state.player.guid,candidate.quest_id),())
-        short=ordinary_objective_deferral(record)
-        # Stay in the current camp if there is no other ready objective.
-        # A temporary obstruction must never turn a 30y task into a 2km trip.
-        if short and distance<=250:
-            return (head,level,band,True,expires,*rest)
-        if short and distance<=800:
-            return (head,level,locality_band(distance+7.*min(120.,remaining)),True,expires,*rest)
+        if ordinary_objective_deferral(record):
+            return (2.5,level,band,True,expires,*rest)
         return (3,level,band,True,expires,*rest)
     return ranked
 

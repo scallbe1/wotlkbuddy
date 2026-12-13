@@ -55,7 +55,7 @@ def walking_cost(nav,map_id,start,destination):
         raw=nav.find_path(map_id,start,destination)
         if not raw or raw[0].distance_to(start)>3 or raw[-1].distance_to(destination)>3:
             return None
-        path=validate_nav_path(raw,start,destination,max_distance=6000.,max_step=18.)
+        path=validate_nav_path(raw,start,destination,max_step=18.)
         return sum(a.distance_to(b) for a,b in zip(path,path[1:]))
     except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError,AttributeError):
         return None

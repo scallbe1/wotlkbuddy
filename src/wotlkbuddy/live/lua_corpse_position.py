@@ -36,7 +36,7 @@ def reachable_surface_path(nav,map_id,origin,point):
         raw=nav.find_path(map_id,origin,point)
         if not raw or raw[0].distance_to(origin)>2 or raw[-1].distance_to(point)>2:
             return None
-        return validate_nav_path(raw,origin,point,max_distance=2400,max_step=9)
+        return validate_nav_path(raw,origin,point,max_step=9)
     except (OSError,RuntimeError,ValueError,TimeoutError):
         return None
 

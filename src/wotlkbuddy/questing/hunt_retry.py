@@ -186,8 +186,6 @@ def tactical_navigate(driver,navigate,state,destination,path,kind):
         driver.hunt_travel_kind=prior
 
 
-SEARCH_SECONDS=10.         # a firing-spot search ends with what it has found
-SEARCH_GOOD_ENOUGH=3       # stop once this many usable spots are known
 SEARCH_CHECK_SECONDS=.5    # live safety check interval during the search
 
 
@@ -212,8 +210,7 @@ def search_remote_hunt_alternative(*,routes,world,nearby,hazards,nav,supervise,
         candidates=[p for p in nearby if routes.recently_visited.get((round(p.x),round(p.y),round(p.z)),0)<2][:6]
         alternatives=alternate_hunt_routes(nav,world.map_id,world.position,candidates,hazards,
             routes.recently_visited,excluded_staging=routes.staging_visited,guard=watched,progress=progress,
-            patrol_hazards=route_patrols(driver,world.map_id),limit=SEARCH_GOOD_ENOUGH,
-            deadline=started+SEARCH_SECONDS)
+            patrol_hazards=route_patrols(driver,world.map_id))
         supervise()
         if alternatives:
             return alternatives[0],False
@@ -286,11 +283,11 @@ def recorded_corridor_legs(nav,world,staging,driver,capture,guard,log):
     from wotlkbuddy.questing.elite_avoidance import route_patrols
     from wotlkbuddy.questing.hunt_navigation import toward_recorded_corridor
     from wotlkbuddy.questing.recorded_corridors import plan_recorded_passage
-    legs=plan_recorded_passage(nav,world,staging,driver,capture,guard,log,max_distance=800.)
+    legs=plan_recorded_passage(nav,world,staging,driver,capture,guard,log,max_distance=float('inf'))
     if legs:
         driver.hunt_recorded_corridor=True
         return legs
-    return toward_recorded_corridor(nav,world,staging,route_patrols(driver,world.map_id),log,800.)
+    return toward_recorded_corridor(nav,world,staging,route_patrols(driver,world.map_id),log,float('inf'))
 
 
 def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
@@ -317,7 +314,7 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
         log('Checking local bypass before searching distant spawn staging positions')
         if meaningful_hunt_staging(world.position,staging,routes.staging_visited):
             path=detour_around_encounters(nav,world.map_id,world.position,staging,hazards,
-                guard=supervise,log=log,max_distance=800.,avoid_radius=15.,candidate_limit=12,
+                guard=supervise,log=log,max_distance=float('inf'),avoid_radius=15.,candidate_limit=12,
                 patrol_hazards=route_patrols(driver,world.map_id))
             supervise()
             if path:
@@ -455,11 +452,13 @@ def remote_camp_bypass(s,*,routes,world,goal,hazards,driver,nav,navigate,
         # 50-yard buffer round the wandering Son of Arugal on the road refused
         # all 12 detours and the quest was parked); then the old detour search.
         from wotlkbuddy.questing.planned_route import plan_patrol_route
-        path=plan_patrol_route(nav,world,point,driver,capture,guard,log,max_distance=450.)
-        if path and path[-1].distance_to(point)>6:
-            path=None   # a lookout, not the prefix: let the next cycle plan from there
+        # Plan the whole way to the camp, not a 180-yard prefix, unless packs
+        # remembered on the way need the local detour search first.
+        path=None if hazards else plan_patrol_route(nav,world,goal.position,driver,capture,guard,log)
+        if path:
+            point=path[-1]
         path=path or detour_around_encounters(nav,world.map_id,world.position,point,hazards,
-            guard=supervise,log=log,max_distance=450.,avoid_radius=15.,candidate_limit=12,
+            guard=supervise,log=log,max_distance=float('inf'),avoid_radius=15.,candidate_limit=12,
             patrol_hazards=route_patrols(driver,world.map_id))
         supervise()
         if not path:

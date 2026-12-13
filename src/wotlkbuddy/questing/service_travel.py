@@ -60,7 +60,7 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
     guard(state)
     started=now()
-    for _ in range(8):
+    while True:   # each leg must gain ground; that, not a clock, ends a stuck trip
         actual,where=world_position(state)
         if actual!=pid or where.map_id!=map_id or state.player.guid!=owner:
             raise LiveControlError('Player identity/map changed during service travel')
@@ -80,8 +80,6 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                 world_position=world_position,guard=guard,log=log,now=now,
                 sleep=sleep,retarget=None if service is not None else retarget,
                 nav=nav)
-        if now()-started>=450:
-            break
         log(f'Town service travel: {npc_name} ({npc_id}), {distance:.1f}y remaining; using verified staged route')
         state=transit(state,dest,camp_transit=True,pid=pid,guid=owner,quest_id=None,
             capture=capture,driver=driver,nav=nav,world_position=world_position,
@@ -96,7 +94,6 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
             raise LiveControlError('WoW PID/map changed during service travel')
         if distance-after.position.distance_to(dest)<5:
             raise EncounterRouteUnavailable(f'Town service route to {npc_name} did not make measured progress')
-    raise EncounterRouteUnavailable(f'Town service travel to {npc_name} exhausted staged route budget')
 
 
 def after_town_service(state,*,memory,map_id,spawns,capture,driver,

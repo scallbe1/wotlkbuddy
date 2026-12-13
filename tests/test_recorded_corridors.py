@@ -111,16 +111,14 @@ def test_distant_camp_does_not_redirect_to_recording():
     _, points = recorded_corridors(0)[0]
     world = NS(map_id=0, position=Vec3(points[0].x + 2000, points[0].y, points[0].z))
     driver = NS(scan_hostiles=Mock(), patrol_observe=Mock())
-    with pytest.raises(LiveControlError, match='regional quest destination'):
-        nav = ClearMesh()
-        nav.find_path = lambda m, a, b: (a, Vec3(a.x - 200, a.y, a.z))
-        plan_hunt_legs(world, points[-1], None, False, True, False,
-                      None, nav, driver, Mock(), Mock(), Mock())
-    assert not driver.hunt_recorded_corridor
-    driver.patrol_observe.assert_not_called()
+    nav = ClearMesh()
+    nav.find_path = lambda m, a, b: (a, b)
+    legs, _ = plan_hunt_legs(world, points[-1], None, False, True, False,
+                             None, nav, driver, Mock(), Mock(), Mock())
+    assert legs and not driver.hunt_recorded_corridor
 
 
-def test_regional_transit_executes_native_route_without_shortcut_recovery():
+def test_long_transit_keeps_normal_recovery():
     origin = Vec3(0, 0, 0)
     destination = Vec3(2000, 0, 0)
     corner = Vec3(0, 200, 0)
@@ -136,7 +134,8 @@ def test_regional_transit_executes_native_route_without_shortcut_recovery():
     travel_hunt_legs(legs, world, driver, nav, Mock(), Mock(), Mock(),
                      travel, 42, 450, lambda: 0, 0, Mock(), False, False,
                      2000, 0, 1, True)
-    assert travel.call_args.kwargs['replan_path'] is None
-    assert travel.call_args.kwargs['max_recoveries'] == 0
+    # A long trip is walked like any other: it may replan and recover.
+    assert travel.call_args.kwargs['replan_path'] is not None
+    assert travel.call_args.kwargs['max_recoveries'] == 4
     # Operator (20261212): keep moving on long trips too; still no shortcut replans.
     assert travel.call_args.kwargs['continuous_forward'] is True

@@ -238,7 +238,7 @@ def recover_object_encounter(driver,nav,map_id,world,destination,*,sample,guard,
                                         + (f' ({reason})' if reason else ''))
     supervise=object_planning_guard(driver,sample,guard)
     route=detour_around_encounters(nav,map_id,world.position,destination,hazards,
-        max_distance=6000,guard=supervise,log=log,candidate_limit=12)
+        max_distance=float('inf'),guard=supervise,log=log,candidate_limit=12)
     if not route:
         raise EncounterRouteUnavailable('No safe GameObject detour; refreshing on next continuous cycle')
     return route
@@ -389,7 +389,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         endpoint=raw[-1] if retreating and raw else destination
         if not raw or abs(raw[0].z-world.z)>2.5:
             raise LiveControlError('GameObject Detour route does not start on measured floor')
-        route=validate_nav_path(raw,world.position,endpoint,max_step=18.,max_distance=6000)
+        route=validate_nav_path(raw,world.position,endpoint,max_step=18.)
         waypoints=delivery_legs(route)[0]
         log(f'GameObject Detour: {len(waypoints)-1} verified legs; '
             f'{world.position.distance_to(destination):.1f}y to objective hotspot')

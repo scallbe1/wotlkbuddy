@@ -27,7 +27,7 @@ from wotlkbuddy.questing.elevator_ride import elevator_source
 
 
 MAX_DELIVERY_RADIUS = 4000
-MAX_DELIVERY_PATH = 6000
+MAX_DELIVERY_PATH = float('inf')   # no trip-length cap
 DELIVERY_LEG_YARDS = 450
 MAX_HEIGHT_REPLANS = 3
 MAX_REPLAN_START_Z = 2.5
@@ -339,7 +339,7 @@ def return_and_turnin(
                 segment=leg
                 if measured.position.distance_to(leg[0])>3:
                     segment=validate_nav_path(nav.find_path(world.map_id,measured.position,leg[-1]),
-                        measured.position,leg[-1],max_step=18.,max_distance=800)
+                        measured.position,leg[-1],max_step=18.)
                 else:
                     segment=validate_nav_path(leg,measured.position,leg[-1],max_step=18.)
                 log(f'Delivery segment {index}/{index+len(pending)} toward XYZ '

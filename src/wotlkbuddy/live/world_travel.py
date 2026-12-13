@@ -33,7 +33,7 @@ def _finite(point: Vec3) -> bool:
 
 
 def validate_nav_path(raw: Sequence[Vec3], start: Vec3, destination: Vec3,
-                      *, max_distance: float = 800, max_step: float = 9) -> tuple[Vec3, ...]:
+                      *, max_distance: float | None = None, max_step: float = 9) -> tuple[Vec3, ...]:
     """Fail closed on absent/partial geometry; preserve every Detour corner.
 
     Splitting *existing* navmesh segments into small legs is not inventing a
@@ -52,7 +52,9 @@ def validate_nav_path(raw: Sequence[Vec3], start: Vec3, destination: Vec3,
         raise LiveControlError('Navmesh route does not reach the quest destination (partial path)')
     segments = list(zip(raw, raw[1:]))
     total = sum(a.distance_to(b) for a, b in segments)
-    if total > max_distance or total < 0.1:
+    # No length cap unless a caller asks for a local manoeuvre (a loot step,
+    # a firing spot); a trip is as long as the trip is.
+    if (max_distance is not None and total > max_distance) or total < 0.1:
         raise LiveControlError('Navmesh path distance outside bounded travel limits')
     for a, b in segments:
         # Without Detour off-mesh metadata, vertical lifts/teleports cannot be
@@ -195,6 +197,15 @@ class WorldTravelReport:
         return asdict(self)
 
 
+RUN_YARDS_PER_SECOND = 7.0   # player run speed
+
+
+def trip_watchdog_seconds(path):
+    """Seconds after which a trip of this length has clearly stalled."""
+    walked = sum(a.distance_to(b) for a, b in zip(path, path[1:]))
+    return 2*walked/RUN_YARDS_PER_SECOND+60
+
+
 def follow_world_path(
     path: Sequence[Vec3], *, sample: Callable[[], tuple[ClientTelemetry, WorldPosition]],
     keyboard: KeyboardDriver, stop_requested: Callable[[], bool],
@@ -225,7 +236,7 @@ def follow_world_path(
     and locked by GUID, not hard-coded by name. No input occurs if the first
     snapshot or path preflight fails.
     """
-    if (not 15 <= max_seconds <= 600 or not 1 <= arrival_yards <= 2.5
+    if (not 15 <= max_seconds or not 1 <= arrival_yards <= 2.5
             or not 0 <= max_recoveries <= 6 or not 0 <= max_aggro_fights <= 5
             or not 3 <= threat_check_yards <= 20
             or not 5 <= waypoint_spacing <= 22):
@@ -255,6 +266,9 @@ def follow_world_path(
         raise LiveControlError('No world navmesh waypoints supplied')
     waypoints = validate_nav_path(
         path, world0.position, path[-1], max_step=waypoint_spacing)
+    # The time limit is a stuck watchdog, never a cap on how far he may go:
+    # it always allows the trip itself, twice over, plus a minute.
+    max_seconds = max(max_seconds, trip_watchdog_seconds(waypoints))
     if stop_requested() or not keyboard.wow_is_foreground():
         raise LiveControlError('Escape or WoW foreground focus required before movement')
     start_time = now()

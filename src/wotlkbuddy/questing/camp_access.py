@@ -26,7 +26,7 @@ def staging_needs_recovery(nav,where,staging):
     """A generated stand-off XY inherits spawn Z, not the ground under it."""
     try:
         raw=nav.find_path(where.map_id,where.position,staging)
-        validate_nav_path(raw,where.position,staging,max_distance=800,max_step=9)
+        validate_nav_path(raw,where.position,staging,max_step=9)
         return False
     except LiveControlError as exc:
         if terrain_access_failure(exc):
@@ -53,7 +53,7 @@ def reachable_prefix(nav,map_id,origin,destination,*,guard):
                 continue
             # Long queries can be partial; their verified prefix is useful
             # but the endpoint is never mislabeled as the desired location.
-            path=validate_nav_path(raw,origin,raw[-1],max_distance=6000,max_step=5)
+            path=validate_nav_path(raw,origin,raw[-1],max_step=5)
         except (OSError,ValueError,RuntimeError,TimeoutError,TypeError,AttributeError):
             continue
         if path[-1].distance_to(destination)<=3:

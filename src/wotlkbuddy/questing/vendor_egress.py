@@ -86,7 +86,7 @@ def reverse_ingress_path(nav,where,dest,anchors,hazards,guard):
             raw=nav.find_path(map_id,point,dest)
             if not raw or raw[0].distance_to(point)>2.5:
                 continue
-            second=validate_nav_path(raw,point,dest,max_step=18,max_distance=800)
+            second=validate_nav_path(raw,point,dest,max_step=18)
             joined=first+second[1:]
             if path_avoids_pack(joined,hazards,radius=18):
                 return joined

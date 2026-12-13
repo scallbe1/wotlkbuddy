@@ -37,7 +37,7 @@ def route_to_waypoint(nav,map_id,origin,target,supervise):
         return None,False
     complete=raw[-1].distance_to(point)<=3
     try:
-        path=validate_nav_path(raw,origin,raw[-1],max_distance=2400,max_step=9)
+        path=validate_nav_path(raw,origin,raw[-1],max_step=9)
     except LiveControlError:
         return None,False
     if not complete and path[-1].distance_to(origin)<35:

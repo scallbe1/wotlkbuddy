@@ -164,7 +164,7 @@ class EncounterRouteUnavailable(LiveControlError):
 
 
 def detour_around_encounters(nav,map_id,origin,destination,hazards,*,
-                             max_distance=800.,avoid_radius=20.,
+                             max_distance=float('inf'),avoid_radius=20.,
                              rejected=(),guard=lambda:None,log=lambda _:None,candidate_limit=63,patrol_hazards=()):
     """Find a complete Detour path around recent hostile positions.
 
