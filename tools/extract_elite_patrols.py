@@ -9,9 +9,9 @@ waypoint with its pause. This lets the route planner know where the patrol
 will be, not just where it ever goes.
 
 Rows:
-  P guid entry map name minlevel maxlevel detection walk_yps run_yps
+  P guid entry map name minlevel maxlevel detection walk_yps run_yps faction
   W guid point x y z delay_ms move_type        (move_type 0 walk, 1 run)
-  S guid entry map name minlevel maxlevel detection x y z wander_yards
+  S guid entry map name minlevel maxlevel detection x y z wander_yards faction
 Gold elites that stand or wander (no path) on the open-world maps are S rows.
 """
 import gzip
@@ -74,6 +74,8 @@ def main(source, target):
         entry = int(c.get('id1') or c['id'])
         if entry not in templates:
             continue
+        if not int(c.get('phasemask') or 1) & 1:
+            continue   # phased spawns (e.g. the Battle for the Undercity) are not in the normal world
         guid = int(c['guid'])
         path = spawn_paths.get(guid) or template_paths.get(entry)
         t = templates[entry]
@@ -83,11 +85,11 @@ def main(source, target):
                 out.append(f"S\t{guid}\t{entry}\t{c['map']}\t{name}\t{t['minlevel']}\t{t['maxlevel']}\t"
                            f"{float(t['detection_range']):.1f}\t{float(c['position_x']):.2f}\t"
                            f"{float(c['position_y']):.2f}\t{float(c['position_z']):.2f}\t"
-                           f"{float(c.get('wander_distance') or 0):.1f}\n")
+                           f"{float(c.get('wander_distance') or 0):.1f}\t{t['faction']}\n")
             continue
         out.append(f"P\t{guid}\t{entry}\t{c['map']}\t{name}\t{t['minlevel']}\t{t['maxlevel']}\t"
                    f"{float(t['detection_range']):.1f}\t{WALK*float(t['speed_walk']):.2f}\t"
-                   f"{RUN*float(t['speed_run']):.2f}\n")
+                   f"{RUN*float(t['speed_run']):.2f}\t{t['faction']}\n")
         for point, x, y, z, delay, move in sorted(points[path]):
             out.append(f'W\t{guid}\t{point}\t{x:.2f}\t{y:.2f}\t{z:.2f}\t{delay}\t{move}\n')
     with open(target, 'w', encoding='utf-8', newline='\n') as handle:

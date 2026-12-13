@@ -171,7 +171,8 @@ def detour_around_encounters(nav,map_id,origin,destination,hazards,*,
     A shortest-path retry is insufficient: explicitly search alternative
     waypoints around the blocking pack. No unchecked straight-line shortcuts.
     """
-    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear, PATROL_CLEARANCE
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear
+    from wotlkbuddy.questing.elite_threats import radius_of
     diagnostics=DetourDiagnostics(log)
     log(f'Navigation planning: detour from {xyz(origin)} to {xyz(destination)}; {len(hazards)} remembered threat positions, {len(rejected)} rejected corridors; movement paused')
     def route(a,b):
@@ -220,7 +221,8 @@ def detour_around_encounters(nav,map_id,origin,destination,hazards,*,
     ranked=[]
     for h in local:
         heading=atan2(destination.y-h.y,destination.x-h.x)
-        for radius in ((PATROL_CLEARANCE+8,75.,90.) if patrol_hazards else (28.,40.,55.)):
+        reach=radius_of(h,20) if h in patrol_hazards else 0.
+        for radius in ((reach+8,reach+25,reach+40) if reach else (28.,40.,55.)):
             for offset in (pi/2,-pi/2,pi/3,-pi/3,2*pi/3,-2*pi/3,pi):
                 if diagnostics.attempts>=candidate_limit:
                     break

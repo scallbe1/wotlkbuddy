@@ -30,6 +30,8 @@ def main(source, target):
     used, spawns = set(), []
     for c in rows['creature']:
         entry = int(c.get('id1') or c['id'])
+        if not int(c.get('phasemask') or 1) & 1:
+            continue   # phased spawns are not in the normal world
         if entry in keep and int(c['map']) in OPEN_WORLD:
             used.add(entry)
             spawns.append(f"S\t{entry}\t{c['map']}\t{float(c['position_x']):.1f}\t"

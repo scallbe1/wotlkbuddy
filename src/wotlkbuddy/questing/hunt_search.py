@@ -122,10 +122,8 @@ def outside_patrols(candidates, patrols, log=lambda _:None):
     """
     if not patrols or not candidates:
         return candidates
-    from math import hypot
-    from wotlkbuddy.questing.elite_avoidance import PATROL_CLEARANCE
-    clear = [c for c in candidates if min(
-        hypot(c.position.x-p.x, c.position.y-p.y) for p in patrols) >= PATROL_CLEARANCE]
+    from wotlkbuddy.questing.elite_threats import gap
+    clear = [c for c in candidates if gap(c.position, patrols) >= 0]
     if clear and len(clear) < len(candidates):
         log(f'Camp planning: {len(candidates)-len(clear)} of {len(candidates)} sites are inside '
             'a known elite patrol; choosing among the rest')

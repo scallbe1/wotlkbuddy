@@ -25,6 +25,7 @@ MIN_AGGRO, MAX_AGGRO = 5.0, 45.0
 MARGIN = 6.0                # yards kept beyond the aggro range
 MATCH_YARDS = 6.0           # a sighting this close to the path fixes its phase
 PHASE_STEP = 0.5            # seconds
+MAX_WANDER = 60.0           # yards; the largest real wander distance in the data
 
 
 def aggro_radius(detection, mob_level, player_level):
@@ -42,6 +43,7 @@ class Patrol:
     points: tuple            # (Vec3, delay seconds, speed yards/second to the next point)
     times: tuple             # arrival time at each point within the loop
     period: float
+    faction: int = 0
 
     def radius(self, player_level):
         return aggro_radius(self.detection, self.level, player_level)+MARGIN
@@ -91,9 +93,11 @@ class Standing:
     detection: float
     position: Vec3
     wander: float
+    faction: int = 0
 
     def radius(self, player_level):
-        return aggro_radius(self.detection, self.level, player_level)+self.wander+MARGIN
+        # One realm row wanders 259,200 yards; anything past MAX_WANDER roams the zone.
+        return aggro_radius(self.detection, self.level, player_level)+min(self.wander, MAX_WANDER)+MARGIN
 
     def clearance(self, point):
         return hypot(*_xy(self.position, point))
@@ -111,7 +115,7 @@ def _segment_gap(p, a, b):
 
 
 def build_patrol(header, waypoints):
-    guid, entry, map_id, name, _, level, detection, walk, run = header
+    guid, entry, map_id, name, _, level, detection, walk, run, faction = header
     points, times, t = [], [], 0.0
     rows = sorted(waypoints)
     for index, (_, x, y, z, delay, move) in enumerate(rows):
@@ -121,7 +125,8 @@ def build_patrol(header, waypoints):
         points.append((here, delay/1000.0, speed))
         times.append(t)
         t += delay/1000.0+here.distance_to(Vec3(*nxt[1:4]))/max(speed, .1)
-    return Patrol(guid, entry, map_id, name, level, detection, tuple(points), tuple(times), max(t, 1.0))
+    return Patrol(guid, entry, map_id, name, level, detection, tuple(points), tuple(times),
+                  max(t, 1.0), faction)
 
 
 @lru_cache(maxsize=1)
@@ -135,13 +140,15 @@ def load_threats():
         c = line.split('\t')
         if c[0] == 'P':
             headers[int(c[1])] = (int(c[1]), int(c[2]), int(c[3]), c[4], int(c[5]), int(c[6]),
-                                  float(c[7]), float(c[8]), float(c[9]))
+                                  float(c[7]), float(c[8]), float(c[9]),
+                                  int(c[10]) if len(c) > 10 else 0)
         elif c[0] == 'W':
             points.setdefault(int(c[1]), []).append(
                 (int(c[2]), float(c[3]), float(c[4]), float(c[5]), int(c[6]), int(c[7])))
         elif c[0] == 'S':
             threat = Standing(int(c[1]), int(c[2]), int(c[3]), c[4], int(c[6]), float(c[7]),
-                              Vec3(float(c[8]), float(c[9]), float(c[10])), float(c[11]))
+                              Vec3(float(c[8]), float(c[9]), float(c[10])), float(c[11]),
+                              int(c[12]) if len(c) > 12 else 0)
             found.setdefault(threat.map_id, []).append(threat)
     for guid, header in headers.items():
         if len(points.get(guid, ())) >= 2:

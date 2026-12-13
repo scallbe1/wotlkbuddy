@@ -5,9 +5,11 @@ from time import monotonic
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.realm_patrols import ALWAYS_AVOID
 
-PATROL_CLEARANCE=50.
+# No fixed buffers here: every elite check uses each elite's own range for
+# this character (questing/elite_threats.py). The 50- and 90-yard buffers
+# that used to live here refused routes and evacuated camps well outside an
+# elite's real reach (live 20261213-001917 and -003718).
 PATROL_MEMORY_SECONDS=600.
-EVACUATION_CLEARANCE=90.
 # Gold dragons only. Silver portraits ('rare', 'rareelite') are winnable at
 # questing level -- the user's rule, and Ivar the Foul's camp was abandoned as
 # an 'elite patrol' under the old set. Level and health checks below still apply.
@@ -33,8 +35,14 @@ def patrol_relevant(player,mob,origin):
             and mob.position.distance_to(origin)<=80)
 
 
-def remember_patrol(driver, guid, position, map_id=None, *, now=monotonic):
+def remember_patrol(driver, guid, position, map_id=None, *, now=monotonic, entry=None):
     """Keep recent observed positions even when a patrol leaves visibility."""
+    if entry is not None:
+        entries=getattr(driver,'elite_entries',None)
+        if not isinstance(entries,dict):
+            entries={}
+            driver.elite_entries=entries
+        entries[guid]=entry
     memory=getattr(driver,'elite_patrol_memory',None)
     if not isinstance(memory,dict):
         memory={}
@@ -58,24 +66,33 @@ def remembered_patrols(driver,map_id=None,*,now=monotonic):
     for key,(_,seen) in list(memory.items()):
         if stamp-seen>=PATROL_MEMORY_SECONDS:
             del memory[key]
-    return tuple(pos for (seen_map,_),(pos,_) in memory.items()
-                 if seen_map is None or map_id is None or seen_map==map_id)
+    from wotlkbuddy.questing.elite_threats import live_zones, player_level
+    positions=tuple(pos for (seen_map,_),(pos,_) in memory.items()
+                    if seen_map is None or map_id is None or seen_map==map_id)
+    return live_zones(driver,map_id,player_level(driver),positions)
 
 
-def patrol_path_clear(path,patrols,*,radius=PATROL_CLEARANCE):
-    """XY union exclusion, including the swept path between waypoints."""
+def patrol_path_clear(path,patrols,*,level=20):
+    """No point of the path, or of the swept legs between, inside any elite's zone.
+
+    A start already inside a zone must move outward (the gap may not shrink).
+    """
     from wotlkbuddy.questing.relay_routes import distance_xy
+    from wotlkbuddy.questing.elite_threats import near_path, radius_of
     if not path:
         return False
+    patrols=near_path(tuple(patrols),tuple(path))
     if not patrols:
         return True
+    radii=[radius_of(h,level) for h in patrols]
     def clearance(p):
-        return min(hypot(p.x-h.x,p.y-h.y) for h in patrols)
+        return min(hypot(p.x-h.x,p.y-h.y)-r for h,r in zip(patrols,radii))
+    radius=0.
     start=previous=clearance(path[0])
     escaped=start>=radius
     for a,b in zip(path,path[1:]):
         if escaped:
-            if any(distance_xy(h,a,b)<radius for h in patrols):
+            if any(distance_xy(h,a,b)<r for h,r in zip(patrols,radii)):
                 return False
         else:
             # Inside overlapping circles, increase distance to the union,
@@ -97,7 +114,7 @@ def patrol_path_clear(path,patrols,*,radius=PATROL_CLEARANCE):
 def reject_patrol_corridor(driver,player,enemies,unknown,origin,path,log,*,map_id=None):
     dangerous=[m for m in (*enemies,*unknown) if patrol_relevant(player,m,origin)]
     for mob in dangerous:
-        remember_patrol(driver,mob.guid,mob.position,map_id)
+        remember_patrol(driver,mob.guid,mob.position,map_id,entry=getattr(mob,'entry',None))
     patrols=remembered_patrols(driver,map_id)
     if not patrol_path_clear((origin,*path),patrols):
         from wotlkbuddy.questing.hunt_routes import remember_pack
@@ -108,7 +125,8 @@ def reject_patrol_corridor(driver,player,enemies,unknown,origin,path,log,*,map_i
         else:
             log('Avoiding remembered elite patrol exclusion zone')
         raise LiveControlError('Unsafe encounter: rare/elite or stronger patrol near route; detour or defer')
-    return any(hypot(p.x-origin.x,p.y-origin.y)<PATROL_CLEARANCE for p in patrols)
+    from wotlkbuddy.questing.elite_threats import gap
+    return gap(origin,patrols,getattr(player,'level',20))<0
 
 
 def reject_selected_threat(state,driver,target_position,origin,path,log,*,map_id=None):
@@ -122,14 +140,21 @@ def reject_selected_threat(state,driver,target_position,origin,path,log,*,map_id
         point=None
     if point is not None:
         remember_pack(driver,[point],monotonic())
-        remember_patrol(driver,getattr(state.player,'target_guid',None) or target.entry_id,point,map_id)
+        remember_patrol(driver,getattr(state.player,'target_guid',None) or target.entry_id,point,map_id,
+                        entry=getattr(target,'entry_id',None))
     log(f'Avoiding unwinnable selected enemy {target.entry_id}: level {target.level}, HP {target.health}')
     raise LiveControlError('Unsafe encounter: rare/elite or stronger selected enemy; detour or defer')
 
 
 def static_patrols(driver,map_id):
-    geometry=getattr(driver,'realm_patrol_geometry',None)
-    return geometry.get(map_id,()) if isinstance(geometry,dict) else ()
+    """Every hostile gold elite on this map from realm data, as zones."""
+    from wotlkbuddy.questing.elite_threats import player_level, static_zones
+    if map_id is None:
+        return ()
+    # Extra points a caller pinned on the driver (tests, operator overrides).
+    extra=getattr(driver,'realm_patrol_geometry',None)
+    extra=tuple(extra.get(map_id,())) if isinstance(extra,dict) else ()
+    return static_zones(map_id,player_level(driver),getattr(driver,'player_race','') or '')+extra
 
 
 def route_patrols(driver,map_id):
@@ -143,24 +168,20 @@ def route_patrols(driver,map_id):
 
 def observe_dangerous_patrols(driver,state,where,mobs):
     """Remember distant hazards from the read-only census before target selection."""
-    level=getattr(getattr(state,'player',None),'level',None)
-    if isinstance(level,int):
-        try:
-            driver.player_level=level
-        except AttributeError:
-            pass
+    from wotlkbuddy.questing.elite_threats import remember_character
+    remember_character(driver,state)
     from wotlkbuddy.live.world_position import passive_creature, observed_race_token
     found=False
     race=observed_race_token(state)
     for mob in mobs:
         if (mob.entry in ALWAYS_AVOID or not passive_creature(mob,race_token=race)) and patrol_relevant(
                     state.player,mob,where.position):
-            remember_patrol(driver,mob.guid,mob.position,where.map_id)
+            remember_patrol(driver,mob.guid,mob.position,where.map_id,entry=getattr(mob,'entry',None))
             found=True
     return found
 
 
-def route_patrol_offenders(path,patrols,*,radius=PATROL_CLEARANCE):
+def route_patrol_offenders(path,patrols,*,level=20):
     """The patrol anchors that made this route unsafe.
 
     Detour planners only steer around ``driver.dangerous_hunt_positions``, which
@@ -170,12 +191,13 @@ def route_patrol_offenders(path,patrols,*,radius=PATROL_CLEARANCE):
     no verified positions while the obstacle sits in data loaded at startup.
     """
     from wotlkbuddy.questing.relay_routes import distance_xy
+    from wotlkbuddy.questing.elite_threats import near_path, radius_of
     points=list(path)
     if not points or not patrols:
         return ()
     legs=list(zip(points,points[1:])) or [(points[0],points[0])]
-    return tuple(h for h in patrols if any(
-        distance_xy(h,a,b)<radius or hypot(h.x-p.x,h.y-p.y)<radius
+    return tuple(h for h in near_path(tuple(patrols),tuple(points)) if any(
+        distance_xy(h,a,b)<radius_of(h,level) or hypot(h.x-p.x,h.y-p.y)<radius_of(h,level)
         for a,b in legs for p in points))
 
 
@@ -188,6 +210,8 @@ def remember_route_patrols(driver,offenders,now=monotonic):
 
 
 def gate_realm_route(driver,state,player_position,path_ahead):
+    from wotlkbuddy.questing.elite_threats import remember_character
+    remember_character(driver,state)
     wide=getattr(driver,'patrol_observe',None)
     watched=getattr(driver,'hunt_patrol_watch',False) is True
     if watched and not callable(wide):

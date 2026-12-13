@@ -28,7 +28,7 @@ def test_realm_archive_waypoints_and_wandering_spawn(tmp_path):
     assert Vec3(100,100,0) in points and Vec3(200,100,0) in points
     assert Vec3(524,500,0) in points
     assert not patrol_path_clear((Vec3(150,20,30),Vec3(150,180,30)),points)
-    assert not route_patrols(NS(realm_patrol_geometry=geometry),1)
+    assert not set(geometry[0]) & set(route_patrols(NS(realm_patrol_geometry=geometry),1))
 
 
 def test_local_export_before_live_visibility(tmp_path):
@@ -44,7 +44,8 @@ def test_distant_known_son_is_remembered_before_normal_35y_scan():
     where=NS(position=Vec3(0,0,0),map_id=0)
     mob=NS(entry=2529,guid='son',position=Vec3(0,76,0),health=2097,level=24)
     assert observe_dangerous_patrols(driver,state,where,(mob,))
-    assert route_patrols(driver,0)==(mob.position,)
+    # Remembered live, with his own range for a level 15 character: 30 + 6 margin.
+    assert any((z.x,z.y)==(0,76) and z.radius==36 for z in route_patrols(driver,0))
 
 
 def test_multiple_distant_blockers_require_connected_relay_search():
