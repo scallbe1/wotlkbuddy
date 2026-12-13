@@ -97,3 +97,12 @@ def test_evacuation_uses_the_elites_real_range_not_ninety_yards():
     assert [round(r) for _, r in threat_zones(driver, 0)] == [32]
     assert not threatened_at(driver, Vec3(1171, 1884, 21), 0)       # 83 yards: safe
     assert threatened_at(driver, Vec3(1215, 1845, 12), 0)           # 26 yards: inside
+
+
+def test_a_long_safe_route_is_walked_a_piece_at_a_time():
+    # Live 20261213-011936: the recorded track (~1,600 yards) was found and dropped
+    # three times because the caller walks at most 800 yards at once.
+    path = tuple(Vec3(10*k, 0, 0) for k in range(0, 161))      # 1,600 yards
+    leg = planned_route.route_prefix(path, 800)
+    assert leg[0] == path[0] and 790 <= leg[-1].x <= 800 and set(leg) <= set(path)
+    assert planned_route.route_prefix(path, 5000) == path

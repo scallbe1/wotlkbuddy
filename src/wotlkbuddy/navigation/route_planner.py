@@ -32,6 +32,7 @@ WAIT_STEP = 2.0             # seconds between start times tried
 RING_ANGLES = 12
 REACH = 160.0               # elites farther than this from the trip are ignored
 SIGHTING_SECONDS = 300.0    # a sighting older than this no longer fixes the phase
+CORRIDOR_SERVES = 140.0     # recorded corridor ends this close to the destination (recorded_corridors.EXIT_RADIUS)
 
 
 @dataclass
@@ -250,6 +251,9 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     if direct:
         candidates.append(('direct', direct))
     for name, points in corridors:
+        # A recorded corridor is only a candidate for the camp it serves.
+        if min(hypot(p.x-destination.x, p.y-destination.y) for p in points) > CORRIDOR_SERVES:
+            continue
         route = _route(nav, map_id, [origin, points[0]])
         tail = _route(nav, map_id, [points[-1], destination])
         if route and tail:

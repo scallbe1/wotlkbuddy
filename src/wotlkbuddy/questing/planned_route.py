@@ -93,7 +93,7 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, max_dist
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
                       sightings=sightings(driver, world.map_id), now=now(),
                       corridors=recorded_corridors(world.map_id), log=log)
-    if plan is None or sum(a.distance_to(b) for a, b in zip(plan.path, plan.path[1:])) > max_distance:
+    if plan is None:
         return None
     waited = 0.0
     while waited < plan.wait:
@@ -107,7 +107,28 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, max_dist
             raise RouteCombatInterrupted('Combat began while waiting for the patrol to move on')
     driver.route_plan = ActivePlan(tuple(plan.path), world.map_id, level,
                                    now()+plan.seconds+EXTRA_SECONDS, plan.explain())
-    return tuple(plan.path)
+    leg = route_prefix(tuple(plan.path), max_distance)
+    if len(leg) < len(plan.path):
+        log(f'Route planner: walking the first {max_distance:.0f} yards of the planned route now; '
+            'the rest is planned again from there')
+    return leg
+
+
+def route_prefix(path, max_distance):
+    """The planned route up to max_distance yards (whole waypoints).
+
+    Live 20261213-011936: the planner found the recorded safe track to the
+    spiders three times (about 1,600 yards) and each time it was thrown away
+    because the caller walks at most 800 yards at once; the old contour
+    search then failed. A long safe route is now walked a piece at a time.
+    """
+    out, walked = [path[0]], 0.0
+    for a, b in zip(path, path[1:]):
+        walked += a.distance_to(b)
+        if walked > max_distance and len(out) >= 2:
+            break
+        out.append(b)
+    return tuple(out)
 
 
 CROWD_MIN_YARDS = 150.0     # shorter legs are not worth re-planning
