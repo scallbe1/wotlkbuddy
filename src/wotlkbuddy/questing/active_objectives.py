@@ -155,6 +155,10 @@ def next_active_collect_quest(
             catalog = tuple(filler(spec.entry))
             if catalog:
                 sources, from_catalog = catalog, True
+        # A source that only appears when another creature dies (Nightlash,
+        # summoned by a dying Rot Hide Mystic) brings its summoner as a target.
+        from wotlkbuddy.questing.death_summons import with_summoners
+        sources = with_summoners(sources)
         candidate = ActiveCollectQuest(step.quest_id, journal[step.quest_id].title,
                                   spec.entry, spec.count, sources,
                                   observed.description, index, from_catalog)

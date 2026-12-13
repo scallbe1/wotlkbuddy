@@ -85,6 +85,12 @@ class HuntObjectiveState:
             if from_catalog:
                 log(f'CollectItem {spec.entry} has no Mob IDs in local Horde '
                     f'XML; using verified loot catalog sources {allowed_sources}')
+        from wotlkbuddy.questing.death_summons import summoners_of, with_summoners
+        summoned = [e for e in allowed_sources if summoners_of(e)]
+        allowed_sources = with_summoners(allowed_sources)
+        if summoned:
+            log(f'Creature(s) {summoned} appear only when another dies (realm SmartAI); '
+                f'hunting {allowed_sources} until they come')
         driver.active_quest_entries = allowed_sources
         if not allowed_sources:
             raise LiveControlError(
