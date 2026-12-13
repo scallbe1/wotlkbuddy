@@ -150,6 +150,54 @@ def resume_ready_delivery(args,profile,state,*,log):
     return quest
 
 
+def why_not_workable(profile,state,quest,current,deferred):
+    """Plain reason a journal quest is not being worked, for the log."""
+    from wotlkbuddy.questing.profile import condition_value
+    from wotlkbuddy.questing.quest_metadata import character_tokens
+    from wotlkbuddy.questing.combat import next_collect_objective
+    from wotlkbuddy.live.control import LiveControlError
+    if quest.quest_id in deferred:
+        return 'set aside: he cannot win its fight yet or it has no known source'
+    steps=[s for s in profile.steps if s.quest_id==quest.quest_id and s.kind=='objective']
+    if not steps:
+        return 'no objective steps in the loaded profiles'
+    if not any(s.supported for s in steps):
+        return 'its objective type is not supported yet'
+    race,cls=character_tokens(state)
+    journal={q.quest_id for q in state.quests}
+    done={qid for qid,ok in getattr(state,'quest_completions',()) if ok}
+    for step in steps:
+        bad=[c for c in step.conditions if condition_value(c,level=state.player.level,race=race,
+             class_name=cls,map_id=current.map_id,active_quests=journal,completed_quests=done) is not True]
+        if bad:
+            return f'profile condition not met: {bad[0]}'
+        if step.objective_type=='CollectItem':
+            try:
+                next_collect_objective(profile,state,quest.quest_id)
+            except LiveControlError as exc:
+                return f'journal and profile disagree: {exc}'
+    return 'no reachable objective location'
+
+
+def explain_lower_quests(args,profile,state,current,ready,log):
+    """Log why each lower-level journal quest is not being done before the hand-in."""
+    from wotlkbuddy.questing.quest_priority import active_deferrals
+    deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
+    ceiling=next((q.level for q in state.quests if q.quest_id==ready.quest_id),0)
+    seen=getattr(args,'_lower_quest_notes',None)
+    if not isinstance(seen,dict):
+        seen={}
+        args._lower_quest_notes=seen
+    for quest in state.quests:
+        if quest.complete or not 0<(quest.level or 0)<ceiling:
+            continue
+        note=(f'Lowest level first: {quest.title!r} (level {quest.level}) is not being done before '
+              f'{ready.title!r}: {why_not_workable(profile,state,quest,current,deferred)}')
+        if seen.get(quest.quest_id)!=note:
+            seen[quest.quest_id]=note
+            log(note)
+
+
 def lower_level_work(args,profile,state,current,ready,*,db=None):
     """A journal quest below the hand-in's level that he can work on now, or None.
 
@@ -193,6 +241,8 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
     resumed=resume_ready_delivery(args,profile,state,log=log)
     first=nearest_ready(profile,state,current,excluded=risky) if resumed is None else resumed
     lower=lower_level_work(args,profile,state,current,first,db=db) if first is not None else None
+    if lower is None and first is not None:
+        explain_lower_quests(args,profile,state,current,first,log)
     if lower is not None:
         levels={q.quest_id:q.level for q in state.quests}
         log(f'Lowest level first: {lower.title!r} (level {levels.get(lower.quest_id)}) '

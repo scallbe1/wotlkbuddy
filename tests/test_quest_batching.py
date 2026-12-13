@@ -154,3 +154,16 @@ def test_current_goal_is_shown_in_game():
     remember_goal(args,state,354,'summon')
     remember_goal(args,state,361,'hand-in')
     assert shown==[('hunt',354),('turnin',361)]
+
+
+def test_why_a_lower_quest_is_not_done_first_is_logged():
+    from wotlkbuddy.questing.quest_batching import explain_lower_quests
+    profile,state,current,args=fixture()
+    other=QuestRecord(9999,5,False,'Unknown Errand',(QuestObjective(1,False,'item','Thing: 0/1'),))
+    letter=replace(state.quests[1],level=20)
+    state=replace(state,quests=(other,letter))
+    logs=[]
+    explain_lower_quests(args,profile,state,current,letter,logs.append)
+    explain_lower_quests(args,profile,state,current,letter,logs.append)
+    assert logs==["Lowest level first: 'Unknown Errand' (level 5) is not being done before "
+                  "'A Letter Undelivered': no objective steps in the loaded profiles"]
