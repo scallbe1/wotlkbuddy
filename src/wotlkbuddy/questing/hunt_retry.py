@@ -452,9 +452,11 @@ def remote_camp_bypass(s,*,routes,world,goal,hazards,driver,nav,navigate,
         # 50-yard buffer round the wandering Son of Arugal on the road refused
         # all 12 detours and the quest was parked); then the old detour search.
         from wotlkbuddy.questing.planned_route import plan_patrol_route
-        # Plan the whole way to the camp, not a 180-yard prefix, unless packs
-        # remembered on the way need the local detour search first.
-        path=None if hazards else plan_patrol_route(nav,world,goal.position,driver,capture,guard,log)
+        # Plan the whole way to the camp, not a 180-yard prefix. Normal packs
+        # on the way are fought (live 20261213-021044: one remembered pack
+        # kept the planner switched off and the 12-spot local detour search
+        # failed every cycle from the same spot).
+        path=plan_patrol_route(nav,world,goal.position,driver,capture,guard,log)
         if path:
             point=path[-1]
         path=path or detour_around_encounters(nav,world.map_id,world.position,point,hazards,

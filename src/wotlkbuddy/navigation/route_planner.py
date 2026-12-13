@@ -150,11 +150,28 @@ def closest_pass(threat, points, phase_list, wait, limit=0.0):
     return best
 
 
-def threats_on(map_id, points, player_level):
-    """Elites whose own range (at this level) reaches any of the points."""
+def hostile_threat(threat, race):
+    """Only elites that would attack this character count.
+
+    Live 20261213-021044: Karos Razok, the Sepulcher bat handler (an elite
+    of the Undercity faction), was 'avoided' by an Undead mage, and the
+    planner gave up on every route out of the Sepulcher.
+    """
+    from wotlkbuddy.navigation.crowd_model import hostile_template
+    if not threat.faction:
+        return True
+    if race:
+        return hostile_template(threat.faction, race)
+    # Race not seen yet: only elites hostile to both factions (monsters).
+    return hostile_template(threat.faction, 'Scourge') and hostile_template(threat.faction, 'Human')
+
+
+def threats_on(map_id, points, player_level, race=''):
+    """Hostile elites whose own range (at this level) reaches any of the points."""
     points = list(points)
     return [t for t in threats_near(map_id, points, REACH)
-            if min(t.clearance(p) for p in points) <= t.radius(player_level)]
+            if min(t.clearance(p) for p in points) <= t.radius(player_level)
+            and hostile_threat(t, race)]
 
 
 def evaluate(path, threats, player_level, sightings, now, max_wait):
@@ -201,14 +218,37 @@ def ring(threat, player_level):
 def _route(nav, map_id, points):
     out = []
     for a, b in zip(points, points[1:]):
-        try:
-            leg = list(nav.find_path(map_id, a, b) or ())
-        except (OSError, RuntimeError, ValueError, TimeoutError):
-            return None
-        if not leg or leg[0].distance_to(a) > 6 or leg[-1].distance_to(b) > 6:
+        leg = _leg(nav, map_id, a, b)
+        if leg is None:
             return None
         out.extend(leg if not out else leg[1:])
     return tuple(out) if len(out) >= 2 else None
+
+
+def _leg(nav, map_id, a, b):
+    """A navmesh path from a to b, joining partial answers.
+
+    Detour answers a long query with a path that stops short (it searches a
+    limited number of polygons); the next query from where it stopped goes
+    on. Live 20261213-021044: one query from (677,1410) to the spiders came
+    back short and the planner said 'no navmesh route' although a chained
+    route of 1,212 yards existed. Only a query that gets no nearer is a
+    real gap.
+    """
+    out, here = [], a
+    while True:
+        try:
+            leg = list(nav.find_path(map_id, here, b) or ())
+        except (OSError, RuntimeError, ValueError, TimeoutError):
+            return None
+        if not leg or leg[0].distance_to(here) > 6:
+            return None
+        out.extend(leg if not out else leg[1:])
+        if leg[-1].distance_to(b) <= 6:
+            return out
+        if hypot(leg[-1].x-b.x, leg[-1].y-b.y) >= hypot(here.x-b.x, here.y-b.y)-1:
+            return None
+        here = leg[-1]
 
 
 SIDE_OFFSETS = (40.0, 80.0)     # yards either side of the straight line
@@ -243,7 +283,7 @@ def side_routes(nav, map_id, origin, destination):
 
 
 def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sightings, now, corridors,
-                 crowd=None):
+                 crowd=None, race=''):
     """A route to a safe spot near the destination, to see the patrol from.
 
     Without a recent sighting a patrol could be anywhere on its loop, so a
@@ -261,7 +301,8 @@ def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sig
         if hypot(spot.x-origin.x, spot.y-origin.y) < 10:
             return None     # already standing at the best lookout
         plan = plan_route(nav, map_id, origin, spot, player_level=player_level, sightings=sightings,
-                          now=now, corridors=corridors, max_wait=0.0, _lookout=True, crowd=crowd)
+                          now=now, corridors=corridors, max_wait=0.0, _lookout=True, crowd=crowd,
+                          race=race)
         if plan is not None:
             plan.lookout = True
             return plan
@@ -269,10 +310,10 @@ def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sig
 
 
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
-               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None):
+               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race=''):
     """The quickest safe route, or None when every option comes within an elite's range."""
     direct = _route(nav, map_id, [origin, destination])
-    threats = threats_on(map_id, direct or (origin, destination), player_level)
+    threats = threats_on(map_id, direct or (origin, destination), player_level, race)
     candidates = []
     if direct:
         candidates.append(('direct', direct))
@@ -303,7 +344,7 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
             continue
         # Each candidate is checked against every elite it passes, not
         # only those beside the straight line.
-        seen = threats+[t for t in threats_on(map_id, [p for p, _ in samples(path)], player_level)
+        seen = threats+[t for t in threats_on(map_id, [p for p, _ in samples(path)], player_level, race)
                         if t not in threats]
         result = evaluate(path, seen, player_level, sightings, now, limit)
         if result is None:
@@ -315,7 +356,7 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
             best = RoutePlan(path, wait, total, approaches, via, fights=fights)
     if best is None and threats and not _lookout:
         best = lookout_plan(nav, map_id, origin, destination, threats, player_level=player_level,
-                            sightings=sightings, now=now, corridors=corridors, crowd=crowd)
+                            sightings=sightings, now=now, corridors=corridors, crowd=crowd, race=race)
     if best is None:
         log(f'Route planner: no route keeps clear of {", ".join(sorted({t.name for t in threats}))}'
             if threats else 'Route planner: no navmesh route')

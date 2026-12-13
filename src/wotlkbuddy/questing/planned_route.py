@@ -89,9 +89,10 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, now=mono
     level = getattr(getattr(state, 'player', None), 'level', None)
     if not isinstance(level, int):
         return None
+    race = getattr(getattr(state, 'resources', None), 'race_token', '') or ''
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
                       sightings=sightings(driver, world.map_id), now=now(),
-                      corridors=recorded_corridors(world.map_id), log=log)
+                      corridors=recorded_corridors(world.map_id), log=log, race=race)
     if plan is None:
         return None
     waited = 0.0
@@ -133,7 +134,7 @@ def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=mono
         return None   # nothing to fight on the direct route: nothing to save
     direct = length(legs)/RUN_YARDS+fights
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
-                      sightings=sightings(driver, world.map_id), now=now(), crowd=crowd)
+                      sightings=sightings(driver, world.map_id), now=now(), crowd=crowd, race=race)
     if plan is None or plan.lookout or plan.via == 'direct' or plan.wait > 0 or plan.seconds >= direct:
         return None
     log(f'Route planner: {plan.explain()} instead of the direct route '

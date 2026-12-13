@@ -114,3 +114,25 @@ def test_an_old_sighting_still_tells_where_the_patrol_is_now():
     zones = remembered_patrols(driver, 0, now=lambda: hour)
     expected = loop.position_at(hour)
     assert zones and min(hypot(z.x-expected.x, z.y-expected.y) for z in zones) <= 12
+
+
+def test_a_friendly_town_elite_is_not_avoided():
+    # Live 20261213-021044: Karos Razok, the Sepulcher bat handler, blocked
+    # every route out of the Sepulcher for an Undead mage.
+    from wotlkbuddy.navigation.route_planner import threats_on
+    sepulcher = [Vec3(549.1, 1601.4, 128.5), Vec3(473.9, 1533.9, 132.0)]
+    assert 'Karos Razok' not in {t.name for t in threats_on(0, sepulcher, 19, 'Scourge')}
+    assert 'Karos Razok' in {t.name for t in threats_on(0, sepulcher, 19, 'Human')}
+
+
+def test_short_navmesh_answers_are_joined_into_one_route():
+    # Detour stops a long query short; the next query from there goes on.
+    start, goal = Vec3(0, 0, 0), Vec3(300, 0, 0)
+    def find_path(m, a, b):
+        end = Vec3(min(b.x, a.x+100), 0, 0)
+        return [a, end]
+    from wotlkbuddy.navigation.route_planner import _route
+    route = _route(NS(find_path=find_path), 0, [start, goal])
+    assert route[0] == start and route[-1] == goal
+    stuck = NS(find_path=lambda m, a, b: [a, Vec3(50, 0, 0)])
+    assert _route(stuck, 0, [start, goal]) is None
