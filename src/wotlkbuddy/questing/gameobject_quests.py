@@ -349,13 +349,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     map_id=world.map_id
     owner=s.player.guid
     height=HeightRecovery(world.position,destination)
-    # Going to take a quest from the object (Candles of Beckoning for Proving
-    # Allegiance): it is not in the journal yet, so it cannot 'disappear'.
-    held=any(q.quest_id==goal.quest_id for q in s.quests)
+    held=any(q.quest_id==goal.quest_id for q in s.quests)  # a quest to take here is not held yet
     encounter_replans=0
     alternate=None
-    retreating=False
-    retreats=0
+    retreating=False; retreats=0
     camp_tries=0; camp_due=True; anchors=[world.position]
 
     def sample():
