@@ -333,6 +333,16 @@ def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample
         replan_path=lambda a,b:nav.find_path(map_id,a,b),sleep=sleep,now=now)
 
 
+def object_leg_end(raw,world,destination,retreating):
+    """Where this leg may end: a partial Detour answer that still gets nearer
+    is walked, then planned again from there (live 20261213-165915: in the
+    lake by Lillith's table every cycle ended 'partial path')."""
+    if raw and (retreating or hypot(raw[-1].x-destination.x,raw[-1].y-destination.y)
+                < hypot(world.x-destination.x,world.y-destination.y)-1):
+        return raw[-1]
+    return destination
+
+
 def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
                                 driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh):
     """Retain the object destination after verified combat/loot displacement."""
@@ -386,7 +396,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
         raw=alternate or nav.find_path(map_id,world.position,destination)
         alternate=None
-        endpoint=raw[-1] if retreating and raw else destination
+        endpoint=object_leg_end(raw,world,destination,retreating)
         if not raw or abs(raw[0].z-world.z)>2.5:
             raise LiveControlError('GameObject Detour route does not start on measured floor')
         route=validate_nav_path(raw,world.position,endpoint,max_step=18.)
