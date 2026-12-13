@@ -61,13 +61,8 @@ def remember_character(driver, state):
 
 
 def hostile(threat, race):
-    from wotlkbuddy.navigation.crowd_model import hostile_template
-    if not threat.faction:
-        return True
-    if race:
-        return hostile_template(threat.faction, race)
-    # Race not seen yet: only elites hostile to both factions (monsters).
-    return hostile_template(threat.faction, 'Scourge') and hostile_template(threat.faction, 'Human')
+    from wotlkbuddy.navigation.route_planner import hostile_threat
+    return hostile_threat(threat, race)
 
 
 @lru_cache(maxsize=16)
