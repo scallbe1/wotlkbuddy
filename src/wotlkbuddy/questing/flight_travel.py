@@ -39,6 +39,16 @@ def flight_context(driver, map_id):
     return network, masters, frozenset(known), db, memo
 
 
+def travel_note(driver, log, text):
+    """Every walk/fly/hearth decision is logged; a repeat of the same line is not."""
+    if getattr(driver, 'last_travel_note', None) != text:
+        try:
+            driver.last_travel_note = text
+        except AttributeError:
+            pass
+        log(text)
+
+
 def plan_flight(state, world, destination, *, driver, nav, log):
     """The best flight TransportChoice, or None to walk."""
     from wotlkbuddy.live.faction_catalog import character_team
@@ -46,17 +56,22 @@ def plan_flight(state, world, destination, *, driver, nav, log):
     from wotlkbuddy.questing.hearth_travel import RUN_YARDS_PER_SECOND
     # Not a distance rule: even a straight walk this short is quicker than
     # boarding a flight and saving the required margin, so skip the path work.
-    if world.position.distance_to(destination)/RUN_YARDS_PER_SECOND <= BOARDING_SECONDS+MIN_SAVING_SECONDS:
+    yards = world.position.distance_to(destination)
+    if yards/RUN_YARDS_PER_SECOND <= BOARDING_SECONDS+MIN_SAVING_SECONDS:
+        travel_note(driver, log, f'Travel: walking {yards:.0f} yards (too short for a flight to save time)')
         return None
     context = flight_context(driver, world.map_id)
     if context is None:
+        travel_note(driver, log, f'Travel: walking {yards:.0f} yards (known flight paths not loaded yet)')
         return None
     network, _, known, _, memo = context
     if monotonic() < memo.get('flight_retry', 0):
+        travel_note(driver, log, f'Travel: walking {yards:.0f} yards (the last flight attempt just failed)')
         return None
     team = character_team(state)
     cash = getattr(getattr(state, 'resources', None), 'money_copper', None)
     if team is None or cash is None:
+        travel_note(driver, log, f'Travel: walking {yards:.0f} yards (faction or money not read yet)')
         return None
     try:
         choices = travel_choices(nav, network, map_id=world.map_id, origin=world.position,
@@ -69,6 +84,9 @@ def plan_flight(state, world, destination, *, driver, nav, log):
                             minimum_saving=MIN_SAVING_SECONDS)
     walk = next((c for c in choices if c.mode == 'walk'), None)
     flight = next((c for c in choices if c.mode == 'flight'), None)
+    if flight is None:
+        walking = f'{walk.seconds:.0f}s' if walk else 'no complete walk route'
+        travel_note(driver, log, f'Travel: walking ({walking}); no known flight helps this trip')
     if flight is not None:
         src, dst = network.nodes[flight.source_id], network.nodes[flight.destination_id]
         walking = f'walk {walk.seconds:.0f}s' if walk else 'no complete walk route'
