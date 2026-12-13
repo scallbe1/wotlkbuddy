@@ -810,7 +810,13 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def execute_cli_command(args):
-    with elapsed_console(enabled=args.func is _run_progress):
+    from wotlkbuddy.live.console_log import mirror_output, start_run_log
+    if args.func is _run_progress:
+        # Open the run log first, so the startup data check is in it too.
+        from pathlib import Path
+        from wotlkbuddy import __version__
+        start_run_log(Path.cwd() / 'logs', version=__version__)
+    with elapsed_console(enabled=args.func is _run_progress), mirror_output():
         try:
             if args.func is _run_progress and (args.only == 'continuous' or
                     getattr(args, 'check_data', False)):
@@ -821,6 +827,11 @@ def execute_cli_command(args):
             args.func(args)
         except (OSError, ValueError, RuntimeError, ImportError) as exc:
             log_console(f"Error: {exc}")
+            import traceback
+            from wotlkbuddy.live import console_log
+            if console_log._run_log is not None:
+                console_log._run_log['handle'].write(''.join(traceback.format_exception(exc)))
+                console_log._run_log['handle'].flush()
             return 1
         return 0
 

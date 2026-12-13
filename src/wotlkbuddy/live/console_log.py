@@ -156,3 +156,57 @@ def log_console(line: str, *, stream=None) -> None:
             _run_log['handle'].flush()
         except OSError:
             stop_run_log()
+
+
+class _MirroredStream:
+    """A text stream that also copies what is written into the run log."""
+
+    def __init__(self, stream):
+        self._stream = stream
+        self._pending = ''
+
+    def write(self, text):
+        written = self._stream.write(text)
+        if _run_log is not None and text:
+            self._pending += text
+            *lines, self._pending = self._pending.split('\n')
+            for line in lines:
+                try:
+                    _run_log['handle'].write(elapsed_prefix()+line+'\n')
+                    _run_log['handle'].flush()
+                except OSError:
+                    stop_run_log()
+                    break
+        return written
+
+    def flush(self):
+        self._stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+@contextmanager
+def mirror_output():
+    """Everything the run prints goes into the run log too.
+
+    log_console() lines were already mirrored; plain prints (the session
+    summary, other commands' output) and error tracebacks were not, so the
+    log missed things the console showed.
+    """
+    import traceback
+    original = sys.stdout
+    sys.stdout = _MirroredStream(original)
+    try:
+        yield
+    except BaseException as exc:
+        if _run_log is not None and not isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            try:
+                _run_log['handle'].write(elapsed_prefix()+'Unhandled error:\n'
+                                         + ''.join(traceback.format_exception(exc)))
+                _run_log['handle'].flush()
+            except OSError:
+                pass
+        raise
+    finally:
+        sys.stdout = original

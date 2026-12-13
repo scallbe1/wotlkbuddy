@@ -1,5 +1,4 @@
 from pathlib import Path
-import tarfile
 
 from wotlkbuddy.navigation import realm_terrain, realm_mesh, realm_vmap
 from wotlkbuddy.navigation.geography_source import read_member
@@ -12,10 +11,8 @@ def test_local_terrain_and_mesh_use_native_names(tmp_path, monkeypatch):
     (tmp_path/'mmaps').mkdir()
     (tmp_path/'vmaps').mkdir()
     (tmp_path/'maps/0002035.map').write_bytes(tile_data(1))
-    archive=Path(__file__).resolve().parents[1]/'datadb/realm-source/deathknell-geography.tar.gz'
-    with tarfile.open(archive) as tar:
-        data=tar.extractfile('mmaps/0002828.mmtile').read()
-    (tmp_path/'mmaps/0002828.mmtile').write_bytes(data)
+    fixture=Path(__file__).resolve().parent/'fixtures/geography/mmaps/0002828.mmtile'
+    (tmp_path/'mmaps/0002828.mmtile').write_bytes(fixture.read_bytes())
     monkeypatch.setenv('WOTLKBUDDY_GEOGRAPHY_ROOT',str(tmp_path))
     monkeypatch.setenv('WOTLKBUDDY_STATIC_COLLISION','1')
     monkeypatch.delenv('WOTLKBUDDY_COLLISION_ARCHIVE',raising=False)

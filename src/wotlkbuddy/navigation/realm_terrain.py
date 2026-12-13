@@ -9,7 +9,7 @@ from math import floor, hypot, ceil, isfinite
 from pathlib import Path
 from struct import unpack_from, calcsize, error as StructError
 import tarfile
-from wotlkbuddy.navigation.geography_source import bundled_archives, geography_directory, read_member
+from wotlkbuddy.navigation.geography_source import geography_directory, read_member
 
 GRID = 1600 / 3
 MAX_TILE = 1_000_000
@@ -107,13 +107,10 @@ class TerrainAtlas:
 
 @lru_cache(maxsize=1)
 def default_atlas():
+    # The full-world geography folder (datadb/geography); without it the
+    # validated navigation behaviour is unchanged.
     root=geography_directory()
-    if root is not None and (root/'maps').is_dir():
-        return TerrainAtlas(root)
-    # Source checkout data is optional; installed packages and uncovered
-    # zones keep the existing validated navigation behaviour.
-    archives=bundled_archives('-geography.tar.gz')
-    return TerrainAtlas(archives) if archives else None
+    return TerrainAtlas(root) if root is not None and (root/'maps').is_dir() else None
 
 
 def exposed_slope(atlas, map_id, start, end):

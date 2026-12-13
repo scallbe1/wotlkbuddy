@@ -120,17 +120,6 @@ def test_unknown_collision_prevents_offline_route():
     assert not result.path
 
 
-def test_repository_export_does_not_claim_unavailable_collision():
-    archive=Path(__file__).resolve().parents[1]/'datadb/realm-source/deathknell-geography.tar.gz'
-    if not archive.is_file():
-        pytest.skip('historical archive not checked out')
-    atlas=VmapAtlas(archive)
-    with tarfile.open(archive,'r:gz') as tar:
-        names=tar.getnames()
-    if not any(n.startswith('vmaps/') for n in names):
-        assert atlas.clear(0,Vec3(2760,770,116),Vec3(2767,782,119)) is None
-
-
 def test_model_name_padding():
     assert read_tile(placement(b'house\x00\x00'),1)[0].name == 'house'
     with pytest.raises(GeometryUnavailable):
