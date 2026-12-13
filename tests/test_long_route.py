@@ -42,3 +42,13 @@ def test_a_red_creature_alone_is_routed_round():
     crowd = Crowd(0, 19, 'Scourge', hostile=lambda t: True)
     lions = [s for s in crowd.near(V(-100, -400, 80), 400) if s[0] == 2384]
     assert lions and all(crowd.unwinnable(s) for s in lions)
+
+
+def test_a_partial_route_to_an_object_is_walked_when_it_gets_nearer():
+    from wotlkbuddy.game.types import Vec3 as V
+    from wotlkbuddy.questing.gameobject_quests import object_leg_end
+    world, table = V(0, 0, 0), V(100, 0, 0)
+    nearer = [V(0, 0, 0), V(60, 0, 0)]
+    nowhere = [V(0, 0, 0), V(0, 30, 0)]
+    assert object_leg_end(nearer, world, table, False) == V(60, 0, 0)
+    assert object_leg_end(nowhere, world, table, False) == table
