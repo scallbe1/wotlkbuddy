@@ -270,6 +270,9 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
         if not ready:
             raise EncounterRouteUnavailable('Object receiver interaction range not verified')
     mouse=mouse or WorldObjectMouse(pid=pid)
+    from wotlkbuddy.questing.gameobject_quests import face_object
+    state=face_object(state,obj,capture=capture,driver=driver,world_position=world_position,
+                      guard=guard,log=log)
     for x,y in world_mouse_probe_points():
         guard(state)
         if state.dialog is None or state.dialog.kind!='none' or state.spell_targeting is not False:
