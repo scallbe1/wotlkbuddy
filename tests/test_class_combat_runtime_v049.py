@@ -185,3 +185,14 @@ def test_a_neutral_creature_hitting_him_is_fought():
     assert selected_action(neutral) is None
     attacking=replace(neutral,combat_target=replace(neutral.combat_target,attacks_player=True))
     assert selected_action(attacking).name=='Frostbolt'
+
+
+def test_in_a_defensive_fight_the_attackers_colour_does_not_matter():
+    # Operator: self-preservation against attacking creatures is priority 2.
+    # After Frost Nova a yellow attacker stops swinging for a moment; he still
+    # fights it.
+    actions=(ActionSpell(2,116,'Frostbolt',True,True,0),)
+    s=state(actions=actions)
+    rooted=replace(s,combat_target=replace(s.combat_target,health=60,reaction=4,attacks_player=False))
+    assert selected_action(rooted) is None
+    assert selected_action(rooted,defending=True).name=='Frostbolt'

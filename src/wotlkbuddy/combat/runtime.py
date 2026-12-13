@@ -14,7 +14,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 
 
-def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_entry: int | None = None, log=None, incoming: int = 0) -> Ability | None:
+def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_entry: int | None = None, log=None, incoming: int = 0, defending: bool = False) -> Ability | None:
     """Select a ready, ranged, class-appropriate spell from live action slots."""
     if (snapshot.truncated or snapshot.player.dead or
             snapshot.resources is None or snapshot.combat_target is None):
@@ -42,7 +42,10 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
         # neutral) beat Tras to death while every spell stood ready unused.
         target_is_hostile=target.attackable and
             target.reaction is not None and (1 <= target.reaction <= 3 or authorized_neutral
-                                             or (target.reaction == 4 and target.attacks_player is True)),
+                                             or (target.reaction == 4 and target.attacks_player is True)
+                                             # Staying alive comes first: in a defensive fight
+                                             # the attacker was already verified, whatever its colour.
+                                             or (defending and target.reaction <= 4)),
         target_alive=not target.dead and target.health>0,
         player_alive=not snapshot.player.dead,
         is_casting=(snapshot.current_cast_remaining_ms is not None and
