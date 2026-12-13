@@ -165,7 +165,11 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     from wotlkbuddy.questing.quest_priority import active_deferrals
     deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
     from wotlkbuddy.questing.session_objectives import select_objective
-    candidate=select_objective(args,profile,state,current)[1]
+    base=quest_ranker(profile,state,current)
+    # Rank purely by level here: 'this camp first' may put a higher quest
+    # nearby ahead of a lower one far away, and only the lowest matters.
+    lowest=lambda c:(c.quest_id in deferred,levels.get(c.quest_id,999),*base(c))
+    candidate=select_objective(args,profile,state,current,rank_override=lowest)[1]
     if (candidate is not None and candidate.quest_id not in deferred
             and 0<levels.get(candidate.quest_id,0)<ceiling
             and objective_distance(profile,candidate,current,state)<inf):
