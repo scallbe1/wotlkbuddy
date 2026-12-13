@@ -256,6 +256,10 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
                             deferred=deferred)
         if plan is not None and 0<plan.level and (plan.level<ceiling or region>0):
             return plan
+        from wotlkbuddy.questing.capture_session import plan_capture
+        plan=plan_capture(args,state,current,db)
+        if plan is not None and 0<plan.level and (plan.level<ceiling or region>0):
+            return plan
     return None
 
 

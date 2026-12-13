@@ -1,0 +1,287 @@
+"""Quest items made by wearing a creature down and capturing it.
+
+Investigate the Alchemist Shop (1960): read the Cantation of Manifestation
+near the invisible Rift Spawns, fight one until it stuns itself at 1 HP, use
+the Chest of Containment Coffers beside it, click the Containment Coffer that
+appears, and loot the Filled Containment Coffer it leaves. Nothing here is
+written for that quest: the steps come from capture_mechanics.tsv, which
+tools/extract_capture_mechanics.py derives from the realm's SmartAI, spell and
+loot tables, so any quest built from the same pieces is handled the same way.
+
+The live wiring is in capture_session.py; this module plans and runs the
+steps through the primitives it is given, so it can be tested offline.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from pathlib import Path
+from time import monotonic, sleep as real_sleep
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.live.control import LiveControlError
+
+TABLE = Path(__file__).with_name('capture_mechanics.tsv')
+CAPTURE_TRIES = 3          # failed capture runs per quest per session
+REVEAL_TRIES = 3           # reveals with nothing appearing before trying another spot
+STUN_SECONDS = 30.         # a worn-down creature stays capturable this long
+BESIDE = 2.0               # how close he stands to the creature before using the item
+FIND_YARDS = 45.           # how far around the spawn spot he looks for the creature
+
+
+class CaptureFailed(LiveControlError):
+    pass
+
+
+@dataclass(frozen=True)
+class CaptureRule:
+    item: int
+    target: int
+    target_name: str
+    weaken_hp: int
+    reveal_item: int
+    reveal_radius: float
+    capture_item: int
+    capture_object: int
+    capture_object_name: str
+    capture_reach: float
+    result_object: int
+    result_object_name: str
+
+
+@dataclass(frozen=True)
+class CapturePlan:
+    quest_id: int
+    title: str
+    level: int
+    rule: CaptureRule
+    item_name: str
+    required: int
+    spawns: tuple[Vec3, ...]
+
+
+@lru_cache(maxsize=4)
+def capture_rules(path=TABLE):
+    """Result item -> how to capture it."""
+    rules = {}
+    try:
+        lines = Path(path).read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return rules
+    for line in lines:
+        if not line or line.startswith('#'):
+            continue
+        r = line.split('\t')
+        rule = CaptureRule(int(r[0]), int(r[1]), r[2], int(r[3]), int(r[4]), float(r[5]),
+                           int(r[6]), int(r[7]), r[8], float(r[9]), int(r[10]), r[11])
+        rules.setdefault(rule.item, rule)
+    return rules
+
+
+def objective_rows(node):
+    """(item entry, count, name) of a catalog quest's collect objectives, in journal order."""
+    out = []
+    for o in node.findall('Objectives/Objective'):
+        if o.get('type') == 'collect_item':
+            out.append((int(o.get('entry', 0)), int(o.get('count', 1)), o.get('name', '')))
+    return out
+
+
+def journal_row(quest, name):
+    return next((o for o in quest.objectives
+                 if name and o.description.rpartition(':')[0].strip().casefold() == name.casefold()), None)
+
+
+def capture_plan_for(quest, node, rules, spawn_points):
+    """The capture to do for this journal quest now, or None.
+
+    An item the capture needs that is itself one of the quest's objectives
+    (the Cantation and the Chest) must be in hand first; the normal object
+    collection gets it.
+    """
+    rows = objective_rows(node)
+    needed = {entry: name for entry, _, name in rows}
+    for entry, count, name in rows:
+        rule = rules.get(entry)
+        row = journal_row(quest, name)
+        if rule is None or row is None or row.done:
+            continue
+        tools = [i for i in (rule.capture_item, rule.reveal_item) if i]
+        if any(i in needed and not getattr(journal_row(quest, needed[i]), 'done', False) for i in tools):
+            continue
+        spawns = tuple(spawn_points(rule.target))
+        if spawns:
+            return CapturePlan(quest.quest_id, quest.title, quest.level or 0, rule, name, count, spawns)
+    return None
+
+
+def pending_capture(state, current, catalog, spawn_points, memory, *, deferred=(), rules=None):
+    """The lowest-level capture quest to do now."""
+    records = getattr(catalog, 'records', None)
+    if not records:
+        return None
+    rules = capture_rules() if rules is None else rules
+    plans = []
+    for quest in state.quests:
+        if quest.complete or quest.quest_id not in records or quest.quest_id in deferred:
+            continue
+        if memory.get((state.player.guid, quest.quest_id), 0) >= CAPTURE_TRIES:
+            continue
+        plan = capture_plan_for(quest, records[quest.quest_id], rules,
+                                lambda entry: spawn_points(entry, current.map_id))
+        if plan is not None:
+            plans.append(plan)
+    return min(plans, key=lambda p: (p.level, p.quest_id), default=None)
+
+
+def with_capture_objectives(profile, state, catalog, rules=None):
+    """Give the profile the objectives it lacks for capture items, in journal order.
+
+    The Mage class profile lists the Cantation and the Chest for
+    Investigate the Alchemist Shop but not the Filled Containment Coffers;
+    with two objectives against three journal rows, nothing for the quest
+    could be matched (live 20261213-212047).
+    """
+    from wotlkbuddy.questing.profile import ObjectiveSpec, Source
+    records = getattr(catalog, 'records', None)
+    if not records:
+        return profile
+    rules = capture_rules() if rules is None else rules
+    quests = list(profile.quests)
+    changed = False
+    for i, spec in enumerate(quests):
+        journal = next((q for q in state.quests if q.quest_id == spec.quest_id), None)
+        node = records.get(spec.quest_id)
+        if journal is None or node is None:
+            continue
+        rows = objective_rows(node)
+        if not any(entry in rules for entry, _, _ in rows):
+            continue
+        if any(o.kind == 'CaptureItem' for o in spec.objectives):
+            continue
+        ordered = []
+        for entry, count, name in rows:
+            have = next((o for o in spec.objectives if o.kind == 'CollectItem' and o.entry == entry), None)
+            if have is None and entry in rules:
+                rule = rules[entry]
+                have = ObjectiveSpec('CaptureItem', entry, count,
+                                     (Source('mob', rule.target, rule.target_name),), (),
+                                     realm_journal_name=name)
+            if have is None:
+                break
+            ordered.append(have)
+        else:
+            if len(ordered) == len(rows) and len(ordered) != len(spec.objectives):
+                quests[i] = replace(spec, objectives=tuple(ordered))
+                changed = True
+    return replace(profile, quests=tuple(quests)) if changed else profile
+
+
+def nearby_spawns(plan, where):
+    """The spawn spots one reveal covers around the nearest one.
+
+    The realm also has Rift Spawns in Stormwind; once the Undercity spots
+    are tried he must not set off for the other city.
+    """
+    nearest = min(plan.spawns, key=lambda p: p.distance_to(where))
+    reach = plan.rule.reveal_radius or FIND_YARDS
+    return [p for p in plan.spawns if p.distance_to(nearest) <= reach]
+
+
+def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have, use_item,
+                click_object, sleep=real_sleep, now=monotonic):
+    """Capture creatures until the quest has enough of the item."""
+    rule = plan.rule
+    log(f'Capture quest {plan.title!r}: {plan.item_name} x{plan.required} — '
+        + (f'reveal the {rule.target_name} with item {rule.reveal_item}, ' if rule.reveal_item else '')
+        + f'wear one down to {rule.weaken_hp} HP, use item {rule.capture_item} beside it, '
+          f'click the {rule.capture_object_name}, loot the {rule.result_object_name}')
+    reveals, last_reveal, spot = 0, -1e9, None
+    tried_spots = set()
+    while True:
+        count = have(rule.item)
+        if count >= plan.required:
+            log(f'Capture quest {plan.title!r}: {plan.item_name} {count}/{plan.required}')
+            return count
+        state = cap()
+        if state.player.dead:
+            raise CaptureFailed(f'Died capturing a {rule.target_name}')
+        where = position(state)
+        if spot is None:
+            local = nearby_spawns(plan, where.position)
+            choices = [p for p in local if p not in tried_spots]
+            if not choices:
+                log(f'Capture quest: no {rule.target_name} at any spot here yet; '
+                    'waiting for them to come back')
+                tried_spots.clear()
+                choices = list(local)
+            spot = min(choices, key=lambda p: p.distance_to(where.position))
+        found = [m for m in census(state, where) if m.entry == rule.target
+                 and m.health is not None and m.health > 0
+                 and m.position.distance_to(spot) <= FIND_YARDS]
+        weak = [m for m in found if m.health <= rule.weaken_hp]
+        strong = [m for m in found if m.health > rule.weaken_hp]
+        if weak:
+            target = min(weak, key=lambda m: m.position.distance_to(where.position))
+            capture_one(plan, target, cap=cap, log=log, position=position, walk=walk,
+                        have=have, use_item=use_item, click_object=click_object, sleep=sleep, now=now)
+            reveals = 0
+            continue
+        if strong and state.player.in_combat:
+            # They attack once revealed: the normal defensive fight (Frost
+            # Nova, retreat, healing) wears them down; at their lowest HP
+            # they stun themselves and stop fighting.
+            defend(state)
+            continue
+        if strong:
+            target = min(strong, key=lambda m: (m.health, m.position.distance_to(where.position)))
+            strike(state, target)
+            continue
+        if state.player.in_combat:
+            defend(state)
+            continue
+        if where.position.distance_to(spot) > 8:
+            walk(state, where, spot)
+            continue
+        if not rule.reveal_item:
+            sleep(1.)
+            continue
+        if reveals >= REVEAL_TRIES:
+            tried_spots.add(spot)
+            spot, reveals = None, 0
+            log(f'Capture quest: no {rule.target_name} appeared here; trying another spawn spot')
+            continue
+        if now() - last_reveal < 11:
+            sleep(.5)
+            continue
+        log(f'Capture quest: using item {rule.reveal_item} to reveal the {rule.target_name}')
+        use_item(rule.reveal_item)
+        last_reveal, reveals = now(), reveals + 1
+        sleep(2.)
+
+
+def capture_one(plan, target, *, cap, log, position, walk, have, use_item, click_object, sleep, now):
+    """Stand beside a worn-down creature and capture it."""
+    rule = plan.rule
+    before = have(rule.item)
+    deadline = now() + STUN_SECONDS
+    log(f'Capture quest: {rule.target_name} is worn down; capturing it')
+    while now() < deadline:
+        state = cap()
+        where = position(state)
+        if where.position.distance_to(target.position) <= BESIDE + 1:
+            break
+        walk(state, where, target.position)
+    else:
+        raise CaptureFailed(f'Could not reach the worn-down {rule.target_name} in time')
+    use_item(rule.capture_item)
+    sleep(1.5)
+    click_object(rule.capture_object, rule.capture_object_name, target.position)
+    sleep(1.5)
+    click_object(rule.result_object, rule.result_object_name, target.position)
+    for _ in range(6):
+        if have(rule.item) > before:
+            log(f'Capture quest: captured; {plan.item_name} {have(rule.item)}/{plan.required}')
+            return
+        sleep(.5)
+    raise CaptureFailed(f'The capture gave no {plan.item_name}')

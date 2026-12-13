@@ -1153,8 +1153,21 @@ local function tickData()
             -- the item. Keep reporting the ID and quantity, but never
             -- invent a journal item name when the lookup is unavailable.
             local itemName = GetItemInfo and GetItemInfo(trackedQuestItemId)
+            -- Where the first stack sits, so a quest item can be used with
+            -- the fixed '/use bag slot' command (0 0 when not in the bags).
+            local foundBag, foundSlot = 0, 0
+            if counted > 0 and GetContainerNumSlots and GetContainerItemID then
+                for bag = 0, 4 do
+                    for slot = 1, math.min(36, GetContainerNumSlots(bag) or 0) do
+                        if foundSlot == 0 and GetContainerItemID(bag, slot) == trackedQuestItemId then
+                            foundBag, foundSlot = bag, slot
+                        end
+                    end
+                end
+            end
             appendLine(table.concat({'J', tostring(trackedQuestItemId),
-                tostring(counted), safe(itemName, 65)}, '\t'))
+                tostring(counted), safe(itemName, 65), tostring(foundBag),
+                tostring(foundSlot)}, '\t'))
         end
     end
     -- Optional status extension: no new protocol version is required. If the

@@ -1,0 +1,3 @@
+# Subdue-and-capture quest items (tools/extract_capture_mechanics.py)
+# item	target	target_name	weaken_hp	reveal_item	reveal_radius	capture_item	capture_object	capture_object_name	capture_reach	result_object	result_object_name
+7292	6492	Rift Spawn	1	7308	100	7247	122088	Containment Coffer	5	103574	Filled Containment Coffer

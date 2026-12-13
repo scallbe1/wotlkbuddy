@@ -1,0 +1,105 @@
+"""Investigate the Alchemist Shop (1960): reveal, wear down and capture Rift Spawns."""
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.live.codec import QuestObjective, QuestRecord
+from wotlkbuddy.questing.capture_quests import (capture_plan_for, capture_rules, run_capture,
+                                                with_capture_objectives)
+from wotlkbuddy.questing.profile import ObjectiveSpec, QuestSpec, Source
+
+ROOT = Path(__file__).resolve().parents[1]
+SHOP = (Vec3(1412.97, 343.78, -65.9), Vec3(1401.55, 365.92, -66.0))
+
+
+def catalog():
+    from wotlkbuddy.questing.realm_quest_catalog import load_realm_catalog
+    return load_realm_catalog(ROOT/'datadb'/'QuestCatalog.realm.xml')
+
+
+def journal(coffers=0, chest=True, scroll=True):
+    return QuestRecord(1960, 16, False, 'Investigate the Alchemist Shop', (
+        QuestObjective(1, coffers >= 3, 'item', f'Filled Containment Coffer: {coffers}/3'),
+        QuestObjective(2, chest, 'item', f'Chest of Containment Coffers: {int(chest)}/1'),
+        QuestObjective(3, scroll, 'item', f'Cantation of Manifestation: {int(scroll)}/1')))
+
+
+def test_the_capture_chain_comes_from_the_realm_data():
+    rule = capture_rules()[7292]
+    assert (rule.target, rule.weaken_hp, rule.reveal_item, rule.capture_item,
+            rule.capture_object_name, rule.result_object_name) == (
+        6492, 1, 7308, 7247, 'Containment Coffer', 'Filled Containment Coffer')
+
+
+def test_the_profile_gets_the_missing_capture_objective_in_journal_order():
+    # Live 20261213-212047: the Mage profile lists the Cantation and the
+    # Chest only; two objectives against three journal rows matched nothing.
+    spec = QuestSpec(1960, 'Investigate the Alchemist Shop', (
+        ObjectiveSpec('CollectItem', 7308, 1, (Source('gameobject', 105175, 'Cantation of Manifestation'),), ()),
+        ObjectiveSpec('CollectItem', 7247, 1, (Source('gameobject', 105174, 'Chest of Containment Coffers'),), ())))
+    from dataclasses import replace
+    from wotlkbuddy.questing.profile import load_questing_profile
+    base = load_questing_profile(ROOT/'src/wotlkbuddy/profiles/Horde/Starter/Tirisfal-Glades-1-12.xml')
+    profile = replace(base, quests=(spec,))
+    out = with_capture_objectives(profile, NS(quests=(journal(),)), catalog())
+    assert [(o.kind, o.entry) for o in out.quests[0].objectives] == [
+        ('CaptureItem', 7292), ('CollectItem', 7247), ('CollectItem', 7308)]
+
+
+def test_the_capture_waits_for_its_tools_then_plans_at_the_spawns():
+    node = catalog().records[1960]
+    rules = capture_rules()
+    assert capture_plan_for(journal(chest=False), node, rules, lambda e: SHOP) is None
+    plan = capture_plan_for(journal(), node, rules, lambda e: SHOP)
+    assert plan.required == 3 and plan.spawns == SHOP and plan.item_name == 'Filled Containment Coffer'
+
+
+def test_reveal_wear_down_and_capture_three_times():
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
+    clock = [0.]
+    world = NS(items=0, revealed=False, spawn_hp=0, log=[])
+    here = NS(position=SHOP[0], map_id=0)
+
+    def census(state, where):
+        if not world.revealed or world.spawn_hp <= 0:
+            return []
+        return [NS(entry=6492, guid='g', health=world.spawn_hp, position=SHOP[0])]
+
+    def use_item(item):
+        world.log.append(('use', item))
+        if item == 7308:
+            world.revealed, world.spawn_hp = True, 370
+
+    def strike(state, target):
+        world.spawn_hp = max(1, world.spawn_hp - 200)
+
+    def click(entry, name, near):
+        world.log.append(('click', name))
+        if entry == 103574:
+            world.items += 1
+            world.spawn_hp = 0
+
+    def sleep(s):
+        clock[0] += s
+    count = run_capture(plan, cap=lambda: NS(player=NS(dead=False, in_combat=False)), log=lambda _: None,
+                        position=lambda s: here, census=census, walk=lambda *a: None, strike=strike,
+                        defend=lambda s: None, have=lambda item: world.items, use_item=use_item,
+                        click_object=click, sleep=sleep, now=lambda: clock[0])
+    assert count == 3
+    assert world.log[:4] == [('use', 7308), ('use', 7247), ('click', 'Containment Coffer'),
+                             ('click', 'Filled Containment Coffer')]
+
+
+def test_the_item_tracker_reports_where_the_item_is():
+    from wotlkbuddy.live.codec import parse_payload
+    import test_live
+    state = parse_payload(test_live.P + b'J\t7247\t1\tChest of Containment Coffers\t1\t4\n', 1)
+    assert state.tracked_item_slot == (1, 4)
+
+
+def test_he_stays_with_the_nearest_group_of_spawns():
+    from wotlkbuddy.questing.capture_quests import nearby_spawns
+    stormwind = Vec3(-9106.64, 838.22, 105.12)
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(),
+                            lambda e: SHOP + (stormwind,))
+    assert nearby_spawns(plan, Vec3(1700, 100, -60)) == list(SHOP)
