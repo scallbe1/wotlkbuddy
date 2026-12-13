@@ -56,6 +56,8 @@ class QuestSession:
         return time.monotonic() - self.start >= self.args.auto_minutes * 60
 
     def phase(self, mode: str) -> dict:
+        from wotlkbuddy.questing import threat_scan
+        threat_scan.FIGHT_GRAY = getattr(self.args, 'fight_gray', False) is True
         self.args._death_hazards = self.death_hazards
         self.args._session_identity = self.identity
         self.args._hunt_memory = self.hunt_memory

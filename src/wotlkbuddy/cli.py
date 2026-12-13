@@ -241,8 +241,6 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     cross-checked against the local creature spawn DB. No fixed NPC catalog.
     """
     from pathlib import Path
-    from wotlkbuddy.questing import threat_scan
-    threat_scan.FIGHT_GRAY = bool(getattr(args, 'fight_gray', False))
     from wotlkbuddy.questing.gear import equip_mage_upgrades
     from wotlkbuddy.questing.return_turnin import return_and_turnin
     from wotlkbuddy.questing.quest_batching import choose_ready_turnin, deliver_with_deferral
