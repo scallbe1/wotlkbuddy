@@ -150,12 +150,50 @@ def resume_ready_delivery(args,profile,state,*,log):
     return quest
 
 
-def choose_ready_turnin(args,profile,state,current,*,log):
+def lower_level_work(args,profile,state,current,ready,*,db=None):
+    """A journal quest below the hand-in's level that he can work on now, or None.
+
+    The operator: lowest-level quests first, wherever they are. Live
+    20261213: with Proving Allegiance (12), The Dead Fields (14) and
+    Investigate the Alchemist Shop (16) in his log, level 19 Tras set off
+    for Tarren Mill to hand in Journey to Hillsbrad Foothills (20).
+    """
+    levels={q.quest_id:q.level for q in state.quests}
+    ceiling=levels.get(ready.quest_id,0)
+    if ceiling<=0:
+        return None
+    from wotlkbuddy.questing.quest_priority import active_deferrals
+    deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
+    from wotlkbuddy.questing.session_objectives import select_objective
+    candidate=select_objective(args,profile,state,current)[1]
+    if (candidate is not None and candidate.quest_id not in deferred
+            and 0<levels.get(candidate.quest_id,0)<ceiling
+            and objective_distance(profile,candidate,current,state)<inf):
+        return candidate
+    if db is not None:
+        from wotlkbuddy.questing.quest_metadata import metadata_for
+        from wotlkbuddy.questing.summon_quests import pending_summon
+        memory=getattr(args,'_summon_memory',None)
+        plan=pending_summon(state,current,metadata_for(db),memory if isinstance(memory,dict) else {},
+                            deferred=deferred)
+        if plan is not None and 0<plan.level<ceiling:
+            return plan
+    return None
+
+
+def choose_ready_turnin(args,profile,state,current,*,log,db=None):
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
     from wotlkbuddy.questing.death_hazards import risky_receivers
     risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)
     resumed=resume_ready_delivery(args,profile,state,log=log)
+    first=nearest_ready(profile,state,current,excluded=risky) if resumed is None else resumed
+    lower=lower_level_work(args,profile,state,current,first,db=db) if first is not None else None
+    if lower is not None:
+        levels={q.quest_id:q.level for q in state.quests}
+        log(f'Lowest level first: {lower.title!r} (level {levels.get(lower.quest_id)}) '
+            f'before handing in {first.title!r} (level {levels.get(first.quest_id)})')
+        return None
     if resumed is not None and resumed.quest_id not in risky:
         from wotlkbuddy.questing.goal_commitment import remember_goal
         remember_goal(args,state,resumed.quest_id,'hand-in',log)
