@@ -128,7 +128,16 @@ def locality_band(distance):
 
 
 def quest_ranker(profile,state,current):
-    """Lowest quest level first, in any zone; within a level, nearer work first."""
+    """Finish the camp he is at, then lowest quest level first, in any zone.
+
+    Work within 250 yards (locality band 0) comes first, lowest level first
+    among it: one pass through a camp clears every quest there instead of
+    leaving for an older quest and walking back later (the operator: gather
+    and hand in quests efficiently while keeping the priorities). A nearby
+    quest above his level does not jump the queue (Beren's Peril, level 21,
+    still waits behind A Recipe For Death, level 12). Beyond the camp, the
+    lowest level still wins wherever it is.
+    """
     if not hasattr(state,'quests'):
         return None
     keys={q.quest_id:(q.level if isinstance(getattr(q,'level',None),int)
@@ -137,10 +146,11 @@ def quest_ranker(profile,state,current):
         distance=objective_travel_distance(profile,state,current,candidate)
         level,progress=keys.get(candidate.quest_id,(inf,0.))
         band=locality_band(distance)
-        # Old quests first, wherever they are (operator policy); travel only
+        # Nearby camp first; then old quests first, wherever they are; travel
         # breaks ties within a level. Unknown objective locations go last.
-        return (int(band==4),level,band,distance if band>=2 else 0.,progress,distance,
-                candidate.profile_step)
+        camp=band==0 and level<=getattr(getattr(state,'player',None),'level',0)
+        return (0 if camp else 2 if band==4 else 1,level,band,distance if band>=2 else 0.,
+                progress,distance,candidate.profile_step)
     return rank
 
 
@@ -299,7 +309,7 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
             # A lower quest only paused for a few minutes keeps him where he
             # is: no trip to another region while it waits (see below).
             if hold is not None and 2<=band<=3 and level>=hold[0]:
-                return (2,level,band,True,hold[1],*rest)
+                return (3,level,band,True,hold[1],*rest)
             return (head,level,band,False,0.,*rest)
         remaining=max(0.,expires-stamp)
         # Only short ordinary obstructions may compete with other work.
@@ -311,7 +321,7 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
             return (head,level,band,True,expires,*rest)
         if short and distance<=800:
             return (head,level,locality_band(distance+7.*min(120.,remaining)),True,expires,*rest)
-        return (2,level,band,True,expires,*rest)
+        return (3,level,band,True,expires,*rest)
     return ranked
 
 
