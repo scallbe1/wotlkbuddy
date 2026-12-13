@@ -37,8 +37,12 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
         mana=snapshot.resources.mana,
         mana_fraction=snapshot.resources.mana/max(1,snapshot.resources.max_mana),
         target_health_fraction=target.health/max(1,target.max_health),
+        # A yellow creature that is hitting him is a fight, not a bystander:
+        # live 20261213-231930 two revealed Rift Spawns (faction 'Creature',
+        # neutral) beat Tras to death while every spell stood ready unused.
         target_is_hostile=target.attackable and
-            target.reaction is not None and (1 <= target.reaction <= 3 or authorized_neutral),
+            target.reaction is not None and (1 <= target.reaction <= 3 or authorized_neutral
+                                             or (target.reaction == 4 and target.attacks_player is True)),
         target_alive=not target.dead and target.health>0,
         player_alive=not snapshot.player.dead,
         is_casting=(snapshot.current_cast_remaining_ms is not None and

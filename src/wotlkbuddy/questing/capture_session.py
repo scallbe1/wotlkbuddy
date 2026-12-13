@@ -72,7 +72,7 @@ def live_primitives(*, cap, driver, nav, pid, log):
         if state.player.target_guid != target.guid:
             real_sleep(.3)
             return
-        ability = selected_action(state, opening=not state.player.in_combat)
+        ability = selected_action(state, opening=not state.player.in_combat, quest_entry=target.entry)
         if ability is None:
             live['walk'](state, live['position'](state), target.position)
             return
