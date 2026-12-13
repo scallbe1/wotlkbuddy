@@ -143,6 +143,12 @@ def route_patrols(driver,map_id):
 
 def observe_dangerous_patrols(driver,state,where,mobs):
     """Remember distant hazards from the read-only census before target selection."""
+    level=getattr(getattr(state,'player',None),'level',None)
+    if isinstance(level,int):
+        try:
+            driver.player_level=level
+        except AttributeError:
+            pass
     from wotlkbuddy.live.world_position import passive_creature, observed_race_token
     found=False
     race=observed_race_token(state)

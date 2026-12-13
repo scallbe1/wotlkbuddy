@@ -32,6 +32,16 @@ def threat_zones(driver,map_id):
     moved={key[0] for (_,key) in memory if isinstance(key,tuple)}
     plan=getattr(driver,'route_plan',None)
     from time import monotonic
+    level=getattr(driver,'player_level',None)
+    if isinstance(level,int):
+        # The elite's real range for his level (AzerothCore aggro plus margin), not
+        # a fixed 90 yards: live 20261213-003718 evacuated 100 yards from 83 yards out.
+        from wotlkbuddy.questing.planned_route import elite_radius
+        from wotlkbuddy.navigation.patrol_model import entry_from_guid
+        return tuple((pos,elite_radius(entry_from_guid(key[0] if isinstance(key,tuple) else key),
+                                       map_id,level))
+                     for (seen_map,key),(pos,_) in memory.items()
+                     if seen_map is None or map_id is None or seen_map==map_id)
     if plan is not None and getattr(plan,'map_id',None)==map_id and getattr(plan,'expires',0)>monotonic():
         # On a planned route, an elite is a threat inside its real range, not 90 yards.
         from wotlkbuddy.questing.planned_route import elite_radius
@@ -117,8 +127,8 @@ def evacuate_hunt(*,driver,nav,capture,guard,world_position,move,log,anchors=())
             guard(state)
             _,where=world_position(state)
             hazards=remembered_patrols(driver,where.map_id)
-            if clearance(where.position,hazards)>=EVACUATION_CLEARANCE:
-                log('Elite evacuation complete: outside 90y patrol buffer; deferring hunt')
+            if not threatened(driver,where):
+                log('Elite evacuation complete: out of the elite\'s range; pausing the hunt briefly')
                 raise EliteEvacuation('Unsafe encounter: elite patrol area evacuated; defer quest')
             if state.player.in_combat:
                 raise EliteEvacuation('Unsafe encounter: combat interrupted elite evacuation')

@@ -260,7 +260,11 @@ def refresh_live_deferrals(state,where,driver,memory,log):
         log(f'Quest deferral refreshed: {sorted(reopened)} now eligible for reassessment')
 
 
-ELITE_PATROL_COOLDOWN=180.
+# Live 20261213-003718: after stepping out of the Son of Arugal's range Tras
+# stood idle for the rest of a 3-minute pause, 126 yards from the spiders.
+ELITE_PATROL_COOLDOWN=45.
+# A deferral this short is a pause: work in other regions waits for it.
+PAUSE_SECONDS=180.
 
 
 def needs_rest_only(exc):
@@ -286,7 +290,7 @@ def paused_goal_level(state,memory,deferred):
     levels={q.quest_id:q.level for q in state.quests
             if isinstance(getattr(q,'level',None),int) and q.level>0}
     paused=[(levels[qid],expires) for qid,expires in deferred.items() if qid in levels
-            and 0<(memory.get((state.player.guid,qid),())[5:6] or (0,))[0]<=ELITE_PATROL_COOLDOWN]
+            and 0<(memory.get((state.player.guid,qid),())[5:6] or (0,))[0]<=PAUSE_SECONDS]
     return min(paused) if paused else None
 
 

@@ -701,11 +701,12 @@ def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
 
 
 def ignore_gray(player,enemies,log=lambda _:None):
-    """Gray mobs never attack on sight, so they never block a route.
+    """Gray mobs are too weak to block a route.
 
     Live 20261212-215726: a level 12 Rot Hide Mystic 34 yards off the path
     stopped level 19 Tras 19 times ("route closes into unverified caster
-    aggro range"). A mob that low cannot pull him by proximity at all; if one
+    aggro range"). A mob that low notices him only within a few yards and
+    dies in two casts; the route planner steers round them, and if one
     attacks anyway, ordinary defense answers it.
     """
     from wotlkbuddy.questing.encounter import gray_to
@@ -713,7 +714,7 @@ def ignore_gray(player,enemies,log=lambda _:None):
     if len(kept)<len(enemies):
         names=sorted({f'{getattr(e,"name",None) or e.entry} (level {e.level})'
                       for e in enemies if gray_to(player,e)})
-        log(f'Ignoring {", ".join(names)}: far below his level, they do not attack on sight')
+        log(f'Not stopping for {", ".join(names)}: far below his level (they notice him only up close)')
     return kept
 
 
