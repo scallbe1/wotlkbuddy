@@ -32,6 +32,15 @@ def remember_goal(args, state, quest_id, kind, log=lambda _: None):
     if not previous or previous.get('quest_id') != quest_id:
         title = next((q.title for q in state.quests if q.quest_id == quest_id), quest_id)
         log(f'Current goal: {title!r} ({kind}); optional errands wait until it is handed in')
+    # The in-game status shows the goal too (live 20261213-165915: on the
+    # way to the Crate of Candles for Proving Allegiance it said only
+    # 'Waiting for next goal').
+    status = getattr(args, '_set_native_status', None)
+    if callable(status):
+        try:
+            status('turnin' if kind == 'hand-in' else 'hunt', int(quest_id))
+        except (OSError, ValueError, RuntimeError):
+            pass
 
 
 def current_goal(args, state):
