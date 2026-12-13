@@ -18,6 +18,7 @@ from functools import lru_cache
 from importlib import resources
 from math import hypot
 
+from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.patrol_model import aggro_radius
 
 CELL = 64.0
@@ -114,5 +115,43 @@ class Crowd:
                     hit.add(spawn)
         return hit
 
+    def camp(self, spawn):
+        """Every creature that joins when this one is pulled.
+
+        Friends at its side (ASSIST_YARDS) always come; a creature that flees
+        or calls for help (realm SmartAI, navigation.assist) brings every
+        friend within its assistance radius. Grays only notice from close up.
+        """
+        from wotlkbuddy.navigation.assist import assist_radius
+        from wotlkbuddy.questing.encounter import ASSIST_YARDS
+        reach = max(ASSIST_YARDS, assist_radius(spawn[0]))
+        out = []
+        for other in self.near(Vec3(spawn[1], spawn[2], spawn[3]), reach):
+            template = self.templates.get(other[0])
+            if (template is None or self.radius(template) is None or abs(other[3]-spawn[3]) > 12
+                    or hypot(other[1]-spawn[1], other[2]-spawn[2]) > reach):
+                continue
+            out.append(other)
+        return out
+
+    def unwinnable(self, spawn):
+        """A camp beyond the Mage's pull budget (encounter.assess_encounter's rules)."""
+        key = ('camp', spawn)
+        if key not in self._radius:
+            levels = [self.templates[o[0]].maxlevel for o in self.camp(spawn)
+                      if self.templates[o[0]].maxlevel > gray_level(self.level)]
+            deficits = [self.level-lv for lv in levels]
+            self._radius[key] = (len(levels) > 3
+                                 or (len(levels) == 3 and not (min(deficits) >= 1 and sum(deficits) >= 6))
+                                 or (len(levels) == 2 and min(deficits) < 0))
+        return self._radius[key]
+
+    def blocked(self, points):
+        """Spawns on the path whose whole camp he could not survive."""
+        return [s for s in self.fights(points) if self.unwinnable(s)]
+
     def cost(self, points):
-        return FIGHT_SECONDS*len(self.fights(points))
+        fights = self.fights(points)
+        if any(self.unwinnable(s) for s in fights):
+            return float('inf')
+        return FIGHT_SECONDS*len(fights)
