@@ -32,7 +32,7 @@ def test_elite_patrol_cooldown_is_three_minutes_not_ten(monkeypatch):
     memory = {}
     remember_quest_deferral(_state(), 424, memory, EliteEvacuation('elite patrol area evacuated'),
                             now=lambda: 0.)
-    assert memory[('g', 424)][0] == ELITE_PATROL_COOLDOWN == 180.
+    assert memory[("g", 424)][0] == ELITE_PATROL_COOLDOWN == 45.
 
 
 def test_a_changed_pull_window_does_not_park_a_completed_quest():

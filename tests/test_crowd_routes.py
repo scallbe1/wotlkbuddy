@@ -40,9 +40,12 @@ def test_a_short_step_aside_beats_one_fight_but_not_a_long_detour():
     assert plan.via == 'direct' and plan.fights == 1
 
 
-def test_gray_mobs_cost_nothing():
-    plan = plan_route(NAV, 999, A, B, player_level=19, crowd=crowd_in_middle(6, level=10))
-    assert plan.via == 'direct' and plan.fights == 0
+def test_gray_mobs_still_notice_him_up_close():
+    # Live 20261213-003718: level 11-12 bears, worgs and Moonrage attacked him.
+    crowd = crowd_in_middle(6, level=11)
+    assert crowd.radius(crowd.templates[1]) == 12          # 20 - (19 - 11)
+    plan = plan_route(NAV, 999, A, B, player_level=19, crowd=crowd)
+    assert plan.via.endswith('side') and plan.fights == 0
 
 
 def test_real_silverpine_data_loads_with_hostility_from_the_realm_catalog():

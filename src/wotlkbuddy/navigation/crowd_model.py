@@ -4,8 +4,9 @@ creature_threats.tsv (tools/extract_creature_threats.py) lists every
 attackable open-world creature: its level range, faction template, rank and
 detection range, and every spawn position. A route walks into a fight with a
 creature when it passes inside that creature's aggro range for the player's
-level (patrol_model.aggro_radius). Creatures that are not hostile to this
-character (realm faction catalog) or are gray to him do not count.
+level (patrol_model.aggro_radius, which is small for gray creatures but not
+zero). Creatures that are not hostile to this character (realm faction
+catalog) do not count.
 
 Static spawns can be dead or moved; this is a cost estimate for choosing
 between routes, never a safety check. Live scans still decide what to fight.
@@ -85,8 +86,10 @@ class Crowd:
         """Aggro range for this character, or None if the creature never starts a fight."""
         if template.entry not in self._radius:
             level = template.maxlevel
-            ignored = (template.rank in GOLD_RANKS or level <= gray_level(self.level)
-                       or not self.hostile(template))
+            # Gray creatures still attack on sight on this server, only from
+            # closer (aggro_radius shrinks with the level gap); live
+            # 20261213-003718: level 11-12 bears, worgs and Moonrage did.
+            ignored = template.rank in GOLD_RANKS or not self.hostile(template)
             self._radius[template.entry] = None if ignored else aggro_radius(
                 template.detection, level, self.level)
         return self._radius[template.entry]

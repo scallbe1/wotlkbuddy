@@ -85,3 +85,15 @@ def test_a_planned_route_replaces_the_fixed_patrol_buffers():
         gate_realm_route(driver, state, here, plan[plan.index(point)+1:])
     # Evacuation uses his real range (32 yards), not 90.
     assert [round(r) for _, r in threat_zones(driver, 0)] == [32]
+
+
+def test_evacuation_uses_the_elites_real_range_not_ninety_yards():
+    # Live 20261213-003718: 83 yards from the Son of Arugal he evacuated 100
+    # yards and then stood idle for three minutes.
+    from time import monotonic
+    from wotlkbuddy.questing.elite_evacuation import threat_zones, threatened_at
+    driver = NS(player_level=19, elite_patrol_memory={
+        (0, '0xF1300009E1004A65'): (Vec3(1227, 1822, 9), monotonic())})
+    assert [round(r) for _, r in threat_zones(driver, 0)] == [32]
+    assert not threatened_at(driver, Vec3(1171, 1884, 21), 0)       # 83 yards: safe
+    assert threatened_at(driver, Vec3(1215, 1845, 12), 0)           # 26 yards: inside
