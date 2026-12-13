@@ -179,8 +179,7 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
                     tolerance=corner_arrival_yards(waypoints,index,arrival_yards)
                 if distance<=tolerance+.35:
                     from wotlkbuddy.live.travel_waypoint import height_floor_exceeded
-                    if height_floor_exceeded(distance,abs(pos.z-target.z),
-                            map_id=getattr(pos,'map_id',None),live=pos,target=target):
+                    if height_floor_exceeded(distance,abs(pos.z-target.z),map_id=getattr(pos,'map_id',None),live=pos,target=target):
                         reason='ghost waypoint height/floor mismatch'
                         break
                     if index==len(waypoints)-1:
