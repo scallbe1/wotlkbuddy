@@ -173,7 +173,7 @@ def planned_npc_path(path, world, dest, driver, nav, capture, log):
             raise EncounterRouteUnavailable('Combat or death while planning the NPC route')
     try:
         if not patrol_path_clear(path, route_patrols(driver, world.map_id)):
-            planned = plan_patrol_route(nav, world, dest, driver, capture, guard, log, max_distance=6000.)
+            planned = plan_patrol_route(nav, world, dest, driver, capture, guard, log)
         else:
             planned = crowd_route(nav, world, dest, path, driver, capture, guard, log)
     except (OSError, ValueError, RuntimeError, TimeoutError) as exc:

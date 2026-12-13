@@ -214,6 +214,6 @@ def test_remote_camp_bypass_uses_local_prefix_not_distant_goal(monkeypatch):
         nav=nav,navigate=navigate,capture=lambda:state,guard=Mock(),
         world_position=positions,pid=42,clear_remaining_aggro=Mock(),log=Mock())
     assert detour.call_args.args[3]==point
-    assert detour.call_args.kwargs['max_distance']==450.
+    assert detour.call_args.kwargs['max_distance']==float('inf')
     navigate.assert_called_once_with(state,point,approach_path=path)
     assert not routes.failed_navigation

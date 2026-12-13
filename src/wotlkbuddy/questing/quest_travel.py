@@ -8,7 +8,7 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 
 DISCOVERY_RADIUS = 4000
-PATH_BUDGET = 6000
+PATH_BUDGET = float('inf')   # no trip-length cap
 
 
 def guard_quest_travel(location, driver, owner, map_id):

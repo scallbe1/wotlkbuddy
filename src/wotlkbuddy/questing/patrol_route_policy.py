@@ -14,7 +14,7 @@ def patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,*,max_distance):
     origin=world.position
     if getattr(driver,'hunt_travel_kind',None)!='elite_evacuation':
         from wotlkbuddy.questing.planned_route import plan_patrol_route
-        planned=plan_patrol_route(nav,world,dest,driver,capture,guard,log,max_distance=max_distance)
+        planned=plan_patrol_route(nav,world,dest,driver,capture,guard,log)
         if planned:
             return planned
     from wotlkbuddy.questing.elite_threats import near_path

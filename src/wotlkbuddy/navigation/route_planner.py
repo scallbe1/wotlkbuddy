@@ -24,15 +24,16 @@ from math import cos, hypot, pi, sin
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
-from wotlkbuddy.navigation.patrol_model import Patrol, Standing, threats_near
+from wotlkbuddy.navigation.patrol_model import MARGIN, MAX_AGGRO, MAX_WANDER, Patrol, Standing, threats_near
 
 RUN_YARDS = 7.0             # player run speed
 SAMPLE_YARDS = 2.0
 WAIT_STEP = 2.0             # seconds between start times tried
 RING_ANGLES = 12
-REACH = 160.0               # elites farther than this from the trip are ignored
+# Game rule: no elite notices anyone farther than its largest aggro range
+# plus its wander, so nothing past that can matter to a route.
+REACH = MAX_AGGRO+MAX_WANDER+MARGIN
 SIGHTING_SECONDS = 300.0    # a sighting older than this no longer fixes the phase
-CORRIDOR_SERVES = 140.0     # recorded corridor ends this close to the destination (recorded_corridors.EXIT_RADIUS)
 
 
 @dataclass
@@ -129,6 +130,13 @@ def closest_pass(threat, points, phase_list, wait, limit=0.0):
         if best < limit:
             return best
     return best
+
+
+def threats_on(map_id, points, player_level):
+    """Elites whose own range (at this level) reaches any of the points."""
+    points = list(points)
+    return [t for t in threats_near(map_id, points, REACH)
+            if min(t.clearance(p) for p in points) <= t.radius(player_level)]
 
 
 def evaluate(path, threats, player_level, sightings, now, max_wait):
@@ -246,14 +254,11 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
                corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None):
     """The quickest safe route, or None when every option comes within an elite's range."""
     direct = _route(nav, map_id, [origin, destination])
-    threats = threats_near(map_id, direct or (origin, destination), REACH)
+    threats = threats_on(map_id, direct or (origin, destination), player_level)
     candidates = []
     if direct:
         candidates.append(('direct', direct))
     for name, points in corridors:
-        # A recorded corridor is only a candidate for the camp it serves.
-        if min(hypot(p.x-destination.x, p.y-destination.y) for p in points) > CORRIDOR_SERVES:
-            continue
         route = _route(nav, map_id, [origin, points[0]])
         tail = _route(nav, map_id, [points[-1], destination])
         if route and tail:
@@ -278,7 +283,11 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
             (t.period for t in threats if isinstance(t, Patrol)), default=0.0)
         if best is not None and walk >= best.seconds:
             continue
-        result = evaluate(path, threats, player_level, sightings, now, limit)
+        # Each candidate is checked against every elite it passes, not
+        # only those beside the straight line.
+        seen = threats+[t for t in threats_on(map_id, [p for p, _ in samples(path)], player_level)
+                        if t not in threats]
+        result = evaluate(path, seen, player_level, sightings, now, limit)
         if result is None:
             continue
         wait, approaches = result

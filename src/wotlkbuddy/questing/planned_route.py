@@ -78,8 +78,7 @@ def plan_clear(driver, map_id, points, player_level, *, now=monotonic):
                live_threats(driver, map_id, player_level, now=now) for p in points)
 
 
-def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, max_distance,
-                      now=monotonic, wait=sleep):
+def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, now=monotonic, wait=sleep):
     """A planned route around gold elites, after any planned wait; or None."""
     from wotlkbuddy.navigation.route_planner import plan_route
     from wotlkbuddy.questing.recorded_corridors import recorded_corridors
@@ -107,32 +106,7 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, max_dist
             raise RouteCombatInterrupted('Combat began while waiting for the patrol to move on')
     driver.route_plan = ActivePlan(tuple(plan.path), world.map_id, level,
                                    now()+plan.seconds+EXTRA_SECONDS, plan.explain())
-    leg = route_prefix(tuple(plan.path), max_distance)
-    if len(leg) < len(plan.path):
-        log(f'Route planner: walking the first {max_distance:.0f} yards of the planned route now; '
-            'the rest is planned again from there')
-    return leg
-
-
-def route_prefix(path, max_distance):
-    """The planned route up to max_distance yards (whole waypoints).
-
-    Live 20261213-011936: the planner found the recorded safe track to the
-    spiders three times (about 1,600 yards) and each time it was thrown away
-    because the caller walks at most 800 yards at once; the old contour
-    search then failed. A long safe route is now walked a piece at a time.
-    """
-    out, walked = [path[0]], 0.0
-    for a, b in zip(path, path[1:]):
-        walked += a.distance_to(b)
-        if walked > max_distance and len(out) >= 2:
-            break
-        out.append(b)
-    return tuple(out)
-
-
-CROWD_MIN_YARDS = 150.0     # shorter legs are not worth re-planning
-CROWD_MIN_SAVING = 8.0      # seconds a side route must save over the direct one
+    return tuple(plan.path)
 
 
 def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=monotonic):
@@ -140,12 +114,12 @@ def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=mono
 
     The operator: run along the edges of the terrain when it makes sense.
     Each normal hostile creature the direct route walks into costs about a
-    fight (crowd_model.FIGHT_SECONDS); a route bent to one side wins when it
-    saves CROWD_MIN_SAVING seconds overall. Gold elites are still avoided.
+    fight (crowd_model.FIGHT_SECONDS); a route bent to one side wins whenever
+    it is quicker overall. Gold elites are still avoided.
     """
     from wotlkbuddy.navigation.crowd_model import Crowd
     from wotlkbuddy.navigation.route_planner import RUN_YARDS, length, plan_route, samples
-    if not legs or length(legs) < CROWD_MIN_YARDS or not callable(getattr(nav, 'find_path', None)):
+    if not legs or len(legs) < 2 or not callable(getattr(nav, 'find_path', None)):
         return None
     state = capture()
     guard(state)
@@ -154,10 +128,13 @@ def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=mono
     if not isinstance(level, int) or not race:
         return None
     crowd = Crowd(world.map_id, level, race)
-    direct = length(legs)/RUN_YARDS+crowd.cost([p for p, _ in samples(legs)])
+    fights = crowd.cost([p for p, _ in samples(legs)])
+    if fights <= 0:
+        return None   # nothing to fight on the direct route: nothing to save
+    direct = length(legs)/RUN_YARDS+fights
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
                       sightings=sightings(driver, world.map_id), now=now(), crowd=crowd)
-    if plan is None or plan.lookout or plan.via == 'direct' or plan.wait > 0 or plan.seconds > direct-CROWD_MIN_SAVING:
+    if plan is None or plan.lookout or plan.via == 'direct' or plan.wait > 0 or plan.seconds >= direct:
         return None
     log(f'Route planner: {plan.explain()} instead of the direct route '
         f'({direct-plan.seconds:.0f} seconds quicker counting fights)')

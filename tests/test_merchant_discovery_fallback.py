@@ -44,7 +44,7 @@ def test_unselectable_merchant_falls_back_to_another(monkeypatch,failure):
     assert visits==[3547,2118]
 
 
-def test_overlong_route_does_not_prevent_later_merchant_selection(monkeypatch):
+def test_unreachable_route_does_not_prevent_later_merchant_selection(monkeypatch):
     from wotlkbuddy.questing.npc_visit import verified_npc_route
     state=NS(truncated=False,player=NS(guid='player',dead=False,in_combat=False),
              resources=NS(free_bag_slots=1),merchant_open=False,dialog=None)
@@ -58,7 +58,7 @@ def test_overlong_route_does_not_prevent_later_merchant_selection(monkeypatch):
     def visit(**kw):
         visits.append(kw['npc_id'])
         destination=kw['destination_hint']
-        raw=[world.position,Vec3(-300,0,0),destination] if len(visits)<17 else [world.position,destination]
+        raw=[world.position,Vec3(100,0,0)] if len(visits)<17 else [world.position,destination]
         verified_npc_route(raw,world.position,destination)
     monkeypatch.setattr(merchant,'visit_npc',visit)
     monkeypatch.setattr(merchant,'sell_at_verified_merchant',lambda **kw:kw['npc_id'])
@@ -78,10 +78,10 @@ def test_all_rejected_merchants_return_recoverable_route_unavailability(monkeypa
     monkeypatch.setattr(merchant,'verified_live_position',lambda s,pid:(pid,world))
     monkeypatch.setattr(merchant,'nearby_service_npcs',lambda **kw:(target,))
     def visit(**kw):
-        verified_npc_route([world.position,Vec3(-300,0,0),target.position],
+        verified_npc_route([world.position,Vec3(100,0,0)],
             world.position,target.position)
     monkeypatch.setattr(merchant,'visit_npc',visit)
-    with pytest.raises(EncounterRouteUnavailable,match='No reachable responsive merchant.*distance outside bounded travel limits'):
+    with pytest.raises(EncounterRouteUnavailable,match='No reachable responsive merchant.*partial path'):
         merchant.free_bag_space(profile=None,profiles_root='profiles',pid=1,
             capture=lambda:state,driver=driver,nav=None,spawns=None)
 

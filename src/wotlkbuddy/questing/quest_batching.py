@@ -4,9 +4,6 @@ from time import monotonic
 from wotlkbuddy.questing.merchant import next_ready_profile_turnin
 from wotlkbuddy.questing.quest_priority import quest_ranker, active_deferrals
 
-LOCAL_OBJECTIVE_YARDS=120.
-REMOTE_RECEIVER_YARDS=350.
-MAX_PENDING_REWARDS=4
 SHORT_PAUSE=30.
 
 
@@ -79,7 +76,6 @@ def objective_distance(profile,candidate,current,state):
 def batching_allowed(args,state):
     return (getattr(args,'_continuous_training_check',False)
             and args.only=='objectives' and len(state.quests)<23
-            and sum(q.complete for q in state.quests)<MAX_PENDING_REWARDS
             and state.resources is not None and state.resources.free_bag_slots>2)
 
 
@@ -91,20 +87,24 @@ def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
     if ready is None:
         return None
     distance=receiver_distance(profile,ready.quest_id,current.position)
-    if not REMOTE_RECEIVER_YARDS<=distance<inf:
+    if distance==inf:
         return None
     from wotlkbuddy.questing.session_objectives import select_objective
     base=quest_ranker(profile,state,current)
     deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
     levels={q.quest_id:q.level for q in state.quests}
-    local_radius = 800. if distance > 1500. else LOCAL_OBJECTIVE_YARDS
+    # Doing the objective first walks here -> objective -> receiver; doing it
+    # later walks here -> receiver -> objective. The leg between them is the
+    # same either way, so the objective goes first exactly when it is nearer
+    # than the receiver.
+    local_radius = distance
     def local(candidate):
         # A few-second 'reobserve' pause at the objective is not a reason to
         # walk 900y to a receiver. Live: Grimson the Pale's cave, deferred
         # 15s while a guard moved, was left for Ivar's turn-in.
         return (deferred.get(candidate.quest_id,0)-monotonic()<=SHORT_PAUSE
                 and 0<levels.get(candidate.quest_id,0)<=state.player.level
-                and objective_distance(profile,candidate,current,state)<=local_radius)
+                and objective_distance(profile,candidate,current,state)<local_radius)
     def rank(candidate):
         return (not local(candidate),*base(candidate))
     messages=[]
@@ -150,13 +150,15 @@ def paused_quest_holds(args,state,profile,ready,current,log):
     Hillsbrad Foothills instead. Hand-ins more than 800 yards away now wait
     while another journal quest is only paused; he resumes the paused quest.
     """
-    from wotlkbuddy.questing.quest_priority import active_deferrals,paused_goal_level,locality_band
+    from wotlkbuddy.questing.quest_priority import active_deferrals,paused_goal_level,fits_in_pause
     memory=getattr(args,'_quest_deferrals',None)
     deferred=active_deferrals(state,memory)
-    if not deferred or paused_goal_level(state,memory,deferred) is None:
+    hold=paused_goal_level(state,memory,deferred) if deferred else None
+    if hold is None:
         return False
     distance=receiver_distance(profile,ready.quest_id,current.position)
-    if locality_band(distance)<2:
+    # A hand-in he can reach and come back from before the pause ends is fine.
+    if distance==inf or fits_in_pause(distance,hold[1]-monotonic()):
         return False
     paused=next((q.title for q in state.quests if q.quest_id in deferred),'the paused quest')
     log(f'Not leaving for {ready.title!r} ({distance:.0f} yards away) while {paused!r} '
@@ -209,7 +211,7 @@ def postpone_completed_objective(args,profile,location,quest_id,report,log):
     if plan is None:
         return False
     distance=receiver_distance(profile,quest_id,current.position)
-    if not REMOTE_RECEIVER_YARDS<=distance<inf:
+    if distance==inf:
         return False
     report['deferred_turnin']={'quest_id':quest_id,'next_local_quest_id':plan[1].quest_id}
     log(f'Geographic quest batch: quest {quest_id} complete; keeping reward pending '

@@ -27,7 +27,7 @@ def test_partial_camp_prefix_is_walked_then_replanned():
     path = (start, endpoint)
     seen = []
 
-    def validate(_path, _start, target, *, max_step, max_distance):
+    def validate(_path, _start, target, *, max_step, max_distance=None):
         seen.append(target)
         if _path[-1].distance_to(target) > 6:
             raise LiveControlError(PARTIAL)
@@ -46,7 +46,7 @@ def test_second_partial_without_meaningful_gain_is_a_typed_defer():
     endpoint = point(3050.0, -480.0)          # ~86 y short; gap barely moved
     path = (start, endpoint)
 
-    def validate(_path, _start, target, *, max_step, max_distance):
+    def validate(_path, _start, target, *, max_step, max_distance=None):
         raise LiveControlError(PARTIAL)
 
     with pytest.raises(EncounterRouteUnavailable):
@@ -59,7 +59,7 @@ def test_partial_that_never_closes_on_the_camp_defers_immediately():
     endpoint = point(2990.0, -290.0)          # drifting away
     path = (start, endpoint)
 
-    def validate(_path, _start, target, *, max_step, max_distance):
+    def validate(_path, _start, target, *, max_step, max_distance=None):
         raise LiveControlError(PARTIAL)
 
     with pytest.raises(EncounterRouteUnavailable):
@@ -70,7 +70,7 @@ def test_unrelated_route_error_is_never_treated_as_a_partial_prefix():
     dest = point(3080.0, -560.0)
     start = point(2900.0, 40.0)
 
-    def validate(_path, _start, _target, *, max_step, max_distance):
+    def validate(_path, _start, _target, *, max_step, max_distance=None):
         raise LiveControlError('Navmesh path needs an unsupported vertical/off-mesh transition')
 
     with pytest.raises(LiveControlError) as caught:

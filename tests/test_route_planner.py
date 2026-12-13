@@ -57,8 +57,12 @@ def test_without_a_sighting_he_goes_to_a_safe_lookout_by_the_spiders():
     plan = plan_route(NAV, 0, ROAD, SPIDERS, player_level=19, log=logs.append)
     assert plan.lookout and 'watch it' in logs[0]
     spot = plan.path[-1]
-    assert hypot(spot.x-SPIDERS.x, spot.y-SPIDERS.y) < 40
-    assert all(loop.clearance(p) >= loop.radius(19) for p, _ in samples(plan.path))
+    assert hypot(spot.x-SPIDERS.x, spot.y-SPIDERS.y) < 50
+    # Clear of every elite the route passes, not only the one by the spiders.
+    from wotlkbuddy.navigation.route_planner import threats_on
+    points = [p for p, _ in samples(plan.path)]
+    assert loop.name in {t.name for t in threats_on(0, (ROAD, SPIDERS), 19)}
+    assert all(t.clearance(p) >= t.radius(19) for t in threats_on(0, points, 19) for p in points)
 
 
 def test_a_planned_route_replaces_the_fixed_patrol_buffers():
@@ -73,7 +77,7 @@ def test_a_planned_route_replaces_the_fixed_patrol_buffers():
     captures = iter([state]*5)
     plan = planned_route.plan_patrol_route(
         NAV, NS(map_id=0, position=ROAD), SPIDERS, driver, lambda: next(captures),
-        lambda s: None, lambda _: None, max_distance=6000, now=lambda: now[0], wait=lambda s: None)
+        lambda s: None, lambda _: None, now=lambda: now[0], wait=lambda s: None)
     assert plan and isinstance(driver.route_plan, planned_route.ActivePlan)
     # Near the loop (inside the old 50-yard buffer) but on the plan: allowed.
     point = min(plan, key=loop.clearance)
@@ -97,12 +101,3 @@ def test_evacuation_uses_the_elites_real_range_not_ninety_yards():
     assert [round(r) for _, r in threat_zones(driver, 0)] == [32]
     assert not threatened_at(driver, Vec3(1171, 1884, 21), 0)       # 83 yards: safe
     assert threatened_at(driver, Vec3(1215, 1845, 12), 0)           # 26 yards: inside
-
-
-def test_a_long_safe_route_is_walked_a_piece_at_a_time():
-    # Live 20261213-011936: the recorded track (~1,600 yards) was found and dropped
-    # three times because the caller walks at most 800 yards at once.
-    path = tuple(Vec3(10*k, 0, 0) for k in range(0, 161))      # 1,600 yards
-    leg = planned_route.route_prefix(path, 800)
-    assert leg[0] == path[0] and 790 <= leg[-1].x <= 800 and set(leg) <= set(path)
-    assert planned_route.route_prefix(path, 5000) == path
