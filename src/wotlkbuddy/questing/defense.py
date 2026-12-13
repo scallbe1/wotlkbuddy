@@ -337,7 +337,7 @@ def defend_against_aggro(
             raise CombatInterrupted('Learned Fireball not verified during defense')
         before_hp=t.health
         from wotlkbuddy.combat.runtime import selected_action
-        ability=selected_action(state,log=log,incoming=bolt_in_flight(flying,state,target_guid))
+        ability=selected_action(state,log=log,incoming=bolt_in_flight(flying,state,target_guid),defending=True)
         cast_action=getattr(driver,'cast_action_spell',None)
         if callable(cast_action):
             if ability is None:
