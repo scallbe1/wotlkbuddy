@@ -299,14 +299,8 @@ def return_and_turnin(
                 capture=capture,driver=driver,nav=nav,world=world,world_position=world_position,
                 player=player,destination=destination,path=path,start_time=start_time,
                 max_seconds=max_seconds,travel=travel,turnin=turnin,log=log)
-        # The elite-aware planner, as for NPC visits (live 20261213-031527:
-        # from the spiders the hand-in route started past the Son of
-        # Arugal's loop and was refused at the first step, every cycle).
-        from wotlkbuddy.questing.npc_visit import planned_npc_path
-        path = planned_npc_path(path, world, destination, driver, nav, capture, log)
-        waypoints = validate_nav_path(
-            path, world.position, destination, max_step=18.0,
-            max_distance=MAX_DELIVERY_PATH)
+        waypoints = validate_nav_path(planned_npc_path(path, world, destination, driver, nav, capture, log),
+                                      world.position, destination, max_step=18.0)
         route_length=sum(a.distance_to(b) for a,b in zip(waypoints,waypoints[1:]))
         legs=object_egress_legs(profile,quest_id,world.position,waypoints)
         log(f'NPC return path verified: {len(waypoints)-1} short legs, '
