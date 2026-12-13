@@ -180,6 +180,12 @@ def advance_to_target_floor(s,where,target,*,nav,navigate,driver,world_position,
 
 
 @first_aid_gate
+def in_fireball_range(s, expected):
+    t = s.combat_target
+    return bool(t and t.entry_id == expected and t.attackable and not t.dead
+                and t.fireball_in_range is True)
+
+
 def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids,
                        unhittable_positions, target_xyz, world_position, driver,
                        navigate, capture, guard, clear_remaining_aggro, fresh, now, log,
@@ -244,6 +250,11 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     return s, expected, corpse_xyz, 'retry'
                 if s.player.in_combat:
                     s = clear_remaining_aggro(s)
+                    return s, expected, corpse_xyz, 'retry'
+                if not in_fireball_range(s, expected):
+                    # She moved while he walked: go after her again instead of
+                    # dropping back to the static spawn search.
+                    log(f'Target {expected} moved out of range during the approach; following it')
                     return s, expected, corpse_xyz, 'retry'
             else:
                 log('No live NPC XYZ; will use nearby profile-filtered spawn below')
