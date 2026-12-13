@@ -24,8 +24,7 @@ from math import cos, hypot, pi, sin
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
-from wotlkbuddy.navigation.patrol_model import (MARGIN, MAX_AGGRO, MAX_WANDER, PHASE_STEP, Patrol, Standing,
-                                               threats_near)
+from wotlkbuddy.navigation.patrol_model import (MARGIN, MAX_AGGRO, MAX_WANDER, PHASE_STEP, Patrol, Standing)
 
 RUN_YARDS = 7.0             # player run speed
 SAMPLE_YARDS = 2.0
@@ -171,10 +170,9 @@ def hostile_threat(threat, race):
 
 def threats_on(map_id, points, player_level, race=''):
     """Hostile elites whose own range (at this level) reaches any of the points."""
-    points = list(points)
-    return [t for t in threats_near(map_id, points, REACH)
-            if min(t.clearance(p) for p in points) <= t.radius(player_level)
-            and hostile_threat(t, race)]
+    from wotlkbuddy.navigation.patrol_model import closest_threats
+    return [t for t, gap in closest_threats(map_id, list(points), REACH)
+            if gap <= min(REACH, t.radius(player_level)) and hostile_threat(t, race)]
 
 
 def evaluate(path, threats, player_level, sightings, now, max_wait, slack=0.0):
@@ -324,6 +322,30 @@ def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sig
     return None
 
 
+def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, log):
+    """A long trip over safe ground (navigation.long_route), as a RoutePlan."""
+    from wotlkbuddy.navigation.long_route import long_route
+
+    def refuse(path):
+        points = [p for p, _ in samples(path)]
+        hard = MARGIN-PATH_FOLLOW_YARDS
+        for t in threats_on(map_id, points, player_level, race):
+            if min(t.clearance(p) for p in points) < t.radius(player_level)-hard:
+                return t.name
+        if crowd is not None and crowd.blocked(points):
+            return 'camp'
+        return None
+
+    def cost(path):
+        return crowd.cost([p for p, _ in samples(path)]) if crowd is not None else 0.0
+
+    found = long_route(nav, map_id, origin, destination, refuse=refuse, cost=cost, log=log)
+    if found is None:
+        return None
+    path, seconds = found
+    return RoutePlan(path, 0.0, seconds, [], 'long route over safe ground')
+
+
 def best_candidate(candidates, threats, map_id, player_level, race, sightings, now, max_wait, crowd,
                    slack):
     best = None
@@ -341,7 +363,10 @@ def best_candidate(candidates, threats, map_id, player_level, race, sightings, n
         if result is None:
             continue
         wait, approaches = result
-        fights = len(crowd.fights([p for p, _ in samples(path)])) if crowd is not None else 0
+        on_path = crowd.fights([p for p, _ in samples(path)]) if crowd is not None else ()
+        if crowd is not None and any(crowd.unwinnable(s) for s in on_path):
+            continue   # a camp he could not survive (live 20261213-051047, Vile Fins)
+        fights = len(on_path)
         total = walk+wait+FIGHT_SECONDS*fights
         if best is None or total < best.seconds:
             best = RoutePlan(path, wait, total, approaches, via, fights=fights)
@@ -370,6 +395,9 @@ def recorded_candidate(nav, map_id, origin, destination, points):
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
                corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race=''):
     """The quickest safe route, or None when every option comes within an elite's range."""
+    if crowd is None and race:
+        from wotlkbuddy.navigation.crowd_model import Crowd
+        crowd = Crowd(map_id, player_level, race)
     direct = _route(nav, map_id, [origin, destination])
     threats = threats_on(map_id, direct or (origin, destination), player_level, race)
     candidates = []
@@ -403,6 +431,10 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     padded, best = pick(0.0), (pick(MARGIN-PATH_FOLLOW_YARDS) if threats else None)
     if padded is not None and (best is None or padded.seconds <= best.seconds):
         best = padded
+    if best is None and not _lookout and (threats or (crowd is not None and direct
+                                                       and crowd.blocked([p for p, _ in samples(direct)]))):
+        best = long_plan(nav, map_id, origin, destination, player_level=player_level, race=race,
+                         crowd=crowd, log=log)
     if best is None and threats and not _lookout:
         best = lookout_plan(nav, map_id, origin, destination, threats, player_level=player_level,
                             sightings=sightings, now=now, corridors=corridors, crowd=crowd, race=race)

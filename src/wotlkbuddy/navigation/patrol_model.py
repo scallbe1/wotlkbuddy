@@ -157,20 +157,52 @@ def load_threats():
     return {m: tuple(v) for m, v in found.items()}
 
 
-def threats_near(map_id, points, reach):
-    """Gold elites that come within `reach` yards of any of the points."""
-    points = list(points)
-    xs, ys = [p.x for p in points], [p.y for p in points]
-    out = []
+THREAT_CELL = 128.0
+
+
+@lru_cache(maxsize=8)
+def threat_index(map_id):
+    """{(cx, cy): [threat, ...]} covering each threat's anchor and spread."""
+    from math import floor
+    grid = {}
     for threat in load_threats().get(map_id, ()):
         anchor, spread = ((threat.centre, threat.extent) if isinstance(threat, Patrol)
                           else (threat.position, 0.0))
-        gap = reach+spread
-        if not (min(xs)-gap <= anchor.x <= max(xs)+gap and min(ys)-gap <= anchor.y <= max(ys)+gap):
-            continue
-        if min(threat.clearance(p) for p in points) <= reach:
-            out.append(threat)
-    return out
+        for cx in range(floor((anchor.x-spread)/THREAT_CELL), floor((anchor.x+spread)/THREAT_CELL)+1):
+            for cy in range(floor((anchor.y-spread)/THREAT_CELL), floor((anchor.y+spread)/THREAT_CELL)+1):
+                grid.setdefault((cx, cy), []).append(threat)
+    return grid
+
+
+def threats_near(map_id, points, reach):
+    """Gold elites that come within `reach` yards of any of the points."""
+    return [t for t, gap in closest_threats(map_id, points, reach) if gap <= reach]
+
+
+def closest_threats(map_id, points, reach):
+    """[(threat, closest the points come to it)] for elites whose cells lie within reach."""
+    from math import floor
+    grid = threat_index(map_id)
+    closest, order = {}, []
+    span = int(reach//THREAT_CELL)+1
+    for p in points:
+        cx, cy = floor(p.x/THREAT_CELL), floor(p.y/THREAT_CELL)
+        for gx in range(cx-span, cx+span+1):
+            for gy in range(cy-span, cy+span+1):
+                for threat in grid.get((gx, gy), ()):
+                    key = id(threat)
+                    if key not in closest:
+                        order.append(threat)
+                        closest[key] = float('inf')
+                    if isinstance(threat, Patrol):
+                        c = threat.centre
+                        bound = hypot(p.x-c.x, p.y-c.y)-threat.extent   # nearer than this is impossible
+                        if bound > reach or bound >= closest[key]:
+                            continue
+                    gap = threat.clearance(p)
+                    if gap < closest[key]:
+                        closest[key] = gap
+    return [(t, closest[id(t)]) for t in order]
 
 
 def entry_from_guid(guid):

@@ -136,6 +136,7 @@ def gray_to(player,mob):
 
 def assess_encounter(player, resources, position, chosen, enemies, quest_entries=()):
     """Estimate proximity-linked adds; do not claim exact server aggro rules."""
+    from wotlkbuddy.navigation.assist import assist_radius
     # Mobs answer a call for help from the creature being attacked, not from
     # every helper: count those near the target or near the mage, without
     # chaining. Chaining turned Ivar the Foul plus the two Ravenclaw Slaves at
@@ -151,8 +152,11 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
         # mage, plus the two at Ivar's side, made 'four linked enemies'.
         close_to_player=(mob.position.distance_to(position)<=15
                          and not gray_to(player,mob))
+        # A creature that flees for help (realm SmartAI) brings every friend
+        # within its assistance radius, not only those at its side.
+        reach=max(ASSIST_YARDS,assist_radius(chosen.entry)) if not gray_to(player,mob) else ASSIST_YARDS
         close_to_target=(abs(mob.position.z-chosen.position.z)<=4 and
-            hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=ASSIST_YARDS)
+            hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=reach)
         if close_to_player or close_to_target:
             group[mob.guid]=mob
     pack=tuple(group.values())

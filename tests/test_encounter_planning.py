@@ -266,3 +266,20 @@ def test_assist_range_follows_the_realm_ten_yard_radius():
     apart=Enemy('a',1782,'Moonrage Darksoul',Vec3(0,12.5,0),13,'normal',273)
     plan=assess_encounter(p,r,Vec3(-30,0,0),target,(target,beside,apart),(1972,))
     assert {e.guid for e in plan.enemies}=={'t','b'}
+
+
+def test_a_creature_that_flees_for_help_brings_its_whole_camp():
+    # Live 20261213-051047 at Lordamere Lake: a Vile Fin Lakestalker 22 yards
+    # out was pulled as if alone; it fled to four friends and he died.
+    from wotlkbuddy.navigation.assist import assist_radius
+    assert assist_radius(1909) == 30
+    player = SimpleNamespace(level=19, health=377, max_health=377)
+    resources = SimpleNamespace(mana=993, max_mana=993)
+    pulled = Enemy('l1', 1909, 'Vile Fin Lakestalker', Vec3(22, 0, 0), 19, 'normal', 404)
+    camp = (pulled,
+            Enemy('l2', 1909, 'Vile Fin Lakestalker', Vec3(40, 8, 0), 18, 'normal', 377),
+            Enemy('l3', 1909, 'Vile Fin Lakestalker', Vec3(45, -10, 0), 19, 'normal', 404),
+            Enemy('o1', 1908, 'Vile Fin Oracle', Vec3(48, 5, 0), 20, 'normal', 433),
+            Enemy('o2', 1908, 'Vile Fin Oracle', Vec3(50, 0, 0), 20, 'normal', 433))
+    plan = assess_encounter(player, resources, Vec3(0, 0, 0), pulled, camp)
+    assert not plan.allowed and len(plan.enemies) == 5
