@@ -46,7 +46,13 @@ def root_if_ready(state,driver,selected,where,fresh,log):
     from wotlkbuddy.combat.crowd_control import LinkedFight
     if isinstance(getattr(driver,'linked_fight',None),LinkedFight):
         return state  # Do not break existing control of other attackers.
-    cast(state,actions[0].spell_id)
+    try:
+        cast(state,actions[0].spell_id)
+    except LiveControlError as exc:
+        # Live 20261213-152034: this refusal aborted the whole defence every
+        # two seconds; at full mana he cast nothing at a level 23 lion and died.
+        log(f'Emergency escape: Frost Nova not cast ({exc}); stepping away anyway')
+        return state
     log('Emergency escape: Frost Nova attempted; moving away rather than resuming damage')
     return fresh(state,.18)
 
