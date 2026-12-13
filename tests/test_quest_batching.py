@@ -143,3 +143,13 @@ def test_lower_level_work_comes_before_a_higher_hand_in_however_far():
     logs=[]
     assert choose_ready_turnin(args,profile,state,current,log=logs.append) is None
     assert any('Lowest level first' in line and 'Deaths in the Family' in line for line in logs)
+
+
+def test_current_goal_is_shown_in_game():
+    from wotlkbuddy.questing.goal_commitment import remember_goal
+    profile,state,current,args=fixture()
+    shown=[]
+    args._set_native_status=lambda phase,quest_id:shown.append((phase,quest_id))
+    remember_goal(args,state,354,'summon')
+    remember_goal(args,state,361,'hand-in')
+    assert shown==[('hunt',354),('turnin',361)]

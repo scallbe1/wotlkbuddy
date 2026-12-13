@@ -294,6 +294,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         if not 0 <= quest_id <= 999999:
             raise ValueError('Invalid native HUD quest ID')
         driver.set_phase_status(phase, quest_id)
+    args._set_native_status = set_native_status
 
     report = {}
     from wotlkbuddy.questing.session_inventory import SessionInventory, bind_encounter_loot
