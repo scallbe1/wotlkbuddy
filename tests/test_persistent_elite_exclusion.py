@@ -51,3 +51,18 @@ def test_detour_does_not_accept_ordinary_pack_clearance_for_elite():
                                 patrol_hazards=(patrol,),candidate_limit=12)
     assert path is None or patrol_path_clear(path,(patrol,))
     assert not patrol_path_clear((start,goal),(patrol,))
+
+
+def test_a_strong_normal_creature_is_not_remembered_as_an_elite_wall():
+    # Live 20261213-061106: a level 21 Gray Bear (normal) blocked every route
+    # in northern Hillsbrad for a level 19 mage.
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.elite_avoidance import patrol_relevant, unwinnable_enemy
+    player = NS(level=19, max_health=377)
+    bear = NS(entry=2351, level=21, classification='normal', health=900, position=Vec3(10, 0, 0))
+    ogre = NS(entry=2416, level=21, classification='elite', health=2500, position=Vec3(10, 0, 0))
+    assert not patrol_relevant(player, bear, Vec3(0, 0, 0))
+    assert patrol_relevant(player, ogre, Vec3(0, 0, 0))
+    assert not unwinnable_enemy(player, bear)
+    assert unwinnable_enemy(player, NS(entry=1, level=22, classification='normal', health=900))
