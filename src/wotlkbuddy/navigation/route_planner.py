@@ -31,6 +31,9 @@ RUN_YARDS = 7.0             # player run speed
 SAMPLE_YARDS = 2.0
 WAIT_STEP = 2.0             # seconds between start times tried
 RING_ANGLES = 12
+# How far he can drift off a planned line: travel's waypoint arrival radius
+# is 1.8 yards. A route may pass an elite at his aggro range plus this.
+PATH_FOLLOW_YARDS = 2.0
 # Game rule: no elite notices anyone farther than its largest aggro range
 # plus its wander, so nothing past that can matter to a route.
 REACH = MAX_AGGRO+MAX_WANDER+MARGIN
@@ -373,15 +376,13 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     candidates.sort(key=lambda c: length(c[1]))
     pick = lambda slack: best_candidate(candidates, threats, map_id, player_level, race, sightings, now,
                                         max_wait, crowd, slack)
-    best = pick(0.0)
-    if best is None and threats:
-        # The operator: if you are close to an elite, side step away and
-        # follow the contour. A pass narrower than the safety margin is
-        # still walked when it stays outside his real aggro range.
-        best = pick(MARGIN)
-        if best is not None:
-            log('Route planner: no route keeps the extra safety margin; this one stays outside '
-                'every elite\'s aggro range')
+    # The quickest route that stays outside every elite's real aggro range.
+    # The extra safety margin only breaks ties: live 20261213-031527 took a
+    # 233-second detour east to keep it, for a spot 150 yards away that the
+    # direct way reached with the Son of Arugal never noticing him.
+    padded, best = pick(0.0), (pick(MARGIN-PATH_FOLLOW_YARDS) if threats else None)
+    if padded is not None and (best is None or padded.seconds <= best.seconds):
+        best = padded
     if best is None and threats and not _lookout:
         best = lookout_plan(nav, map_id, origin, destination, threats, player_level=player_level,
                             sightings=sightings, now=now, corridors=corridors, crowd=crowd, race=race)

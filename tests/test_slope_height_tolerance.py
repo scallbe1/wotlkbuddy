@@ -81,3 +81,20 @@ def test_story_height_at_arrival_still_aborts(monkeypatch):
     with pytest.raises(LiveControlError, match='another height/floor'):
         run_route(session, **args())
     assert session.state.reached == 0
+
+
+def test_the_detail_mesh_decides_whether_a_height_gap_is_another_floor(monkeypatch):
+    # Live 20261213-031527 at (677.5,1399.5): Detour corner z=80.7, the only
+    # walkable surface z=72.2, player z=72.3 -> same floor, keep walking.
+    from types import SimpleNamespace as NS
+    import wotlkbuddy.navigation.realm_mesh as realm_mesh
+    from wotlkbuddy.live.travel_waypoint import height_floor_exceeded
+    surfaces = {(677.5, 1399.5): (72.2,), (10.0, 10.0): (72.2, 84.0)}
+    atlas = NS(heights=lambda m, x, y: surfaces.get((x, y)))
+    monkeypatch.setattr(realm_mesh, 'default_mesh_atlas', lambda: atlas)
+    live = NS(x=677.5, y=1399.5, z=72.3)
+    corner = NS(x=677.5, y=1399.5, z=80.7)
+    assert not height_floor_exceeded(.7, 8.4, map_id=0, live=live, target=corner)
+    # A bridge over a road: two surfaces, the corner is on the upper one.
+    live, corner = NS(x=10.0, y=10.0, z=72.3), NS(x=10.0, y=10.0, z=83.5)
+    assert height_floor_exceeded(.7, 11.2, map_id=0, live=live, target=corner)

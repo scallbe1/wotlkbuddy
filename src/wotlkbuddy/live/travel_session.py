@@ -248,7 +248,8 @@ def run_route(services, *, distance_status, destination_status, on_threat,
             state.reached=0
             continue
         dxy = _distance_xy(state.world.position, waypoint)
-        if height_floor_exceeded(dxy, abs(state.world.z - waypoint.z)):
+        if height_floor_exceeded(dxy, abs(state.world.z - waypoint.z),
+                                 map_id=getattr(state.world,'map_id',None), live=state.world, target=waypoint):
             # Include the live-vs-mesh height disagreement so a failed
             # route can be diagnosed without guessing a different floor.
             raise LiveControlError(

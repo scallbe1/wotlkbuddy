@@ -32,7 +32,8 @@ def test_realm_data_has_the_son_of_arugal_loop_and_his_wandering_twins():
 
 
 def far_enough(plan, loop, phase, level=19):
-    radius = loop.radius(level)
+    from wotlkbuddy.navigation.patrol_model import MARGIN
+    radius = loop.radius(level)-MARGIN   # his real aggro range
     return all(hypot(p.x-q.x, p.y-q.y) >= radius - .01
                for p, t in samples(plan.path)
                for q in (loop.position_at(phase+plan.wait+t),))
