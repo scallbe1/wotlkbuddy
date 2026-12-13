@@ -34,3 +34,11 @@ def test_the_vile_fin_camp_at_lordamere_lake_is_one_he_cannot_survive():
             if s[0] in (1908, 1909) and abs(s[1]-1200) < 30 and abs(s[2]-380) < 30]
     assert near and any(crowd.unwinnable(s) for s in near)
     assert crowd.cost([Vec3(s[1], s[2], s[3]) for s in near[:1]]) == float('inf')
+
+
+def test_a_red_creature_alone_is_routed_round():
+    # Live 20261213-152034: a level 23 Starving Mountain Lion killed level 19 Tras.
+    from wotlkbuddy.game.types import Vec3 as V
+    crowd = Crowd(0, 19, 'Scourge', hostile=lambda t: True)
+    lions = [s for s in crowd.near(V(-100, -400, 80), 400) if s[0] == 2384]
+    assert lions and all(crowd.unwinnable(s) for s in lions)

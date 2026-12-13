@@ -141,7 +141,12 @@ class Crowd:
             levels = [self.templates[o[0]].maxlevel for o in self.camp(spawn)
                       if self.templates[o[0]].maxlevel > gray_level(self.level)]
             deficits = [self.level-lv for lv in levels]
-            self._radius[key] = (len(levels) > 3
+            # A red creature (three or more levels above him) is no fair fight
+            # even alone (encounter rules; live 20261213-152034: a level 23
+            # Starving Mountain Lion and a level 25 Elder Gray Bear on the
+            # 'safe' route through the Hillsbrad hills killed him).
+            self._radius[key] = (any(d < -2 for d in deficits)
+                                 or len(levels) > 3
                                  or (len(levels) == 3 and not (min(deficits) >= 1 and sum(deficits) >= 6))
                                  or (len(levels) == 2 and min(deficits) < 0))
         return self._radius[key]
