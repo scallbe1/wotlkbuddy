@@ -213,3 +213,12 @@ def test_an_enter_the_area_row_the_profile_does_not_list_is_not_a_mismatch():
     family=replace(family,objectives=(QuestObjective(0,False,'event','Enter the Mills'),)+family.objectives)
     state=replace(state,quests=(family,))
     assert select_objective(args,profile,state,current)[1].quest_id==354
+
+
+def test_a_profile_counts_its_delivery_quests_for_journal_loyalty():
+    # Live 20261213-212047: the Silverpine profile's delivery quests (no
+    # <Quest> definition) were not counted, so the Mage class quests won the
+    # tie and the ferry hand-in nearby was dropped for Tarren Mill.
+    from wotlkbuddy.questing.profile import _profile_quest_ids
+    root=Path(__file__).resolve().parents[1]
+    assert 361 in _profile_quest_ids(root/'src/wotlkbuddy/profiles/Horde/Starter/Tirisfal-Glades-1-12.xml')

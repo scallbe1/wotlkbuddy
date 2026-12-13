@@ -513,10 +513,21 @@ def select_quest_profile(profiles_root: str | Path, *, level: int,
 
 
 def _profile_quest_ids(path: Path) -> frozenset[int]:
+    """Every quest the profile handles: defined objectives and its pick-up,
+    objective and hand-in steps.
+
+    Delivery quests have no <Quest> definition: live 20261213-212047 the
+    Silverpine profile (The Decrepit Ferry, The Hidden Niche, Beren's Peril,
+    Journey to Hillsbrad Foothills) counted as one quest, tied with the Mage
+    class quests (one), and lost on file-name order; the ferry hand-in 300
+    yards away was dropped and Tras set off for Tarren Mill.
+    """
     try:
-        return frozenset(q.quest_id for q in load_questing_profile(path).quests)
+        profile = load_questing_profile(path)
     except Exception:
         return frozenset()
+    return frozenset({q.quest_id for q in profile.quests}
+                     | {s.quest_id for s in profile.steps if getattr(s, 'quest_id', 0)})
 
 
 def journal_loyal_profile(chosen: Path, journal_quest_ids,
