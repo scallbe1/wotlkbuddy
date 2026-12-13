@@ -36,11 +36,16 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             from wotlkbuddy.questing.rejected_encounters import recent_rejection
             from wotlkbuddy.navigation.realm_mesh import target_surface_penalty
             from wotlkbuddy.questing.live_hunt_density import nearby_threat_count
+            from wotlkbuddy.questing.death_summons import summoners_of
             def rank(m):
                 distance=m.position.distance_to(where.position)
-                # Choose a nearby viable source before chasing an ideal
-                # maximum-range pull. The encounter survey still vetoes unsafe packs.
-                return (recent_rejection(driver,where,m),
+                # A creature that only appears when another dies (Nightlash,
+                # The Dead Fields) is the real source: when she shows up she
+                # comes first, wherever she stands. Live 20261213-204710:
+                # Tras saw her 49 yards off and went back to Rot Hide Mystics.
+                # Otherwise choose a nearby viable source before chasing an
+                # ideal maximum-range pull. The encounter survey still vetoes unsafe packs.
+                return (not summoners_of(m.entry),recent_rejection(driver,where,m),
                         nearby_threat_count(m,rows,s), distance > 35,
                         target_surface_penalty(getattr(where,'map_id',None),m.position), distance)
             selected=False
