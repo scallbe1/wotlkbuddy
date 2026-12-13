@@ -774,8 +774,6 @@ def _parse_tracked_item(parts):
 @with_bandage_status
 @with_swim_status
 @with_taxi_telemetry
-
-
 def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     content = data.decode('utf-8', errors='replace')
     player = None
