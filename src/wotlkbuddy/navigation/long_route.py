@@ -72,6 +72,8 @@ def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions
     refuse(path) -> reason string when a step may not be walked; cost(path) ->
     extra seconds (fights) for walking it.
     """
+    log(f'Long route: the direct way is not safe; searching safe ground for the '
+        f'{flat(origin, destination):.0f}-yard trip (this can take a minute)')
     grid = Grid(nav, map_id, origin, destination)
     start = (0, 0)
     grid.points[start] = origin
@@ -84,6 +86,9 @@ def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions
             continue
         expansions += 1
         here = grid.points[cell]
+        if expansions % 200 == 0:
+            log(f'Long route: still searching ({expansions} grid points so far, '
+                f'{flat(here, destination):.0f} yards from the goal at the frontier)')
         if flat(here, destination) <= STEP*1.5:
             last = grid.step(here, destination)
             if last and not refuse(last[0]):

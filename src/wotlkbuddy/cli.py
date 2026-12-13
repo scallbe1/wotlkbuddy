@@ -386,7 +386,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             delivered_ready_quest = bool(resumed_offer)
             if args.only in ('all', 'objectives', 'collect', 'objects', 'turnin') and not delivered_ready_quest:
                 state, current = location()
-                quest = choose_ready_turnin(args,quest_profile,state,current,log=log)
+                quest = choose_ready_turnin(args,quest_profile,state,current,log=log,db=db)
                 if quest is not None:
                     hud.set(goal=f'Turn in ready quest: {quest.title}',
                             action='Checking reward bag space')

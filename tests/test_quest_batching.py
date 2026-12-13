@@ -132,3 +132,14 @@ def test_a_finished_collect_item_no_longer_sets_the_quest_distance():
     finally:
         COMPLETED_COLLECT_ITEMS.clear()
     assert after!=before and after>before
+
+
+def test_lower_level_work_comes_before_a_higher_hand_in_however_far():
+    # Live 20261213: Tras walked to Tarren Mill for a level 20 hand-in with
+    # level 12-16 quests still in his log.
+    profile,state,current,args=fixture()
+    letter=replace(state.quests[1],level=20)
+    state=replace(state,quests=(state.quests[0],letter))
+    logs=[]
+    assert choose_ready_turnin(args,profile,state,current,log=logs.append) is None
+    assert any('Lowest level first' in line and 'Deaths in the Family' in line for line in logs)
