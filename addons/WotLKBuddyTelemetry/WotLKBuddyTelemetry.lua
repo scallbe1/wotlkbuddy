@@ -956,6 +956,8 @@ local function tickData()
     appendPotionRows(appendLine,CAPACITY-20-payloadBytes)
     local bandaged=recentlyBandagedRow()
     if bandaged then appendLine(bandaged) end
+    -- Food and water cannot be used while swimming.
+    if IsSwimming then appendLine('SW\t' .. (IsSwimming() and '1' or '0')) end
     local taxi=taxiRows()
     local taxiBytes=0
     for _,row in ipairs(taxi) do taxiBytes=taxiBytes+string.len(row)+1 end
