@@ -885,10 +885,8 @@ def execute_gameobject_quest(
                    for o in loaded):
             visited_guids.add(obj.guid)
             continue
-        state=face_object(state,obj,capture=capture,driver=driver,
-                          world_position=world_position,guard=guard,log=log)
-        log(f'Probing on-screen {goal.object_name} '
-            f'(GO {goal.object_id}, GUID 0x{obj.guid:016X})')
+        state=face_object(state,obj,capture=capture,driver=driver,world_position=world_position,guard=guard,log=log)
+        log(f'Probing on-screen {goal.object_name} (GO {goal.object_id}, GUID 0x{obj.guid:016X})')
         verified_hover=False
         for x,y in world_mouse_probe_points():
             guard(state)
