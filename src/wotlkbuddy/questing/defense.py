@@ -281,8 +281,7 @@ def defend_against_aggro(
     critical_logged = False
     melee_target=None
     readiness_waits=0
-    pending=None
-    flying=None
+    pending=flying=None
     from wotlkbuddy.combat.consumables import emergency_heal
     # Only issued casts count against max_casts. Readiness waits, focus
     # reacquisition, and unauthorized beats are bounded by their own larger
@@ -391,6 +390,5 @@ def defend_against_aggro(
         # confirms it on the next decision, when a fresh frame arrives anyway,
         # which removes both this wait and its too-early 'no damage' readings.
         pending=(target_guid,target_entry,before_hp,
-                 ability.name if ability is not None else 'Fireball')
-        flying=(target_guid,before_hp,ability.spell_id if ability is not None else 0)
+                 ability.name if ability is not None else 'Fireball'); flying=(target_guid,before_hp,getattr(ability,'spell_id',0))
     raise CombatInterrupted('Defensive fight cast limit reached')
