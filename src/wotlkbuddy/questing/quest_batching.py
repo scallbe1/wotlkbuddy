@@ -102,9 +102,17 @@ def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
         # A few-second 'reobserve' pause at the objective is not a reason to
         # walk 900y to a receiver. Live: Grimson the Pale's cave, deferred
         # 15s while a guard moved, was left for Ivar's turn-in.
+        level=levels.get(candidate.quest_id,0)
         return (deferred.get(candidate.quest_id,0)-monotonic()<=SHORT_PAUSE
-                and 0<levels.get(candidate.quest_id,0)<=state.player.level
-                and objective_distance(profile,candidate,current,state)<local_radius)
+                and 0<level<=state.player.level
+                and objective_distance(profile,candidate,current,state)<inf
+                and (objective_distance(profile,candidate,current,state)<local_radius
+                     # Lowest-level quests first: a lower quest's work comes
+                     # before a higher quest's hand-in wherever either is
+                     # (live 20261213: level 20 'Journey to Hillsbrad
+                     # Foothills' took a level 19 Tras to Hillsbrad while
+                     # level 14-18 Silverpine quests waited in his log).
+                     or level<levels.get(ready.quest_id,0)))
     def rank(candidate):
         return (not local(candidate),*base(candidate))
     messages=[]
