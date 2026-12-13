@@ -96,6 +96,10 @@ def live_primitives(*, cap, driver, nav, pid, log):
         if obj.position.distance_to(where.position) > OBJECT_REACH:
             live['walk'](state, where, obj.position)
             state = cap()
+        from wotlkbuddy.questing.gameobject_quests import face_object
+        state = face_object(state, obj, capture=cap, driver=driver,
+                            world_position=lambda s: (pid, live['position'](s)),
+                            guard=lambda s: stop_check(), log=log)
         for x, y in world_mouse_probe_points():
             stop_check()
             mouse.move(x, y)

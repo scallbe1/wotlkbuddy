@@ -151,8 +151,12 @@ def world_mouse_probe_points():
     """Center-first bounded scan; no click until two exact WorldFrame hovers."""
     # Most interactable nearby props are in the central/lower WorldFrame.
     # Stay out of action bars, player portraits, minimap and telemetry HUD.
+    # Once he faces the object (live/face_point.py) it sits on the centre
+    # line, lower the closer it is: a fine column there finds small props
+    # (a book on a table) that the coarse grid steps over.
+    column=tuple((x,round(y/100,2)) for x in (.5,.47,.53) for y in range(42,93,3))
     initial=((.5,.56),(.5,.66),(.43,.61),(.57,.61),
-             (.43,.72),(.57,.72),(.5,.45))
+             (.43,.72),(.57,.72),(.5,.45),*column)
     grid=tuple((x,y) for y in (.38,.50,.62,.74,.82)
                for x in (.24,.34,.44,.54,.64,.74,.83))
     return tuple(dict.fromkeys((*initial,*grid)))

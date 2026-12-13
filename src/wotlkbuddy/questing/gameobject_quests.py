@@ -549,6 +549,23 @@ def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture
     return state,False
 
 
+def face_object(state,obj,*,capture,driver,world_position,guard,log):
+    """Turn to face the object before probing the screen for it (best effort)."""
+    from wotlkbuddy.live.face_point import face_point
+    keyboard=getattr(driver,'keyboard',None)
+    if keyboard is None or not hasattr(keyboard,'key_down'):
+        return state
+    try:
+        faced=face_point(obj.position,capture=capture,keyboard=keyboard,
+                         position=lambda s:world_position(s)[1],
+                         stop_requested=driver.emergency_stop_requested)
+    except (LiveControlError,KeyError,ValueError) as exc:
+        log(f'Could not turn to face the object first: {exc}')
+        return state
+    guard(faced)
+    return faced
+
+
 def collect_object_loot(state,*,driver,fresh):
     from wotlkbuddy.questing.bag_pressure import require_activity_space, MIN_PULL_FREE_SLOTS
     if state.loot_open is True and (state.loot_count or 0)>0:
@@ -868,6 +885,8 @@ def execute_gameobject_quest(
                    for o in loaded):
             visited_guids.add(obj.guid)
             continue
+        state=face_object(state,obj,capture=capture,driver=driver,
+                          world_position=world_position,guard=guard,log=log)
         log(f'Probing on-screen {goal.object_name} '
             f'(GO {goal.object_id}, GUID 0x{obj.guid:016X})')
         verified_hover=False
