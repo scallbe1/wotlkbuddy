@@ -35,7 +35,6 @@ them when `--spawns-db` is not given:
 | `CreaturePatrols.local.tsv` | Elite patrol avoidance | `tools/export_creature_patrols.sql` |
 | `QuestObjectSpawns.realm.tsv` | Quest object spawn hints | realm export |
 | `QuestCatalog.realm.xml` | Realm quest catalog | realm export |
-| `realm-source\tirisfal-collision-geography.tar.gz` | Static collision (opt-in) | `tools/export_collision_geography.py` |
 
 When you re-export one of these, copy it into the repo's `datadb\` and
 commit it. `py -3.12 -m wotlkbuddy run --only continuous --check-data ...`
@@ -50,7 +49,6 @@ drive or an external disk, or attach them to a GitHub release.
 |---|---|---|---|
 | `Navigation.dll` + `mmaps\` | `$HOME\CopilotNav\` | All world navigation (**required**) | Came with your CopilotNav setup; back up the whole folder, since rebuilding means compiling the native Detour library and extracting mmaps from the client |
 | `datadb\geography\` (maps, vmaps, mmaps, ~1.8 GB) | in the clone, ignored by git | Optional terrain and collision hints | Extract from the client; `docs/OFFLINE_COLLISION_REPLAY.md` |
-| `*-collision-geography.tar.gz` | `datadb\realm-source\` | Optional static collision | `tools/export_collision_geography.py` |
 
 ## Reinstallable
 

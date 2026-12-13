@@ -116,10 +116,9 @@ def optional_catalogs(directory):
     from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
     from wotlkbuddy.live.faction_catalog import faction_source
     faction_dir = faction_source()
-    shipped = sorted((directory/'realm-source').glob('*-collision-geography.tar.gz'))
+    from wotlkbuddy.navigation.geography_source import geography_directory
     collision = Path(os.environ.get('WOTLKBUDDY_COLLISION_ARCHIVE') or
-                     (shipped[0] if shipped else
-                      directory/'realm-source'/'collision-geography.tar.gz')).expanduser()
+                     geography_directory() or directory/'geography').expanduser()
     def object_points(p):
         stat = p.stat()
         return nonempty(load_points(p, stat.st_mtime_ns, stat.st_size))
@@ -127,7 +126,7 @@ def optional_catalogs(directory):
         return nonempty(FactionCatalog.load(p).templates)
     def geometry(_path):
         if default_vmap_atlas() is None:
-            raise ValueError('static collision disabled or archive unavailable')
+            raise ValueError('off (set WOTLKBUDDY_STATIC_COLLISION=1 to use datadb/geography vmaps)')
         return 'configured atlas found (regional coverage not verified)'
     def patrol_geometry(_path):
         from wotlkbuddy.questing.realm_patrols import read_geometry, ALWAYS_AVOID

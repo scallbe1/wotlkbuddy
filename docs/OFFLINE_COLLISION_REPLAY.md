@@ -1,8 +1,7 @@
 # Offline collision replay
 
-The historical deathknell-geography archive has nine MAPS tiles and nine
-MMAP tiles (grid indices 27–29 on both axes), plus 000.mmap. It contains
-no VMAP data. The Agamand Mills replay region (26,30) is not in that archive.
+Collision data comes from the full-world `datadb/geography` folder (maps,
+mmaps, vmaps). The repository ships no geography archives.
 
 Offline replay remains the default. An experimental opt-in for native-validated
 firing recovery is provided below; do not enable it before replay validation.
@@ -17,7 +16,7 @@ The centers below are logged encounter coordinates, not production rules:
 python3 tools/export_collision_geography.py \
   --data-root /path/to/azerothcore/data \
   --map 0 --center 2767 782 --center 2146 -528 \
-  --neighbors 1 --output tirisfal-collision-geography.tar.gz
+  --neighbors 1 --output collision-export.tar.gz
 ```
 
 The exporter includes every referenced VMAP model and the map tree,
@@ -27,13 +26,13 @@ neighboring VMAP tiles are recorded as unknown coverage. Verified model
 filename aliases are stored under the canonical referenced names; the
 manifest records each alias.
 Do not commit a large binary export to the repository; provide the archive
-as a separate replay input. For local use place it in
-`datadb/realm-source/tirisfal-collision-geography.tar.gz`.
+as a separate replay input. With the full-world `datadb/geography` folder
+present no export is needed: the replay and the live opt-in read it directly.
 
 ## Offline replay
 
 ```powershell
-py -3.12 tools/inspect_firing_access.py --archive tirisfal-collision-geography.tar.gz --map 0 --start 2761.9 770.9 115.0 --target 2767.19 781.84 119.13
+py -3.12 tools/inspect_firing_access.py --archive collision-export.tar.gz --map 0 --start 2761.9 770.9 115.0 --target 2767.19 781.84 119.13
 ```
 
 These are example coordinates from the log, not a guaranteed live spawn
@@ -56,14 +55,12 @@ passages. Synthetic doorway and malformed-data tests run in CI.
 
 ## Experimental live validation (Windows)
 
-Keep the uploaded archive in the local checkout at
-`datadb/realm-source/tirisfal-collision-geography.tar.gz`. It is not a required
-repository asset. First run the offline replay using that archive and observed
-world coordinates. In PowerShell, opt in only for a monitored test:
+Static collision reads the full-world `datadb/geography` folder (or an
+export named by WOTLKBUDDY_COLLISION_ARCHIVE). First run the offline replay
+with observed world coordinates. In PowerShell, opt in only for a monitored test:
 
 ```powershell
 $env:WOTLKBUDDY_STATIC_COLLISION = "1"
-$env:WOTLKBUDDY_COLLISION_ARCHIVE = "$HOME\wotlkbuddy-v05\datadb\realm-source\tirisfal-collision-geography.tar.gz"
 ```
 
 Then use the normal questing command. A known wall vetoes a blind approach.

@@ -6,7 +6,7 @@ import pytest
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.realm_terrain import (
-    TerrainTile, grid_coordinates, exposed_slope, default_atlas,
+    TerrainTile, grid_coordinates, exposed_slope,
 )
 
 
@@ -43,8 +43,15 @@ def test_terrain_holes_are_unknown():
     assert tile.height(2.5,.5)==10
 
 
+def fixture_atlas():
+    # One real realm tile (Deathknell, 28/28) kept as a test fixture.
+    from pathlib import Path
+    from wotlkbuddy.navigation.realm_terrain import TerrainAtlas
+    return TerrainAtlas(Path(__file__).resolve().parent/'fixtures/geography')
+
+
 def test_real_realm_tiles_and_coordinates():
-    atlas=default_atlas()
+    atlas=fixture_atlas()
     assert atlas is not None
     assert grid_coordinates(1989.49,1664.32)[:2]==(28,28)
     assert atlas.height(0,1989.49,1664.32)==pytest.approx(76.08,abs=.03)
@@ -53,7 +60,7 @@ def test_real_realm_tiles_and_coordinates():
 
 
 def test_real_realm_ledge_approach_uses_caution():
-    atlas=default_atlas()
+    atlas=fixture_atlas()
     assert exposed_slope(atlas,0,Vec3(2034.43,1800.33,111.07),
                          Vec3(2037.04,1796.15,106.83))
     # Never infer walkability from outdoor terrain when on another floor.
