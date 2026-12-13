@@ -24,14 +24,17 @@ def audit_deferrals(args, state, report, log, *, now=monotonic):
             kind = 'delivery'
         if expires is not None:
             rows.append({'quest_id': qid, 'title': quest.title, 'kind': kind,
-                         'retry_in_seconds': max(0, round(expires-stamp))})
+                         'retry_in_seconds': (None if expires == float('inf')
+                                              else max(0, round(expires-stamp)))})
     active = {r['quest_id'] for r in rows}
     reopened = sorted((before-active) & {q.quest_id for q in state.quests})
     if reopened:
         log(f'Global quest cooldown cleared: {reopened}; eligible for reassessment')
     if rows:
         log('Global deferred journal: '+ '; '.join(
-            f"{r['quest_id']} {r['title']} ({r['kind']}, retry in {r['retry_in_seconds']}s)"
+            f"{r['quest_id']} {r['title']} ({r['kind']}, "
+            + ('waits until he can win it)' if r['retry_in_seconds'] is None
+               else f"retry in {r['retry_in_seconds']}s)")
             for r in rows))
     report['deferred_journal'] = rows
     return rows

@@ -221,7 +221,6 @@ class QuestSession:
         action=recovery_action(state)
         if action is not RecoveryAction.RETRY:
             return self.interrupted(SupervisedInterruption(action.value),cycle)
-        before=dict(self.quest_deferrals) if mode=='objectives' else {}
         try:
             return self.phase(mode)
         except BagSpaceBlocked as exc:
@@ -231,11 +230,10 @@ class QuestSession:
             raise
         except (LiveControlError,TransientFrameUnavailable,WorldPositionError) as exc:
             result=self.interrupted(exc,cycle)
-            if mode=='objectives':
-                from wotlkbuddy.questing.quest_priority import ordinary_objective_deferral
-                if any(key[0]==self.identity.get('guid') and record!=before.get(key)
-                       and ordinary_objective_deferral(record) for key,record in self.quest_deferrals.items()):
-                    return {'active_objective':{'status':'local_retry','reason':str(exc)}}
+            from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable,recoverable_hunt_failure
+            if mode=='objectives' and (isinstance(exc,EncounterRouteUnavailable) or recoverable_hunt_failure(exc)):
+                # A quest problem, not a lost window: work on it again at once.
+                return {'active_objective':{'status':'local_retry','reason':str(exc)}}
             return result
 
     def continue_after_idle(self,cycle):

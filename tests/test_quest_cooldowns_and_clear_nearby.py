@@ -6,7 +6,7 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing import clear_nearby as cn
 from wotlkbuddy.questing.encounter import Enemy
 from wotlkbuddy.questing.quest_batching import receiver_route_is_blocked
-from wotlkbuddy.questing.quest_priority import ELITE_PATROL_COOLDOWN, remember_quest_deferral
+from wotlkbuddy.questing.quest_priority import remember_quest_deferral
 
 
 def _state():
@@ -22,17 +22,12 @@ def test_low_mana_refusal_sets_no_cooldown():
     assert memory == {} and 'no cooldown' in logs[0]
 
 
-def test_elite_patrol_cooldown_is_three_minutes_not_ten(monkeypatch):
-    from wotlkbuddy.questing import quest_priority
+def test_an_elite_in_the_way_never_pauses_the_quest():
     from wotlkbuddy.questing.elite_evacuation import EliteEvacuation
-    monkeypatch.setattr(quest_priority, 'quest_progress', lambda q: 0)
-    monkeypatch.setattr(quest_priority, 'deferral_evidence', lambda s, e: ())
-    import wotlkbuddy.questing.encounter_readiness as er
-    monkeypatch.setattr(er, 'capability_signature', lambda s: ())
-    memory = {}
+    memory, logs = {}, []
     remember_quest_deferral(_state(), 424, memory, EliteEvacuation('elite patrol area evacuated'),
-                            now=lambda: 0.)
-    assert memory[("g", 424)][0] == ELITE_PATROL_COOLDOWN == 45.
+                            log=logs.append, now=lambda: 0.)
+    assert memory == {} and 'working on it again now' in logs[0]
 
 
 def test_a_changed_pull_window_does_not_park_a_completed_quest():

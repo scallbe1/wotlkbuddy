@@ -51,9 +51,9 @@ def test_empty_journal_objectives_do_not_authorize_combat_quest_delivery():
     assert not can_visit_receiver(profile, QuestRecord(999999, 1, False, 'Unknown'))
 
 
-def test_objective_free_delivery_deferral_survives_false_complete_flag():
+def test_blocked_objective_free_delivery_is_not_paused():
     import pytest
-    from wotlkbuddy.questing.quest_batching import deliver_with_deferral, active_delivery_deferrals, choose_ready_turnin
+    from wotlkbuddy.questing.quest_batching import deliver_with_deferral, active_delivery_deferrals
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     profile=native_profile()
     quest=QuestRecord(363,1,False,'Rude Awakening')
@@ -65,15 +65,14 @@ def test_objective_free_delivery_deferral_survives_false_complete_flag():
     with pytest.raises(EncounterRouteUnavailable):
         deliver_with_deferral(args,blocked,profile=profile,quest_id=363,
             capture=lambda:state,driver=FakeDriver(),log=lambda _:None)
-    assert active_delivery_deferrals(args,state)==(363,)
-    assert choose_ready_turnin(args,profile,state,NS(position=START),log=lambda _:None) is None
+    assert active_delivery_deferrals(args,state)==()
+    assert not args._delivery_deferrals
 
 
-def test_delivery_death_triggers_longer_backoff():
+def test_delivery_death_does_not_pause_the_hand_in():
     import pytest
     from wotlkbuddy.questing.quest_batching import deliver_with_deferral, active_delivery_deferrals
     from wotlkbuddy.live.control import LiveControlError
-    from time import monotonic
     profile=native_profile()
     state=replace(snapshot(),quests=(QuestRecord(363,1,False,'Rude Awakening'),))
     dead=replace(state,player=replace(state.player,dead=True))
@@ -84,5 +83,5 @@ def test_delivery_death_triggers_longer_backoff():
     with pytest.raises(LiveControlError):
         deliver_with_deferral(args,failed,profile=profile,quest_id=363,
             capture=lambda:next(frames),driver=FakeDriver(),log=lambda _:None)
-    assert args._delivery_deferrals[(state.player.guid,363)]>monotonic()+590
-    assert active_delivery_deferrals(args,state)==(363,)
+    assert not args._delivery_deferrals
+    assert active_delivery_deferrals(args,state)==()

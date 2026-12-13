@@ -9,7 +9,6 @@ from wotlkbuddy.questing.realm_patrols import ALWAYS_AVOID
 # this character (questing/elite_threats.py). The 50- and 90-yard buffers
 # that used to live here refused routes and evacuated camps well outside an
 # elite's real reach (live 20261213-001917 and -003718).
-PATROL_MEMORY_SECONDS=600.
 # Gold dragons only. Silver portraits ('rare', 'rareelite') are winnable at
 # questing level -- the user's rule, and Ivar the Foul's camp was abandoned as
 # an 'elite patrol' under the old set. Level and health checks below still apply.
@@ -48,9 +47,6 @@ def remember_patrol(driver, guid, position, map_id=None, *, now=monotonic, entry
         memory={}
         driver.elite_patrol_memory=memory
     stamp=now()
-    for key,(_,seen) in list(memory.items()):
-        if stamp-seen>=PATROL_MEMORY_SECONDS:
-            del memory[key]
     previous=memory.get((map_id,guid))
     if previous is not None and previous[0].distance_to(position)>=12:
         old,seen=previous
@@ -62,14 +58,9 @@ def remembered_patrols(driver,map_id=None,*,now=monotonic):
     memory=getattr(driver,'elite_patrol_memory',None)
     if not isinstance(memory,dict):
         return ()
-    stamp=now()
-    for key,(_,seen) in list(memory.items()):
-        if stamp-seen>=PATROL_MEMORY_SECONDS:
-            del memory[key]
-    from wotlkbuddy.questing.elite_threats import live_zones, player_level
-    positions=tuple(pos for (seen_map,_),(pos,_) in memory.items()
-                    if seen_map is None or map_id is None or seen_map==map_id)
-    return live_zones(driver,map_id,player_level(driver),positions)
+    from wotlkbuddy.questing.elite_threats import live_zones, player_level, predicted_positions
+    positions=predicted_positions(driver,map_id,memory,now())
+    return live_zones(map_id,player_level(driver),positions)
 
 
 def patrol_path_clear(path,patrols,*,level=20):

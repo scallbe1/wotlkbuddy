@@ -93,26 +93,47 @@ def static_zones(map_id, level, race):
     return tuple(zones)
 
 
-def live_zones(driver, map_id, level, positions):
-    """Zones for remembered live sightings (positions from remembered_patrols)."""
-    from wotlkbuddy.navigation.patrol_model import entry_from_guid
-    from wotlkbuddy.questing.planned_route import elite_radius
-    out = []
-    memory = getattr(driver, 'elite_patrol_memory', None)
+def predicted_positions(driver, map_id, memory, now):
+    """Where each remembered elite is now.
+
+    A patrol whose loop is in the realm data is placed where its loop has
+    taken it since it was last seen (the sighting fixes its timing; it does
+    not go stale). An elite the data does not know stays at the last place
+    it was seen until it is seen somewhere else.
+    """
+    from wotlkbuddy.navigation.patrol_model import Patrol, entry_from_guid, load_threats
+    from wotlkbuddy.navigation.route_planner import phases
     entries = getattr(driver, 'elite_entries', None)
     entries = entries if isinstance(entries, dict) else {}
-    named = {}
-    if isinstance(memory, dict):
-        for (seen_map, key), (position, _) in memory.items():
-            if seen_map is None or map_id is None or seen_map == map_id:
-                guid = key[0] if isinstance(key, tuple) else key
-                named[position] = entries.get(guid) or entry_from_guid(guid)
-    for p in positions:
-        entry = named.get(p)
-        radius = (elite_radius(entry, map_id, level) if entry is not None
-                  else radius_of(p, level))
-        out.append(Zone(p.x, p.y, p.z, radius, 'elite seen here'))
-    return tuple(out)
+    newest, sightings, trail = {}, [], {}
+    for (seen_map, key), (position, stamp) in memory.items():
+        if not (seen_map is None or map_id is None or seen_map == map_id):
+            continue
+        guid = key[0] if isinstance(key, tuple) else key
+        entry = entries.get(guid) or entry_from_guid(guid)
+        sightings.append((entry, position, stamp))
+        trail.setdefault(guid, []).append(position)
+        if guid not in newest or stamp > newest[guid][2]:
+            newest[guid] = (entry, position, stamp)
+    loops = [t for t in load_threats().get(map_id, ()) if isinstance(t, Patrol)]
+    out = {}
+    for guid, (entry, position, stamp) in newest.items():
+        loop = next((t for t in loops if t.entry == entry and t.clearance(position) <= 8), None)
+        if loop is None:
+            for seen in trail[guid]:   # unknown path: every place it was seen
+                out.setdefault(seen, entry)
+            continue
+        for phase in phases(loop, sightings, now) or ():
+            here = loop.position_at(phase)
+            out.setdefault(Vec3(round(here.x/5)*5, round(here.y/5)*5, here.z), entry)
+    return tuple(out.items())
+
+
+def live_zones(map_id, level, sightings):
+    """Zones round (position, entry) pairs from predicted_positions."""
+    from wotlkbuddy.questing.planned_route import elite_radius
+    return tuple(Zone(p.x, p.y, p.z, elite_radius(entry, map_id, level) if entry is not None
+                      else radius_of(p, level), 'elite seen here') for p, entry in sightings)
 
 
 def gap(point, zones, level=20):

@@ -14,7 +14,8 @@ def test_patrol_memory_remains_after_loss_of_visibility_and_is_map_scoped():
     remember_patrol(driver,'elite',p,0,now=lambda:100)
     assert [(z.x,z.y,z.z) for z in remembered_patrols(driver,0,now=lambda:250)]==[(0,0,0)]
     assert not remembered_patrols(driver,1,now=lambda:250)
-    assert not remembered_patrols(driver,0,now=lambda:701)
+    # No expiry: an elite the realm data does not know stays where it was last seen.
+    assert remembered_patrols(driver,0,now=lambda:701)
 
 
 def test_route_cannot_reenter_exclusion_after_escaping():

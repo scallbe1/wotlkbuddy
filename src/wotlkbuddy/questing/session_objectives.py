@@ -73,40 +73,13 @@ def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,curr
                                 location=None,driver=None,sleep=None,cap=None):
     if not getattr(args,'_session_identity',None) or target is None:
         return False
-    from time import monotonic, sleep as real_sleep
-    from wotlkbuddy.questing.quest_priority import (active_deferrals, ordinary_objective_deferral,
-                                                objective_travel_distance)
+    from wotlkbuddy.questing.quest_priority import active_deferrals
     memory=getattr(args,'_quest_deferrals',None)
     expires=active_deferrals(state,memory).get(target.quest_id)
     if expires is None:
         return False
-    key=(state.player.guid,target.quest_id)
-    record=memory[key]
-    if (profile is not None and current is not None and location is not None and driver is not None
-            and ordinary_objective_deferral(record)
-            and objective_travel_distance(profile,state,current,target)<=250):
-        report['active_objective']={'status':'local_retry','quest_id':target.quest_id}
-        log(f'Quest {target.quest_id}: nearby temporary obstruction; observing for up to 10s, '
-            'then replanning from measured position instead of departing the camp')
-        pause=sleep or real_sleep
-        for _ in range(10):
-            if driver.emergency_stop_requested() or not driver.wow_is_foreground():
-                raise LiveControlError('Escape pressed or WoW lost focus during local objective retry')
-            latest,where=location()
-            if latest.truncated or latest.player.guid!=state.player.guid or where.map_id!=current.map_id:
-                raise LiveControlError('Player identity/map changed during local objective retry')
-            if latest.player.dead or latest.player.in_combat:
-                return True  # supervisor handles combat/death on the next cycle
-            if target.quest_id not in active_deferrals(latest,memory) or monotonic()>=expires:
-                return True
-            pause(1.)
-        # Reopen only this short ordinary cooldown; all live pull, terrain,
-        # hard-capability, elite and geographic-death gates remain in force.
-        if memory.get(key)==record:
-            memory.pop(key,None)
-        return True
     report['active_objective']={'status':'temporarily_deferred','quest_id':target.quest_id}
-    log(f'Quest {target.quest_id}: objective temporarily deferred; seeking other work without starting this blocked objective')
+    log(f'Quest {target.quest_id}: he cannot do this one yet; doing other work until that changes')
     if location is not None and driver is not None and cap is not None:
         from wotlkbuddy.questing.clear_nearby import clear_nearby
         kills=clear_nearby(location=location,cap=cap,driver=driver,log=log)
@@ -119,7 +92,7 @@ def defer_unsupported_collection(args,state,collection,log):
     from wotlkbuddy.questing.quest_priority import remember_quest_deferral
     from wotlkbuddy.live.control import TaskInterrupted
     remember_quest_deferral(state,collection.quest_id,getattr(args,'_quest_deferrals',None),
-                           TaskInterrupted('Verified item source unavailable'),log=log)
+                           TaskInterrupted('Verified item source unavailable'),log=log,unworkable=True)
 
 
 def execute_active_objective(args, *, quest_profile, location, cap, driver,

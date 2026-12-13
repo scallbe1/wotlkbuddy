@@ -101,3 +101,16 @@ def test_evacuation_uses_the_elites_real_range_not_ninety_yards():
     assert [round(r) for _, r in threat_zones(driver, 0)] == [32]
     assert not threatened_at(driver, Vec3(1171, 1884, 21), 0)       # 83 yards: safe
     assert threatened_at(driver, Vec3(1215, 1845, 12), 0)           # 26 yards: inside
+
+
+def test_an_old_sighting_still_tells_where_the_patrol_is_now():
+    from wotlkbuddy.questing.elite_avoidance import remembered_patrols
+    loop = son()
+    seen = loop.position_at(0.0)
+    guid = '0xF130%06X000001' % loop.entry
+    driver = NS(elite_patrol_memory={(0, guid): (seen, 0.0)}, elite_entries={guid: loop.entry},
+                player_level=19)
+    hour = 3600.0
+    zones = remembered_patrols(driver, 0, now=lambda: hour)
+    expected = loop.position_at(hour)
+    assert zones and min(hypot(z.x-expected.x, z.y-expected.y) for z in zones) <= 12

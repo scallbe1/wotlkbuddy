@@ -85,15 +85,14 @@ def _journal_state():
               quests=[NS(quest_id=372, complete=False, objectives=(objective,))])
 
 
-def test_recoverable_hunt_failure_defers_the_objective():
+def test_recoverable_hunt_failure_is_worked_on_again_not_paused():
     memory = {}
     with pytest.raises(LiveControlError) as caught:
         with defer_blocked_quest(_journal_state(), 372, memory,
                                  now=lambda: 100.0):
             raise LiveControlError(PARTIAL)
     assert caught.value.args[0] == PARTIAL
-    deferred_at, level, _progress = memory[('player-aarr', 372)][:3]
-    assert deferred_at == 220.0 and level == 13
+    assert memory == {}
 
 
 def test_unrecoverable_hunt_failure_still_propagates_without_defer():
