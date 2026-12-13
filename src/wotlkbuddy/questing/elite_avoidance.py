@@ -21,7 +21,8 @@ def unwinnable_enemy(player,mob):
     health=getattr(mob,'health',None)
     return (getattr(mob,'entry',getattr(mob,'entry_id',None)) in ALWAYS_AVOID
             or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
-            or isinstance(level,int) and (level<0 or level>player.level+1)
+            # Orange (two levels up) normal creatures are fair fights; red ones are not.
+            or isinstance(level,int) and (level<0 or level>player.level+2)
             or isinstance(health,(int,float)) and health>3*player.max_health)
 
 
@@ -30,7 +31,16 @@ def hard_pack_rejection(plan,player):
 
 
 def patrol_relevant(player,mob,origin):
-    return (unwinnable_enemy(player,mob) and abs(mob.position.z-origin.z)<=8
+    """A gold elite (or always-avoid creature) to keep a route clear of.
+
+    Only those: a level 21 Gray Bear in Hillsbrad (normal, two levels above
+    him) was remembered as an 'elite patrol', and every route past where it
+    had stood was refused until the run gave up (live 20261213-061106). A
+    strong normal creature is the pull check's business, not a wall.
+    """
+    gold=(getattr(mob,'entry',getattr(mob,'entry_id',None)) in ALWAYS_AVOID
+          or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS)
+    return (gold and abs(mob.position.z-origin.z)<=8
             and mob.position.distance_to(origin)<=80)
 
 
