@@ -1,8 +1,7 @@
 """A dangerous patrol terminates hunt work and triggers geographic evacuation."""
 from math import atan2,cos,sin,pi,hypot
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.questing.elite_avoidance import (
-    EVACUATION_CLEARANCE,remembered_patrols,patrol_path_clear)
+from wotlkbuddy.questing.elite_avoidance import remembered_patrols,patrol_path_clear
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable, recoverable_hunt_failure
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
@@ -13,47 +12,20 @@ class EliteEvacuation(EncounterRouteUnavailable):
 
 
 def clearance(point,patrols):
-    return min((hypot(point.x-p.x,point.y-p.y) for p in patrols),default=float('inf'))
+    """Yards outside the nearest elite zone (negative inside), each by its own range."""
+    from wotlkbuddy.questing.elite_threats import gap
+    return gap(point,patrols)
 
 
-# An elite that stands still only bites inside its aggro range (about 20y).
-# Live 20261212-034226: the Son of Arugal standing at his spawn 64y from the
-# recorded safe corridor made the 90y patrol buffer evacuate the camp twice
-# and defer both quests, though he never moved.
-STATIONARY_CLEARANCE=45.
+# Leave an elite's range by this much before calling the evacuation done.
+EVACUATED_MARGIN=10.
 
 
 def threat_zones(driver,map_id):
-    """(position, radius) per remembered elite: 90y once it has moved."""
-    remembered_patrols(driver,map_id)  # prunes stale memory
-    memory=getattr(driver,'elite_patrol_memory',None)
-    if not isinstance(memory,dict):
-        return ()
-    moved={key[0] for (_,key) in memory if isinstance(key,tuple)}
-    plan=getattr(driver,'route_plan',None)
-    from time import monotonic
-    level=getattr(driver,'player_level',None)
-    if isinstance(level,int):
-        # The elite's real range for his level (AzerothCore aggro plus margin), not
-        # a fixed 90 yards: live 20261213-003718 evacuated 100 yards from 83 yards out.
-        from wotlkbuddy.questing.planned_route import elite_radius
-        from wotlkbuddy.navigation.patrol_model import entry_from_guid
-        return tuple((pos,elite_radius(entry_from_guid(key[0] if isinstance(key,tuple) else key),
-                                       map_id,level))
-                     for (seen_map,key),(pos,_) in memory.items()
-                     if seen_map is None or map_id is None or seen_map==map_id)
-    if plan is not None and getattr(plan,'map_id',None)==map_id and getattr(plan,'expires',0)>monotonic():
-        # On a planned route, an elite is a threat inside its real range, not 90 yards.
-        from wotlkbuddy.questing.planned_route import elite_radius
-        from wotlkbuddy.navigation.patrol_model import entry_from_guid
-        return tuple((pos,elite_radius(entry_from_guid(key[0] if isinstance(key,tuple) else key),
-                                       map_id,plan.player_level))
-                     for (seen_map,key),(pos,_) in memory.items()
-                     if seen_map is None or seen_map==map_id)
-    return tuple((pos,EVACUATION_CLEARANCE if isinstance(key,tuple) or key in moved
-                  else STATIONARY_CLEARANCE)
-                 for (seen_map,key),(pos,_) in memory.items()
-                 if seen_map is None or map_id is None or seen_map==map_id)
+    """(position, radius) per remembered live elite: its range for his level."""
+    from wotlkbuddy.questing.elite_threats import player_level, radius_of
+    level=player_level(driver)
+    return tuple((zone,radius_of(zone,level)) for zone in remembered_patrols(driver,map_id))
 
 
 def threatened_at(driver,point,map_id):
@@ -72,7 +44,7 @@ def patrol_scan_gate(driver,player,enemies,unknown,origin,path,log,*,map_id):
     if threatened_at(driver,origin,map_id):
         if not evacuating and getattr(driver,'hunt_evacuation_enabled',False) is True:
             raise EliteEvacuation('Unsafe encounter: elite evacuation required before further hunting')
-        if not patrol_path_clear((origin,*path),hazards,radius=EVACUATION_CLEARANCE):
+        if not patrol_path_clear((origin,*path),hazards):
             raise EliteEvacuation('Unsafe encounter: elite evacuation route closes on patrol')
         return True
     return escaping or evacuating
@@ -107,10 +79,10 @@ def evacuation_path(nav,where,patrols,*,guard,anchors=()):
         except (OSError,ValueError,RuntimeError,TimeoutError):
             continue
         guard()
-        if not patrol_path_clear(path,patrols,radius=EVACUATION_CLEARANCE):
+        if not patrol_path_clear(path,patrols):
             continue
         gap=clearance(path[-1],patrols)
-        if gap>=EVACUATION_CLEARANCE:
+        if gap>=EVACUATED_MARGIN:
             return path
         if gap>=clearance(origin,patrols)+10 and (best is None or gap>best[0]):
             best=gap,path

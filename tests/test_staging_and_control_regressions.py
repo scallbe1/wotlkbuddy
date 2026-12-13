@@ -124,6 +124,6 @@ def test_distant_patrol_does_not_trigger_two_expensive_contour_searches():
          patch('wotlkbuddy.questing.patrol_route_policy.contour_route',return_value=None) as contour:
         assert patrol_aware_bypass(NS(),world,dest,driver,lambda:NS(),lambda _:None,
                                   lambda _:None,max_distance=800) is None
+    # A patrol 420 yards away is outside the trip's reach: no contour search at all.
     relay.assert_called_once()
-    contour.assert_called_once()
-    assert contour.call_args.kwargs['query_limit']==160
+    contour.assert_not_called()

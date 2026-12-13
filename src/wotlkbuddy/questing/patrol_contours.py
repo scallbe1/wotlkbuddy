@@ -4,23 +4,28 @@ from math import hypot, inf
 from itertools import count
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.questing.elite_avoidance import PATROL_CLEARANCE, patrol_path_clear
+from wotlkbuddy.questing.elite_avoidance import patrol_path_clear
 from wotlkbuddy.questing.elite_evacuation import clearance
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 
 STEP=8.
+EXPOSURE_YARDS=20.     # just outside an elite's range still costs extra
 NEIGHBORS=((-1,0),(1,0),(0,-1),(0,1),(-1,-1),(-1,1),(1,-1),(1,1))
 
 
 def exposure(path,static):
-    """Penalize every yard spent near the patrol sweep, not just endpoints."""
+    """Penalize every yard spent near the patrol sweep, not just endpoints.
+
+    `clearance` is yards outside the nearest elite's own range; yards within
+    EXPOSURE_YARDS of that edge cost up to four times as much.
+    """
     cost=0.
     for a,b in zip(path,path[1:]):
         mid=Vec3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2)
         gap=min(clearance(p,static) for p in (a,mid,b))
         length=a.distance_to(b)
-        cost+=length*(1+3*max(0.,(PATROL_CLEARANCE-gap)/PATROL_CLEARANCE)**2)
+        cost+=length*(1+3*max(0.,min(1.,(EXPOSURE_YARDS-gap)/EXPOSURE_YARDS))**2)
     return cost
 
 

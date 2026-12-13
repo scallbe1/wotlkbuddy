@@ -141,20 +141,16 @@ def read_geometry(directory, entries):
 
 
 def bind_realm_patrols(driver, spawn_path, log):
-    from pathlib import Path
-    from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, repository_spawn_path
-    path = Path(spawn_path) if spawn_path else repository_spawn_path()
+    """Announce the realm elite data every patrol check uses (elite_threats).
+
+    The old CreaturePatrols samples with fixed buffers are no longer loaded:
+    each gold elite now comes from navigation/elite_patrols.tsv with its own
+    range for this character.
+    """
     try:
-        geometry, source = read_geometry(path.parent, ALWAYS_AVOID)
-        if not geometry:
-            # Static spawn rows are weaker evidence than a patrol path, but
-            # still provide a conservative exclusion zone before live contact.
-            with CreatureSpawnDatabase(path) as db:
-                geometry = {0:tuple(s.position for entry in ALWAYS_AVOID
-                                    for s in db.find(entry,0,limit=100))}
-            source = path
-        driver.realm_patrol_geometry = geometry
-        log(f'Proactive elite avoidance: {sum(map(len,geometry.values()))} realm '
-            f'patrol/spawn samples from {source.name}; live exclusions also active')
+        from wotlkbuddy.navigation.patrol_model import load_threats
+        count = sum(len(v) for v in load_threats().values())
+        log(f'Elite avoidance: {count} gold elites from realm data (patrol loops and spawns), '
+            'each avoided by its own range for this character; live sightings too')
     except (OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:
-        log(f'WARNING: realm elite patrol geometry unavailable ({exc}); live exclusion only')
+        log(f'WARNING: realm elite data unavailable ({exc}); live sightings only')

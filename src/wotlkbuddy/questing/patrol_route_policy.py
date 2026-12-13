@@ -1,6 +1,6 @@
 """Choose mesh contour routes before declaring a patrol corridor blocked."""
 from wotlkbuddy.questing.elite_avoidance import (
-    PATROL_CLEARANCE, static_patrols, remembered_patrols, route_patrols,
+    static_patrols, remembered_patrols, route_patrols,
     observe_dangerous_patrols, patrol_path_clear)
 from wotlkbuddy.questing.elite_evacuation import clearance, threatened
 from wotlkbuddy.questing.patrol_contours import contour_route
@@ -17,7 +17,8 @@ def patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,*,max_distance):
         planned=plan_patrol_route(nav,world,dest,driver,capture,guard,log,max_distance=max_distance)
         if planned:
             return planned
-    static=static_patrols(driver,map_id)
+    from wotlkbuddy.questing.elite_threats import near_path
+    static=near_path(static_patrols(driver,map_id),(origin,dest),reach=200.)
     live=remembered_patrols(driver,map_id)
     if getattr(driver,'hunt_travel_kind',None)=='elite_evacuation':
         static=()
@@ -37,15 +38,16 @@ def patrol_aware_bypass(nav,world,dest,driver,capture,guard,log,*,max_distance):
     if static:
         log(f'Patrol contour planning: static clearance start {clearance(origin,static):.1f}y, '
             f'destination {clearance(dest,static):.1f}y; {len(live)} live threat positions')
-    patrol_local=bool(static and clearance(origin,static)<=origin.distance_to(dest)+80+PATROL_CLEARANCE)
-    if patrol_local and clearance(dest,static)>=PATROL_CLEARANCE:
+    # clearance() is yards outside each elite's own range (elite_threats).
+    patrol_local=bool(static and clearance(origin,static)<=origin.distance_to(dest)+80)
+    if patrol_local and clearance(dest,static)>=0:
         path=contour_route(nav,map_id,origin,dest,static,live,guard=check,log=log,
                            max_distance=max_distance)
         if path and patrol_path_clear(path,hazards):
             return path
     # A destination inside the static sweep cannot satisfy even a perfect
     # strict route. Do not keep retrying dozens of impossible radial paths.
-    if not static or clearance(dest,static)>=PATROL_CLEARANCE:
+    if not static or clearance(dest,static)>=0:
         path=detour_around_encounters(nav,map_id,origin,dest,(),
                 patrol_hazards=hazards,guard=check,log=log,max_distance=max_distance)
         if path:

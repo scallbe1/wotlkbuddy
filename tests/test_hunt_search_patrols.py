@@ -12,7 +12,8 @@ def site(x, y):
 
 
 def test_sites_inside_the_patrol_are_dropped():
-    inside, near, far = site(1191.7, 1875.2), site(1221.1, 1887.7), site(1300.4, 1957.1)
+    # Each elite by its own range (bare points: an unknown elite, 28 yards at 20).
+    inside, near, far = site(1205.0, 1868.0), site(1221.1, 1887.7), site(1300.4, 1957.1)
     logs = []
     assert outside_patrols([inside, near, far], LOOP, logs.append) == [far]
     assert '2 of 3 sites' in logs[0]
