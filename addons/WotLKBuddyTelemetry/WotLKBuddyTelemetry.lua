@@ -67,6 +67,20 @@ end
 -- WotLK 3.3.5 completion history is a server response. Query it rather than
 -- assuming an absent journal entry means a completed quest.
 local completionCache = nil
+-- An instant reward never enters the journal. Give fresh server completions
+-- priority in the bounded history block even for high quest IDs.
+local newCompletions = {}
+local function updateCompletionCache(flags)
+    if completionCache then
+        for id, done in pairs(flags) do
+            if type(id) == 'number' and id > 0 and (done == true or done == 1)
+                    and completionCache[id] ~= true and completionCache[id] ~= 1 then
+                newCompletions[id] = GetTime() + 60
+            end
+        end
+    end
+    completionCache = flags
+end
 local recentlyObservedQuestIds = {}
 local lastCompletionQuery = -10
 local completionRefreshUntil = 0
@@ -88,8 +102,8 @@ questHistoryFrame:SetScript('OnEvent', function(_, event)
             local ok, flags = pcall(GetQuestsCompleted, supplied)
             if not ok then ok, flags = pcall(GetQuestsCompleted) end
             if ok then
-                if type(flags) == 'table' then completionCache = flags
-                elseif next(supplied) then completionCache = supplied end
+                if type(flags) == 'table' then updateCompletionCache(flags)
+                elseif next(supplied) then updateCompletionCache(supplied) end
             end
         end
     else
@@ -1766,8 +1780,17 @@ local function tickData()
     for id in pairs(recentlyObservedQuestIds) do table.insert(recentIds,id) end
     table.sort(recentIds)
     local count = 0
+    for id, expires in pairs(newCompletions) do
+        if expires < GetTime() then
+            newCompletions[id] = nil
+        elseif completionStates[id] == 1 and count < 100 then
+            appendLine('C\t' .. tostring(id) .. '\t1')
+            emitted[id] = true
+            count = count + 1
+        end
+    end
     for _, id in ipairs(recentIds) do
-        if completionStates[id] ~= nil and count < 100 then
+        if not emitted[id] and completionStates[id] ~= nil and count < 100 then
             appendLine(table.concat({'C', tostring(id), tostring(completionStates[id])}, '\t'))
             emitted[id] = true
             count = count + 1

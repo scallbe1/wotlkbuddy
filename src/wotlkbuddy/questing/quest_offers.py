@@ -17,10 +17,10 @@ from wotlkbuddy.questing.profile import QuestingProfile, condition_value
 from wotlkbuddy.questing.quest_metadata import character_tokens
 
 
-def matching_direct_offer(profile, state, npc_id, npc_name, confirmed_completed=()):
+def matching_direct_offer(profile, state, npc_id, npc_name, confirmed_completed=(), *, panel='detail'):
     """Resolve repeated titles using explicit ID or verified profile chain order."""
     d=state.dialog
-    if profile is None or d is None or d.kind!='detail' or not d.title:
+    if profile is None or d is None or d.kind!=panel or not d.title:
         return None
     guid_entry = creature_entry_from_guid(state.player.target_guid)
     active={q.quest_id for q in state.quests}
@@ -122,6 +122,84 @@ def note_no_offer(driver,log,message):
     log(message)
 
 
+def selected_panel(verified, option, source, fresh, now):
+    # The 3.3.5 UI and our read-only addon update asynchronously. The
+    # first fresh telemetry frame after /click can still show the previous
+    # gossip menu or a transitional 'none' panel. Do not treat that as a
+    # failed quest identity, and NEVER accept it as a quest detail either.
+    # Wait a bounded time for a matching detail, fail immediately on any
+    # different explicit quest title, then require a second matching frame.
+    deadline = now() + 7
+    last = verified
+    detail = None
+    observed = 'no fresh frame'
+    while now() < deadline:
+        frame = fresh(last, timeout=min(2, max(.4, deadline - now())))
+        last = frame
+        ui = frame.dialog
+        observed = ('missing dialogue' if ui is None else
+                    f'{ui.kind} id={ui.quest_id} title={ui.title!r}')
+        if ui is None:
+            continue
+        if ui.kind in ('detail', 'reward'):
+            if ui.title not in ('', option.title) or (ui.kind == 'reward' and not ui.title):
+                raise LiveControlError(
+                    f'Wrong quest detail after selecting {option.title!r}: '
+                    f'{observed}; no quest accepted')
+            detail = frame
+            break
+        if ui.kind not in (source, 'none'):
+            raise LiveControlError(
+                f'Unexpected quest window after selecting {option.title!r}: '
+                f'{observed}; no quest accepted')
+    if detail is None:
+        raise LiveControlError(
+            f'Timed out waiting for detail for {option.title!r}; '
+            f'last observed {observed}; no quest accepted')
+    return detail
+
+
+def claim_instant_reward(state, target, *, profile, npc_id, npc_name, allowed,
+                         completed, driver, fresh, now, log):
+    """Some available quests go straight to reward without entering the journal."""
+    def match(frame):
+        ui = frame.dialog
+        if (not target or frame.player.target_guid != target or not ui or
+                ui.kind != 'reward' or not ui.title or ui.required_money != 0 or
+                ui.reward_choices is None or any(q.title == ui.title for q in frame.quests)):
+            return None
+        step = matching_direct_offer(profile, frame, npc_id, npc_name, completed, panel='reward')
+        if (step is None or step.giver_type == 'object' or
+                (allowed is not None and step.quest_id not in allowed)):
+            return None
+        return step
+
+    step = match(state)
+    if step is None:
+        raise LiveControlError(f'{npc_name}: unverified instant reward {state.dialog.title!r}; no submission')
+    again = fresh(state)
+    if match(again) != step or again.dialog != state.dialog or again.reward_choices != state.reward_choices:
+        raise LiveControlError('Instant quest reward changed before submission')
+    choice = 0
+    if again.dialog.reward_choices:
+        from wotlkbuddy.questing.turnin import select_mage_reward, select_vendor_reward
+        options, count = again.reward_choices, again.dialog.reward_choices
+        selected = select_mage_reward(options,count) or select_vendor_reward(options,count)
+        if selected is None:
+            raise LiveControlError('Instant quest reward choices could not be verified')
+        choice = selected.index
+    log(f'{npc_name}: {step.name!r} ({step.quest_id}) opened directly at reward; claiming option {choice}')
+    driver.chat(f'/run GetQuestReward({choice})')
+    deadline = now()+10
+    last = again
+    while now() < deadline:
+        last = fresh(last)
+        if dict(last.quest_completions).get(step.quest_id) is True:
+            log(f'Completed {step.name!r} ({step.quest_id}); server history confirmed')
+            return step.quest_id
+    raise LiveControlError(f'Instant quest {step.quest_id} reward submitted once; completion unverified')
+
+
 def accept_npc_offers(
     *, npc_name: str, npc_id: int, capture: Callable[[], ClientTelemetry],
     driver, max_quests: int = 4, profile: QuestingProfile | None = None,
@@ -153,6 +231,13 @@ def accept_npc_offers(
                 return s
         raise LiveControlError('Quest telemetry stalled')
 
+    def claim(frame, target):
+        if object_giver:
+            raise LiveControlError('NPC reward requires a verified creature giver')
+        return claim_instant_reward(frame, target, profile=profile, npc_id=npc_id,
+            npc_name=npc_name, allowed=allowed_quest_ids, completed=confirmed_completed,
+            driver=driver, fresh=fresh, now=now, log=log)
+
     guard(first)
     state = first
 
@@ -173,6 +258,11 @@ def accept_npc_offers(
         baseline_journal = {q.quest_id: q.title for q in state.quests}
         if state.dialog is None:
             raise LiveControlError('Quest menu telemetry missing')
+        if (accept_existing_detail and not accepted and not object_giver and state.dialog.kind == 'reward'
+                and matching_direct_offer(profile,state,npc_id,npc_name,confirmed_completed,panel='reward')):
+            accepted.append(claim(state, state.player.target_guid))
+            state = dismiss()
+            break
         if state.dialog.kind not in ('gossip', 'greeting') and not verified_existing:
             # An incomplete active quest can open a 'progress' screen after
             # accepting another quest. Closing it is not a turn-in action.
@@ -180,6 +270,7 @@ def accept_npc_offers(
                 state = dismiss()
             guard(state)
             baseline_journal = {q.quest_id: q.title for q in state.quests}
+            previous_target = state.player.target_guid
             driver.interact()
             opened_by_us = True
             deadline = now() + 7
@@ -197,6 +288,10 @@ def accept_npc_offers(
                     break
                 raise LiveControlError(
                     f'{npc_name}: interaction opened no verifiable quest dialogue')
+        if opened_by_us and state.dialog.kind == 'reward' and not object_giver:
+            accepted.append(claim(state, previous_target))
+            state = dismiss()
+            break
         if state.dialog.kind == 'detail' and (opened_by_us or verified_existing):
             # NPCs with one offer sometimes open QuestFrameDetailPanel directly,
             # without a GossipFrame/available quest list. Only our fresh
@@ -296,39 +391,11 @@ def accept_npc_offers(
         command = offer_selection_command(option,source)
         log(f'{npc_name}: selecting observed quest {option.title!r}: {command}')
         driver.chat(command)
-        # The 3.3.5 UI and our read-only addon update asynchronously. The
-        # first fresh telemetry frame after /click can still show the previous
-        # gossip menu or a transitional 'none' panel. Do not treat that as a
-        # failed quest identity, and NEVER accept it as a quest detail either.
-        # Wait a bounded time for a matching detail, fail immediately on any
-        # different explicit quest title, then require a second matching frame.
-        deadline = now() + 7
-        last = verified
-        detail = None
-        observed = 'no fresh frame'
-        while now() < deadline:
-            frame = fresh(last, timeout=min(2, max(.4, deadline - now())))
-            last = frame
-            ui = frame.dialog
-            observed = ('missing dialogue' if ui is None else
-                        f'{ui.kind} id={ui.quest_id} title={ui.title!r}')
-            if ui is None:
-                continue
-            if ui.kind == 'detail':
-                if ui.title not in ('', option.title):
-                    raise LiveControlError(
-                        f'Wrong quest detail after selecting {option.title!r}: '
-                        f'{observed}; no quest accepted')
-                detail = frame
-                break
-            if ui.kind not in (source, 'none'):
-                raise LiveControlError(
-                    f'Unexpected quest window after selecting {option.title!r}: '
-                    f'{observed}; no quest accepted')
-        if detail is None:
-            raise LiveControlError(
-                f'Timed out waiting for detail for {option.title!r}; '
-                f'last observed {observed}; no quest accepted')
+        detail = selected_panel(verified, option, source, fresh, now)
+        if detail.dialog.kind == 'reward':
+            accepted.append(claim(detail, verified.player.target_guid))
+            state = dismiss()
+            break
         # Require a second independent, consistent detail frame immediately
         # after the first observed detail. A blank title is only authorized by
         # our fresh unique menu selection in this same invocation.
@@ -342,7 +409,7 @@ def accept_npc_offers(
                      f'title={again.dialog.title!r}')
             raise LiveControlError(
                 f'Selected quest detail changed before acceptance: '
-                f'{observed} -> {after}; no quest accepted')
+                f'{detail.dialog!r} -> {after}; no quest accepted')
         if allowed_quest_ids is not None:
             matched=matching_direct_offer(profile,again,npc_id,npc_name,confirmed_completed)
             if matched is None or matched.quest_id not in allowed_quest_ids:
