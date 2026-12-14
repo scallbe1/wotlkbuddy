@@ -241,6 +241,27 @@ def isolated_read_points(nav, map_id, spawns, reach=100.):
     return found
 
 
+def choose_spot(plan, where, reading, tried_spots, *, log, sleep):
+    """The next spawn spot to try: readable-alone ones first, untried first."""
+    rule = plan.rule
+    local = nearby_spawns(plan, where.position)
+    # Only spots that can be read alone, when there are any: reading
+    # beside the others brings them all.
+    local = [p for p in local if p in reading] or local
+    choices = [p for p in local if p not in tried_spots]
+    if not choices:
+        log(f'Capture quest: no {rule.target_name} at any spot here yet; '
+            'waiting for them to come back')
+        tried_spots.clear()
+        choices = list(local)
+        sleep(RESPAWN_WAIT)
+    spot = min(choices, key=lambda p: (p not in reading, p.distance_to(where.position)))
+    if spot in reading:
+        log(f'Capture quest: reading from ({reading[spot].x:.0f}, {reading[spot].y:.0f}), '
+            f'where only the spawn spot at ({spot.x:.0f}, {spot.y:.0f}) is in sight')
+    return spot
+
+
 def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have, use_item,
                 click_object, look=None, flee=None, rest=None, aoe=None, read_points=None,
                 sleep=real_sleep, now=monotonic):
@@ -265,21 +286,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             raise CaptureFailed(f'Died capturing a {rule.target_name}')
         where = position(state)
         if spot is None:
-            local = nearby_spawns(plan, where.position)
-            # Only spots that can be read alone, when there are any: reading
-            # beside the others brings them all.
-            local = [p for p in local if p in reading] or local
-            choices = [p for p in local if p not in tried_spots]
-            if not choices:
-                log(f'Capture quest: no {rule.target_name} at any spot here yet; '
-                    'waiting for them to come back')
-                tried_spots.clear()
-                choices = list(local)
-                sleep(RESPAWN_WAIT)
-            spot = min(choices, key=lambda p: (p not in reading, p.distance_to(where.position)))
-            if spot in reading:
-                log(f'Capture quest: reading from ({reading[spot].x:.0f}, {reading[spot].y:.0f}), '
-                    f'where only the spawn spot at ({spot.x:.0f}, {spot.y:.0f}) is in sight')
+            spot = choose_spot(plan, where, reading, tried_spots, log=log, sleep=sleep)
         found = [m for m in census(state, where) if m.entry == rule.target
                  and m.health is not None and m.health > 0
                  and (m.position.distance_to(spot) <= FIND_YARDS
