@@ -7,6 +7,14 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from time import monotonic
 
+# Route diagnostics measure quiet time without calling the HUD from a worker.
+_last_console_line = 0.0
+
+
+def last_console_line():
+    return _last_console_line
+
+
 _elapsed_start = ContextVar('elapsed_console_start', default=None)
 
 
@@ -136,6 +144,8 @@ def stop_run_log():
 
 def log_console(line: str, *, stream=None) -> None:
     """Color terminal diagnostics only; preserve redirected text and JSON."""
+    global _last_console_line
+    _last_console_line = monotonic()
     stream=sys.stderr if stream is None else stream
     color=category_color(line)
     enabled=bool(color and 'NO_COLOR' not in os.environ and stream.isatty())

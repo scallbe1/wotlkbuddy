@@ -78,6 +78,19 @@ def plan_clear(driver, map_id, points, player_level, *, now=monotonic):
                live_threats(driver, map_id, player_level, now=now) for p in points)
 
 
+def supervised_search_log(capture, guard, log):
+    """Use long-search progress points to service Escape, focus and combat."""
+    def report(message):
+        log(message)
+        if message.startswith('Long route:'):
+            state = capture()
+            guard(state)
+            if state.player.in_combat:
+                from wotlkbuddy.questing.hunt_routes import RouteCombatInterrupted
+                raise RouteCombatInterrupted('Combat began while searching for a safe route')
+    return report
+
+
 def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, now=monotonic, wait=sleep):
     """A planned route around gold elites, after any planned wait; or None."""
     from wotlkbuddy.navigation.route_planner import plan_route
@@ -92,7 +105,8 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, now=mono
     race = getattr(getattr(state, 'resources', None), 'race_token', '') or ''
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
                       sightings=sightings(driver, world.map_id), now=now(),
-                      corridors=recorded_corridors(world.map_id), log=log, race=race)
+                      corridors=recorded_corridors(world.map_id), race=race,
+                      log=supervised_search_log(capture, guard, log))
     if plan is None:
         return None
     waited = 0.0
@@ -134,7 +148,8 @@ def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=mono
         return None   # nothing to fight on the direct route: nothing to save
     direct = length(legs)/RUN_YARDS+fights
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
-                      sightings=sightings(driver, world.map_id), now=now(), crowd=crowd, race=race)
+                      sightings=sightings(driver, world.map_id), now=now(), crowd=crowd, race=race,
+                      log=supervised_search_log(capture, guard, log))
     if plan is None or plan.lookout or plan.via == 'direct' or plan.wait > 0 or plan.seconds >= direct:
         return None
     log(f'Route planner: {plan.explain()} instead of the direct route '
