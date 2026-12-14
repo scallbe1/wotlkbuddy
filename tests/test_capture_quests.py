@@ -227,3 +227,17 @@ def test_the_opening_hit_falls_back_to_tab_and_reports_whether_it_landed():
     nothing = NS(combat_target=None, action_spells=())
     _, hit = instant_hit(nothing, None, entry=6492, cap=lambda: nothing, driver=driver, log=lambda _: None)
     assert not hit
+
+
+def test_a_read_point_sees_only_its_own_spawn_spot():
+    from wotlkbuddy.questing.capture_quests import isolated_read_points
+    a, b = Vec3(0, 0, 0), Vec3(10, 0, 0)
+
+    def find_path(m, s, e):
+        # A wall at y=5..20 east of x=5: from up there only spot a is in sight.
+        if s.y > 5 and e.x > 5:
+            return [s, Vec3(0, 3, 0), e]
+        return [s, e]
+    nav = NS(nearest_point=lambda m, p: p, find_path=find_path)
+    found = isolated_read_points(nav, 0, (a, b))
+    assert found[a].y > 5 and b not in found

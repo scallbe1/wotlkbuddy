@@ -191,8 +191,80 @@ def nearby_spawns(plan, where):
     return [p for p in plan.spawns if p.distance_to(nearest) <= reach]
 
 
+RESPAWN_WAIT = 20.          # seconds between rounds of reads once every spot came up empty
+READ_RADII = (12., 16., 20., 24., 28., 32., 40., 48., 56.)
+READ_DIRECTIONS = 16
+
+
+def straight_view(nav, map_id, a, b):
+    """A straight, unobstructed navmesh line from a to b: the reading stands in for sight."""
+    try:
+        path = nav.find_path(map_id, a, b)
+    except (OSError, RuntimeError, ValueError, TimeoutError, LiveControlError):
+        return False
+    if not path or path[-1].distance_to(b) > 2:
+        return False
+    length = sum(x.distance_to(y) for x, y in zip(path, path[1:]))
+    return length <= a.distance_to(b) * 1.03 + .5
+
+
+def isolated_read_points(nav, map_id, spawns, reach=100.):
+    """For each spawn spot, a nearby point from which it is the only spot in sight.
+
+    One read of the Cantation reveals every Rift Spawn within 100 yards in
+    sight, and they all attack; four came at once (live 20261214-042432).
+    Players read it from the edge or back down the shop's hallway so one
+    shows. Sight is judged by the navmesh: a straight walkable line.
+    """
+    from math import cos, pi, sin
+    found = {}
+    for spot in spawns:
+        for radius in READ_RADII:
+            for i in range(READ_DIRECTIONS):
+                angle = 2 * pi * i / READ_DIRECTIONS
+                try:
+                    point = nav.nearest_point(map_id, Vec3(spot.x + radius * cos(angle),
+                                                           spot.y + radius * sin(angle), spot.z + 2))
+                except (OSError, RuntimeError, ValueError, TimeoutError, LiveControlError):
+                    point = None
+                if point is None or abs(point.z - spot.z) > 6:
+                    continue
+                if not straight_view(nav, map_id, point, spot):
+                    continue
+                if any(other != spot and point.distance_to(other) <= reach
+                       and straight_view(nav, map_id, point, other) for other in spawns):
+                    continue
+                found[spot] = point
+                break
+            if spot in found:
+                break
+    return found
+
+
+def choose_spot(plan, where, reading, tried_spots, *, log, sleep):
+    """The next spawn spot to try: readable-alone ones first, untried first."""
+    rule = plan.rule
+    local = nearby_spawns(plan, where.position)
+    # Only spots that can be read alone, when there are any: reading
+    # beside the others brings them all.
+    local = [p for p in local if p in reading] or local
+    choices = [p for p in local if p not in tried_spots]
+    if not choices:
+        log(f'Capture quest: no {rule.target_name} at any spot here yet; '
+            'waiting for them to come back')
+        tried_spots.clear()
+        choices = list(local)
+        sleep(RESPAWN_WAIT)
+    spot = min(choices, key=lambda p: (p not in reading, p.distance_to(where.position)))
+    if spot in reading:
+        log(f'Capture quest: reading from ({reading[spot].x:.0f}, {reading[spot].y:.0f}), '
+            f'where only the spawn spot at ({spot.x:.0f}, {spot.y:.0f}) is in sight')
+    return spot
+
+
 def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have, use_item,
-                click_object, look=None, flee=None, rest=None, aoe=None, sleep=real_sleep, now=monotonic):
+                click_object, look=None, flee=None, rest=None, aoe=None, read_points=None,
+                sleep=real_sleep, now=monotonic):
     """Capture creatures until the quest has enough of the item."""
     rule = plan.rule
     log(f'Capture quest {plan.title!r}: {plan.item_name} x{plan.required} — '
@@ -201,6 +273,9 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
           f'click the {rule.capture_object_name}, loot the {rule.result_object_name}')
     reveals, last_reveal, spot, unseen, dragging = 0, -1e9, None, 0, False
     tried_spots = set()
+    # Where to read the reveal item so it reaches one spawn spot only (see
+    # isolated_read_points); a spot without one is read beside, as before.
+    reading = read_points(plan.spawns) if (read_points and rule.reveal_item) else {}
     while True:
         count = have(rule.item)
         if count >= plan.required:
@@ -211,14 +286,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             raise CaptureFailed(f'Died capturing a {rule.target_name}')
         where = position(state)
         if spot is None:
-            local = nearby_spawns(plan, where.position)
-            choices = [p for p in local if p not in tried_spots]
-            if not choices:
-                log(f'Capture quest: no {rule.target_name} at any spot here yet; '
-                    'waiting for them to come back')
-                tried_spots.clear()
-                choices = list(local)
-            spot = min(choices, key=lambda p: p.distance_to(where.position))
+            spot = choose_spot(plan, where, reading, tried_spots, log=log, sleep=sleep)
         found = [m for m in census(state, where) if m.entry == rule.target
                  and m.health is not None and m.health > 0
                  and (m.position.distance_to(spot) <= FIND_YARDS
@@ -280,8 +348,9 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
                     spot, unseen = None, 0
             continue
         unseen = 0
-        if where.position.distance_to(spot) > 8:
-            walk(state, where, spot)
+        goal, near = (reading[spot], 3.) if spot in reading else (spot, 8.)
+        if where.position.distance_to(goal) > near:
+            walk(state, where, goal)
             continue
         if not rule.reveal_item:
             sleep(1.)

@@ -169,6 +169,26 @@ def instant_hit(state, target, *, entry, cap, driver, log):
 AREA_SPELLS = ('Arcane Explosion',)
 
 
+_READ_POINTS = {}
+
+
+def reading_planner(*, nav, cap, live, log):
+    def plan(spawns):
+        """isolated_read_points for these spawns on this map, worked out once per session."""
+        from wotlkbuddy.questing.capture_quests import isolated_read_points
+        where = live['position'](cap())
+        map_id = where.map_id
+        # Only this town's spots: the realm also has Rift Spawns in Stormwind.
+        spawns = tuple(p for p in spawns if p.distance_to(where.position) <= 150)
+        key = (map_id, spawns)
+        if key not in _READ_POINTS:
+            _READ_POINTS[key] = isolated_read_points(nav, map_id, spawns)
+            log(f'Capture quest: {len(_READ_POINTS[key])} of {len(spawns)} spawn spots can be read alone '
+                'from a point where no other spot is in sight')
+        return _READ_POINTS[key]
+    return plan
+
+
 def area_spell(*, driver, log):
     def aoe(state):
         """Cast a ready area spell around him (no target needed); True when cast."""
@@ -404,7 +424,8 @@ def live_primitives(*, cap, driver, nav, pid, log):
                 click_object=click_object, look=looker(cap=cap, driver=driver, live=live, log=log),
                 flee=fleer(cap=cap, driver=driver, nav=nav, live=live, log=log),
                 rest=rester(cap=cap, driver=driver, log=log),
-                aoe=area_spell(driver=driver, log=log))
+                aoe=area_spell(driver=driver, log=log),
+                read_points=reading_planner(nav=nav, cap=cap, live=live, log=log))
 
 
 def maybe_run_capture(args, *, state, current, cap, driver, nav, db, pid, report, log):
