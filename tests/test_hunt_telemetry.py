@@ -1,4 +1,5 @@
 """Independent regression tests for the hunt telemetry boundary."""
+import itertools
 from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
@@ -6,6 +7,7 @@ import pytest
 
 from wotlkbuddy.questing.hunt_telemetry import HuntTelemetry
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.frame_stall import FrameStall, TelemetryStalled
 
 
 def snapshot(sequence=1, **player_changes):
@@ -16,12 +18,26 @@ def snapshot(sequence=1, **player_changes):
               quests=(NS(quest_id=364),))
 
 
-def monitor(*, frames=(), elapsed=0):
+class Clock:
+    """A clock the fake sleep advances, so patience is measured, not slept."""
+
+    def __init__(self):
+        self.t = 0.
+
+    def now(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+def monitor(*, frames=(), elapsed=0, sleep=None, now=None, tracker=None):
     driver = Mock()
     driver.emergency_stop_requested.return_value = False
     driver.wow_is_foreground.return_value = True
     return HuntTelemetry(Mock(side_effect=frames), driver, 'character', 364,
-                         0, 60, lambda: elapsed, Mock(), Mock())
+                         0, 60, now or (lambda: elapsed), sleep or Mock(), Mock(),
+                         tracker=tracker)
 
 
 @pytest.mark.parametrize('changes', [{'dead': True}, {'guid': 'other'}])
@@ -50,10 +66,17 @@ def test_fresh_waits_for_new_sequence():
 
 
 def test_fresh_rejects_stalled_stream():
-    telemetry = monitor(frames=[snapshot()] * 10)
-    with pytest.raises(LiveControlError, match='stalled'):
-        telemetry.fresh(snapshot())
-    assert telemetry.capture.call_count == 10
+    # Used to give up after exactly 10 polls, about 0.95 seconds of patience --
+    # short enough that a half-second stutter cost a whole quest cycle and a
+    # route restart. Patience now belongs to the shared frame clock, so this
+    # asserts the fault and how long the picture was frozen instead of a poll
+    # count, on a clock the fake sleep advances.
+    clock = Clock()
+    telemetry = monitor(frames=itertools.repeat(snapshot()), sleep=clock.sleep,
+                        tracker=FrameStall(now=clock.now, log=Mock()))
+    with pytest.raises(TelemetryStalled, match='stalled') as fault:
+        telemetry.fresh(snapshot(), 0.)
+    assert 'frame unchanged for 3.0s' in str(fault.value)
 
 
 def test_fresh_rejects_changed_character_even_on_new_sequence():

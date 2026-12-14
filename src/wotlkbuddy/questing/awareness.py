@@ -13,13 +13,14 @@ from wotlkbuddy.live.world_position import passive_creature, observed_race_token
 
 class ObjectAwareness:
     def __init__(self, *, read, capture, driver, log=lambda _:None,
-                 sleep=real_sleep, now=monotonic):
+                 sleep=real_sleep, now=monotonic, tracker=None):
         self.read=read
         self.capture=capture
         self.driver=driver
         self.log=log
         self.sleep=sleep
         self.now=now
+        self.tracker=tracker
         self.names={}
         self.classified={}
         self.templates={}
@@ -40,14 +41,13 @@ class ObjectAwareness:
             raise LiveControlError('Creature awareness interrupted by player identity or input focus')
 
     def _fresh(self,state):
+        from wotlkbuddy.live.frame_stall import await_frame, tracker
         owner=state.player.guid
-        for _ in range(12):
-            self.sleep(.10)
-            newer=self.capture()
-            self._guard(newer,owner)
-            if newer.sequence!=state.sequence:
-                return newer
-        raise LiveControlError('Creature awareness telemetry stalled')
+        return await_frame(capture=self.capture, sequence=state.sequence,
+                           guard=lambda frame:self._guard(frame,owner),
+                           tracker=self.tracker or tracker(),
+                           message='Creature awareness telemetry stalled',
+                           sleep=self.sleep, first_wait=.10)
 
     def _observe(self,state,rows):
         from wotlkbuddy.questing.encounter import Enemy
