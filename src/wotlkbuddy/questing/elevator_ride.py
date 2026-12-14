@@ -162,8 +162,15 @@ def ride_crossing(io, crossing, *, seconds, log):
     raise ElevatorFailed(f'Elevator {elevator.entry} not ridden after {RIDE_TRIES} tries')
 
 
-def ride_elevator(*, crossing, keyboard, pid, owner, seconds, log):
-    """Open client memory and the telemetry monitor, then ride."""
+def safe_rider(snap, ghost):
+    """A living character out of combat, or (for a corpse run) a released ghost."""
+    if ghost:
+        return bool(snap.player.dead and snap.death_state and snap.death_state.ghost)
+    return not snap.player.dead and snap.player.health > 0 and not snap.player.in_combat
+
+
+def ride_elevator(*, crossing, keyboard, pid, owner, seconds, log, ghost=False):
+    """Open client memory and the telemetry monitor, then ride (alive, or as a ghost)."""
     import mss
     from wotlkbuddy.game.win32 import ProcessMemory
     from wotlkbuddy.live.capture import decode_bgra_frame
@@ -179,8 +186,7 @@ def ride_elevator(*, crossing, keyboard, pid, owner, seconds, log):
             frame = screen.grab(region)
             snap = decode_bgra_frame(frame.raw, frame.width, frame.height)
             if (keyboard.emergency_stop_requested() or not keyboard.wow_is_foreground()
-                    or snap.truncated or snap.player.guid != owner or snap.player.dead
-                    or snap.player.health <= 0 or snap.player.in_combat):
+                    or snap.truncated or snap.player.guid != owner or not safe_rider(snap, ghost)):
                 raise LiveControlError('Unsafe character state during elevator ride')
 
         def position():

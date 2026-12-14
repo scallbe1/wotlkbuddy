@@ -151,4 +151,4 @@ def resolve_session_ghost(args,db,state,position,*,known_corpse=None,pid=None,**
     from wotlkbuddy.live.faction_catalog import character_team
     team=character_team(state)
     return resolve_with_ghost_staging(state,position,recovery_memory=memory,
-        anchors=lambda where:realm_waypoints(db,where,team),known_corpse=memory.known_corpse,**kwargs)
+        anchors=lambda where:realm_waypoints(db,where,team),known_corpse=memory.known_corpse,pid=pid,**kwargs)
