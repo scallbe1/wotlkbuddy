@@ -140,8 +140,44 @@ def corpse_direct_transit(nav,where,marker,known_corpse,*,supervise,visited):
     return None
 
 
+def ghost_elevator(nav,where,body,*,pid,owner,driver,travel,checked,log,ride=None):
+    """Ride the elevator the corpse route needs, as CopilotBuddy does alive.
+
+    Live 20261214-024823: the corpse was below the Undercity's elevators and
+    every ghost route stopped at the shaft; staging wandered the upper ring for
+    five minutes until the player rode it by hand. True once ridden.
+    """
+    from wotlkbuddy.questing.elevator_ride import WAIT_MARGIN, elevator_source, ride_elevator
+    map_id=where.map_id
+    try:
+        raw=nav.find_path(map_id,where.position,body)
+    except (OSError,RuntimeError,ValueError,TimeoutError):
+        return False
+    crossing=elevator_source(raw,where.position,body,map_id,log=log)
+    if crossing is None or not pid:
+        return False
+    elevator=crossing.elevator
+    wait_at=elevator.landing(crossing.approach,crossing.approach.z,WAIT_MARGIN)
+    log(f'Ghost: the corpse route rides elevator {elevator.entry}; walking to its stop')
+    if where.position.distance_to(wait_at)>1.5:
+        path=validate_nav_path(nav.find_path(map_id,where.position,wait_at),where.position,wait_at,max_step=18.)
+        result=travel(path,sample=checked,keyboard=driver.keyboard,
+            stop_requested=driver.emergency_stop_requested,expected_quest_id=None,
+            expected_map_id=map_id,max_seconds=120,ghost_only=True,
+            can_traverse=lambda a,b:nav.segment_clear(map_id,a,b),progress=log)
+        if result.stopped_reason!='complete':
+            log(f'Ghost: walk to the elevator stopped ({result.stopped_reason})')
+            return False
+    seconds=elevator.period_ms/1000*4+20
+    (ride or ride_elevator)(crossing=crossing,keyboard=getattr(driver,'keyboard',driver),pid=pid,
+                            owner=owner,seconds=seconds,log=log,ghost=True)
+    log('Ghost: elevator ridden; replanning to the corpse')
+    return True
+
+
 def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
-                               fast_observe=None,travel=follow_world_path,recovery_memory=None,anchors=None,known_corpse=None):
+                               fast_observe=None,travel=follow_world_path,recovery_memory=None,anchors=None,known_corpse=None,
+                               pid=None):
     """Explore measured ghost terrain when no complete onward route exists."""
     from functools import partial
     from wotlkbuddy.questing.ghost_exploration import terrain_interruption
@@ -161,8 +197,14 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
             raise LiveControlError('Ghost identity or map changed during staged corpse recovery')
         return snap,where
     resolver=resolve_lua_corpse if known_corpse is None else partial(resolve_captured_corpse,known_corpse=known_corpse)
+    rides=0
     for stage in range(41):
         state,position=checked()
+        if known_corpse is not None and rides<4 and ghost_elevator(
+                nav,position,Vec3(*known_corpse[1:4]),pid=pid,owner=owner,driver=driver,
+                travel=travel,checked=checked,log=log):
+            rides+=1
+            continue
         try:
             return resolver(state,position,nav=nav,log=log,supervise=supervise)
         except (CorpseSurfaceUnavailable, CorpseMarkerDistant) as exc:
