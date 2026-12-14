@@ -124,6 +124,9 @@ def load_quest_loot(data_dir=None):
     return _load(path, stat.st_mtime_ns, stat.st_size)
 
 
+SOURCE_LIMIT = 1000  # the most sources_for accepts
+
+
 def creature_sources_for_item(item_id, *, data_dir=None):
     """Creature entries whose verified loot templates can hold this item.
 
@@ -133,7 +136,11 @@ def creature_sources_for_item(item_id, *, data_dir=None):
     partial traversal, or when catalog data cannot be loaded or validated.
     """
     try:
-        result = load_quest_loot(data_dir).sources_for(item_id)
+        # Common drops such as Linen Cloth come from hundreds of creatures
+        # through shared reference tables; the default 100-result traversal
+        # stopped short and returned nothing, so quest 1961 (ten Linen Cloth)
+        # had no plan and was passed over.
+        result = load_quest_loot(data_dir).sources_for(item_id, limit=SOURCE_LIMIT)
     except (OSError, ValueError):
         return ()
     if not result['in_reference_scope'] or result['issues']:
