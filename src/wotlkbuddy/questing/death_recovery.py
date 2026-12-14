@@ -118,7 +118,10 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     # The measured position is already reachable; inspect it before asking
     # the navmesh to move us elsewhere. This is especially important when
     # a previous recovery stopped at a good spot while a patrol was nearby.
-    if in_reclaim_ring(position.position,corpse) and acceptable_site(position.position,corpse,tuple(read_hazards(state,corpse))):
+    from wotlkbuddy.questing.resurrection_site import water_check
+    wet = water_check(corpse_map)
+    if (in_reclaim_ring(position.position,corpse) and not wet(position.position)
+            and acceptable_site(position.position,corpse,tuple(read_hazards(state,corpse)))):
         local = local_reclaim_threats(nav,corpse_map,position.position,tuple(read_hazards(state,corpse)))
         log(f'Current site: {len(local)} potential attackers; checking patrol opening')
         chosen = watch_reclaim_with_status(work=work,sample=observe,read_hazards=read_hazards,
@@ -194,7 +197,7 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
             # crossed it; allow a fresh observation after surveying others.
             attempted.clear()
             state, position = observe()
-            if in_reclaim_ring(position.position,corpse):
+            if in_reclaim_ring(position.position,corpse) and not wet(position.position):
                 chosen = watch_reclaim_with_status(work=work,sample=observe,read_hazards=read_hazards,
                     corpse=corpse,nav=nav,map_id=corpse_map,sleep=sleep,now=now,log=log)
     if chosen is not None:
@@ -212,7 +215,9 @@ def find_fallback_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     """Only after the zero-threat search fails, revisit the best escape site."""
     state,position=observe()
     hazards=tuple(read_hazards(state,corpse))
-    candidates=sorted((p for p in scouted+[position.position] if in_reclaim_ring(p,corpse)),
+    from wotlkbuddy.questing.resurrection_site import water_check
+    wet=water_check(corpse_map)
+    candidates=sorted((p for p in scouted+[position.position] if in_reclaim_ring(p,corpse) and not wet(p)),
                       key=lambda p:(len(local_reclaim_threats(nav,corpse_map,p,hazards)),
                                     -clearance(p,hazards),position.position.distance_to(p)))
     checked=[]

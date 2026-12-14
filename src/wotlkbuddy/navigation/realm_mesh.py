@@ -40,6 +40,9 @@ def triangle_height(a,b,c,x,y):
     return a.z+p*(b.z-a.z)+q*(c.z-a.z)
 
 
+WATER_FLAG=8  # AzerothCore MMAP polygon flag NAV_WATER
+
+
 class MeshTile:
     def __init__(self,data):
         magic,version,format_version,size=unpack_from('<4sIII',data)
@@ -64,6 +67,7 @@ class MeshTile:
         tri_offset=vertex_offset+12*dv
         self.detail_vertices=tuple(world_vertex(data,vertex_offset+i*12) for i in range(dv))
         self.cells=defaultdict(list)
+        self.water=defaultdict(list)
         for i in range(details):
             poly=unpack_from('<I6H6HHBB',data,poly_offset+32*i)
             flags,n,area=poly[-3:]
@@ -72,16 +76,22 @@ class MeshTile:
             vi,ti,nv,nt=unpack_from('<IIBBxx',data,detail_offset+12*i)
             if vi+nv>dv or ti+nt>dt:
                 raise ValueError('Invalid polygon detail bounds')
-            if not flags&1:
-                continue  # Ground flag only; do not assume water is walkable.
+            if not flags&(1|WATER_FLAG):
+                continue  # Ground and water surfaces only.
             vertices=tuple(self.vertices[j] for j in poly[1:1+n])+self.detail_vertices[vi:vi+nv]
             for j in range(ti,ti+nt):
                 indices=unpack_from('<3B',data,tri_offset+4*j)
                 if max(indices)>=len(vertices):
                     raise ValueError('Invalid detail triangle index')
-                self.add_triangle(tuple(vertices[k] for k in indices))
+                triangle=tuple(vertices[k] for k in indices)
+                if flags&1:
+                    self.add_triangle(triangle)
+                else:
+                    # Do not assume water is walkable: it is kept apart, only
+                    # to tell a point under a water surface from dry ground.
+                    self.add_triangle(triangle,cells=self.water)
 
-    def add_triangle(self,triangle):
+    def add_triangle(self,triangle,cells=None):
         xs=[v.x for v in triangle]
         ys=[v.y for v in triangle]
         lo,hi=floor(min(xs)/CELL),floor(max(xs)/CELL)
@@ -90,12 +100,12 @@ class MeshTile:
             raise ValueError('Invalid mesh triangle bounds')
         for i in range(lo,hi+1):
             for j in range(left,right+1):
-                self.cells[i,j].append(triangle)
+                (self.cells if cells is None else cells)[i,j].append(triangle)
 
-    def heights(self,x,y):
+    def heights(self,x,y,*,cells=None):
         if not all(isfinite(v) for v in (x,y)):
             return ()
-        triangles=self.cells.get((floor(x/CELL),floor(y/CELL)),())
+        triangles=(self.cells if cells is None else cells).get((floor(x/CELL),floor(y/CELL)),())
         heights=[]
         for a,b,c in triangles:
             z=triangle_height(a,b,c,x,y)
@@ -124,6 +134,28 @@ class MeshAtlas:
             return None
         tile=self.tile(map_id,*coords[:2])
         return tile.heights(x,y) if tile is not None else None
+
+    def water_heights(self,map_id,x,y):
+        coords=grid_coordinates(x,y)
+        if coords is None:
+            return None
+        tile=self.tile(map_id,*coords[:2])
+        return tile.heights(x,y,cells=tile.water) if tile is not None else None
+
+
+def under_water(atlas,map_id,point,*,depth=8.):
+    """True when a water surface lies just above (or at) this point; None without coverage.
+
+    The realm's MMAPs mark water polygons (flag 8) at the surface over the bed
+    the ground mesh follows: in the Undercity canal the water is at -64.2 over
+    a floor at -66.1, while the walkways beside it stand above the water.
+    """
+    if atlas is None or type(map_id) is not int:
+        return None
+    surfaces=atlas.water_heights(map_id,point.x,point.y)
+    if surfaces is None:
+        return None
+    return any(point.z-.5<=z<=point.z+depth for z in surfaces)
 
 
 @lru_cache(maxsize=1)
