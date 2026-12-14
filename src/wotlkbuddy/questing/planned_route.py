@@ -124,7 +124,7 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, now=mono
     return tuple(plan.path)
 
 
-def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=monotonic):
+def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=monotonic, segment_only=False):
     """A route that skirts crowds when that beats fighting through them; or None.
 
     The operator: run along the edges of the terrain when it makes sense.
@@ -151,11 +151,14 @@ def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=mono
     # A nearby quest camp can itself be the static crowd. Searching the
     # entire zone cannot remove the last encounter. Mandatory elite bypass
     # planning remains separate in plan_hunt_legs.
-    local = hypot(world.position.x-dest.x, world.position.y-dest.y) <= 160.
+    local = segment_only or hypot(world.position.x-dest.x, world.position.y-dest.y) <= 160.
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
                       sightings=sightings(driver, world.map_id), now=now(), crowd=crowd, race=race, local_only=local,
                       log=supervised_search_log(capture, guard, log))
     if plan is None or plan.lookout or plan.via == 'direct' or plan.wait > 0 or plan.seconds >= direct:
+        return None
+    if segment_only and plan.path[-1].distance_to(dest)>3:
+        log('Keeping the validated camp segment: alternate endpoint misses its landing')
         return None
     log(f'Route planner: {plan.explain()} instead of the direct route '
         f'({direct-plan.seconds:.0f} seconds quicker counting fights)')
