@@ -45,6 +45,35 @@ def capture_defender(defend, stop_check, log):
     return guarded
 
 
+def face_unselected(state, target, *, cap, driver, live, log):
+    """Turn toward a creature that Tab targeting cannot select from here.
+
+    Tab only picks what is in front of the camera; a Rift Spawn biting from
+    behind stayed unselected until he died (live 20261214-023035).
+    """
+    from wotlkbuddy.live.face_point import face_point
+    keyboard = getattr(driver, 'keyboard', None)
+    if keyboard is None or not hasattr(keyboard, 'key_down'):
+        return state
+    log(f'Capture quest: cannot select the creature at {target.position.distance_to(live["position"](state).position):.0f} '
+        'yards; turning to face it')
+    try:
+        return face_point(target.position, capture=cap, keyboard=keyboard,
+                          position=live['position'],
+                          stop_requested=driver.emergency_stop_requested)
+    except (LiveControlError, KeyError, ValueError) as exc:
+        log(f'Capture quest: could not turn to face it ({exc})')
+        return state
+
+
+def looker(*, cap, driver, live, log):
+    def look(state):
+        from wotlkbuddy.questing.ranged_pull import turn_in_place
+        return turn_in_place(state, capture=cap, driver=driver,
+                             player_position=lambda s: live['position'](s), log=log)
+    return look
+
+
 def capture_walker(*, cap, driver, nav, live, stop_check, log):
     stuck = [0]
 
@@ -135,6 +164,9 @@ def live_primitives(*, cap, driver, nav, pid, log):
         # started: the revealed creature attacks first.
         state = driver.awareness.acquire(state, target.guid, target.entry)
         if state.player.target_guid != target.guid:
+            state = face_unselected(state, target, cap=cap, driver=driver, live=live, log=log)
+            state = driver.awareness.acquire(state, target.guid, target.entry)
+        if state.player.target_guid != target.guid:
             real_sleep(.3)
             return
         ability = selected_action(state, opening=not state.player.in_combat, quest_entry=target.entry)
@@ -191,7 +223,7 @@ def live_primitives(*, cap, driver, nav, pid, log):
 
     return dict(position=live['position'], census=live['census'], walk=walk,
                 defend=capture_defender(live['defend'], stop_check, log), strike=strike, have=have, use_item=use_item,
-                click_object=click_object)
+                click_object=click_object, look=looker(cap=cap, driver=driver, live=live, log=log))
 
 
 def maybe_run_capture(args, *, state, current, cap, driver, nav, db, pid, report, log):

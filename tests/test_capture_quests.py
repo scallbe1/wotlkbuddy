@@ -138,3 +138,21 @@ def test_a_stunned_creature_is_captured_while_still_in_combat():
                 have=lambda item: world.items, use_item=use_item, click_object=click,
                 sleep=sleep, now=lambda: clock[0])
     assert world.items == 3 and ('use', 7247) in world.log
+
+
+def test_an_attacker_he_cannot_target_makes_him_turn_to_look():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing.capture_quests import unseen_attacker
+    logs, turns = [], []
+    state = NS(player=NS(health=120, max_health=377))
+    unseen_attacker(state, log=logs.append, look=turns.append, sleep=lambda s: None)
+    assert turns == [state]
+    assert 'turning to find the attacker' in logs[0]
+    slept = []
+    unseen_attacker(state, log=logs.append, look=None, sleep=slept.append)
+    assert slept == [.5]
+
+
+def test_one_reveal_per_spot_because_the_cantation_lasts_ten_minutes():
+    from wotlkbuddy.questing.capture_quests import REVEAL_TRIES
+    assert REVEAL_TRIES == 1

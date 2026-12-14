@@ -23,7 +23,10 @@ from wotlkbuddy.live.control import LiveControlError
 
 TABLE = Path(__file__).with_name('capture_mechanics.tsv')
 CAPTURE_TRIES = 3          # failed capture runs per quest per session
-REVEAL_TRIES = 3           # reveals with nothing appearing before trying another spot
+# One Cantation reveals every Rift Spawn within 100 yards in sight for ten
+# minutes (spell 9095: area aura, radius index 12, duration index 6), so a
+# second read at the same spot reveals nothing new; the next spot might.
+REVEAL_TRIES = 1           # reveals with nothing appearing before trying another spot
 STUN_SECONDS = 30.         # a worn-down creature stays capturable this long
 BESIDE = 2.0               # how close he stands to the creature before using the item
 FIND_YARDS = 45.           # how far around the spawn spot he looks for the creature
@@ -189,7 +192,7 @@ def nearby_spawns(plan, where):
 
 
 def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have, use_item,
-                click_object, sleep=real_sleep, now=monotonic):
+                click_object, look=None, sleep=real_sleep, now=monotonic):
     """Capture creatures until the quest has enough of the item."""
     rule = plan.rule
     log(f'Capture quest {plan.title!r}: {plan.item_name} x{plan.required} — '
@@ -243,7 +246,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             continue
         if state.player.in_combat:
             if defend(state) is False:
-                sleep(.5)
+                unseen_attacker(state, log=log, look=look, sleep=sleep)
             continue
         if where.position.distance_to(spot) > 8:
             walk(state, where, spot)
@@ -263,6 +266,25 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
         use_item(rule.reveal_item)
         last_reveal, reveals = now(), reveals + 1
         sleep(2.)
+
+
+def unseen_attacker(state, *, log, look, sleep):
+    """Turn to find what is hitting him when nothing can be targeted.
+
+    Live 20261214-023035: a revealed Rift Spawn bit him from behind the
+    camera for half a minute; Tab targeting only finds what is in front, the
+    defence gave up each second, and he died at full mana without turning.
+    """
+    if look is None:
+        sleep(.5)
+        return
+    log(f'Capture quest: in combat with nothing he can target (HP {state.player.health}/'
+        f'{state.player.max_health}); turning to find the attacker')
+    try:
+        look(state)
+    except LiveControlError as exc:
+        log(f'Capture quest: could not turn to look ({exc})')
+        sleep(.5)
 
 
 def capture_one(plan, target, *, cap, log, position, walk, have, use_item, click_object, sleep, now):
