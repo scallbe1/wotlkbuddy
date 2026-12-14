@@ -241,3 +241,27 @@ def test_a_read_point_sees_only_its_own_spawn_spot():
     nav = NS(nearest_point=lambda m, p: p, find_path=find_path)
     found = isolated_read_points(nav, 0, (a, b))
     assert found[a].y > 5 and b not in found
+
+
+def test_the_capture_walk_rides_the_elevator_the_route_needs(monkeypatch):
+    import wotlkbuddy.questing.elevator_ride as er
+    import wotlkbuddy.live.world_travel as wt
+    from wotlkbuddy.questing.capture_session import ride_on_the_way
+    stop = Vec3(1556, 240, 55)
+    crossing = NS(elevator=NS(entry=20655, period_ms=20000, landing=lambda a, z, m: stop),
+                  approach=Vec3(1552, 240, 55))
+    rides, walks = [], []
+    monkeypatch.setattr(er, 'elevator_source', lambda *a, **k: crossing)
+    monkeypatch.setattr(er, 'ride_elevator', lambda **kw: rides.append(kw))
+    monkeypatch.setattr(wt, 'follow_world_path', lambda path, **kw: walks.append(path[-1]) or NS(stopped_reason='complete'))
+    monkeypatch.setattr(wt, 'validate_nav_path', lambda raw, a, b, max_step: raw)
+    where = NS(map_id=0, position=Vec3(1600, 240, 60))
+    driver = NS(keyboard=object(), emergency_stop_requested=lambda: False)
+    nav = NS(find_path=lambda m, a, b: [a, b], segment_clear=lambda *a: True)
+    assert ride_on_the_way([where.position, SHOP[0]], where, SHOP[0], sample=None,
+                           cap=lambda: NS(player=NS(guid='me')), driver=driver, nav=nav, pid=7,
+                           log=lambda _: None)
+    assert walks == [stop] and rides[0]['owner'] == 'me'
+    monkeypatch.setattr(er, 'elevator_source', lambda *a, **k: None)
+    assert not ride_on_the_way([], where, SHOP[0], sample=None, cap=None, driver=driver, nav=nav,
+                               pid=7, log=lambda _: None)

@@ -272,7 +272,40 @@ def fleer(*, cap, driver, nav, live, log):
     return flee
 
 
-def capture_walker(*, cap, driver, nav, live, stop_check, log):
+def ride_on_the_way(raw, where, point, *, sample, cap, driver, nav, pid, log):
+    """Walk to and ride the elevator the route crosses first; True when ridden.
+
+    Live 20261214-045837: after buying potions in Brill he stood at the top of
+    the Undercity lift for eighty cycles, each refused with 'Route requires
+    unverified vertical transport'; the capture walker never used the lift
+    ride that NPC visits and corpse runs use.
+    """
+    from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
+    from wotlkbuddy.questing.elevator_ride import RIDE_TRIES, WAIT_MARGIN, elevator_source, ride_elevator
+    crossing = elevator_source(raw, where.position, point, where.map_id, log=log)
+    if crossing is None or not pid:
+        return False
+    elevator = crossing.elevator
+    wait_at = elevator.landing(crossing.approach, crossing.approach.z, WAIT_MARGIN)
+    log(f'Capture quest: the way down rides elevator {elevator.entry}; walking to its stop')
+    if where.position.distance_to(wait_at) > 1.5:
+        path = validate_nav_path(nav.find_path(where.map_id, where.position, wait_at),
+                                 where.position, wait_at, max_step=18)
+        report = follow_world_path(path, sample=sample, keyboard=driver.keyboard,
+                                   stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
+                                   expected_map_id=where.map_id, max_seconds=300, progress=None,
+                                   on_aggro=getattr(driver, 'on_aggro', None),
+                                   on_threat=getattr(driver, 'scan_hostiles', None),
+                                   can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+        if getattr(report, 'stopped_reason', 'complete') != 'complete':
+            log(f'Capture quest: walk to the elevator stopped: {report.stopped_reason}')
+            return True
+    ride_elevator(crossing=crossing, keyboard=driver.keyboard, pid=pid, owner=cap().player.guid,
+                  seconds=elevator.period_ms / 1000 * RIDE_TRIES * 2 + 20, log=log)
+    return True
+
+
+def capture_walker(*, cap, driver, nav, live, stop_check, log, pid=None):
     stuck = [0]
 
     def walk(state, where, point):
@@ -288,17 +321,20 @@ def capture_walker(*, cap, driver, nav, live, stop_check, log):
         if before.distance_to(point) <= 8:
             live['walk'](state, where, point)
         else:
+            def sample():
+                snap = cap()
+                return snap, live['position'](snap)
             try:
-                path = validate_nav_path(nav.find_path(where.map_id, before, point),
-                                         before, point, max_step=18)
+                raw = nav.find_path(where.map_id, before, point)
+                if ride_on_the_way(raw, where, point, sample=sample, cap=cap, driver=driver,
+                                   nav=nav, pid=pid, log=log):
+                    stuck[0] = 0
+                    return
+                path = validate_nav_path(raw, before, point, max_step=18)
             except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError) as exc:
                 raise CaptureFailed(f'No route to the capture spot from here: {exc}') from exc
             log(f'Capture quest: walking {before.distance_to(point):.0f} yards to '
                 f'({point.x:.0f}, {point.y:.0f}, {point.z:.0f})')
-
-            def sample():
-                snap = cap()
-                return snap, live['position'](snap)
             report = follow_world_path(path, sample=sample,
                 keyboard=driver.keyboard, stop_requested=driver.emergency_stop_requested,
                 expected_quest_id=None, expected_map_id=where.map_id, max_seconds=300,
@@ -417,7 +453,7 @@ def live_primitives(*, cap, driver, nav, pid, log):
             state = again
         raise CaptureFailed(f'Could not point at the {name} to click it')
 
-    walk = capture_walker(cap=cap, driver=driver, nav=nav, live=live, stop_check=stop_check, log=log)
+    walk = capture_walker(cap=cap, driver=driver, nav=nav, live=live, stop_check=stop_check, log=log, pid=pid)
 
     return dict(position=live['position'], census=live['census'], walk=walk,
                 defend=capture_defender(live['defend'], stop_check, log), strike=strike, have=have, use_item=use_item,
