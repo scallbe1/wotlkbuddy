@@ -132,57 +132,42 @@ def supply_deficit_remains(state):
             resources.mana < MANA_GOAL * max(1, resources.max_mana))
 
 
-LAND_SEARCH_YARDS = (6., 12., 20., 30., 45.)
+from wotlkbuddy.questing.shore import land_route, safe_crossing
 
 
-def land_route(nav, where):
-    """The shortest navmesh route to ground with no water over it, or None."""
-    from math import cos, pi, sin
-    from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.questing.resurrection_site import water_check
-    wet = water_check(where.map_id)
-    best = None
-    for radius in LAND_SEARCH_YARDS:
-        for i in range(12):
-            angle = 2*pi*i/12
-            probe = Vec3(where.position.x+radius*cos(angle), where.position.y+radius*sin(angle),
-                         where.position.z+2)
-            try:
-                point = nav.nearest_point(where.map_id, probe)
-                if point is None or wet(point):
-                    continue
-                raw = nav.find_path(where.map_id, where.position, point)
-                if not raw or raw[-1].distance_to(point) > 2:
-                    continue
-                path = validate_nav_path(raw, where.position, point, max_step=9)
-            except (OSError, RuntimeError, ValueError, TimeoutError, LiveControlError):
-                continue
-            length = sum(a.distance_to(b) for a, b in zip(path, path[1:]))
-            if best is None or length < best[0]:
-                best = (length, path)
-        if best is not None:
-            return best[1]
-    return None
+def swim_to_land(where, *, nav, sample, driver, log, read_hazards, rejected):
+    """Replan around moving enemies and verify leaving the water from telemetry."""
+    def guard():
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise LiveControlError('Shore search interrupted by Escape or loss of focus')
 
+    def scan(state, pos, upcoming):
+        threats = tuple(read_hazards(state, pos.position))
+        if not safe_crossing((pos.position, *upcoming), threats):
+            raise LiveControlError('Shore approach blocked by a patrol')
+        return state
 
-def swim_to_land(where, *, nav, sample, driver, log):
-    """Swim to the nearest dry ground; True when he moved.
-
-    Food and water cannot be used in the water. Live 20261214-042432: he
-    resurrected in the Undercity canal and waited two minutes for health and
-    mana, three seconds' swim from the walkway.
-    """
-    path = land_route(nav, where)
+    state, where = sample()
+    if state.player.in_combat or state.swimming is not True:
+        return
+    hazards = tuple(read_hazards(state,where.position))
+    path = land_route(nav, where, hazards, rejected=rejected, guard=guard)
     if path is None:
-        log('Swimming: no route to dry ground found; regenerating in the water')
-        return False
-    log(f'Swimming: food and water need dry ground; swimming {path[-1].distance_to(where.position):.0f} '
-        'yards to land first')
-    follow_world_path(path, sample=sample, keyboard=driver.keyboard,
-                      stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
-                      expected_map_id=where.map_id, max_seconds=30, progress=log, on_aggro=None,
-                      can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
-    return True
+        raise SupplyInterrupted('No safe shore within 96 yards; reassess terrain and patrols')
+    log(f'Swimming to a clear bank {path[-1].distance_to(where.position):.0f} yards away')
+    report = follow_world_path(path, sample=sample, keyboard=driver.keyboard,
+        stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
+        expected_map_id=where.map_id, max_seconds=90, progress=log, arrival_yards=1.,
+        on_threat=scan, threat_check_yards=5.,
+        can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+    state, pos = sample()
+    if state.player.in_combat:
+        return
+    if state.swimming is not False:
+        rejected.append(path[-1])
+        log(f'Still swimming after {report.stopped_reason}; checking another bank')
+    else:
+        log('Dry ground verified; checking for nearby enemies before resting')
 
 
 def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
@@ -215,6 +200,7 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
     retreat_attempts=0
     supply_rounds=0
     buff_attempts={}
+    rejected_banks = []
     for attempt in range(45):
         state=capture()
         if state.player.in_combat:
@@ -223,8 +209,11 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
             continue
         show_activity_priority(driver, 'resources')
         state,where=sample()
-        if getattr(state,'swimming',None) is True and swim_to_land(where,nav=nav,sample=sample,
-                                                                  driver=driver,log=log):
+        if getattr(state,'swimming',None) is True:
+            if len(rejected_banks) >= 5:
+                raise SupplyInterrupted('Five shore approaches failed; fresh navigation required')
+            swim_to_land(where,nav=nav,sample=sample,driver=driver,log=log,
+                         read_hazards=read_hazards,rejected=rejected_banks)
             continue
         hazards=tuple(read_hazards(state,where.position))
         local=local_reclaim_threats(nav,where.map_id,where.position,hazards)

@@ -97,6 +97,7 @@ def watch_reclaim_window(*, sample, read_hazards, corpse, nav, map_id,
     state, pos = sample()
     if not in_reclaim_ring(pos.position,corpse):
         return None
+    wet = water_check(map_id)
     origin = pos.position
     deadline = now()+reclaim_seconds
     crowded = stable = 0
@@ -105,6 +106,9 @@ def watch_reclaim_window(*, sample, read_hazards, corpse, nav, map_id,
         if (not state.player.dead or not state.death_state.ghost or
                 pos.map_id!=map_id or pos.position.distance_to(origin)>1.8 or
                 not in_reclaim_ring(pos.position,corpse)):
+            return None
+        if getattr(state, 'swimming', None) is True or wet(pos.position):
+            log('Reclaim position is in water; checking another site')
             return None
         hazards = tuple(read_hazards(state,corpse))
         local = local_reclaim_threats(nav,map_id,pos.position,hazards)
@@ -347,7 +351,7 @@ def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints
             if not raw or raw[0].distance_to(origin)>2.5 or raw[-1].distance_to(point)>2:
                 continue
             path = validate_nav_path(raw,origin,point,max_step=9)
-            if not in_reclaim_ring(path[-1],corpse):
+            if not in_reclaim_ring(path[-1],corpse) or wet(path[-1]):
                 continue
         except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
             continue
@@ -364,6 +368,7 @@ def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=()):
     adding any new nearby potential attackers along the retreat.
     """
     hazards=tuple(hazards)
+    wet = water_check(map_id)
     initial=local_reclaim_threats(nav,map_id,origin,hazards)
     if not initial:
         return ()
@@ -383,7 +388,7 @@ def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=()):
     ranked=[]
     seen=[]
     for point in points:
-        if (not 4<=origin.distance_to(point)<=50 or abs(point.z-origin.z)>10
+        if (wet(point) or not 4<=origin.distance_to(point)<=50 or abs(point.z-origin.z)>10
                 or any(point.distance_to(other)<2 for other in seen)):
             continue
         seen.append(point)
@@ -403,6 +408,8 @@ def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=()):
             if not raw or raw[-1].distance_to(point)>2:
                 continue
             path=validate_nav_path(raw,origin,point,max_distance=85,max_step=5)
+            if wet(path[-1]):
+                continue
             # Sample every route leg, never enter a new estimated aggro zone.
             if any(h not in initial for p in path[1:]
                    for h in local_reclaim_threats(nav,map_id,p,hazards)):
