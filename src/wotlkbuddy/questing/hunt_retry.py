@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from math import hypot
+from wotlkbuddy.questing.route_diagnostics import watch_spawn_route
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.hunt_routes import (
@@ -498,6 +499,7 @@ def measured_spawn_move(capture,guard,world_position,pid,world):
         return False
 
 
+@watch_spawn_route
 def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_camp,
                     allowed_sources, driver, nav, now, rest, fresh,
                     clear_remaining_aggro, navigate, capture, guard,

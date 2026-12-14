@@ -45,6 +45,7 @@ class NavigationProxy:
         if not 0<request_timeout<=60 or not 0<=restart_delay<=60:
             raise ValueError('Invalid navigation watchdog timing')
         self._command=[str(python32_exe),'-m','wotlkbuddy.navigation.worker','--dll',str(dll)]
+        self.completed_queries=0
         self._timeout=request_timeout
         self._restart_delay=restart_delay
         self._retry_at=0.
@@ -122,6 +123,7 @@ class NavigationProxy:
             raise NavigationWorkerUnavailable(f'Navigation worker IPC interrupted: {response}')
         self._thread.join(timeout=.25)
         self._thread=None
+        self.completed_queries += 1
         if not response['ok']:
             raise RuntimeError(f"Navigation helper: {response.get('error','unknown error')}")
         return response.get('result')
