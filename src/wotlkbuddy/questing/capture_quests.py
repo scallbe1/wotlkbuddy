@@ -250,7 +250,8 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             if defend(state) is False:
                 unseen += 1
                 if unseen_attacker(state, tick=unseen, rule=rule, log=log, look=look,
-                                   use_item=use_item, flee=flee, sleep=sleep):
+                                   use_item=use_item, flee=flee, sleep=sleep, spawns=plan.spawns,
+                                   census=lambda: log_census(census, state, where, log)):
                     # Not straight back into the same invisible one.
                     tried_spots.add(spot)
                     spot, unseen = None, 0
@@ -279,7 +280,19 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
 FLEE_HEALTH = .5            # below this share of health an unseen attacker is escaped, not searched for
 
 
-def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep):
+def log_census(census, state, where, log):
+    """What the client's object list holds near him: tells invisible from off screen."""
+    try:
+        near = [m for m in census(state, where) if m.position.distance_to(where.position) <= 20]
+    except (LiveControlError, OSError, ValueError, RuntimeError) as exc:
+        log(f'Capture quest: could not read nearby creatures ({exc})')
+        return
+    log('Capture quest: creatures within 20 yards in client memory: '
+        + (', '.join(f'{m.entry} HP {m.health} at {m.position.distance_to(where.position):.0f}y'
+                     for m in near) or 'none'))
+
+
+def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep, spawns=(), census=None):
     """Find, reveal or escape what is hitting him when nothing can be targeted.
 
     Live 20261214-023035 and 20261214-024823: a Rift Spawn bit him while
@@ -291,10 +304,12 @@ def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep):
     despawns it then.
     """
     hp = state.player.health / max(1, state.player.max_health)
+    if census is not None:
+        census()
     if flee is not None and (hp < FLEE_HEALTH or tick > 3):
         log(f'Capture quest: an attacker he cannot see or target (HP {state.player.health}/'
             f'{state.player.max_health}); rooting it and getting away so it gives up')
-        flee(state)
+        flee(state, spawns)
         return True
     if tick == 1 and look is not None:
         log(f'Capture quest: in combat with nothing he can target (HP {state.player.health}/'

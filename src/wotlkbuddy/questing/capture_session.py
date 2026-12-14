@@ -74,53 +74,69 @@ def looker(*, cap, driver, live, log):
     return look
 
 
-FLEE_YARDS = 40.            # how far he runs from an attacker he cannot see
+# A creature that has not been hurt gives up once its target is past the
+# threat radius from its home (AzerothCore CONFIG_THREAT_RADIUS, 60 yards by
+# default). Running 40 yards from where he stood left him inside that ring
+# (live 20261214-031718), so the flight goes past it from the spawn spots.
+LEASH_YARDS = 60.
+FLEE_MARGIN = 15.
 FLEE_WAIT = 12.            # seconds he waits there for combat to drop
 
 
-def flee_points(origin, facing):
-    """Points FLEE_YARDS away, straight back first, then turning toward the front."""
+def flee_points(centre, *, radius=LEASH_YARDS + FLEE_MARGIN, directions=8):
+    """Points beyond the leash ring around the spawn spots, all the way round."""
     from math import cos, pi, sin
     from wotlkbuddy.game.types import Vec3
-    for turn in (0, 1, -1, 2, -2, 3, -3, 4):
-        angle = facing + pi + turn * pi / 4
-        yield Vec3(origin.x + FLEE_YARDS * cos(angle), origin.y + FLEE_YARDS * sin(angle), origin.z)
+    for i in range(directions):
+        angle = 2 * pi * i / directions
+        yield Vec3(centre.x + radius * cos(angle), centre.y + radius * sin(angle), centre.z)
 
 
-def run_in_combat(path, *, cap, driver, live, now=None):
-    """Turn to each waypoint and run to it; the normal walker refuses combat.
+def path_length(path):
+    return sum(a.distance_to(b) for a, b in zip(path, path[1:]))
 
-    Escape only: no threat scans or fights on the way, bounded by distance.
-    """
-    from time import monotonic
-    from wotlkbuddy.live.control import _MOVEMENT_SCANCODES
-    from wotlkbuddy.live.face_point import face_point
-    now = now or monotonic
-    forward = _MOVEMENT_SCANCODES['forward']
-    for point in path[1:]:
-        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
-            raise LiveControlError('Escape pressed or WoW lost focus while running away')
-        state = face_point(point, capture=cap, keyboard=driver.keyboard, position=live['position'],
-                           stop_requested=driver.emergency_stop_requested)
-        start = live['position'](state).position
-        deadline = now() + start.distance_to(point) / 5. + 1.
-        driver.keyboard.key_down(forward)
+
+def flee_route(nav, where, centre):
+    """The shortest navmesh route to ground beyond the leash ring, or None."""
+    from wotlkbuddy.live.world_travel import validate_nav_path
+    best = None
+    for point in flee_points(centre):
         try:
-            while now() < deadline:
-                real_sleep(.1)
-                snap = cap()
-                if snap.player.dead:
-                    return
-                if live['position'](snap).position.distance_to(point) <= 2.:
-                    break
-        finally:
-            driver.keyboard.key_up(forward)
+            snapped = nav.nearest_point(where.map_id, point) if hasattr(nav, 'nearest_point') else point
+            goal = snapped or point
+            if goal.distance_to(centre) < LEASH_YARDS + 5:
+                continue
+            raw = nav.find_path(where.map_id, where.position, goal)
+            if not raw or raw[-1].distance_to(goal) > 3:
+                continue
+            path = validate_nav_path(raw, where.position, goal, max_step=9)
+        except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError):
+            continue
+        if best is None or path_length(path) < path_length(best):
+            best = path
+    return best
+
+
+def escape_sample(cap, live):
+    """Telemetry for the walker with combat masked: this walk IS the escape.
+
+    The normal walker stops for every fight; death, identity and map checks
+    stay as they are.
+    """
+    from dataclasses import replace
+
+    def sample():
+        snap = cap()
+        if snap.player.in_combat and not snap.player.dead:
+            snap = replace(snap, player=replace(snap.player, in_combat=False))
+        return snap, live['position'](snap)
+    return sample
 
 
 def fleer(*, cap, driver, nav, live, log):
-    def flee(state):
-        """Frost Nova, then run FLEE_YARDS by the navmesh and wait for combat to drop."""
-        from wotlkbuddy.live.world_travel import validate_nav_path
+    def flee(state, spawns=()):
+        """Frost Nova, then run past the leash ring by the navmesh and wait for combat to drop."""
+        from wotlkbuddy.live.world_travel import follow_world_path
         nova = [a for a in state.action_spells if a.name == 'Frost Nova' and a.usable
                 and a.cooldown_ms == 0 and a.key and a.key in '1234567890']
         if nova and hasattr(driver, '_tap'):
@@ -129,26 +145,29 @@ def fleer(*, cap, driver, nav, live, log):
             log('Capture quest: Frost Nova to root the unseen attacker')
             real_sleep(.4)
         where = live['position'](cap())
-        path = None
-        for point in flee_points(where.position, where.facing_rad):
-            try:
-                snapped = nav.nearest_point(where.map_id, point) if hasattr(nav, 'nearest_point') else point
-                raw = nav.find_path(where.map_id, where.position, snapped or point)
-                path = validate_nav_path(raw, where.position, raw[-1], max_step=18) if raw else None
-            except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError, IndexError):
-                path = None
-            if path and path[-1].distance_to(where.position) >= FLEE_YARDS * .6:
-                break
-            path = None
+        near = [p for p in spawns if p.distance_to(where.position) <= 100] or [where.position]
+        from wotlkbuddy.game.types import Vec3
+        centre = Vec3(sum(p.x for p in near) / len(near), sum(p.y for p in near) / len(near),
+                      sum(p.z for p in near) / len(near))
+        path = flee_route(nav, where, centre)
         if not path:
-            raise CaptureFailed('An attacker he cannot see and nowhere on the navmesh to run from it')
-        log(f'Capture quest: running {path[-1].distance_to(where.position):.0f} yards away until it gives up')
-        run_in_combat(path, cap=cap, driver=driver, live=live)
+            raise CaptureFailed('An attacker he cannot see and no route out of its reach')
+        log(f'Capture quest: running {path_length(path):.0f} yards, beyond {LEASH_YARDS:.0f} yards '
+            'from the spawn spots, so it gives up the chase')
+        report = follow_world_path(path, sample=escape_sample(cap, live), keyboard=driver.keyboard,
+                                   stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
+                                   expected_map_id=where.map_id, max_seconds=60, progress=None,
+                                   on_aggro=None, on_threat=None,
+                                   can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+        reason = getattr(report, 'stopped_reason', 'complete')
+        if reason != 'complete':
+            log(f'Capture quest: the escape run stopped: {reason}')
+        snap = cap()
         for _ in range(int(FLEE_WAIT / .5)):
-            snap = cap()
             if snap.player.dead or not snap.player.in_combat:
                 break
             real_sleep(.5)
+            snap = cap()
         log('Capture quest: ' + ('out of combat; going back to the spawn spots'
                                  if not snap.player.in_combat else 'still in combat after running'))
     return flee
