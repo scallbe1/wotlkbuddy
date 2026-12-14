@@ -542,6 +542,7 @@ class ClientTelemetry:
     fire_blast_samples: tuple[tuple[int,int,int,int,int,int], ...] = ()
     taxi: object | None = None  # TaxiObservation; absent with older addons
     swimming: bool | None = None  # IsSwimming(); absent with older addons
+    flamestrike_hit: int | None = None  # None: unsupported, zero: no recent hit
     target_ward: tuple[str, str] | None = None  # current target's ward GUID and name
 
 
@@ -785,6 +786,22 @@ def _parse_kill_event(parts, recent_kills):
         raise TelemetryError('Malformed kill event') from exc
 
 
+def _parse_ward(parts, target_ward):
+    import re
+    if (len(parts) != 3 or target_ward is not None or
+            not re.fullmatch(r'0x[Ff]130[0-9a-fA-F]{12}', parts[1]) or
+            not parts[2] or len(parts[2]) > 50):
+        raise TelemetryError('Malformed target ward')
+    return (parts[1], parts[2])
+
+
+def _parse_fire_hit(parts, previous):
+    if (previous is not None or len(parts)!=2 or not parts[1].isascii()
+            or not parts[1].isdigit() or len(parts[1])>10):
+        raise TelemetryError('Invalid Flamestrike observation')
+    return int(parts[1])
+
+
 @with_potion_status
 @with_bandage_status
 @with_swim_status
@@ -797,7 +814,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     truncated = False
     death_state = None
     recent_kills = {}
-    target_ward = None
+    target_ward = flamestrike_hit = None
     fire_blast_samples = {}
     loot_sequence = None
     player_xp = player_xp_max = None
@@ -875,12 +892,9 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
         elif parts[0] == 'FB':
             _parse_fire_blast_sample(parts, fire_blast_samples)
         elif parts[0] == 'WT':
-            import re
-            if (len(parts) != 3 or target_ward is not None or
-                    not re.fullmatch(r'0x[Ff]130[0-9a-fA-F]{12}', parts[1]) or
-                    not parts[2] or len(parts[2]) > 50):
-                raise TelemetryError('Malformed target ward')
-            target_ward = (parts[1], parts[2])
+            target_ward = _parse_ward(parts,target_ward)
+        elif parts[0] == 'FS':
+            flamestrike_hit = _parse_fire_hit(parts,flamestrike_hit)
         elif parts[0] == 'KD':
             _parse_kill_event(parts, recent_kills)
         elif parts[0] == 'LK':
@@ -1475,7 +1489,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     entries = tuple(QuestRecord(q.quest_id, q.level, q.complete, q.title,
                                 tuple(obj[q.quest_id]), q.failed) for q in quests.values())
     return ClientTelemetry(sequence, player, entries, truncated=truncated,
-                           target_ward=target_ward,
+                           target_ward=target_ward, flamestrike_hit=flamestrike_hit,
                            resources=resources, dialog=dialog,
                            quest_completions=tuple(sorted(completion_states.items())),
                            quest_menu=tuple(menu.values()),
