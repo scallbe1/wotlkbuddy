@@ -230,15 +230,20 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
         if strong and state.player.in_combat:
             # They attack once revealed: the normal defensive fight (Frost
             # Nova, retreat, healing) wears them down; at their lowest HP
-            # they stun themselves and stop fighting.
-            defend(state)
+            # they stun themselves and stop fighting. When the defence cannot
+            # take the fight (it lost its target to the stunned one) he
+            # strikes the creature he can see himself.
+            target = min(strong, key=lambda m: (m.health, m.position.distance_to(where.position)))
+            if defend(state) is False:
+                strike(state, target)
             continue
         if strong:
             target = min(strong, key=lambda m: (m.health, m.position.distance_to(where.position)))
             strike(state, target)
             continue
         if state.player.in_combat:
-            defend(state)
+            if defend(state) is False:
+                sleep(.5)
             continue
         if where.position.distance_to(spot) > 8:
             walk(state, where, spot)

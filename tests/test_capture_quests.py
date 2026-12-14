@@ -104,3 +104,37 @@ def test_he_stays_with_the_nearest_group_of_spawns():
                             lambda e: SHOP + (stormwind,))
     assert nearby_spawns(plan, Vec3(1700, 100, -60)) == list(SHOP)
 
+
+
+def test_a_stunned_creature_is_captured_while_still_in_combat():
+    # Live 20261214-013113: the defence lost its target to the stunned Rift
+    # Spawn and raised; the session held control and the Chest was never used.
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
+    clock = [0.]
+    world = NS(items=0, hp=0, log=[])
+
+    def census(state, where):
+        return [NS(entry=6492, guid='g', health=world.hp, position=SHOP[0])] if world.hp > 0 else []
+
+    def use_item(item):
+        world.log.append(('use', item))
+        if item == 7308:
+            world.hp = 370
+
+    def defend(state):
+        world.hp = 1          # worn down; the defence loses its target
+        return False
+
+    def click(entry, name, near):
+        if entry == 103574:
+            world.items += 1
+            world.hp = 0
+
+    def sleep(s):
+        clock[0] += s
+    run_capture(plan, cap=lambda: NS(player=NS(dead=False, in_combat=world.hp > 0)),
+                log=lambda _: None, position=lambda s: NS(position=SHOP[0], map_id=0),
+                census=census, walk=lambda *a: None, strike=lambda *a: None, defend=defend,
+                have=lambda item: world.items, use_item=use_item, click_object=click,
+                sleep=sleep, now=lambda: clock[0])
+    assert world.items == 3 and ('use', 7247) in world.log

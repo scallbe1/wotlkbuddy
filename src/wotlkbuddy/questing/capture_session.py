@@ -25,6 +25,26 @@ def plan_capture(args, state, current, db):
                            memory if isinstance(memory, dict) else {}, deferred=deferred)
 
 
+def capture_defender(defend, stop_check, log):
+    """The defensive fight, handing control back when it cannot go on.
+
+    Live 20261214-013113: once the Rift Spawn stunned itself at 1 HP the
+    defence could no longer name a living attacker and raised; the session's
+    aggro recovery then held control for the whole 30-second stun, and the
+    Chest of Containment Coffers was never used. The capture loop decides
+    what comes next instead.
+    """
+    def guarded(state):
+        try:
+            defend(state)
+        except LiveControlError as exc:
+            stop_check()
+            log(f'Capture quest: the defence stopped ({exc}); looking for a worn-down creature')
+            return False
+        return True
+    return guarded
+
+
 def capture_walker(*, cap, driver, nav, live, stop_check, log):
     stuck = [0]
 
@@ -166,7 +186,7 @@ def live_primitives(*, cap, driver, nav, pid, log):
     walk = capture_walker(cap=cap, driver=driver, nav=nav, live=live, stop_check=stop_check, log=log)
 
     return dict(position=live['position'], census=live['census'], walk=walk,
-                defend=live['defend'], strike=strike, have=have, use_item=use_item,
+                defend=capture_defender(live['defend'], stop_check, log), strike=strike, have=have, use_item=use_item,
                 click_object=click_object)
 
 
