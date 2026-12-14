@@ -136,21 +136,34 @@ def escape_sample(cap, live):
 INSTANT_HITS = ('Fire Blast',)
 
 
-def instant_hit(state, target, *, driver, log):
-    """Select `target` and hit it with an instant spell, if one is ready."""
-    state = driver.awareness.acquire(state, target.guid, target.entry)
-    if state.player.target_guid != target.guid:
-        log('Capture quest: could not select it for an opening hit; running anyway')
-        return state
+def instant_hit(state, target, *, entry, cap, driver, log):
+    """Select the revealed creature and hit it with an instant spell; True when it landed.
+
+    By its memory record when the census saw it; otherwise by Tab, which
+    found revealed Rift Spawns in the fights where the census saw nothing
+    (live 20261214-041748: one showed on screen, memory listed none).
+    """
+    if target is not None:
+        state = driver.awareness.acquire(state, target.guid, target.entry)
+    for _ in range(3):
+        t = state.combat_target
+        if t is not None and t.entry_id == entry and not t.dead and t.health > 0:
+            break
+        driver.chat('/targetenemy')
+        real_sleep(.35)
+        state = cap()
+    else:
+        log('Capture quest: could not select the revealed creature for an opening hit')
+        return state, False
     spell = next((a for a in state.action_spells if a.name in INSTANT_HITS and a.usable
                   and a.cooldown_ms == 0 and a.in_range is True), None)
     if spell is None:
-        log('Capture quest: no instant spell ready for an opening hit; running anyway')
-        return state
+        log('Capture quest: no instant spell ready (or out of range) for an opening hit')
+        return state, False
     driver.cast_action_spell(state, spell.spell_id)
-    log(f'Capture quest: {spell.name} so it keeps chasing')
+    log(f'Capture quest: {spell.name} on it so it keeps chasing')
     real_sleep(.3)
-    return state
+    return state, True
 
 
 def rester(*, cap, driver, log):
@@ -168,7 +181,7 @@ def rester(*, cap, driver, log):
 
 
 def fleer(*, cap, driver, nav, live, log):
-    def flee(state, spawns=(), *, nova=True, opener=None):
+    def flee(state, spawns=(), *, nova=True, opener=None, draw_entry=None):
         """Run past the leash ring by the navmesh, then wait for combat to drop.
 
         Escaping: Frost Nova first. Drawing one out: an instant hit on
@@ -176,8 +189,12 @@ def fleer(*, cap, driver, nav, live, log):
         every creature around him.
         """
         from wotlkbuddy.live.world_travel import follow_world_path
-        if opener is not None:
-            state = instant_hit(state, opener, driver=driver, log=log)
+        if draw_entry is not None:
+            state, hit = instant_hit(state, opener, entry=draw_entry, cap=cap, driver=driver, log=log)
+            if not hit:
+                # Running with nothing hurt only makes every one give up.
+                log('Capture quest: nothing hit, so not drawing it out; fighting here')
+                return False
         ready = [a for a in state.action_spells if a.name == 'Frost Nova' and a.usable
                  and a.cooldown_ms == 0 and a.key and a.key in '1234567890'] if nova else []
         if ready and hasattr(driver, '_tap'):
@@ -203,9 +220,9 @@ def fleer(*, cap, driver, nav, live, log):
         reason = getattr(report, 'stopped_reason', 'complete')
         if reason != 'complete':
             log(f'Capture quest: the escape run stopped: {reason}')
-        if opener is not None:
+        if draw_entry is not None:
             log('Capture quest: out past the leash ring; fighting what followed')
-            return
+            return True
         snap = cap()
         for _ in range(int(FLEE_WAIT / .5)):
             if snap.player.dead or not snap.player.in_combat:
