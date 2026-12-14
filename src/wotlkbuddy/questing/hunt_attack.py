@@ -207,12 +207,7 @@ def retry_firing_approach(state, guid, entry, attempts, approach, *, limit=2):
     return state,attempts,False
 
 
-def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
-                  previous_credit: tuple[int, int] | None, *, driver, guard,
-                  fresh, qlog, clear_remaining_aggro, approach_unhittable_target,
-                  collect_items, record_kill, log, max_firing_approaches=2) -> ClientTelemetry:
-    """Execute one bounded fight with explicit evidence and recovery callbacks."""
-    from wotlkbuddy.questing.combat import UnhittableMobError
+def verified_pull_guid(s, expected):
     if s.mage_buffs.knows_fireball is not True:
         raise CombatInterrupted('Fireball is not confirmed learned; Mage spell driver cannot fire')
     t = s.combat_target
@@ -220,7 +215,16 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
         raise TargetInterrupted('Target entry/hostility mismatch; refusing to attack')
     if t.fireball_in_range is not True:
         raise TargetInterrupted('Fireball range not confirmed; move closer before attacking')
-    target_guid = s.player.target_guid
+    return s.player.target_guid
+
+
+def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
+                  previous_credit: tuple[int, int] | None, *, driver, guard,
+                  fresh, qlog, clear_remaining_aggro, approach_unhittable_target,
+                  collect_items, record_kill, log, max_firing_approaches=2) -> ClientTelemetry:
+    """Execute one bounded fight with explicit evidence and recovery callbacks."""
+    from wotlkbuddy.questing.combat import UnhittableMobError
+    target_guid = verified_pull_guid(s, expected)
     log(f'Engaging verified creature entry {expected}, GUID {target_guid}')
     credit_advanced = partial(quest_credit_advanced, previous_credit=previous_credit,
                               objective_index=objective_index, qlog=qlog)

@@ -771,6 +771,20 @@ def _parse_tracked_item(parts):
     return item, count, name, slot
 
 
+def _parse_kill_event(parts, recent_kills):
+    if len(parts)!=4:
+        raise TelemetryError('Malformed kill event')
+    try:
+        serial=int(parts[1])
+        guid=parts[2]
+        if serial<=0 or serial in recent_kills or len(guid)!=18 or not guid.lower().startswith('0xf130'):
+            raise ValueError('Invalid kill event')
+        int(guid,16)
+        recent_kills[serial]=(serial,guid,parts[3])
+    except ValueError as exc:
+        raise TelemetryError('Malformed kill event') from exc
+
+
 @with_potion_status
 @with_bandage_status
 @with_swim_status
@@ -868,17 +882,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                 raise TelemetryError('Malformed target ward')
             target_ward = (parts[1], parts[2])
         elif parts[0] == 'KD':
-            if len(parts)!=4:
-                raise TelemetryError('Malformed kill event')
-            try:
-                serial=int(parts[1])
-                guid=parts[2]
-                if serial<=0 or serial in recent_kills or len(guid)!=18 or not guid.lower().startswith('0xf130'):
-                    raise ValueError('Invalid kill event')
-                int(guid,16)
-                recent_kills[serial]=(serial,guid,parts[3])
-            except ValueError as exc:
-                raise TelemetryError('Malformed kill event') from exc
+            _parse_kill_event(parts, recent_kills)
         elif parts[0] == 'LK':
             if len(parts)!=2 or loot_sequence is not None:
                 raise TelemetryError('Malformed loot event counter')

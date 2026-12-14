@@ -253,6 +253,29 @@ def seen_attackers(driver):
     return record
 
 
+def wait_for_defensive_cast(state, ability, target_guid, *, fresh):
+    mid=observe_cast_bar(state,ability,fresh=fresh)
+    cast_ms=(mid.current_cast_remaining_ms
+             if ability is not None and mid.current_cast_name==ability.name
+             else mid.fireball_cast_remaining_ms)
+    # An instant spell never reports a cast bar. Waiting the full Fireball
+    # budget here idles between casts, so poll briefly and let the
+    # cast-completion loop below decide when the next cast is legal.
+    instant=(ability is not None
+             and ability.name in INSTANT_DEFENSIVE_SPELLS)
+    wait=(min(2.6,max(.10,cast_ms/1000+.02))
+          if cast_ms is not None else (.10 if instant else 2.1))
+    state=fresh(mid,wait)
+    for _pending in range(12):
+        remaining = state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0
+        if remaining <= 0 or not state.player.in_combat or state.player.target_guid != target_guid:
+            break
+        state = fresh(state, min(.12, max(.05, remaining/1000.0)))
+    else:
+        raise CombatInterrupted('Defensive cast did not complete')
+    return state
+
+
 def defend_against_aggro(
     *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
     driver, log: Callable[[str], None] = lambda _: None,
@@ -372,25 +395,7 @@ def defend_against_aggro(
             else:
                 driver.chat('/cast Fireball')
             casts_used+=1
-        mid=observe_cast_bar(state,ability,fresh=fresh)
-        cast_ms=(mid.current_cast_remaining_ms
-                 if ability is not None and mid.current_cast_name==ability.name
-                 else mid.fireball_cast_remaining_ms)
-        # An instant spell never reports a cast bar. Waiting the full Fireball
-        # budget here idles between casts, so poll briefly and let the
-        # cast-completion loop below decide when the next cast is legal.
-        instant=(ability is not None
-                 and ability.name in INSTANT_DEFENSIVE_SPELLS)
-        wait=(min(2.6,max(.10,cast_ms/1000+.02))
-              if cast_ms is not None else (.10 if instant else 2.1))
-        state=fresh(mid,wait)
-        for _pending in range(12):
-            remaining = state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0
-            if remaining <= 0 or not state.player.in_combat or state.player.target_guid != target_guid:
-                break
-            state = fresh(state, min(.12, max(.05, remaining/1000.0)))
-        else:
-            raise CombatInterrupted('Defensive cast did not complete')
+        state = wait_for_defensive_cast(state, ability, target_guid, fresh=fresh)
         state,ended,gone=confirm_fight_state(state,driver=driver,log=log,
             target_guid=target_guid,target_entry=target_entry)
         if ended:
