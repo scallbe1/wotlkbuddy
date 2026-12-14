@@ -160,10 +160,19 @@ class ObjectAwareness:
         inferred=0
         passive=0
         from wotlkbuddy.questing.encounter import Enemy
+        attacker=attacking_entry(state)
         for mob in rows.values():
             cached=exact(mob)
             if cached is not None:
                 enemy=cached[3]
+            elif attacker is not None and mob.entry==attacker and mob.health:
+                # A neutral creature that is fighting him is no bystander:
+                # live 20261214-045115 the Rift Spawns (faction 7) beating
+                # him were 'passive ignored', so no Frost Nova saw an
+                # attacker in reach and he died casting Fireballs.
+                enemy=Enemy(mob.guid,mob.entry,self.names.get(mob.entry,''),
+                            mob.position,mob.level,'unknown',mob.health)
+                inferred+=1
             elif passive_creature(mob, race_token=race_token):
                 passive+=1
                 continue
@@ -193,6 +202,15 @@ class ObjectAwareness:
                      f'{inferred} potential faction/template hostile, {passive} passive ignored, '
                      f'{len(unknown)} unclassified; 0 scan Tabs')
         return state,tuple(enemies),tuple(unknown)
+
+
+def attacking_entry(state):
+    """The entry of the creature verified attacking him in this fight, or None."""
+    t=state.combat_target
+    if (not state.player.in_combat or t is None or t.attacks_player is not True
+            or t.dead or not t.attackable or not getattr(t,'entry_id',0)):
+        return None
+    return t.entry_id
 
 
 def hover_acquire_guard(awareness,state,guid,entry):
