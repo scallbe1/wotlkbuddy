@@ -400,13 +400,8 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                         spawns=db, max_seconds=450, log=log)
                     report['quest_turnin'] = result.to_dict()
                     delivered_ready_quest = True
-                    if cap().gear_scan_complete:
-                        hud.set(goal=f'Equip rewards from {quest.title}',
-                                action='Checking Mage cloth upgrades')
-                        upgraded = equip_mage_upgrades(
-                            capture=cap, driver=driver, log=log)
-                        if upgraded:
-                            report['equipped_item_ids'] = tuple(upgraded)
+                    from wotlkbuddy.questing.gear_review import review_reward
+                    review_reward(quest.title, capture=cap, driver=driver, log=log, hud=hud, report=report)
             if args.only == 'turnin' and not delivered_ready_quest:
                 _record_turnin_audit(report, cap, quest_profile)
             if args.only in ('all', 'objectives', 'collect', 'objects') and not delivered_ready_quest:

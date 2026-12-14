@@ -35,7 +35,10 @@ class SessionInventory:
         bag_upgrades = equip_bag_upgrades(capture=cap, driver=driver, log=log)
         if bag_upgrades:
             self.report['equipped_bag_ids'] = bag_upgrades
-        if mode in ('objectives', 'collect', 'objects', 'turnin', 'vendor', 'train', 'quests') and cap().gear_scan_complete:
+        if mode in ('objectives', 'collect', 'objects', 'turnin', 'vendor', 'train', 'quests'):
+            if not cap().gear_scan_complete:
+                log('Gear check deferred: incomplete inventory scan at phase start')
+                return
             upgraded = equip_mage_upgrades(capture=cap, driver=driver, log=log)
             if upgraded:
                 self.report['equipped_item_ids'] = upgraded
@@ -191,7 +194,10 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
             return observe_target_position(
                 memory, player_guid=state.player.guid, target_guid=corpse_guid)
 
+    from wotlkbuddy.questing.gear_review import review_change
+
     def drain_and_equip(state):
+        before = state
         if getattr(getattr(driver,'hunt_terrain',None),'entrance',None) is not None and getattr(driver,'active_quest_entries',()) == (driver.hunt_terrain.entrance.entry,):
             return loot_nearby(state)
         state = loot_encounter(initial=state, sample=location, driver=driver, nav=nav,
@@ -199,11 +205,13 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
         if not state.player.in_combat and state.bag_candidates:
             equip_bag_upgrades(capture=cap, driver=driver, log=log)
             state = cap()
-        return state
+        return review_change(before, state, capture=cap, driver=driver, log=log)[0]
 
     def loot_nearby(state):
-        return loot_encounter(initial=state, sample=location, driver=driver, nav=nav,
+        before = state
+        state = loot_encounter(initial=state, sample=location, driver=driver, nav=nav,
                               corpse_position=corpse_position, log=log, nearby_only=True)
+        return review_change(before, state, capture=cap, driver=driver, log=log)[0]
 
     driver.loot_nearby_corpses = loot_nearby
     driver.drain_encounter_loot = drain_and_equip
