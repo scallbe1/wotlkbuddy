@@ -150,12 +150,13 @@ def test_an_unseen_attacker_is_looked_for_then_revealed_then_escaped():
               sleep=lambda s: None)
     healthy = NS(player=NS(health=300, max_health=377))
     assert not unseen_attacker(healthy, tick=1, **kw)
-    assert not unseen_attacker(healthy, tick=2, **kw)
-    assert done == ['look', ('use', 7308)]
-    hurt = NS(player=NS(health=150, max_health=377))
+    assert not unseen_attacker(healthy, tick=2, aoe=lambda s: done.append('aoe') or True, **kw)
+    assert done == ['look', 'aoe']
+    hurt = NS(player=NS(health=100, max_health=377))
     assert unseen_attacker(hurt, tick=1, **kw) is True
     assert done[-1] == 'flee'
-    assert unseen_attacker(healthy, tick=4, **kw) is True
+    assert unseen_attacker(healthy, tick=4, **kw) is True  # no area spell: get away
+    assert not unseen_attacker(healthy, tick=4, aoe=lambda s: True, **kw)
 
 
 def test_the_escape_goes_past_the_leash_ring_by_the_shortest_route():
@@ -204,79 +205,12 @@ def test_one_reveal_per_spot_because_the_cantation_lasts_ten_minutes():
     assert REVEAL_TRIES == 1
 
 
-def test_after_a_reveal_he_draws_the_attacker_out_once_before_fighting():
-    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
-    clock = [0.]
-    world = NS(items=0, hp=0, combat=False, drags=[], log=[])
-    here = NS(position=SHOP[0], map_id=0)
-
-    def census(state, where):
-        return [NS(entry=6492, guid='g', health=world.hp, position=SHOP[0])] if world.hp > 0 else []
-
-    def use_item(item):
-        if item == 7308:
-            world.hp, world.combat = 370, True
-
-    def flee(state, spawns=(), nova=True, opener=None, draw_entry=None):
-        world.drags.append((nova, opener.guid if opener else None))
-
-    def defend(state):
-        world.hp = 1
-        world.combat = False
-
-    def click(entry, name, near):
-        if entry == 103574:
-            world.items += 1
-            world.hp = 0
-
-    def sleep(s):
-        clock[0] += s
-    run_capture(plan, cap=lambda: NS(player=NS(dead=False, in_combat=world.combat, health=300, max_health=377)),
-                log=lambda _: None, position=lambda s: here, census=census, walk=lambda *a: None,
-                strike=lambda *a: None, defend=defend, have=lambda item: world.items, use_item=use_item,
-                click_object=click, flee=flee, sleep=sleep, now=lambda: clock[0])
-    assert world.drags[0] == (False, 'g')
-    assert len(world.drags) == 3  # once per reveal, never a Frost Nova
-
-
 def test_he_rests_before_a_reveal_when_low():
     from wotlkbuddy.questing.capture_quests import needs_rest
     low = NS(player=NS(health=200, max_health=377), resources=NS(mana=900, max_mana=993))
     dry = NS(player=NS(health=377, max_health=377), resources=NS(mana=400, max_mana=993))
     full = NS(player=NS(health=377, max_health=377), resources=NS(mana=993, max_mana=993))
     assert needs_rest(low) and needs_rest(dry) and not needs_rest(full)
-
-
-def test_the_draw_out_waits_for_the_revealed_creature_to_show():
-    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
-    clock = [0.]
-    world = NS(items=0, hp=0, combat=False, shown_at=None, drags=[])
-    here = NS(position=SHOP[0], map_id=0)
-
-    def census(state, where):
-        visible = world.hp > 0 and world.shown_at is not None and clock[0] >= world.shown_at
-        return [NS(entry=6492, guid='g', health=world.hp, position=SHOP[0])] if visible else []
-
-    def use_item(item):
-        if item == 7308:
-            world.hp, world.combat, world.shown_at = 370, True, clock[0] + 1.5
-
-    def flee(state, spawns=(), nova=True, opener=None, draw_entry=None):
-        world.drags.append(opener.guid if opener else None)
-        world.hp, world.combat = 1, False
-
-    def click(entry, name, near):
-        if entry == 103574:
-            world.items += 1
-            world.hp = 0
-
-    def sleep(s):
-        clock[0] += s
-    run_capture(plan, cap=lambda: NS(player=NS(dead=False, in_combat=world.combat, health=377, max_health=377)),
-                log=lambda _: None, position=lambda s: here, census=census, walk=lambda *a: None,
-                strike=lambda *a: None, defend=lambda s: None, have=lambda item: world.items,
-                use_item=use_item, click_object=click, flee=flee, sleep=sleep, now=lambda: clock[0])
-    assert world.drags and all(d == 'g' for d in world.drags)
 
 
 def test_the_opening_hit_falls_back_to_tab_and_reports_whether_it_landed():

@@ -192,7 +192,7 @@ def nearby_spawns(plan, where):
 
 
 def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have, use_item,
-                click_object, look=None, flee=None, rest=None, sleep=real_sleep, now=monotonic):
+                click_object, look=None, flee=None, rest=None, aoe=None, sleep=real_sleep, now=monotonic):
     """Capture creatures until the quest has enough of the item."""
     rule = plan.rule
     log(f'Capture quest {plan.title!r}: {plan.item_name} x{plan.required} — '
@@ -274,7 +274,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
                 unseen += 1
                 if unseen_attacker(state, tick=unseen, rule=rule, log=log, look=look,
                                    use_item=use_item, flee=flee, sleep=sleep, spawns=plan.spawns,
-                                   census=lambda: log_census(census, state, where, log)):
+                                   census=lambda: log_census(census, state, where, log), aoe=aoe):
                     # Not straight back into the same invisible one.
                     tried_spots.add(spot)
                     spot, unseen = None, 0
@@ -301,7 +301,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             continue
         log(f'Capture quest: using item {rule.reveal_item} to reveal the {rule.target_name}')
         use_item(rule.reveal_item)
-        last_reveal, reveals, dragging = now(), reveals + 1, True
+        last_reveal, reveals = now(), reveals + 1
         sleep(2.)
 
 
@@ -315,7 +315,7 @@ def needs_rest(state):
     return state.player.health < REST_HEALTH * max(1, state.player.max_health) or low_mana
 
 
-FLEE_HEALTH = .5            # below this share of health an unseen attacker is escaped, not searched for
+FLEE_HEALTH = .35           # below this share of health an unseen attacker is escaped, not searched for
 
 
 def log_census(census, state, where, log):
@@ -330,7 +330,8 @@ def log_census(census, state, where, log):
                      for m in near) or 'none'))
 
 
-def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep, spawns=(), census=None):
+def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep, spawns=(), census=None,
+                    aoe=None):
     """Find, reveal or escape what is hitting him when nothing can be targeted.
 
     Live 20261214-023035 and 20261214-024823: a Rift Spawn bit him while
@@ -344,7 +345,7 @@ def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep, spaw
     hp = state.player.health / max(1, state.player.max_health)
     if census is not None:
         census()
-    if flee is not None and (hp < FLEE_HEALTH or tick > 3):
+    if flee is not None and (hp < FLEE_HEALTH or (tick > 3 and aoe is None)):
         log(f'Capture quest: an attacker he cannot see or target (HP {state.player.health}/'
             f'{state.player.max_health}); rooting it and getting away so it gives up')
         flee(state, spawns)
@@ -357,10 +358,13 @@ def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep, spaw
             return
         except LiveControlError as exc:
             log(f'Capture quest: could not turn to look ({exc})')
-    if tick == 2 and rule.reveal_item:
-        log(f'Capture quest: still nothing to target; using item {rule.reveal_item} again to reveal it')
-        use_item(rule.reveal_item)
-        sleep(2.5)
+    if aoe is not None and aoe(state):
+        # Live 20261214-042432: a second read only brought more of them, and
+        # drawing one out made even the one he hit give up. An area spell
+        # needs no target: it hurts what he cannot see (Rift Spawns resist
+        # no arcane), and none of them can die below 1 HP, so it only ever
+        # wears them down for capture.
+        sleep(.3)
         return
     sleep(.5)
 
