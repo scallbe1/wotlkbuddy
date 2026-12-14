@@ -192,14 +192,14 @@ def nearby_spawns(plan, where):
 
 
 def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have, use_item,
-                click_object, look=None, sleep=real_sleep, now=monotonic):
+                click_object, look=None, flee=None, sleep=real_sleep, now=monotonic):
     """Capture creatures until the quest has enough of the item."""
     rule = plan.rule
     log(f'Capture quest {plan.title!r}: {plan.item_name} x{plan.required} — '
         + (f'reveal the {rule.target_name} with item {rule.reveal_item}, ' if rule.reveal_item else '')
         + f'wear one down to {rule.weaken_hp} HP, use item {rule.capture_item} beside it, '
           f'click the {rule.capture_object_name}, loot the {rule.result_object_name}')
-    reveals, last_reveal, spot = 0, -1e9, None
+    reveals, last_reveal, spot, unseen = 0, -1e9, None, 0
     tried_spots = set()
     while True:
         count = have(rule.item)
@@ -224,6 +224,8 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
                  and m.position.distance_to(spot) <= FIND_YARDS]
         weak = [m for m in found if m.health <= rule.weaken_hp]
         strong = [m for m in found if m.health > rule.weaken_hp]
+        if found:
+            unseen = 0
         if weak:
             target = min(weak, key=lambda m: m.position.distance_to(where.position))
             capture_one(plan, target, cap=cap, log=log, position=position, walk=walk,
@@ -246,8 +248,14 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             continue
         if state.player.in_combat:
             if defend(state) is False:
-                unseen_attacker(state, log=log, look=look, sleep=sleep)
+                unseen += 1
+                if unseen_attacker(state, tick=unseen, rule=rule, log=log, look=look,
+                                   use_item=use_item, flee=flee, sleep=sleep):
+                    # Not straight back into the same invisible one.
+                    tried_spots.add(spot)
+                    spot, unseen = None, 0
             continue
+        unseen = 0
         if where.position.distance_to(spot) > 8:
             walk(state, where, spot)
             continue
@@ -268,23 +276,40 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
         sleep(2.)
 
 
-def unseen_attacker(state, *, log, look, sleep):
-    """Turn to find what is hitting him when nothing can be targeted.
+FLEE_HEALTH = .5            # below this share of health an unseen attacker is escaped, not searched for
 
-    Live 20261214-023035: a revealed Rift Spawn bit him from behind the
-    camera for half a minute; Tab targeting only finds what is in front, the
-    defence gave up each second, and he died at full mana without turning.
+
+def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep):
+    """Find, reveal or escape what is hitting him when nothing can be targeted.
+
+    Live 20261214-023035 and 20261214-024823: a Rift Spawn bit him while
+    still invisible; turning around found nothing (the client is never sent
+    an invisible creature) and he died at full mana both times. First he
+    looks once, then reads the reveal item again (it reveals everything near
+    him), and below half health he roots what is around him and leaves: a
+    creature that gives up the chase evades, and the Rift Spawn's script
+    despawns it then.
     """
-    if look is None:
-        sleep(.5)
+    hp = state.player.health / max(1, state.player.max_health)
+    if flee is not None and (hp < FLEE_HEALTH or tick > 3):
+        log(f'Capture quest: an attacker he cannot see or target (HP {state.player.health}/'
+            f'{state.player.max_health}); rooting it and getting away so it gives up')
+        flee(state)
+        return True
+    if tick == 1 and look is not None:
+        log(f'Capture quest: in combat with nothing he can target (HP {state.player.health}/'
+            f'{state.player.max_health}); turning to find the attacker')
+        try:
+            look(state)
+            return
+        except LiveControlError as exc:
+            log(f'Capture quest: could not turn to look ({exc})')
+    if tick == 2 and rule.reveal_item:
+        log(f'Capture quest: still nothing to target; using item {rule.reveal_item} again to reveal it')
+        use_item(rule.reveal_item)
+        sleep(2.5)
         return
-    log(f'Capture quest: in combat with nothing he can target (HP {state.player.health}/'
-        f'{state.player.max_health}); turning to find the attacker')
-    try:
-        look(state)
-    except LiveControlError as exc:
-        log(f'Capture quest: could not turn to look ({exc})')
-        sleep(.5)
+    sleep(.5)
 
 
 def capture_one(plan, target, *, cap, log, position, walk, have, use_item, click_object, sleep, now):

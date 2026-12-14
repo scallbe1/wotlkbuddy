@@ -74,6 +74,86 @@ def looker(*, cap, driver, live, log):
     return look
 
 
+FLEE_YARDS = 40.            # how far he runs from an attacker he cannot see
+FLEE_WAIT = 12.            # seconds he waits there for combat to drop
+
+
+def flee_points(origin, facing):
+    """Points FLEE_YARDS away, straight back first, then turning toward the front."""
+    from math import cos, pi, sin
+    from wotlkbuddy.game.types import Vec3
+    for turn in (0, 1, -1, 2, -2, 3, -3, 4):
+        angle = facing + pi + turn * pi / 4
+        yield Vec3(origin.x + FLEE_YARDS * cos(angle), origin.y + FLEE_YARDS * sin(angle), origin.z)
+
+
+def run_in_combat(path, *, cap, driver, live, now=None):
+    """Turn to each waypoint and run to it; the normal walker refuses combat.
+
+    Escape only: no threat scans or fights on the way, bounded by distance.
+    """
+    from time import monotonic
+    from wotlkbuddy.live.control import _MOVEMENT_SCANCODES
+    from wotlkbuddy.live.face_point import face_point
+    now = now or monotonic
+    forward = _MOVEMENT_SCANCODES['forward']
+    for point in path[1:]:
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise LiveControlError('Escape pressed or WoW lost focus while running away')
+        state = face_point(point, capture=cap, keyboard=driver.keyboard, position=live['position'],
+                           stop_requested=driver.emergency_stop_requested)
+        start = live['position'](state).position
+        deadline = now() + start.distance_to(point) / 5. + 1.
+        driver.keyboard.key_down(forward)
+        try:
+            while now() < deadline:
+                real_sleep(.1)
+                snap = cap()
+                if snap.player.dead:
+                    return
+                if live['position'](snap).position.distance_to(point) <= 2.:
+                    break
+        finally:
+            driver.keyboard.key_up(forward)
+
+
+def fleer(*, cap, driver, nav, live, log):
+    def flee(state):
+        """Frost Nova, then run FLEE_YARDS by the navmesh and wait for combat to drop."""
+        from wotlkbuddy.live.world_travel import validate_nav_path
+        nova = [a for a in state.action_spells if a.name == 'Frost Nova' and a.usable
+                and a.cooldown_ms == 0 and a.key and a.key in '1234567890']
+        if nova and hasattr(driver, '_tap'):
+            from wotlkbuddy.questing.interaction import _DIGITS
+            driver._tap(_DIGITS[nova[0].key])
+            log('Capture quest: Frost Nova to root the unseen attacker')
+            real_sleep(.4)
+        where = live['position'](cap())
+        path = None
+        for point in flee_points(where.position, where.facing_rad):
+            try:
+                snapped = nav.nearest_point(where.map_id, point) if hasattr(nav, 'nearest_point') else point
+                raw = nav.find_path(where.map_id, where.position, snapped or point)
+                path = validate_nav_path(raw, where.position, raw[-1], max_step=18) if raw else None
+            except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError, IndexError):
+                path = None
+            if path and path[-1].distance_to(where.position) >= FLEE_YARDS * .6:
+                break
+            path = None
+        if not path:
+            raise CaptureFailed('An attacker he cannot see and nowhere on the navmesh to run from it')
+        log(f'Capture quest: running {path[-1].distance_to(where.position):.0f} yards away until it gives up')
+        run_in_combat(path, cap=cap, driver=driver, live=live)
+        for _ in range(int(FLEE_WAIT / .5)):
+            snap = cap()
+            if snap.player.dead or not snap.player.in_combat:
+                break
+            real_sleep(.5)
+        log('Capture quest: ' + ('out of combat; going back to the spawn spots'
+                                 if not snap.player.in_combat else 'still in combat after running'))
+    return flee
+
+
 def capture_walker(*, cap, driver, nav, live, stop_check, log):
     stuck = [0]
 
@@ -223,7 +303,8 @@ def live_primitives(*, cap, driver, nav, pid, log):
 
     return dict(position=live['position'], census=live['census'], walk=walk,
                 defend=capture_defender(live['defend'], stop_check, log), strike=strike, have=have, use_item=use_item,
-                click_object=click_object, look=looker(cap=cap, driver=driver, live=live, log=log))
+                click_object=click_object, look=looker(cap=cap, driver=driver, live=live, log=log),
+                flee=fleer(cap=cap, driver=driver, nav=nav, live=live, log=log))
 
 
 def maybe_run_capture(args, *, state, current, cap, driver, nav, db, pid, report, log):
