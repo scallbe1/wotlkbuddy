@@ -721,6 +721,26 @@ local function fireProfile()
 end
 
 local recentKills = {}
+-- One current support unit per enemy. A spell in a creature's spellbook
+-- is not evidence that it has actually dropped a ward.
+local wards = {}
+local function recordWard(event, src, srcName, dst, dstName, spell)
+    if event == 'UNIT_DIED' or event == 'UNIT_DESTROYED' then
+        for owner, ward in pairs(wards) do
+            if owner == dst or ward.guid == dst then wards[owner] = nil end
+        end
+        return
+    end
+    if not src or not dst or src == dst then return end
+    local function isWard(name)
+        return name and (name:match('%f[%a]Totem%f[%A]') or name:match('%f[%a]Ward%f[%A]'))
+    end
+    if event == 'SPELL_SUMMON' and (spell == 5605 or isWard(dstName)) then
+        wards[src] = {guid=dst, name=dstName, time=GetTime()}
+    elseif (event == 'SPELL_HEAL' or event == 'SPELL_PERIODIC_HEAL') and isWard(srcName) then
+        wards[dst] = {guid=src, name=srcName, time=GetTime()}
+    end
+end
 local killSequence = 0
 local lootSequence = 0
 local killFrame = CreateFrame('Frame')
@@ -732,6 +752,7 @@ killFrame:SetScript('OnEvent', function(_, event, ...)
     if event == 'LOOT_OPENED' then lootSequence = lootSequence + 1; return end
     -- Original 3.3.5a combat log arguments (no modern hideCaster/raidFlags).
     local timestamp, subevent, sourceGUID, sourceName, sourceFlags, destGUID, destName = ...
+    recordWard(subevent, sourceGUID, sourceName, destGUID, destName, select(9, ...))
     if subevent == 'SPELL_DAMAGE' and sourceGUID == UnitGUID('player') then
         -- amount is the whole hit, overkill included, so a killing blow is a
         -- valid sample. Fire Blast is mostly cast as a finisher; dropping
@@ -940,6 +961,13 @@ local function tickData()
         safe(UnitName('target'), 50),
     }, '\t')
     appendLine(playerLine)
+    for owner, ward in pairs(wards) do
+        if GetTime()-ward.time > 30 or dead == 1 then
+            wards[owner] = nil
+        elseif combat == 1 and owner == target and ward.guid:match('^0x[Ff]130') and ward.name then
+            appendLine(table.concat({'WT', safe(ward.guid,32),safe(ward.name,50)}, '\t'))
+        end
+    end
     -- Fire Blast damage samples go right after the player line: a few dozen
     -- bytes that used to sit last in the frame and were dropped whenever the
     -- quest log, auras and gossip filled it, so no sample ever arrived.

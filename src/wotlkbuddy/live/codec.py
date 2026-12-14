@@ -542,6 +542,7 @@ class ClientTelemetry:
     fire_blast_samples: tuple[tuple[int,int,int,int,int,int], ...] = ()
     taxi: object | None = None  # TaxiObservation; absent with older addons
     swimming: bool | None = None  # IsSwimming(); absent with older addons
+    target_ward: tuple[str, str] | None = None  # current target's ward GUID and name
 
 
 def _parse_hearth_row(parts, hearth):
@@ -782,6 +783,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     truncated = False
     death_state = None
     recent_kills = {}
+    target_ward = None
     fire_blast_samples = {}
     loot_sequence = None
     player_xp = player_xp_max = None
@@ -858,6 +860,13 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                 raise TelemetryError('Malformed player XP') from exc
         elif parts[0] == 'FB':
             _parse_fire_blast_sample(parts, fire_blast_samples)
+        elif parts[0] == 'WT':
+            import re
+            if (len(parts) != 3 or target_ward is not None or
+                    not re.fullmatch(r'0x[Ff]130[0-9a-fA-F]{12}', parts[1]) or
+                    not parts[2] or len(parts[2]) > 50):
+                raise TelemetryError('Malformed target ward')
+            target_ward = (parts[1], parts[2])
         elif parts[0] == 'KD':
             if len(parts)!=4:
                 raise TelemetryError('Malformed kill event')
@@ -1462,6 +1471,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     entries = tuple(QuestRecord(q.quest_id, q.level, q.complete, q.title,
                                 tuple(obj[q.quest_id]), q.failed) for q in quests.values())
     return ClientTelemetry(sequence, player, entries, truncated=truncated,
+                           target_ward=target_ward,
                            resources=resources, dialog=dialog,
                            quest_completions=tuple(sorted(completion_states.items())),
                            quest_menu=tuple(menu.values()),

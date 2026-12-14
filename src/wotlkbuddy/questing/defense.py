@@ -47,6 +47,13 @@ def proven_fight_attacker(snapshot, driver):
                 and creature_entry_from_guid(guid) == target.entry_id)
 
 
+def still_authorized(state, guid, entry, driver):
+    """Facing must preserve the same proven-attacker rule as acquisition."""
+    return (state.player.target_guid == guid and not protected_control_target(state, driver)
+            and (verified_attacker(state) or proven_fight_attacker(state, driver)
+                 or fleeing_target(state, guid, entry) or linked_target_authorized(state, driver)))
+
+
 def guard_defense(s: ClientTelemetry,guid,driver):
     if (s.truncated or s.player.guid != guid or s.player.dead or
             s.resources is None or
@@ -283,6 +290,8 @@ def defend_against_aggro(
     readiness_waits=0
     pending=flying=None
     from wotlkbuddy.combat.consumables import emergency_heal
+    from wotlkbuddy.combat.wards import WardResponse
+    wards = WardResponse()
     # Only issued casts count against max_casts. Readiness waits, focus
     # reacquisition, and unauthorized beats are bounded by their own larger
     # limit so a long global cooldown cannot end a winnable fight.
@@ -310,6 +319,11 @@ def defend_against_aggro(
         # The frame we just acquired is the first honest reading of whether the
         # previous cast landed, so confirm it here instead of waiting for it
         # after the cast.
+        state, diverted = wards.respond(state, driver=driver, fresh=fresh, log=log)
+        if diverted:
+            pending = flying = None
+            no_damage = 0
+            continue
         if pending is not None:
             no_damage = settle_previous_cast(state, pending, no_damage, log=log)
             pending = None
@@ -322,8 +336,7 @@ def defend_against_aggro(
             guard(state)
             if not state.player.in_combat:
                 return finish(state)
-            if state.player.target_guid != target_guid or not (verified_attacker(state) or
-                    fleeing_target(state,target_guid,target_entry) or linked_target_authorized(state,driver)):
+            if not still_authorized(state, target_guid, target_entry, driver):
                 target_guid = None
                 continue
         if state.player.health/max(1,state.player.max_health) < .25 and not critical_logged:

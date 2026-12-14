@@ -235,6 +235,8 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
     landed_damage = False
     approach_attempts = 0
     from wotlkbuddy.combat.consumables import emergency_heal
+    from wotlkbuddy.combat.wards import WardResponse
+    wards = WardResponse()
     for _ in range(18+max(0,max_firing_approaches-2)):
         guard(s)
         s=emergency_heal(s,driver=driver,fresh=fresh,log=log)
@@ -259,6 +261,10 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
             if s.player.in_combat:
                 return recover(s)
             raise CombatInterrupted('Insufficient mana for another Fireball; recovery needed')
+        s, diverted = wards.respond(s, driver=driver, fresh=fresh, log=log)
+        if diverted:
+            unchanged = 0
+            continue
         faced=reface_before_cast(s,driver,guard,target_guid,expected)
         if faced is None:
             return resolve_interrupted_target(fresh(s), recover=recover, confirm=confirm)
