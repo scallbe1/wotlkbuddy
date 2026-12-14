@@ -429,7 +429,17 @@ class QuestSession:
         except (LiveControlError, TransientFrameUnavailable, WorldPositionError) as exc:
             if explicit_stop(exc) or (self.identity and WindowsKeyboard().emergency_stop_requested()):
                 raise
-            log_console(f'Run-start town visit interrupted: {exc}; settling it, then retrying')
+            # The same route failure again will not change on a third try
+            # (live 20261213-235319: the potion trip twice planned past the
+            # Undercity elevator and was refused both times; ~45s gone before
+            # questing). Quest now; town errands come back during the run.
+            repeated = str(exc) == getattr(self, 'town_start_last_error', None)
+            self.town_start_last_error = str(exc)
+            if repeated:
+                self.town_start_attempts = self.TOWN_START_ATTEMPTS
+                log_console(f'Run-start town visit failed the same way twice ({exc}); questing now')
+            else:
+                log_console(f'Run-start town visit interrupted: {exc}; settling it, then retrying')
             if self.identity:
                 # The same supervisor that settles a fight between cycles:
                 # defend, or recover the corpse, before the next attempt.
