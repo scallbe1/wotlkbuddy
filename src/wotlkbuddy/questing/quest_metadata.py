@@ -152,7 +152,10 @@ def metadata_for(db):
     xml=base.with_name('QuestCatalog.realm.xml')
     if xml.is_file():
         from wotlkbuddy.questing.realm_quest_catalog import load_realm_catalog
-        return load_realm_catalog(xml)
+        from wotlkbuddy.questing.quest_items import remember_catalog
+        catalog=load_realm_catalog(xml)
+        remember_catalog(catalog)
+        return catalog
     for name in ('QuestMetadata.local.tsv','QuestMetadata.tsv'):
         candidate=base.with_name(name)
         if candidate.is_file():

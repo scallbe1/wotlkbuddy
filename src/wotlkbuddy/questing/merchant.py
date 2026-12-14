@@ -134,11 +134,12 @@ def safe_sale_candidates(
 
 
 def protected_profile_items(state,profile):
+    from wotlkbuddy.questing.quest_items import journal_item_needs
     active={q.quest_id for q in state.quests}
     done={qid for qid,complete in state.quest_completions if complete}
     return frozenset(obj.entry for quest in profile.quests
                      if quest.quest_id in active or quest.quest_id not in done
-                     for obj in quest.objectives if obj.kind=='CollectItem')
+                     for obj in quest.objectives if obj.kind=='CollectItem') | frozenset(journal_item_needs(state))
 
 
 def estimated_vendor_copper(state, profile):
