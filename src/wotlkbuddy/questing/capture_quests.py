@@ -192,14 +192,14 @@ def nearby_spawns(plan, where):
 
 
 def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have, use_item,
-                click_object, look=None, flee=None, sleep=real_sleep, now=monotonic):
+                click_object, look=None, flee=None, rest=None, sleep=real_sleep, now=monotonic):
     """Capture creatures until the quest has enough of the item."""
     rule = plan.rule
     log(f'Capture quest {plan.title!r}: {plan.item_name} x{plan.required} — '
         + (f'reveal the {rule.target_name} with item {rule.reveal_item}, ' if rule.reveal_item else '')
         + f'wear one down to {rule.weaken_hp} HP, use item {rule.capture_item} beside it, '
           f'click the {rule.capture_object_name}, loot the {rule.result_object_name}')
-    reveals, last_reveal, spot, unseen, dragging = 0, -1e9, None, 0, False
+    reveals, last_reveal, spot, unseen, dragging, drag_wait = 0, -1e9, None, 0, False, 0
     tried_spots = set()
     while True:
         count = have(rule.item)
@@ -232,6 +232,13 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             capture_one(plan, target, cap=cap, log=log, position=position, walk=walk,
                         have=have, use_item=use_item, click_object=click_object, sleep=sleep, now=now)
             reveals = 0
+            continue
+        if dragging and state.player.in_combat and flee is not None and not strong and drag_wait < DRAG_WAIT_TICKS:
+            # Live 20261214-034754: combat began a moment before the client
+            # was sent the revealed creature, so he ran with nothing hit and
+            # nothing followed. Give it a few seconds to show.
+            drag_wait += 1
+            sleep(.5)
             continue
         if dragging and state.player.in_combat and flee is not None:
             # Live 20261214-033152: one Rift Spawn showed, and others its
@@ -285,9 +292,24 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             sleep(.5)
             continue
         log(f'Capture quest: using item {rule.reveal_item} to reveal the {rule.target_name}')
+        if rest is not None and needs_rest(state):
+            log(f'Capture quest: resting before the next reveal (HP {state.player.health}/'
+                f'{state.player.max_health})')
+            rest(state)
+            continue
         use_item(rule.reveal_item)
-        last_reveal, reveals, dragging = now(), reveals + 1, True
+        last_reveal, reveals, dragging, drag_wait = now(), reveals + 1, True, 0
         sleep(2.)
+
+
+DRAG_WAIT_TICKS = 6         # half-second looks for the revealed creature before drawing it out
+REST_HEALTH, REST_MANA = .9, .8   # he reveals only at or above these
+
+
+def needs_rest(state):
+    resources = getattr(state, 'resources', None)
+    low_mana = resources is not None and resources.mana < REST_MANA * max(1, resources.max_mana)
+    return state.player.health < REST_HEALTH * max(1, state.player.max_health) or low_mana
 
 
 FLEE_HEALTH = .5            # below this share of health an unseen attacker is escaped, not searched for
