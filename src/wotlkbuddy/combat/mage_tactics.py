@@ -24,7 +24,10 @@ def nova_ready(state, driver):
             state.resources is None or state.resources.class_token.upper()!='MAGE'
             or not t or t.dead or not t.attackable or t.attacks_player is not True
             or t.max_health<=0 or p.max_health<=0
-            or t.reaction not in (1,2,3) or 'Frost Nova' in state.target_auras
+            # A neutral (yellow) creature hitting him is as much an attacker
+            # as a red one: live 20261214-045115 a Rift Spawn took him from
+            # full health to death while every Nova check refused reaction 4.
+            or t.reaction not in (1,2,3,4) or 'Frost Nova' in state.target_auras
             or 'Polymorph' in state.target_auras
             or state.current_cast_remaining_ms or state.fireball_cast_remaining_ms):
         return None
