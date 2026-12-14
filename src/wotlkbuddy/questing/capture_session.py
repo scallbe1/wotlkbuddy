@@ -166,6 +166,24 @@ def instant_hit(state, target, *, entry, cap, driver, log):
     return state, True
 
 
+AREA_SPELLS = ('Arcane Explosion',)
+
+
+def area_spell(*, driver, log):
+    def aoe(state):
+        """Cast a ready area spell around him (no target needed); True when cast."""
+        spell = next((a for a in state.action_spells if a.name in AREA_SPELLS and a.usable
+                      and a.cooldown_ms == 0 and a.key and a.key in '1234567890'), None)
+        if spell is None or not hasattr(driver, '_tap'):
+            return False
+        from wotlkbuddy.questing.interaction import _DIGITS
+        driver._tap(_DIGITS[spell.key])
+        log(f'Capture quest: {spell.name} on what he cannot target (HP {state.player.health}/'
+            f'{state.player.max_health})')
+        return True
+    return aoe
+
+
 def rester(*, cap, driver, log):
     def rest(state):
         """Eat and drink to the usual recovery goals (no shopping)."""
@@ -385,7 +403,8 @@ def live_primitives(*, cap, driver, nav, pid, log):
                 defend=capture_defender(live['defend'], stop_check, log), strike=strike, have=have, use_item=use_item,
                 click_object=click_object, look=looker(cap=cap, driver=driver, live=live, log=log),
                 flee=fleer(cap=cap, driver=driver, nav=nav, live=live, log=log),
-                rest=rester(cap=cap, driver=driver, log=log))
+                rest=rester(cap=cap, driver=driver, log=log),
+                aoe=area_spell(driver=driver, log=log))
 
 
 def maybe_run_capture(args, *, state, current, cap, driver, nav, db, pid, report, log):
