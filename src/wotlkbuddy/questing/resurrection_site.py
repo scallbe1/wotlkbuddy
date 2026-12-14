@@ -290,10 +290,17 @@ def reclaim_route_samples(path, corpse):
         yield path[-1]
 
 
+FLOOR_CHANGE_YARDS = 6.  # a height difference beyond a ramp step is another floor
+
+
 def reclaim_site_rank(point, origin, corpse, hazards, *, spawn_hints=(), threat_count=None):
     """Prefer clear outer-ring positions, avoiding unnecessary floor changes."""
     count = len(nearby_threats(point,hazards)) if threat_count is None else threat_count
-    return (count, -min(50.,clearance(point,hazards)), -min(35.,clearance(point,spawn_hints)),
+    # Live 20261214-024823: with no threats anywhere, a site 19 yards below the
+    # corpse in the Undercity ranked level with the corpse's own floor; the
+    # ghost ran past the body and 187 yards round to the lower floor.
+    other_floor = abs(point.z-corpse.z) > FLOOR_CHANGE_YARDS
+    return (count, other_floor, -min(50.,clearance(point,hazards)), -min(35.,clearance(point,spawn_hints)),
             point.distance_to(corpse)<34., origin.distance_to(point),
             -point.distance_to(corpse))
 
