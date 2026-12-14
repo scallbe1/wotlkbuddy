@@ -93,6 +93,7 @@ def live_primitives(*, cap, driver, nav, pid, log):
     """Item use, fighting and object clicks for run_capture."""
     from wotlkbuddy.combat.runtime import selected_action
     from wotlkbuddy.live.gameobjects import verified_visible_gameobjects
+    from wotlkbuddy.live.world_position import WorldPositionError
     from wotlkbuddy.live.world_mouse import WorldObjectMouse, world_mouse_probe_points
     from wotlkbuddy.questing.escort_session import live_follow_kwargs
     from wotlkbuddy.questing.gameobject_quests import collect_object_loot
@@ -148,8 +149,11 @@ def live_primitives(*, cap, driver, nav, pid, log):
         state = cap()
         found = ()
         for _ in range(10):
-            found = [o for o in verified_visible_gameobjects(state, pid=pid, entry=entry)
-                     if o.position.distance_to(near) <= 8]
+            try:
+                seen = verified_visible_gameobjects(state, pid=pid, entry=entry, allow_combat=True)
+            except WorldPositionError as exc:
+                raise CaptureFailed(f'Could not read the {name}: {exc}') from exc
+            found = [o for o in seen if o.position.distance_to(near) <= 8]
             if found:
                 break
             state = fresh(state, .3)
