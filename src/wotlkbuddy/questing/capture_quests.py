@@ -199,7 +199,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
         + (f'reveal the {rule.target_name} with item {rule.reveal_item}, ' if rule.reveal_item else '')
         + f'wear one down to {rule.weaken_hp} HP, use item {rule.capture_item} beside it, '
           f'click the {rule.capture_object_name}, loot the {rule.result_object_name}')
-    reveals, last_reveal, spot, unseen = 0, -1e9, None, 0
+    reveals, last_reveal, spot, unseen, dragging = 0, -1e9, None, 0, False
     tried_spots = set()
     while True:
         count = have(rule.item)
@@ -221,7 +221,8 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             spot = min(choices, key=lambda p: p.distance_to(where.position))
         found = [m for m in census(state, where) if m.entry == rule.target
                  and m.health is not None and m.health > 0
-                 and m.position.distance_to(spot) <= FIND_YARDS]
+                 and (m.position.distance_to(spot) <= FIND_YARDS
+                      or m.position.distance_to(where.position) <= FIND_YARDS)]
         weak = [m for m in found if m.health <= rule.weaken_hp]
         strong = [m for m in found if m.health > rule.weaken_hp]
         if found:
@@ -231,6 +232,18 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             capture_one(plan, target, cap=cap, log=log, position=position, walk=walk,
                         have=have, use_item=use_item, click_object=click_object, sleep=sleep, now=now)
             reveals = 0
+            continue
+        if dragging and state.player.in_combat and flee is not None:
+            # Live 20261214-033152: one Rift Spawn showed, and others its
+            # call for help brought stayed invisible; he lost half his health
+            # in six seconds. One instant hit keeps the visible one chasing
+            # (a creature hurt in the last ten seconds ignores its leash);
+            # the unhurt, invisible ones give up past the leash ring and
+            # vanish. He fights the one that followed out there.
+            dragging = False
+            target = min(strong, key=lambda m: m.position.distance_to(where.position), default=None)
+            log(f'Capture quest: drawing the {rule.target_name} out, away from the others, before fighting')
+            flee(state, plan.spawns, nova=False, opener=target)
             continue
         if strong and state.player.in_combat:
             # They attack once revealed: the normal defensive fight (Frost
@@ -273,7 +286,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             continue
         log(f'Capture quest: using item {rule.reveal_item} to reveal the {rule.target_name}')
         use_item(rule.reveal_item)
-        last_reveal, reveals = now(), reveals + 1
+        last_reveal, reveals, dragging = now(), reveals + 1, True
         sleep(2.)
 
 

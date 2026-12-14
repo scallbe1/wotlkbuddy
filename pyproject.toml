@@ -27,7 +27,7 @@ wotlkbuddy = "wotlkbuddy.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"wotlkbuddy.combat" = ["mob_roles.tsv"]
+"wotlkbuddy.combat" = ["mob_roles.tsv", "resistances.tsv"]
 "wotlkbuddy.navigation" = ["elevators.tsv", "doors.tsv", "elite_patrols.tsv", "creature_threats.tsv", "flee_assist.tsv"]
 "wotlkbuddy.questing" = ["corridors/*/*.xml", "verified_vendor_services.tsv", "verified_vendor_roads.tsv", "verified_town_innkeepers.tsv", "always_avoid.tsv", "object_prerequisites.tsv", "seasonal_npcs.tsv", "QuestMetadata.upstream.tsv", "QuestRelations.upstream.tsv", "QuestObjectives.upstream.tsv", "QuestLoot.upstream.json", "QuestScripts.upstream.json", "escort_routes.tsv", "quest_mechanics.tsv", "group_quests.tsv", "death_summons.tsv", "capture_mechanics.tsv"]
 "wotlkbuddy.profiles" = ["Auto-Loader.xml", "Horde/Starter/*.xml", "Horde/Classic/*.xml", "Alliance/Starter/*.xml", "Alliance/Classic/*.xml", "schema/*"]
