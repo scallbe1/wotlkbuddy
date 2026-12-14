@@ -721,6 +721,15 @@ local function fireProfile()
 end
 
 local recentKills = {}
+local groundFire = {serial=0, untilTime=0}
+local function recordFlamestrike(event, src, dst, spell, name)
+    if event ~= 'SPELL_DAMAGE' and event ~= 'SPELL_PERIODIC_DAMAGE' then return end
+    if dst ~= UnitGUID('player') or not src or src == dst then return end
+    if spell == 2120 or name == 'Flamestrike' or (name and GetSpellInfo and name == GetSpellInfo(2120)) then
+        groundFire.serial = groundFire.serial + 1
+        groundFire.untilTime = GetTime() + 1.6
+    end
+end
 -- One current support unit per enemy. A spell in a creature's spellbook
 -- is not evidence that it has actually dropped a ward.
 local wards = {}
@@ -752,6 +761,7 @@ killFrame:SetScript('OnEvent', function(_, event, ...)
     if event == 'LOOT_OPENED' then lootSequence = lootSequence + 1; return end
     -- Original 3.3.5a combat log arguments (no modern hideCaster/raidFlags).
     local timestamp, subevent, sourceGUID, sourceName, sourceFlags, destGUID, destName = ...
+    recordFlamestrike(subevent, sourceGUID, destGUID, select(9, ...))
     recordWard(subevent, sourceGUID, sourceName, destGUID, destName, select(9, ...))
     if subevent == 'SPELL_DAMAGE' and sourceGUID == UnitGUID('player') then
         -- amount is the whole hit, overkill included, so a killing blow is a
@@ -961,6 +971,9 @@ local function tickData()
         safe(UnitName('target'), 50),
     }, '\t')
     appendLine(playerLine)
+    if combat == 1 or groundFire.untilTime > GetTime() then
+        appendLine('FS\t' .. tostring(groundFire.untilTime > GetTime() and groundFire.serial or 0))
+    end
     for owner, ward in pairs(wards) do
         if GetTime()-ward.time > 30 or dead == 1 then
             wards[owner] = nil

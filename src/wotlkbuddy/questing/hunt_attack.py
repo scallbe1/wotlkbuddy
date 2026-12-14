@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from functools import partial
 
+from wotlkbuddy.combat.ground_fire import dodge, watch_cast, FireHit
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetInterrupted
 
@@ -218,14 +219,8 @@ def verified_pull_guid(s, expected):
     return s.player.target_guid
 
 
-def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
-                  previous_credit: tuple[int, int] | None, *, driver, guard,
-                  fresh, qlog, clear_remaining_aggro, approach_unhittable_target,
-                  collect_items, record_kill, log, max_firing_approaches=2) -> ClientTelemetry:
-    """Execute one bounded fight with explicit evidence and recovery callbacks."""
-    from wotlkbuddy.questing.combat import UnhittableMobError
-    target_guid = verified_pull_guid(s, expected)
-    log(f'Engaging verified creature entry {expected}, GUID {target_guid}')
+def attack_callbacks(previous_credit, objective_index, qlog, collect_items, target_guid,
+                     expected, driver, fresh, clear_remaining_aggro, record_kill, log):
     credit_advanced = partial(quest_credit_advanced, previous_credit=previous_credit,
                               objective_index=objective_index, qlog=qlog)
     recover = partial(recover_encounter, collect_items=collect_items,
@@ -235,6 +230,19 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
     confirm = partial(confirm_lost_target, collect_items=collect_items,
                       target_guid=target_guid, expected=expected, driver=driver,
                       fresh=fresh, credit_advanced=credit_advanced, record_kill=record_kill, log=log)
+    return credit_advanced, recover, confirm
+
+
+def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
+                  previous_credit: tuple[int, int] | None, *, driver, guard,
+                  fresh, qlog, clear_remaining_aggro, approach_unhittable_target,
+                  collect_items, record_kill, log, max_firing_approaches=2) -> ClientTelemetry:
+    """Execute one bounded fight with explicit evidence and recovery callbacks."""
+    from wotlkbuddy.questing.combat import UnhittableMobError
+    target_guid = verified_pull_guid(s, expected)
+    log(f'Engaging verified creature entry {expected}, GUID {target_guid}')
+    credit_advanced, recover, confirm = attack_callbacks(previous_credit, objective_index,
+        qlog, collect_items, target_guid, expected, driver, fresh, clear_remaining_aggro, record_kill, log)
     unchanged = 0
     landed_damage = False
     approach_attempts = 0
@@ -243,6 +251,9 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
     wards = WardResponse()
     for _ in range(18+max(0,max_firing_approaches-2)):
         guard(s)
+        s, moved = dodge(s,driver=driver,fresh=fresh,log=log)
+        if moved:
+            unchanged = 0
         s=emergency_heal(s,driver=driver,fresh=fresh,log=log)
         t = s.combat_target
         if (s.player.target_guid != target_guid or t is None or
@@ -287,7 +298,11 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
             log('No verified ready damage spell; waiting for cooldown/mana before pull')
             s = fresh(s, .65)
             continue
-        s = observe_cast(s, action=action, target_guid=target_guid, fresh=fresh)
+        try:
+            s = observe_cast(s, action=action, target_guid=target_guid, fresh=watch_cast(fresh,driver))
+        except FireHit as hit:
+            s = hit.state
+            continue
         new = s.combat_target
         if (s.player.target_guid != target_guid or new is None
                 or new.entry_id != expected):

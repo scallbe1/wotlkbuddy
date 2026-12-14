@@ -10,6 +10,7 @@ from time import sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.questing.combat import creature_entry_from_guid
+from wotlkbuddy.combat.ground_fire import dodge, watch_cast, FireHit
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
 from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
@@ -276,6 +277,27 @@ def wait_for_defensive_cast(state, ability, target_guid, *, fresh):
     return state
 
 
+def legacy_fireball(state,driver):
+    # Compatibility only for older test/legacy input adapters.
+    if state.resources.mana<20:
+        raise CombatInterrupted('Insufficient mana for defensive Fireball')
+    cast=getattr(driver,'cast_fireball',None)
+    if callable(cast):
+        cast(state)
+    else:
+        driver.chat('/cast Fireball')
+
+
+def verified_defensive_health(state):
+    t = state.combat_target
+    if t.fireball_in_range is not True:
+        raise CombatInterrupted('Verified attacker is outside Fireball range; '
+                               'unsafe combat pursuit is unavailable')
+    if state.mage_buffs is None or state.mage_buffs.knows_fireball is not True:
+        raise CombatInterrupted('Learned Fireball not verified during defense')
+    return t.health
+
+
 def defend_against_aggro(
     *, initial: ClientTelemetry, capture: Callable[[], ClientTelemetry],
     driver, log: Callable[[str], None] = lambda _: None,
@@ -324,6 +346,10 @@ def defend_against_aggro(
     while casts_used < max_casts and beats < max_beats:
         beats += 1
         guard(state)
+        state, moved = dodge(state,driver=driver,fresh=fresh,log=log)
+        if moved:
+            pending = flying = None
+            no_damage = 0
         state=emergency_heal(state,driver=driver,fresh=fresh,log=log)
         if not state.player.in_combat:
             log('Incoming combat cleared; navigation may resume')
@@ -365,13 +391,7 @@ def defend_against_aggro(
         if state.player.health/max(1,state.player.max_health) < .25 and not critical_logged:
             log('Critical health: continuing verified defensive combat; rest after combat')
             critical_logged = True
-        t = state.combat_target
-        if t.fireball_in_range is not True:
-            raise CombatInterrupted('Verified attacker is outside Fireball range; '
-                                   'unsafe combat pursuit is unavailable')
-        if state.mage_buffs is None or state.mage_buffs.knows_fireball is not True:
-            raise CombatInterrupted('Learned Fireball not verified during defense')
-        before_hp=t.health
+        before_hp = verified_defensive_health(state)
         from wotlkbuddy.combat.runtime import selected_action
         ability=selected_action(state,log=log,incoming=bolt_in_flight(flying,state,target_guid),defending=True)
         cast_action=getattr(driver,'cast_action_spell',None)
@@ -386,16 +406,13 @@ def defend_against_aggro(
             casts_used+=1
             log(f'Defensive {ability.name} via verified action key {ability.key}')
         else:
-            # Compatibility only for older test/legacy input adapters.
-            if state.resources.mana<20:
-                raise CombatInterrupted('Insufficient mana for defensive Fireball')
-            cast=getattr(driver,'cast_fireball',None)
-            if callable(cast):
-                cast(state)
-            else:
-                driver.chat('/cast Fireball')
+            legacy_fireball(state,driver)
             casts_used+=1
-        state = wait_for_defensive_cast(state, ability, target_guid, fresh=fresh)
+        try:
+            state = wait_for_defensive_cast(state, ability, target_guid, fresh=watch_cast(fresh,driver))
+        except FireHit as hit:
+            state = hit.state
+            continue
         state,ended,gone=confirm_fight_state(state,driver=driver,log=log,
             target_guid=target_guid,target_entry=target_entry)
         if ended:
