@@ -32,10 +32,12 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                         s=fresh(s)
                     log('Entrance descent: retaining live objective location; clearing accessible route guards before targeting objective')
                     return s
-            from wotlkbuddy.questing.hunt_height_staging import target_height_reachable
+            from wotlkbuddy.questing.hunt_height_staging import (FLOOR_APPROACH_HEIGHT,
+                                                                  target_height_reachable)
             from wotlkbuddy.questing.rejected_encounters import recent_rejection
             from wotlkbuddy.navigation.realm_mesh import target_surface_penalty
-            from wotlkbuddy.questing.live_hunt_density import nearby_threat_count
+            from wotlkbuddy.questing.live_hunt_density import (nearest_ally_yards,
+                                                                nearby_threat_count)
             from wotlkbuddy.questing.death_summons import summoners_of
             def rank(m):
                 distance=m.position.distance_to(where.position)
@@ -45,8 +47,16 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                 # Tras saw her 49 yards off and went back to Rot Hide Mystics.
                 # Otherwise choose a nearby viable source before chasing an
                 # ideal maximum-range pull. The encounter survey still vetoes unsafe packs.
+                # The two middle keys are the periphery, live 20261214-202406: all
+                # three Ravenclaw Drudgers tied on crowd count, the tie fell to
+                # distance, and the winner was the deepest mob on the terrace --
+                # a climb into the camp, then a second drudger arriving. Take the
+                # mob standing farthest from its own kind, and one on this floor
+                # over one that has to be climbed to.
                 return (not summoners_of(m.entry),recent_rejection(driver,where,m),
-                        nearby_threat_count(m,rows,s), distance > 35,
+                        nearby_threat_count(m,rows,s), -nearest_ally_yards(m,rows,s),
+                        abs(m.position.z-where.position.z)>FLOOR_APPROACH_HEIGHT,
+                        distance > 35,
                         target_surface_penalty(getattr(where,'map_id',None),m.position), distance)
             selected=False
             attempts=0

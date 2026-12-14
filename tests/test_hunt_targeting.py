@@ -49,6 +49,50 @@ def test_blocked_guid_is_cleared_and_not_reused():
         '/cleartarget', '/targetenemy']
 
 
+def test_the_exposed_mob_of_a_clump_is_taken_before_the_deep_one():
+    # Crowd count ties across a tight clump, so distance used to decide it and
+    # picked the mob furthest in. Live 20261214-202406: that was the deepest
+    # Ravenclaw Drudger, behind two others on a terrace 9.4y up.
+    def mob(guid, x):
+        return NS(guid=guid, entry=123, position=Vec3(x, 0, 0))
+    awareness = NS(read=Mock(return_value=[mob('deep', 30), mob('middle', 32),
+                                           mob('edge', 40)]),
+                   acquire=Mock(side_effect=lambda state, guid, entry: snapshot(guid)))
+    args = context(driver=NS(awareness=awareness, chat=Mock()))
+    acquire_hunt_target(snapshot(), **args)
+    assert awareness.acquire.call_count == 1
+    assert awareness.acquire.call_args.args[1] == 'edge'
+
+
+def reachable_nav():
+    """A navmesh that connects any two points in a straight line, so height
+    alone never blocks the shot and only the ranking decides which mob he walks
+    toward -- the situation the live run was in, where the terrace had a
+    connected route and he took it."""
+    def find_path(map_id, origin, target):
+        span = (target.x - origin.x, target.y - origin.y, target.z - origin.z)
+        steps = int((span[0] ** 2 + span[1] ** 2 + span[2] ** 2) ** .5 // 3) + 1
+        return [Vec3(origin.x + span[0] * i / steps, origin.y + span[1] * i / steps,
+                     origin.z + span[2] * i / steps) for i in range(steps + 1)]
+    return NS(find_path=find_path)
+
+
+def test_a_mob_on_his_own_level_outranks_one_that_has_to_be_climbed_to():
+    # Both shots are legal here, so this is the periphery choice and not a
+    # connectivity failure: the terrace mob is two yards nearer, which used to
+    # be enough to win, and walking into the camp for its angle cost a death.
+    def mob(guid, x, z):
+        return NS(guid=guid, entry=123, position=Vec3(x, 0, z))
+    awareness = NS(read=Mock(return_value=[mob('terrace', 28, 9), mob('level', 30, 0)]),
+                   acquire=Mock(side_effect=lambda state, guid, entry: snapshot(guid)))
+    where = NS(map_id=0, position=Vec3(0, 0, 0), z=0)
+    args = context(driver=NS(awareness=awareness, chat=Mock()), nav=reachable_nav(),
+                   world_position=Mock(return_value=(42, where)))
+    acquire_hunt_target(snapshot(), **args)
+    assert awareness.acquire.call_count == 1
+    assert awareness.acquire.call_args.args[1] == 'level'
+
+
 def test_awareness_excludes_wrong_entry_floor_and_blocked_guid():
     def mob(guid, entry, z=0):
         return NS(guid=guid, entry=entry, position=Vec3(32, 0, z))
