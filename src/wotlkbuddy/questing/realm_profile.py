@@ -210,7 +210,8 @@ def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=No
     profile=classify_profile_receivers(profile,db,active_ids={q.quest_id for q in state.quests},log=log)
     profile=augment_profile(profile,state,current,db,log)
     from wotlkbuddy.questing.capture_quests import with_capture_objectives
-    profile=with_capture_objectives(profile,state,metadata_for(db))
+    driver.followup_catalog=metadata_for(db)
+    profile=with_capture_objectives(profile,state,driver.followup_catalog)
     driver.awareness.names.update({src.entry:src.name
         for quest in profile.quests for objective in quest.objectives
         for src in objective.sources if src.kind=='mob' and src.name})
