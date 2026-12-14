@@ -106,6 +106,8 @@ def smooth_forward(before, waypoint, snapshot, *, guard, fast_observe,
 # Live: 2.3 yards a second over 46 minutes of travel, W held only a third
 # of the time, when every bend over 0.3 radians stopped to pulse-turn.
 TURN_WHILE_RUNNING=1.0
+# Ghosts move faster, so keep more margin for tight bends.
+GHOST_TURN_LIMIT = .70
 # Longest single held-W stretch before a full checked observation.
 BURST_SECONDS=20.
 
@@ -132,7 +134,8 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
         return None
     target=waypoints[index]
     error=_angle(atan2(target.y-pos.y,target.x-pos.x)-pos.facing_rad)
-    if abs(error)>(TURN_WHILE_RUNNING if living else .30) or _distance_xy(pos.position,target)<=arrival_yards:
+    turn_limit = TURN_WHILE_RUNNING if living else GHOST_TURN_LIMIT
+    if abs(error)>turn_limit or _distance_xy(pos.position,target)<=arrival_yards:
         return None
     scan=_MOVEMENT_SCANCODES['forward']
     started=now()
@@ -146,10 +149,10 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
     reason=''
     travel_input.key_down(scan)
     try:
-        for _ in range(400):
+        for _ in range(400 if living else 700):
             guard()
             t=now()
-            if t-started>=(BURST_SECONDS if living else 10.):
+            if t-started>=BURST_SECONDS:
                 break
             if turn_key is not None and t>=turn_end:
                 travel_input.key_up(turn_key)
@@ -198,17 +201,14 @@ def ghost_route_burst(before, waypoints, index, snapshot, *, guard, fast_observe
                                 # the next outer iteration uses short pulses.
                                 break
                         last_distance=_distance_xy(pos.position,target)
-                    else:
-                        # Don't cut a corner before its actual arrival radius.
-                        pass
                 distance=_distance_xy(pos.position,target)
                 if distance>last_distance+1.2:
                     reason='ghost movement diverged from waypoint'
                     break
                 last_distance=distance
-                aim=corner_aim(waypoints,index,pos.position,tolerance) if living else target
+                aim=corner_aim(waypoints,index,pos.position,tolerance)
                 error=_angle(atan2(aim.y-pos.y,aim.x-pos.x)-pos.facing_rad)
-                if abs(error)>(TURN_WHILE_RUNNING if living else .40):
+                if abs(error)>turn_limit:
                     break
                 if turn_key is None and abs(error)>.075:
                     turn_key=_MOVEMENT_SCANCODES['turn-right' if error*right_sign>0 else 'turn-left']

@@ -73,3 +73,23 @@ def test_escape_releases_forward():
     with pytest.raises(LiveControlError,match='Escape'):
         ghost.burst((Vec3(0,0,0),Vec3(40,0,0)),guard)
     assert not ghost.keys
+
+
+def test_long_ghost_run_crosses_old_ten_second_boundary_without_a_stop():
+    ghost = FakeGhost()
+    path = tuple(Vec3(x, 0, 0) for x in range(0, 161, 8))
+    index, _, reason = ghost.burst(path)
+    assert index >= len(path)-1 and ghost.x > 157 and not reason
+    assert ghost.events == [('down', _MOVEMENT_SCANCODES['forward']),
+                            ('up', _MOVEMENT_SCANCODES['forward'])]
+
+
+def test_ghost_steers_into_moderate_bend_before_releasing_forward():
+    ghost = FakeGhost()
+    def stop_after_steering():
+        if len(ghost.events) > 1:
+            assert _MOVEMENT_SCANCODES['forward'] in ghost.keys
+            raise LiveControlError('stop after steering')
+    with pytest.raises(LiveControlError, match='stop after steering'):
+        ghost.burst((Vec3(0,0,0), Vec3(10,0,0), Vec3(20,7,0)), stop_after_steering)
+    assert not ghost.keys

@@ -75,28 +75,23 @@ def test_hud_and_initial_scan_precede_first_leg(monkeypatch):
 
 
 @pytest.mark.parametrize('legacy_only',[False,True])
-def test_long_route_refreshes_only_at_throttled_stopped_checkpoints(monkeypatch,legacy_only):
-    from wotlkbuddy.live import travel_waypoint, travel_session
-    clock = [0.]
-    monkeypatch.setattr(travel_session, 'monotonic', lambda: clock[0])
+def test_long_route_never_types_between_legs(monkeypatch,legacy_only):
+    from wotlkbuddy.live import travel_waypoint
     session=services()
     session.state.waypoints=tuple(Vec3(x,0,0) for x in range(0,101,10))
     session.destination=session.state.waypoints[-1]
     events=[]
     def execute(state,waypoint,**kwargs):
         events.append(('leg',waypoint.x))
-        clock[0] += 2.
         state.world=position(waypoint.x)
         return False
     monkeypatch.setattr(travel_waypoint,'execute_waypoint',execute)
     dest=None if legacy_only else lambda point:events.append(('destination',point))
     distance=lambda point,pos:events.append(('distance',point,pos))
     run_route(session,**args(destination_status=dest,distance_status=distance))
-    expected=[]
-    for x in range(10,101,10):
-        if (x-10)%20==0:
-            expected.append(('distance',Vec3(100,0,0),Vec3(x-10,0,0)))
-        expected.append(('leg',x))
+    expected = [('distance',session.destination,Vec3(0,0,0)) if legacy_only
+                else ('destination',session.destination)]
+    expected.extend(('leg',x) for x in range(10,101,10))
     assert events==expected
     assert session.state.reached==10
 
