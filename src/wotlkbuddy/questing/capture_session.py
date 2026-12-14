@@ -272,6 +272,22 @@ def fleer(*, cap, driver, nav, live, log):
     return flee
 
 
+def smooth_walk(*, driver, nav, map_id, log):
+    """Walker settings quest travel uses: continuous W, threat scans, progress lines.
+
+    Live 20261214-151106: the capture walk from Brill used the plain walker,
+    stopping at every 9-yard waypoint with no console output.
+    """
+    return dict(keyboard=driver.keyboard, stop_requested=driver.emergency_stop_requested,
+                expected_quest_id=None, expected_map_id=map_id, progress=log,
+                on_aggro=getattr(driver, 'on_aggro', None), max_aggro_fights=3,
+                on_threat=getattr(driver, 'scan_hostiles', None), threat_check_yards=14.,
+                waypoint_spacing=18., continuous_forward=True, passive_route_scan=True,
+                fast_observe=getattr(driver, 'fast_travel_observe', None),
+                replan_path=lambda a, b: nav.find_path(map_id, a, b),
+                can_traverse=lambda a, b: nav.segment_clear(map_id, a, b))
+
+
 def ride_on_the_way(raw, where, point, *, sample, cap, driver, nav, pid, log):
     """Walk to and ride the elevator the route crosses first; True when ridden.
 
@@ -291,12 +307,8 @@ def ride_on_the_way(raw, where, point, *, sample, cap, driver, nav, pid, log):
     if where.position.distance_to(wait_at) > 1.5:
         path = validate_nav_path(nav.find_path(where.map_id, where.position, wait_at),
                                  where.position, wait_at, max_step=18)
-        report = follow_world_path(path, sample=sample, keyboard=driver.keyboard,
-                                   stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
-                                   expected_map_id=where.map_id, max_seconds=300, progress=None,
-                                   on_aggro=getattr(driver, 'on_aggro', None),
-                                   on_threat=getattr(driver, 'scan_hostiles', None),
-                                   can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+        report = follow_world_path(path, sample=sample, max_seconds=600,
+                                   **smooth_walk(driver=driver, nav=nav, map_id=where.map_id, log=log))
         if getattr(report, 'stopped_reason', 'complete') != 'complete':
             log(f'Capture quest: walk to the elevator stopped: {report.stopped_reason}')
             return True
@@ -335,12 +347,8 @@ def capture_walker(*, cap, driver, nav, live, stop_check, log, pid=None):
                 raise CaptureFailed(f'No route to the capture spot from here: {exc}') from exc
             log(f'Capture quest: walking {before.distance_to(point):.0f} yards to '
                 f'({point.x:.0f}, {point.y:.0f}, {point.z:.0f})')
-            report = follow_world_path(path, sample=sample,
-                keyboard=driver.keyboard, stop_requested=driver.emergency_stop_requested,
-                expected_quest_id=None, expected_map_id=where.map_id, max_seconds=300,
-                progress=None, on_aggro=getattr(driver, 'on_aggro', None),
-                on_threat=getattr(driver, 'scan_hostiles', None),
-                can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+            report = follow_world_path(path, sample=sample, max_seconds=600,
+                                       **smooth_walk(driver=driver, nav=nav, map_id=where.map_id, log=log))
             reason = getattr(report, 'stopped_reason', 'complete')
             if reason != 'complete':
                 log(f'Capture quest: walk stopped: {reason}')
