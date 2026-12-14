@@ -85,7 +85,7 @@ def supervised_search_log(capture, guard, log):
         if message.startswith('Long route:'):
             state = capture()
             guard(state)
-            if state.player.in_combat:
+            if getattr(state.player, 'in_combat', False):
                 from wotlkbuddy.questing.hunt_routes import RouteCombatInterrupted
                 raise RouteCombatInterrupted('Combat began while searching for a safe route')
     return report

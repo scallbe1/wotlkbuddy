@@ -74,7 +74,7 @@ def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions
     extra seconds (fights) for walking it.
     """
     started = last_report = monotonic()
-    log(f'Long route: searching for a safe approach to ({destination.x:.0f}, '
+    log(f'Long route: searching safe ground toward ({destination.x:.0f}, '
         f'{destination.y:.0f}, {destination.z:.0f}), {flat(origin, destination):.0f} yards away')
     grid = Grid(nav, map_id, origin, destination)
     start = (0, 0)
