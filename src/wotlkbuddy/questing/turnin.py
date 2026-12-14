@@ -394,7 +394,9 @@ def turnin_profile_quest(
                f'{expected_title} selection (client omitted ID/title)')
     notify(f'Reward panel verified; submitting GetQuestReward({choice})')
     driver.chat(f'/run GetQuestReward({choice})')
-    from wotlkbuddy.questing.quest_offers import matching_direct_offer, accept_npc_offers
+    from wotlkbuddy.questing.quest_offers import matching_direct_offer
+    from wotlkbuddy.questing.npc_followup import accept_followup, followup_profile
+    catalog = getattr(driver, 'followup_catalog', None)
     def chained_evidence(s):
         # XP/level increase after the verified reward, journal removal,
         # and a new exact profile offer from the same NPC are independent
@@ -403,7 +405,10 @@ def turnin_profile_quest(
                   (s.player.level == reward.player.level and
                    s.player_xp is not None and reward.player_xp is not None and
                    s.player_xp > reward.player_xp))
-        offer = matching_direct_offer(profile,s,npc_id,npc_name)
+        if active(s) or not gained:
+            return False
+        unlocked = followup_profile(profile,catalog,s,npc_id,npc_name,quest_id)
+        offer = matching_direct_offer(unlocked,s,npc_id,npc_name,(quest_id,))
         return bool(not active(s) and gained and offer and offer.quest_id!=quest_id)
 
     confirmed = wait_for(lambda s: not active(s) and
@@ -421,14 +426,9 @@ def turnin_profile_quest(
         server_confirmed=history(confirmed) is True
         evidence='server_history' if server_confirmed else 'xp_and_verified_followup'
         notify(f'Quest {quest_id} completion verified by {evidence}')
-        followup=()
-        offer=matching_direct_offer(profile,confirmed,npc_id,npc_name)
-        if offer is not None and offer.quest_id!=quest_id:
-            notify(f'Follow-up quest opened automatically: {offer.name!r} ({offer.quest_id})')
-            followup=accept_npc_offers(npc_name=npc_name,npc_id=npc_id,
-                capture=capture,driver=driver,profile=profile,max_quests=1,
-                accept_existing_detail=True,confirmed_completed=(quest_id,),
-                sleep=sleep,now=now,log=notify)
+        unlocked = followup_profile(profile,catalog,confirmed,npc_id,npc_name,quest_id)
+        followup = accept_followup(unlocked,confirmed,npc_id,npc_name,quest_id,
+            capture=capture,driver=driver,sleep=sleep,now=now,log=notify)
         return report('turned_in', f'Quest {quest_id} confirmed by {evidence}',
                       target=True, dialog=True, submitted=True, history=server_confirmed,
                       followup=followup,evidence=evidence)
