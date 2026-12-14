@@ -99,6 +99,20 @@ class GameObjectScanTests(unittest.TestCase):
             state,pid=77,entry=GO_ENTRY,reader_factory=lambda _:mem,
             sleep=move_during_second),())
 
+    def test_a_capture_may_read_objects_in_combat(self):
+        # Live 20261214-020831: the Containment Coffer appears beside a
+        # stunned Rift Spawn that still holds him in combat.
+        from test_postquest_v021 import snap
+        from dataclasses import replace
+        state=replace(snap(),player=replace(snap().player,guid=PLAYER_GUID,in_combat=True))
+        mem=FakeMemory()
+        with self.assertRaises(WorldPositionError):
+            verified_visible_gameobjects(state,pid=77,entry=GO_ENTRY,
+                reader_factory=lambda _:mem,sleep=lambda _:None)
+        ok=verified_visible_gameobjects(state,pid=77,entry=GO_ENTRY,
+            reader_factory=lambda _:mem,sleep=lambda _:None,allow_combat=True)
+        self.assertEqual([o.guid for o in ok],[GO_GUID])
+
 
 if __name__=='__main__':
     unittest.main()

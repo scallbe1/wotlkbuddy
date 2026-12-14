@@ -90,11 +90,16 @@ def verified_visible_gameobjects(
     snapshot, *, pid: int, entry: int,
     reader_factory: Callable | None = None,
     sleep: Callable[[float], None] = real_sleep,
+    allow_combat: bool = False,
 ) -> tuple[VisibleGameObject, ...]:
-    """Double-observe exact GO GUID/XYZ and active Mage before navigation."""
+    """Double-observe exact GO GUID/XYZ and active Mage before navigation.
+
+    allow_combat: a capture clicks the Containment Coffer beside a stunned
+    creature that still holds him in combat (live 20261214-020831).
+    """
     from wotlkbuddy.game.win32 import ProcessMemory
     if (snapshot.truncated or not snapshot.player.guid or
-            snapshot.player.dead or snapshot.player.in_combat or
+            snapshot.player.dead or (snapshot.player.in_combat and not allow_combat) or
             snapshot.resources is None or
             snapshot.resources.class_token.upper() != 'MAGE'):
         raise WorldPositionError('Safe Mage telemetry required for GameObjects')
