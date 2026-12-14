@@ -175,9 +175,20 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
     patrols = route_patrols(driver,world.map_id)
     if not bypassed and not preserve_approach and approach_path is None:
         from wotlkbuddy.questing.planned_route import crowd_route
-        skirted = crowd_route(nav,world,dest,legs,driver,capture,guard,log)
-        if skirted is not None:
-            legs, last_partial_gap, bypassed = skirted, None, True
+        if camp_transit:
+            # Compare only the segment we will actually walk. Keep the original
+            # route for mandatory patrol checks when there is no better flank.
+            from wotlkbuddy.questing.return_turnin import delivery_legs
+            segments = delivery_legs(legs)
+            if segments:
+                first = segments[0]
+                skirted = crowd_route(nav,world,first[-1],first,driver,capture,guard,log,segment_only=True)
+                if skirted is not None:
+                    legs = skirted  # recheck patrols and retain any partial-route progress
+        else:
+            skirted = crowd_route(nav,world,dest,legs,driver,capture,guard,log)
+            if skirted is not None:
+                legs, last_partial_gap, bypassed = skirted, None, True
     if not bypassed and not preserve_approach:
         blocked = bool(patrols and not patrol_path_clear(legs,patrols))
         if blocked or last_partial_gap is not None:
