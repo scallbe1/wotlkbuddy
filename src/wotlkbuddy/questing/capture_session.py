@@ -153,6 +153,20 @@ def instant_hit(state, target, *, driver, log):
     return state
 
 
+def rester(*, cap, driver, log):
+    def rest(state):
+        """Eat and drink to the usual recovery goals (no shopping)."""
+        from wotlkbuddy.combat.mage_supplies import maintain_mage_supplies
+        from wotlkbuddy.questing.recovery_rest import HEALTH_GOAL, MANA_GOAL
+        try:
+            maintain_mage_supplies(capture=cap, driver=driver, log=log, sleep=real_sleep,
+                                   health_goal=HEALTH_GOAL, mana_goal=MANA_GOAL, restock=False)
+        except LiveControlError as exc:
+            log(f'Capture quest: rest interrupted ({exc})')
+            real_sleep(2.)
+    return rest
+
+
 def fleer(*, cap, driver, nav, live, log):
     def flee(state, spawns=(), *, nova=True, opener=None):
         """Run past the leash ring by the navmesh, then wait for combat to drop.
@@ -353,7 +367,8 @@ def live_primitives(*, cap, driver, nav, pid, log):
     return dict(position=live['position'], census=live['census'], walk=walk,
                 defend=capture_defender(live['defend'], stop_check, log), strike=strike, have=have, use_item=use_item,
                 click_object=click_object, look=looker(cap=cap, driver=driver, live=live, log=log),
-                flee=fleer(cap=cap, driver=driver, nav=nav, live=live, log=log))
+                flee=fleer(cap=cap, driver=driver, nav=nav, live=live, log=log),
+                rest=rester(cap=cap, driver=driver, log=log))
 
 
 def maybe_run_capture(args, *, state, current, cap, driver, nav, db, pid, report, log):
