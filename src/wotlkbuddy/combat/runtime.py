@@ -85,10 +85,21 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
         if limit is not None:
             rotation=Rotation(rotation.class_token,tuple(r for r in rotation.rules
                 if not (r.spell_name=='Fire Blast' and r.max_target_health_fraction<1)))
+    rotation=without_resisted_bolt(rotation,observed,getattr(target,'entry_id',None))
     chosen=choose_ability(rotation,observed,ctx)
     if cls=='MAGE' and not opening and chosen and chosen.name=='Fire Blast' and log is not None:
         log(f'Fire Blast fallback: target HP {target.health}, damage threshold {limit}; {note or "no calibrated threshold"}')
     return chosen
+
+
+def without_resisted_bolt(rotation,observed,entry):
+    """Leave out the bolt whose school this creature resists more (realm data)."""
+    from wotlkbuddy.combat.resistances import resisted_bolt
+    ready=[a.name for a in observed if a.available and a.in_range is True]
+    skip=resisted_bolt(entry,ready) if entry else None
+    if skip is None:
+        return rotation
+    return Rotation(rotation.class_token,tuple(r for r in rotation.rules if r.spell_name!=skip))
 
 
 # Below this share of its health, one more spell ends the fight.
