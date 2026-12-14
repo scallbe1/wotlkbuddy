@@ -199,7 +199,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
         + (f'reveal the {rule.target_name} with item {rule.reveal_item}, ' if rule.reveal_item else '')
         + f'wear one down to {rule.weaken_hp} HP, use item {rule.capture_item} beside it, '
           f'click the {rule.capture_object_name}, loot the {rule.result_object_name}')
-    reveals, last_reveal, spot, unseen, dragging, drag_wait = 0, -1e9, None, 0, False, 0
+    reveals, last_reveal, spot, unseen, dragging = 0, -1e9, None, 0, False
     tried_spots = set()
     while True:
         count = have(rule.item)
@@ -233,12 +233,13 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
                         have=have, use_item=use_item, click_object=click_object, sleep=sleep, now=now)
             reveals = 0
             continue
-        if dragging and state.player.in_combat and flee is not None and not strong and drag_wait < DRAG_WAIT_TICKS:
-            # Live 20261214-034754: combat began a moment before the client
-            # was sent the revealed creature, so he ran with nothing hit and
-            # nothing followed. Give it a few seconds to show.
-            drag_wait += 1
-            sleep(.5)
+        if (dragging and state.player.in_combat and flee is not None and not strong
+                and now() - last_reveal < DRAG_WAIT_SECONDS):
+            # Live 20261214-034754 and -040718: combat begins with the
+            # Cantation's 2-second cast, but the revealed creature reached
+            # the client 3.3 to 5.5 seconds after the read in the fights
+            # where it showed at all; running at 3 seconds hit nothing.
+            sleep(.4)
             continue
         if dragging and state.player.in_combat and flee is not None:
             # Live 20261214-033152: one Rift Spawn showed, and others its
@@ -248,6 +249,8 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             # the unhurt, invisible ones give up past the leash ring and
             # vanish. He fights the one that followed out there.
             dragging = False
+            if not strong:
+                log_census(census, state, where, log)
             target = min(strong, key=lambda m: m.position.distance_to(where.position), default=None)
             log(f'Capture quest: drawing the {rule.target_name} out, away from the others, before fighting')
             flee(state, plan.spawns, nova=False, opener=target)
@@ -291,18 +294,18 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
         if now() - last_reveal < 11:
             sleep(.5)
             continue
-        log(f'Capture quest: using item {rule.reveal_item} to reveal the {rule.target_name}')
         if rest is not None and needs_rest(state):
             log(f'Capture quest: resting before the next reveal (HP {state.player.health}/'
                 f'{state.player.max_health})')
             rest(state)
             continue
+        log(f'Capture quest: using item {rule.reveal_item} to reveal the {rule.target_name}')
         use_item(rule.reveal_item)
-        last_reveal, reveals, dragging, drag_wait = now(), reveals + 1, True, 0
+        last_reveal, reveals, dragging = now(), reveals + 1, True
         sleep(2.)
 
 
-DRAG_WAIT_TICKS = 6         # half-second looks for the revealed creature before drawing it out
+DRAG_WAIT_SECONDS = 7.      # after a read, how long he looks for the revealed creature before running
 REST_HEALTH, REST_MANA = .9, .8   # he reveals only at or above these
 
 
