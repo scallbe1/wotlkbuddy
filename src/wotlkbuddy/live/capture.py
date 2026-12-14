@@ -239,6 +239,26 @@ def capture_monitor(monitor_index: int = 0, *,
     return capture_through_outage(lambda: _capture_once(mss, monitor_index, sleep), sleep=sleep)
 
 
+def screen_digest(monitor_index: int = 0):
+    """Fingerprint the whole screen, independent of the telemetry grid.
+
+    A stalled frame needs to say which fault it is: identical bytes across two
+    reports mean the capture never saw a new picture (display asleep, locked,
+    or a stale composited frame), while changing bytes mean the game is drawing
+    and only the AddOn stopped painting. Never raises -- a diagnostic must not
+    end a run.
+    """
+    from hashlib import sha1
+    try:
+        import mss
+        with mss.mss() as screen:
+            if not 0 <= monitor_index < len(screen.monitors):
+                return None
+            return sha1(screen.grab(screen.monitors[monitor_index]).raw).hexdigest()[:12]
+    except Exception:
+        return None
+
+
 CAPTURE_OUTAGE_SECONDS = 180.
 
 

@@ -3,6 +3,8 @@ from enum import Enum
 
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.capture import TransientFrameUnavailable
+from wotlkbuddy.live.frame_stall import TelemetryStalled, hold_for_frame
+from wotlkbuddy.live.frame_stall import tracker as frame_tracker
 from wotlkbuddy.live.world_position import WorldPositionError
 
 
@@ -23,6 +25,14 @@ class SessionFocusLost(LiveControlError):
 
 class SessionIdentityChanged(LiveControlError):
     """Never resume input on a different character."""
+
+
+class SessionTelemetryFrozen(LiveControlError):
+    """The painted frame stopped for longer than the run will wait standing still.
+
+    Restarting quest cycles cannot fix a screen that is not updating, and one
+    live run spent 59 of its 80 cycles doing exactly that.
+    """
 
 
 def bind_session_owner(identity, state):
@@ -76,13 +86,18 @@ def explicit_stop(exc):
     from wotlkbuddy.questing.ghost_staging import GhostRouteExhausted
     message=str(exc).lower()
     return ('escape pressed' in message and 'or ' not in message
-            or isinstance(exc,(SessionIdentityChanged,SessionFocusLost,GhostRouteExhausted)))
+            or isinstance(exc,(SessionIdentityChanged,SessionFocusLost,
+                               SessionTelemetryFrozen,GhostRouteExhausted)))
 
 
 def supervise_interruption(session,exc,cycle,*,capture,keyboard,sleep):
     """Retry from live state; do not replay an uncertain input."""
     if explicit_stop(exc):
         raise exc
+    if isinstance(exc,TelemetryStalled):
+        # The screen, not the plan, is the problem. Waiting here costs one
+        # interruption; restarting the cycle used to cost it again every 8s.
+        hold_for_frame(capture=capture, tracker=frame_tracker(), sleep=sleep)
     state=observe_owner(identity=session.identity,capture=capture,keyboard=keyboard,
                         expired=lambda:False,sleep=sleep,stop_on_focus_loss=True)
     action=recovery_action(state)

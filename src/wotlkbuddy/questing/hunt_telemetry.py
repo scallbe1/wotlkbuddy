@@ -28,6 +28,7 @@ class HuntTelemetry:
     now: Callable[[], float]
     sleep: Callable[[float], None]
     log: Callable[[str], None]
+    tracker: object = None
 
     def guard(self, s: ClientTelemetry) -> None:
         if self.driver.emergency_stop_requested() or not self.driver.wow_is_foreground():
@@ -41,15 +42,12 @@ class HuntTelemetry:
 
     def fresh(self, before: ClientTelemetry, delay: float = 0.15) -> ClientTelemetry:
         self.guard(before)
-        self.sleep(delay)
+        from wotlkbuddy.live.frame_stall import await_frame, tracker
         # Accept only a newer checksum-validated frame, including older addons.
-        for _ in range(10):
-            current = self.capture()
-            self.guard(current)
-            if current.sequence != before.sequence:
-                return current
-            self.sleep(.08)
-        raise LiveControlError('Telemetry stream stalled after combat input')
+        return await_frame(capture=self.capture, sequence=before.sequence,
+                           guard=self.guard, tracker=self.tracker or tracker(),
+                           message='Telemetry stream stalled after combat input',
+                           sleep=self.sleep, first_wait=delay)
 
     def qlog(self, s: ClientTelemetry) -> QuestRecord:
         q = next((q for q in s.quests if q.quest_id == self.quest_id), None)
