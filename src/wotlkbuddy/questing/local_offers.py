@@ -19,9 +19,11 @@ def offer_already_open(profile,state,giver):
     where it stands.
     """
     from wotlkbuddy.questing.quest_offers import matching_direct_offer
-    if getattr(state,'dialog',None) is None or state.dialog.kind!='detail':
+    if getattr(state,'dialog',None) is None or state.dialog.kind not in ('detail','reward'):
         return None
-    return state if matching_direct_offer(profile,state,giver.entry,giver.name) is not None else None
+    if state.dialog.kind == 'reward' and getattr(giver,'role','quest') == 'object':
+        return None
+    return state if matching_direct_offer(profile,state,giver.entry,giver.name,panel=state.dialog.kind) else None
 
 
 def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=None):
@@ -31,7 +33,7 @@ def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=N
     try:
         return accept_npc_offers(npc_name=giver.name,npc_id=giver.entry,
             capture=cap,driver=driver,max_quests=min(4,slots),profile=profile,log=log,
-            accept_existing_detail=bool(detail and detail.kind=='detail'),
+            accept_existing_detail=bool(detail and detail.kind in ('detail','reward')),
             **({'object_giver':True} if is_object else {}),
             **({'allowed_quest_ids':allowed} if allowed is not None else
                {'allowed_quest_ids':recovery.quest_ids} if recovery and not is_object else {}))
