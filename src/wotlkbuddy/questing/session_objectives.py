@@ -10,7 +10,6 @@ from wotlkbuddy.questing.combat import hunt_kill_objectives
 from wotlkbuddy.questing.object_prerequisites import collect_prerequisite_item, prerequisite_for
 from wotlkbuddy.questing.return_turnin import return_and_turnin
 from wotlkbuddy.questing.quest_batching import deliver_with_deferral
-from wotlkbuddy.questing.gear import equip_mage_upgrades
 from wotlkbuddy.live.control import LiveControlError
 
 
@@ -315,10 +314,5 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
         raise LiveControlError(
             f'Quest {target_quest.quest_id} hand-in failed: '
             f'{completed.status}: {completed.explanation}')
-    if cap().gear_scan_complete:
-        hud.set(goal=f'Equip rewards from {quest_title}',
-                action='Checking Mage cloth upgrades')
-        upgraded = equip_mage_upgrades(
-            capture=cap, driver=driver, log=log)
-        if upgraded:
-            report['equipped_item_ids'] = tuple(upgraded)
+    from wotlkbuddy.questing.gear_review import review_reward
+    review_reward(quest_title, capture=cap, driver=driver, log=log, hud=hud, report=report)

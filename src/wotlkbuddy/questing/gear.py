@@ -34,6 +34,44 @@ def _item_human(name: str, item_level: int, stats: str, score: int) -> str:
             f'{_stats_human(stats)}; mage score {score})')
 
 
+def skip_reason(item, existing, state, copies, excluded):
+    if (item.item_id, item.inventory_slot) in excluded:
+        return 'previous equip attempt still cooling down'
+    if item.required_level > state.player.level:
+        return f'requires level {item.required_level}, currently {state.player.level}'
+    if not item.equippable:
+        return 'client reports item cannot be equipped'
+    if copies != 1:
+        return 'multiple copies in bags'
+    if item.inventory_slot == 16 and state.weapon_swap_safe is not True:
+        return 'main-hand swap not verified safe'
+    if existing and (item.score,item.item_level) <= (existing.score,existing.item_level):
+        return 'no improvement in Mage score or item-level tie-break'
+    return None
+
+
+def explain_skips(state, driver, excluded, log):
+    """Explain each distinct decision once, including items we cannot wear yet."""
+    worn = {item.inventory_slot:item for item in state.equipped_armor}
+    seen = getattr(driver, '_gear_decisions', None)
+    if not isinstance(seen, set):
+        seen = set()
+    decisions = set()
+    for item in state.bag_armor:
+        current = worn.get(item.inventory_slot)
+        copies = sum(other.item_id == item.item_id for other in state.bag_armor)
+        reason = skip_reason(item,current,state,copies,excluded)
+        key = (state.player.guid,item.item_id,item.score,item.item_level,reason,
+               current.item_id if current else None,current.score if current else None)
+        if reason and key not in seen and key not in decisions:
+            slot = SLOT_NAMES.get(item.inventory_slot, str(item.inventory_slot))
+            old = _item_human(current.name,current.item_level,current.stats,current.score) if current else 'empty'
+            new = _item_human(item.name,item.item_level,item.stats,item.score)
+            log(f'Gear {slot}: keeping {old}; skipped {new} ({reason})')
+        decisions.add(key)
+    driver._gear_decisions = decisions
+
+
 def best_cloth_upgrade(state: ClientTelemetry, *, excluded=()) -> BagArmor | None:
     if not state.gear_scan_complete:
         raise LiveControlError('Complete inventory gear scan unavailable; update addon and /reload')
@@ -47,15 +85,7 @@ def best_cloth_upgrade(state: ClientTelemetry, *, excluded=()) -> BagArmor | Non
         counts[item.item_id] = counts.get(item.item_id, 0) + 1
     candidates = []
     for item in state.bag_armor:
-        if ((item.item_id,item.inventory_slot) in excluded or not item.equippable or item.required_level > state.player.level or
-                counts[item.item_id] != 1):
-            continue
-        if item.inventory_slot==16 and state.weapon_swap_safe is not True:
-            continue
-        existing = worn.get(item.inventory_slot)
-        if existing is not None and (
-                (item.score, item.item_level) <=
-                (existing.score, existing.item_level)):
+        if skip_reason(item,worn.get(item.inventory_slot),state,counts[item.item_id],excluded):
             continue
         candidates.append(item)
     # Prefer the largest observed value improvement, deterministic by bag.
@@ -134,6 +164,7 @@ def equip_mage_upgrades(
         check(state)
         excluded={key for key,until in deferred.items() if now()<until}
         candidate = best_cloth_upgrade(state,excluded=excluded)
+        explain_skips(state,driver,excluded,log)
         if candidate is None:
             break
         # This precise ID and source must remain stable in the next full frame.

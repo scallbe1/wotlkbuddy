@@ -234,9 +234,14 @@ def accept_npc_offers(
     def claim(frame, target):
         if object_giver:
             raise LiveControlError('NPC reward requires a verified creature giver')
-        return claim_instant_reward(frame, target, profile=profile, npc_id=npc_id,
+        quest = claim_instant_reward(frame, target, profile=profile, npc_id=npc_id,
             npc_name=npc_name, allowed=allowed_quest_ids, completed=confirmed_completed,
             driver=driver, fresh=fresh, now=now, log=log)
+        from wotlkbuddy.questing.gear_review import review_change
+        current, _ = review_change(frame, dismiss(), capture=capture, driver=driver,
+                                   log=log, reward=True, sleep=sleep)
+        accepted.append(quest)
+        return current
 
     guard(first)
     state = first
@@ -260,8 +265,7 @@ def accept_npc_offers(
             raise LiveControlError('Quest menu telemetry missing')
         if (accept_existing_detail and not accepted and not object_giver and state.dialog.kind == 'reward'
                 and matching_direct_offer(profile,state,npc_id,npc_name,confirmed_completed,panel='reward')):
-            accepted.append(claim(state, state.player.target_guid))
-            state = dismiss()
+            state = claim(state, state.player.target_guid)
             break
         if state.dialog.kind not in ('gossip', 'greeting') and not verified_existing:
             # An incomplete active quest can open a 'progress' screen after
@@ -289,15 +293,10 @@ def accept_npc_offers(
                 raise LiveControlError(
                     f'{npc_name}: interaction opened no verifiable quest dialogue')
         if opened_by_us and state.dialog.kind == 'reward' and not object_giver:
-            accepted.append(claim(state, previous_target))
-            state = dismiss()
+            state = claim(state, previous_target)
             break
         if state.dialog.kind == 'detail' and (opened_by_us or verified_existing):
-            # NPCs with one offer sometimes open QuestFrameDetailPanel directly,
-            # without a GossipFrame/available quest list. Only our fresh
-            # interaction with the already GUID-verified NPC can authorize this
-            # path. The current Horde quest profile must independently identify
-            # exactly one pickup with the same NPC, title and quest ID.
+            # A direct detail requires a unique eligible pickup from this verified giver.
             if profile is None:
                 raise LiveControlError(
                     f'{npc_name}: direct quest detail requires a Horde quest '
@@ -393,8 +392,7 @@ def accept_npc_offers(
         driver.chat(command)
         detail = selected_panel(verified, option, source, fresh, now)
         if detail.dialog.kind == 'reward':
-            accepted.append(claim(detail, verified.player.target_guid))
-            state = dismiss()
+            state = claim(detail, verified.player.target_guid)
             break
         # Require a second independent, consistent detail frame immediately
         # after the first observed detail. A blank title is only authorized by
