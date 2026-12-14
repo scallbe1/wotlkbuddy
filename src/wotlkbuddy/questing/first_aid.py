@@ -220,6 +220,10 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
         before = supply.cloth_totals[tier]
         stock = supply.bandage_totals[rank-1]
         cost = recipe_cost(rank)
+        from wotlkbuddy.questing.quest_items import spare
+        if spare(CLOTH_IDS[tier], before, state) < cost:
+            log(f'First Aid: keeping {FABRICS[tier]} Cloth for a quest in the journal; no bandages from it')
+            break
         if before < cost or (state.resources.free_bag_slots < 1 and stock % BANDAGE_RESERVE == 0):
             break
         if stocked(supply, rank) >= BANDAGE_RESERVE:
