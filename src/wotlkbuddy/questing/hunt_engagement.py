@@ -179,7 +179,6 @@ def advance_to_target_floor(s,where,target,*,nav,navigate,driver,world_position,
     return fresh(out),'search'
 
 
-@first_aid_gate
 def in_fireball_range(s, expected, log=lambda _: None):
     """After an approach: is the target now in range?
 
@@ -193,6 +192,7 @@ def in_fireball_range(s, expected, log=lambda _: None):
     return False
 
 
+@first_aid_gate
 def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids,
                        unhittable_positions, target_xyz, world_position, driver,
                        navigate, capture, guard, clear_remaining_aggro, fresh, now, log,

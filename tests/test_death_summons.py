@@ -24,3 +24,15 @@ def test_nightlash_is_a_summoned_source_and_out_of_range_targets_are_followed():
     target=lambda r:NS(combat_target=NS(entry_id=1983,attackable=True,dead=False,fireball_in_range=r))
     assert in_fireball_range(target(True),1983)
     assert not in_fireball_range(target(False),1983)
+
+
+def test_the_range_check_takes_a_log_and_the_first_aid_gate_wraps_prepare_engagement():
+    # Live 20261214-151106: in_fireball_range sat between @first_aid_gate and
+    # prepare_engagement, so the gate wrapped the wrong function and the
+    # three-argument call crashed the run.
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing import hunt_engagement as he
+    logs = []
+    state = NS(combat_target=None)
+    assert he.in_fireball_range(state, 1983, logs.append) is False and logs
+    assert he.prepare_engagement.__wrapped__.__name__ == 'prepare_engagement'
