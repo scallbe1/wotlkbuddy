@@ -147,8 +147,13 @@ def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=mono
     if fights <= 0:
         return None   # nothing to fight on the direct route: nothing to save
     direct = length(legs)/RUN_YARDS+fights
+    # This is an optional cost comparison over an already connected route.
+    # A nearby quest camp can itself be the static crowd. Searching the
+    # entire zone cannot remove the last encounter. Mandatory elite bypass
+    # planning remains separate in plan_hunt_legs.
+    local = hypot(world.position.x-dest.x, world.position.y-dest.y) <= 160.
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
-                      sightings=sightings(driver, world.map_id), now=now(), crowd=crowd, race=race,
+                      sightings=sightings(driver, world.map_id), now=now(), crowd=crowd, race=race, local_only=local,
                       log=supervised_search_log(capture, guard, log))
     if plan is None or plan.lookout or plan.via == 'direct' or plan.wait > 0 or plan.seconds >= direct:
         return None

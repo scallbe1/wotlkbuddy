@@ -276,15 +276,18 @@ def side_routes(nav, map_id, origin, destination):
     """
     dx, dy = destination.x-origin.x, destination.y-origin.y
     span = hypot(dx, dy)
-    if span < 60:
+    if span < 10:
         return []
+    # Two short flanks fit between nearby patrols where a 40-yard offset
+    # would put the relay farther away than the actual destination.
+    offsets = (12., 24.) if span < 60 else SIDE_OFFSETS
     nx, ny = -dy/span, dx/span
     snap = getattr(nav, 'nearest_point', None)
     out = []
-    for f in (.5, .33, .67):
+    for f in ((.5,) if span < 60 else (.5, .33, .67)):
         mx, my = origin.x+dx*f, origin.y+dy*f
         for side, word in ((1, 'left'), (-1, 'right')):
-            for offset in SIDE_OFFSETS:
+            for offset in offsets:
                 want = Vec3(mx+nx*offset*side, my+ny*offset*side, origin.z+(destination.z-origin.z)*f)
                 point = snap(map_id, want) if callable(snap) else want
                 if point is None or hypot(point.x-want.x, point.y-want.y) > 12:
@@ -407,7 +410,7 @@ def recorded_candidate(nav, map_id, origin, destination, points):
 
 
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
-               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race=''):
+               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race='', local_only=False):
     """The quickest safe route, or None when every option comes within an elite's range."""
     if crowd is None and race:
         from wotlkbuddy.navigation.crowd_model import Crowd
@@ -445,14 +448,16 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     padded, best = pick(0.0), (pick(MARGIN-PATH_FOLLOW_YARDS) if threats else None)
     if padded is not None and (best is None or padded.seconds <= best.seconds):
         best = padded
-    if best is None and not _lookout and (threats or (crowd is not None and direct
+    if best is None and not local_only and not _lookout and (threats or (crowd is not None and direct
                                                        and crowd.blocked([p for p, _ in samples(direct)]))):
         best = long_plan(nav, map_id, origin, destination, player_level=player_level, race=race,
                          crowd=crowd, log=log)
-    if best is None and threats and not _lookout:
+    if best is None and not local_only and threats and not _lookout:
         best = lookout_plan(nav, map_id, origin, destination, threats, player_level=player_level,
                             sightings=sightings, now=now, corridors=corridors, crowd=crowd, race=race)
-    if best is None:
+    if best is None and local_only:
+        log('No clear local shortcut; keeping the mesh approach with patrol and encounter checks')
+    elif best is None:
         log(f'Route planner: no route keeps clear of {", ".join(sorted({t.name for t in threats}))}'
             if threats else 'Route planner: no navmesh route')
     else:
