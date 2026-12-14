@@ -253,7 +253,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
                 log_census(census, state, where, log)
             target = min(strong, key=lambda m: m.position.distance_to(where.position), default=None)
             log(f'Capture quest: drawing the {rule.target_name} out, away from the others, before fighting')
-            flee(state, plan.spawns, nova=False, opener=target)
+            flee(state, plan.spawns, nova=False, opener=target, draw_entry=rule.target)
             continue
         if strong and state.player.in_combat:
             # They attack once revealed: the normal defensive fight (Frost

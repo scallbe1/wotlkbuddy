@@ -217,7 +217,7 @@ def test_after_a_reveal_he_draws_the_attacker_out_once_before_fighting():
         if item == 7308:
             world.hp, world.combat = 370, True
 
-    def flee(state, spawns=(), nova=True, opener=None):
+    def flee(state, spawns=(), nova=True, opener=None, draw_entry=None):
         world.drags.append((nova, opener.guid if opener else None))
 
     def defend(state):
@@ -261,7 +261,7 @@ def test_the_draw_out_waits_for_the_revealed_creature_to_show():
         if item == 7308:
             world.hp, world.combat, world.shown_at = 370, True, clock[0] + 1.5
 
-    def flee(state, spawns=(), nova=True, opener=None):
+    def flee(state, spawns=(), nova=True, opener=None, draw_entry=None):
         world.drags.append(opener.guid if opener else None)
         world.hp, world.combat = 1, False
 
@@ -277,3 +277,19 @@ def test_the_draw_out_waits_for_the_revealed_creature_to_show():
                 strike=lambda *a: None, defend=lambda s: None, have=lambda item: world.items,
                 use_item=use_item, click_object=click, flee=flee, sleep=sleep, now=lambda: clock[0])
     assert world.drags and all(d == 'g' for d in world.drags)
+
+
+def test_the_opening_hit_falls_back_to_tab_and_reports_whether_it_landed():
+    from wotlkbuddy.questing.capture_session import instant_hit
+    chats, casts = [], []
+    spawn = NS(entry_id=6492, dead=False, health=300)
+    frames = iter([NS(combat_target=spawn, action_spells=(NS(name='Fire Blast', usable=True, cooldown_ms=0,
+                                                                in_range=True, spell_id=2137),))])
+    driver = NS(chat=chats.append, cast_action_spell=lambda s, i: casts.append(i))
+    start = NS(combat_target=None, action_spells=())
+    state, hit = instant_hit(start, None, entry=6492, cap=lambda: next(frames), driver=driver,
+                             log=lambda _: None)
+    assert hit and chats == ['/targetenemy'] and casts == [2137]
+    nothing = NS(combat_target=None, action_spells=())
+    _, hit = instant_hit(nothing, None, entry=6492, cap=lambda: nothing, driver=driver, log=lambda _: None)
+    assert not hit
