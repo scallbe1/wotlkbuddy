@@ -305,13 +305,25 @@ def reclaim_site_rank(point, origin, corpse, hazards, *, spawn_hints=(), threat_
             -point.distance_to(corpse))
 
 
+def water_check(map_id):
+    """A predicate for points under water on this map (False without mesh data).
+
+    Live 20261214-042432: the ghost resurrected in the Undercity canal (ghosts
+    walk on water) and sat two minutes unable to eat or drink.
+    """
+    from wotlkbuddy.navigation.realm_mesh import default_mesh_atlas, under_water
+    atlas = default_mesh_atlas()
+    return lambda point: under_water(atlas, map_id, point) is True
+
+
 def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints=(),
                             route_points=(), scout=False):
     """Rank reachable outer-ring navmesh points; never fall back to the body."""
     points = []
+    wet = water_check(map_id)
     def add(point):
         if (point is not None and all(isfinite(v) for v in (point.x,point.y,point.z))
-                and in_reclaim_ring(point,corpse)
+                and in_reclaim_ring(point,corpse) and not wet(point)
                 and (scout or acceptable_site(point,corpse,hazards))
                 and not any(point.distance_to(other)<2 for other in points)):
             points.append(point)

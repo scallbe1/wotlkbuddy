@@ -5,7 +5,7 @@ from wotlkbuddy.questing.defense import defend_against_aggro
 from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 from wotlkbuddy.combat.mage_supplies import HEALING_WINDOW_SECONDS,maintain_mage_supplies
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
-from wotlkbuddy.live.world_travel import follow_world_path
+from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
 
 
 from wotlkbuddy.combat.mage_buffs import restore_self_buff, maintain_travel_buffs  # noqa: F401 - re-exported
@@ -132,6 +132,59 @@ def supply_deficit_remains(state):
             resources.mana < MANA_GOAL * max(1, resources.max_mana))
 
 
+LAND_SEARCH_YARDS = (6., 12., 20., 30., 45.)
+
+
+def land_route(nav, where):
+    """The shortest navmesh route to ground with no water over it, or None."""
+    from math import cos, pi, sin
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.resurrection_site import water_check
+    wet = water_check(where.map_id)
+    best = None
+    for radius in LAND_SEARCH_YARDS:
+        for i in range(12):
+            angle = 2*pi*i/12
+            probe = Vec3(where.position.x+radius*cos(angle), where.position.y+radius*sin(angle),
+                         where.position.z+2)
+            try:
+                point = nav.nearest_point(where.map_id, probe)
+                if point is None or wet(point):
+                    continue
+                raw = nav.find_path(where.map_id, where.position, point)
+                if not raw or raw[-1].distance_to(point) > 2:
+                    continue
+                path = validate_nav_path(raw, where.position, point, max_step=9)
+            except (OSError, RuntimeError, ValueError, TimeoutError, LiveControlError):
+                continue
+            length = sum(a.distance_to(b) for a, b in zip(path, path[1:]))
+            if best is None or length < best[0]:
+                best = (length, path)
+        if best is not None:
+            return best[1]
+    return None
+
+
+def swim_to_land(where, *, nav, sample, driver, log):
+    """Swim to the nearest dry ground; True when he moved.
+
+    Food and water cannot be used in the water. Live 20261214-042432: he
+    resurrected in the Undercity canal and waited two minutes for health and
+    mana, three seconds' swim from the walkway.
+    """
+    path = land_route(nav, where)
+    if path is None:
+        log('Swimming: no route to dry ground found; regenerating in the water')
+        return False
+    log(f'Swimming: food and water need dry ground; swimming {path[-1].distance_to(where.position):.0f} '
+        'yards to land first')
+    follow_world_path(path, sample=sample, keyboard=driver.keyboard,
+                      stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
+                      expected_map_id=where.map_id, max_seconds=30, progress=log, on_aggro=None,
+                      can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
+    return True
+
+
 def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
                      route_hints=(), log=lambda _:None, sleep=real_sleep):
     guid=initial.player.guid
@@ -170,6 +223,9 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
             continue
         show_activity_priority(driver, 'resources')
         state,where=sample()
+        if getattr(state,'swimming',None) is True and swim_to_land(where,nav=nav,sample=sample,
+                                                                  driver=driver,log=log):
+            continue
         hazards=tuple(read_hazards(state,where.position))
         local=local_reclaim_threats(nav,where.map_id,where.position,hazards)
         if local and retreat_attempts<3:
