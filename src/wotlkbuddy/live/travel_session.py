@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from time import monotonic
 from typing import Callable
 
 from wotlkbuddy.game.types import Vec3
@@ -132,27 +131,21 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
                           right_sign, turn_rate, ghost_route_burst=ghost_burst)
 
 
-class DestinationDistance:
-    """Publish at existing stopped checkpoints, never during held movement."""
-    def __init__(self, callback, destination, guard, *, now=None):
-        self.callback = callback
-        self.destination = destination
-        self.guard = guard
-        self.now = now or monotonic
-        self.last_at = None
-        self.last_yards = None
+def publish_route_start(destination, position, guard, *, ghost_only,
+                        destination_status, distance_status):
+    """Native HUD commands type into chat. Never issue them between legs.
 
-    def update(self, position):
-        if self.callback is None:
-            return
-        stamp = self.now()
-        yards = round(position.distance_to(self.destination))
-        if self.last_at is not None and (stamp-self.last_at < 4 or yards == self.last_yards):
-            return
-        self.guard()
-        self.callback(self.destination, position)
-        self.last_at = self.now()
-        self.last_yards = yards
+    Ghost status is already available to the addon. Prefer fixed coordinates
+    over a distance that would go stale as soon as movement starts.
+    """
+    if ghost_only:
+        return
+    if destination_status is not None:
+        guard()
+        destination_status(destination)
+    elif distance_status is not None:
+        guard()
+        distance_status(destination, position)
 
 
 def run_route(services, *, distance_status, destination_status, on_threat,
@@ -164,22 +157,12 @@ def run_route(services, *, distance_status, destination_status, on_threat,
     smooth_forward = services.smooth_forward
     recover_collision, recover_around_wall = services.recover_collision, services.recover_around_wall
     right_sign, turn_rate = services.right_sign, services.turn_rate
-    # Both native callbacks accept the same destination; the distance command
-    # includes XYZ too. Publish initial yards and refresh only at natural stops.
-    display = DestinationDistance(distance_status, destination, guard)
-    if distance_status is not None:
-        display.update(state.world.position)
-    elif destination_status is not None:
-        guard()
-        destination_status(destination)
+    publish_route_start(destination, state.world.position, guard, ghost_only=ghost_only,
+                        destination_status=destination_status, distance_status=distance_status)
     if on_threat is not None:
         state.current, state.world = checked(force_scan=True)
-    if continuous_forward and fast_observe is not None:
-        notify('Smooth ghost travel: continuous W across gentle mesh legs; no hostile scans' if ghost_only else
-               'Smooth travel: bounded continuous W with passive position and threat checks')
     index=1
     while index<len(state.waypoints):
-        display.update(state.world.position)
         waypoint=state.waypoints[index]
         state.next_waypoint_index = index
         notify(f'Action: navigating waypoint {index}/{len(state.waypoints)-1} XYZ '

@@ -391,7 +391,6 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
         known_corpse=stage_captured_corpse(first,origin,(corpse_map,corpse.x,corpse.y,corpse.z))
     log(f'Ghost verified; approaching corpse vicinity on map {corpse_map}: '
         f'({corpse.x:.2f},{corpse.y:.2f},{corpse.z:.2f})')
-    set_status = getattr(driver, 'set_navigation_status', None)
     update_work = getattr(driver, 'set_work_status', None)
 
     def work(kind,done=0,total=0):
@@ -419,81 +418,71 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
         failures = []
         failed_ends = []
         deadline = now()+600
-        work('clear')
-        if callable(set_status):
-            set_status('deathrun')
-        try:
-            for attempt in range(5):
-                start = ghost_position().position
-                remaining_time = deadline-now()
-                if remaining_time < 15:
-                    raise LiveControlError(label+' navigation time budget exhausted')
-                work('clear')
-                travel = follow_corpse_path(
-                    path, now=now, sample=observe, keyboard=driver.keyboard,
-                    stop_requested=driver.emergency_stop_requested,
-                    expected_quest_id=None, expected_map_id=corpse_map,
-                    max_seconds=min(600,remaining_time), progress=log, ghost_only=True,
-                    continuous_forward=fast_observe is not None, fast_observe=fast_observe,
-                    can_traverse=lambda a,b:nav.segment_clear(corpse_map,a,b),
-                    replan_path=lambda a,b:nav.find_path(corpse_map,a,b),
-                    destination_status=getattr(driver,'set_navigation_destination',None),
-                    distance_status=getattr(driver,'set_navigation_distance',None))
-                if travel.stopped_reason == 'complete':
-                    breadcrumbs.extend(path)
-                    return True
-                reason = travel.stopped_reason
-                terrain_failure, partial_replan = _ghost_terrain_failure(reason,travel)
-                if not terrain_failure:
-                    raise LiveControlError(label+' navigation stopped: '+reason)
-                measured = ghost_position().position
-                if toward_corpse and measured.distance_to(corpse)<=APPROACH_DISTANCE:
-                    log('Reached corpse vicinity on measured floor; assessing reclaim sites')
-                    return True
-                if not toward_corpse and any(measured.distance_to(p)<2 for p in failures):
-                    log('Repeated terrain failure approaching offset site; checking another site')
+        for attempt in range(5):
+            start = ghost_position().position
+            remaining_time = deadline-now()
+            if remaining_time < 15:
+                raise LiveControlError(label+' navigation time budget exhausted')
+            travel = follow_corpse_path(
+                path, now=now, sample=observe, keyboard=driver.keyboard,
+                stop_requested=driver.emergency_stop_requested,
+                expected_quest_id=None, expected_map_id=corpse_map,
+                max_seconds=min(600,remaining_time), progress=log, ghost_only=True,
+                continuous_forward=fast_observe is not None, fast_observe=fast_observe,
+                can_traverse=lambda a,b:nav.segment_clear(corpse_map,a,b),
+                replan_path=lambda a,b:nav.find_path(corpse_map,a,b),
+                destination_status=getattr(driver,'set_navigation_destination',None),
+                distance_status=getattr(driver,'set_navigation_distance',None))
+            if travel.stopped_reason == 'complete':
+                breadcrumbs.extend(path)
+                return True
+            reason = travel.stopped_reason
+            terrain_failure, partial_replan = _ghost_terrain_failure(reason,travel)
+            if not terrain_failure:
+                raise LiveControlError(label+' navigation stopped: '+reason)
+            measured = ghost_position().position
+            if toward_corpse and measured.distance_to(corpse)<=APPROACH_DISTANCE:
+                log('Reached corpse vicinity on measured floor; assessing reclaim sites')
+                return True
+            if not toward_corpse and any(measured.distance_to(p)<2 for p in failures):
+                log('Repeated terrain failure approaching offset site; checking another site')
+                return False
+            repeated=any(measured.distance_to(p)<1.5 for p in failures)
+            if attempt==4 or (repeated and not toward_corpse):
+                if not toward_corpse:
+                    log('Offset site terrain route exhausted; checking another site')
                     return False
-                repeated=any(measured.distance_to(p)<1.5 for p in failures)
-                if attempt==4 or (repeated and not toward_corpse):
-                    if not toward_corpse:
-                        log('Offset site terrain route exhausted; checking another site')
-                        return False
-                    raise LiveControlError(label+' navigation could not find a different reachable floor: '+reason)
-                breadcrumbs.append(measured)
-                failures.append(measured)
-                failed_ends.append(path[-1])
-                log(f'{label} terrain mismatch; replanning {attempt+1}/4 from '
-                    f'actual XYZ ({measured.x:.2f},{measured.y:.2f},{measured.z:.2f}); '
-                    f'moved {start.distance_to(measured):.1f}y on last route')
-                work('ghostroute')
-                try:
-                    if toward_corpse:
-                        if partial_replan or repeated:
-                            log('Old corpse approach blocked; searching alternative reclaim-side routes')
+                raise LiveControlError(label+' navigation could not find a different reachable floor: '+reason)
+            breadcrumbs.append(measured)
+            failures.append(measured)
+            failed_ends.append(path[-1])
+            log(f'{label} terrain mismatch; replanning {attempt+1}/4 from '
+                f'actual XYZ ({measured.x:.2f},{measured.y:.2f},{measured.z:.2f}); '
+                f'moved {start.distance_to(measured):.1f}y on last route')
+            try:
+                if toward_corpse:
+                    if partial_replan or repeated:
+                        log('Old corpse approach blocked; searching alternative reclaim-side routes')
+                        path=alternate_approach_path(nav,corpse_map,measured,corpse,
+                            failed_points=failures,excluded_ends=failed_ends,log=log)
+                    else:
+                        try:
+                            path = approach_path(nav,corpse_map,measured,corpse)
+                        except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
                             path=alternate_approach_path(nav,corpse_map,measured,corpse,
                                 failed_points=failures,excluded_ends=failed_ends,log=log)
-                        else:
-                            try:
-                                path = approach_path(nav,corpse_map,measured,corpse)
-                            except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
-                                path=alternate_approach_path(nav,corpse_map,measured,corpse,
-                                    failed_points=failures,excluded_ends=failed_ends,log=log)
-                    else:
-                        raw = nav.find_path(corpse_map,measured,destination)
-                        if not raw or raw[-1].distance_to(destination)>2:
-                            raise LiveControlError('Replanned offset route is incomplete')
-                        path = validate_nav_path(raw,measured,destination,max_step=9)
-                except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError) as exc:
-                    if not toward_corpse:
-                        log(f'Offset site cannot be rerouted: {exc}; checking alternatives')
-                        return False
-                    raise LiveControlError(label+' could not replan from measured floor: '+str(exc)) from exc
-                if not path:
-                    return True
-        finally:
-            if (callable(set_status) and driver.wow_is_foreground() and
-                    not driver.emergency_stop_requested()):
-                set_status('clear')
+                else:
+                    raw = nav.find_path(corpse_map,measured,destination)
+                    if not raw or raw[-1].distance_to(destination)>2:
+                        raise LiveControlError('Replanned offset route is incomplete')
+                    path = validate_nav_path(raw,measured,destination,max_step=9)
+            except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError) as exc:
+                if not toward_corpse:
+                    log(f'Offset site cannot be rerouted: {exc}; checking alternatives')
+                    return False
+                raise LiveControlError(label+' could not replan from measured floor: '+str(exc)) from exc
+            if not path:
+                return True
 
     chosen,fallback=approach_and_scout(observe=observe,walk=walk,corpse=corpse,
         corpse_map=corpse_map,nav=nav,read_hazards=read_hazards,read_spawn_hints=read_spawn_hints,
