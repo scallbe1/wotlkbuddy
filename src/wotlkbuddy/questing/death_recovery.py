@@ -331,6 +331,14 @@ def validate_corpse_coordinates(known_corpse):
     return int(map_value), Vec3(x, y, z)
 
 
+def retrieve_on_land(state, position, corpse_map, driver, guard):
+    from wotlkbuddy.questing.resurrection_site import water_check
+    if getattr(state,'swimming',None) is True or water_check(corpse_map)(position.position):
+        raise LiveControlError('Reclaim position drifted into water; remaining a ghost')
+    guard()
+    driver.chat('/run RetrieveCorpse()')
+
+
 def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                    read_hazards=None, read_spawn_hints=None, restore=None, stage_captured_corpse=None,
                    scout_surroundings=None, prepare_retreat=None, fast_observe=None,
@@ -534,8 +542,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                 not reclaim_window_ok(nav,corpse_map,position.position,
                     tuple(read_hazards(state,corpse)),fallback=True)):
             raise LiveControlError('Final reclaim check failed; fallback window changed')
-    guard()
-    driver.chat('/run RetrieveCorpse()')
+    retrieve_on_land(state, position, corpse_map, driver, guard)
     state, position = wait_for(
         lambda s, p: not s.player.dead and not s.death_state.ghost and
         s.player.health > 0 and p.map_id == corpse_map, 30)

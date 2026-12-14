@@ -136,7 +136,7 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         target_position=lambda s: verified_target_position(s, pid=pid),
         log=log, detection_yards=args.scan_yards,corridor_yards=18.,
         direct_path_clear=getattr(driver, 'direct_path_clear', None)))
-    needs_recovery=runtime.needs_resource_recovery(first)
+    needs_recovery=(getattr(first,'swimming',None) is True or runtime.needs_resource_recovery(first))
     if not needs_recovery or args.only not in ('all','quests','train','vendor','objectives','collect','objects','turnin'):
         first=runtime.prepare_travel_resources(cap=cap,driver=driver,log=log)
     show_activity_priority(driver, 'clear')

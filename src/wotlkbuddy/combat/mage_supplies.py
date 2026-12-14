@@ -216,8 +216,7 @@ def swimming(state,log):
     """Food and water cannot be used in deep water (live 20261213-060405:
     after resurrecting in a lake every /use failed, and the run stopped)."""
     if getattr(state,'swimming',None) is True:
-        log('Swimming: food and water cannot be used in the water; '
-            'mana and health come back on their own until he is on land')
+        log('Swimming; deferring supplies until ashore')
         return True
     return False
 
