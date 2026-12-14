@@ -146,7 +146,7 @@ def test_an_unseen_attacker_is_looked_for_then_revealed_then_escaped():
     rule = NS(reveal_item=7308)
     done, logs = [], []
     kw = dict(rule=rule, log=logs.append, look=lambda s: done.append('look'),
-              use_item=lambda i: done.append(('use', i)), flee=lambda s: done.append('flee'),
+              use_item=lambda i: done.append(('use', i)), flee=lambda s, spawns=(): done.append('flee'),
               sleep=lambda s: None)
     healthy = NS(player=NS(health=300, max_health=377))
     assert not unseen_attacker(healthy, tick=1, **kw)
@@ -158,13 +158,45 @@ def test_an_unseen_attacker_is_looked_for_then_revealed_then_escaped():
     assert unseen_attacker(healthy, tick=4, **kw) is True
 
 
-def test_flee_points_start_straight_behind_him():
-    from math import pi
+def test_the_escape_goes_past_the_leash_ring_by_the_shortest_route():
+    from types import SimpleNamespace as NS
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.questing.capture_session import FLEE_YARDS, flee_points
-    first = next(flee_points(Vec3(0, 0, 0), 0.0))
-    assert abs(first.x + FLEE_YARDS) < 1e-6 and abs(first.y) < 1e-6
-    assert len(list(flee_points(Vec3(0, 0, 0), pi))) == 8
+    from wotlkbuddy.questing.capture_session import LEASH_YARDS, flee_route
+    centre = Vec3(1410, 355, -66)
+    where = NS(map_id=0, position=Vec3(1415, 355, -66))
+
+    def find_path(m, a, b):
+        if b.x < centre.x:  # walls to the west: only a long way round
+            return [a, Vec3(a.x, a.y + 80, a.z), b]
+        return [a, b]
+    nav = NS(nearest_point=lambda m, p: p, find_path=find_path)
+    path = flee_route(nav, where, centre)
+    assert path[-1].distance_to(centre) > LEASH_YARDS
+    assert path[-1].x > centre.x
+
+
+def test_no_route_out_means_none():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.capture_session import flee_route
+    nav = NS(nearest_point=lambda m, p: None, find_path=lambda m, a, b: [])
+    assert flee_route(nav, NS(map_id=0, position=Vec3(0, 0, 0)), Vec3(0, 0, 0)) is None
+
+
+def test_the_escape_walk_does_not_stop_for_the_fight_it_is_escaping():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.live.codec import PlayerRecord
+    from dataclasses import fields
+    from wotlkbuddy.questing.capture_session import escape_sample
+    kw = {f.name: None for f in fields(PlayerRecord)}
+    kw.update(in_combat=True, dead=False)
+    player = PlayerRecord(**kw)
+    snap = NS(player=player)
+    import dataclasses
+    holder = dataclasses.make_dataclass('Snap', [('player', object)], frozen=True)(player)
+    got, pos = escape_sample(lambda: holder, {'position': lambda s: 'here'})()
+    assert got.player.in_combat is False and pos == 'here'
+    assert snap.player.in_combat is True
 
 
 def test_one_reveal_per_spot_because_the_cantation_lasts_ten_minutes():
