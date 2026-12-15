@@ -238,6 +238,18 @@ def gate_realm_route(driver,state,player_position,path_ahead):
             # Name the anchors that were in the way. Without them the caller has
             # a blocked road and nothing to route around, because a catalogued
             # patrol has never bitten anyone.
-            remember_route_patrols(driver,route_patrol_offenders(
-                (player_position.position,*path_ahead),hazards))
-        raise LiveControlError('Unsafe encounter: route enters known realm elite patrol; fresh detour route required')
+            offenders=route_patrol_offenders((player_position.position,*path_ahead),hazards)
+            remember_route_patrols(driver,offenders)
+            detail=patrol_description(player_position.position,offenders)
+            raise LiveControlError('Unsafe encounter: route enters known realm elite patrol; fresh detour route required'+detail)
+        raise LiveControlError('Unsafe encounter: live elite entered watched corridor; evacuate')
+
+
+def patrol_description(origin,offenders):
+    from wotlkbuddy.questing.elite_threats import nearest, radius_of
+    zone=nearest(origin,offenders)
+    if zone is None:
+        return ''
+    name=getattr(zone,'name','') or 'unidentified elite'
+    distance=hypot(zone.x-origin.x,zone.y-origin.y)
+    return f' ({name}, hazard point {distance:.0f}y away, exclusion radius {radius_of(zone,20):.0f}y)'

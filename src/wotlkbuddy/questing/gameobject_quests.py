@@ -421,18 +421,55 @@ def object_sampler(capture,driver,guard,owner,held,goal,world_position,pid,map_i
     return sample
 
 
-def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
-                                driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh):
-    """Retain the object destination after verified combat/loot displacement."""
-    from wotlkbuddy.questing.return_turnin import encounter_route_failure,height_route_failure
-    from wotlkbuddy.questing.height_recovery import HeightRecovery
+def clear_before_patrol(state,world,destination,driver,log):
+    """Scan from here without authorizing any forward travel into the blocked route."""
+    from wotlkbuddy.questing.elite_avoidance import route_patrols,patrol_path_clear
+    from wotlkbuddy.questing.elite_threats import gap
+    scan=getattr(driver,'scan_hostiles',None)
+    if (not callable(scan) or not callable(getattr(driver,'assess_pull',None))
+            or not can_clear(driver) or state.player.in_combat or state.player.dead):
+        return False
+    origin=world.position
+    zones=route_patrols(driver,world.map_id)
+    distance=hypot(destination.x-origin.x,destination.y-origin.y)
+    if distance<1 or gap(origin,zones,state.player.level)<0:
+        return False
+    fraction=min(1.,12./distance)
+    point=Vec3(origin.x+fraction*(destination.x-origin.x),
+               origin.y+fraction*(destination.y-origin.y),origin.z)
+    if not patrol_path_clear((origin,point),zones,level=state.player.level):
+        return False
+    prior=getattr(driver,'clearing_before_patrol',False)
+    driver.clearing_before_patrol=True
+    try:
+        log('Checking for one or two guards on this side of the elite patrol')
+        after=scan(state,world,(point,))
+    except LiveControlError as exc:
+        if not unsafe_route_encounter(str(exc)):
+            raise
+        log(f'No clear shot before the patrol ({exc})')
+        return False
+    finally:
+        driver.clearing_before_patrol=prior
+    return bool(set(after.recent_kills)-set(state.recent_kills))
+
+
+def object_start(s,destination,pid,world_position,capture,driver,nav,guard,log,now,sleep):
     guard(s)
     who,world=world_position(s)
     if who!=pid:
         raise LiveControlError('WoW PID changed before GameObject navigation')
     from wotlkbuddy.questing.hearth_travel import consider_hearth
-    s,world=consider_hearth(s,world,destination,capture=capture,driver=driver,
+    return consider_hearth(s,world,destination,capture=capture,driver=driver,
         nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
+
+
+def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
+                                driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh):
+    """Retain the object destination after verified combat/loot displacement."""
+    from wotlkbuddy.questing.return_turnin import encounter_route_failure,height_route_failure
+    from wotlkbuddy.questing.height_recovery import HeightRecovery
+    s,world=object_start(s,destination,pid,world_position,capture,driver,nav,guard,log,now,sleep)
     guard(s)
     map_id=world.map_id
     owner=s.player.guid
@@ -496,6 +533,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             if encounter_replans>12:
                 raise EncounterRouteUnavailable('GameObject encounter replan budget exhausted')
             log(f'GameObject encounter recovery {encounter_replans}/12; retaining objective destination')
+            if ('known realm elite patrol' in reason and not retreating and encounter_replans<=8
+                    and clear_before_patrol(s,world,destination,driver,log)):
+                s,world=sample()
+                continue
             if 'independent pull window changed' in reason and rechecks<3:
                 rechecks+=1
                 log('Patrol moved, checking for a fresh pull from here')

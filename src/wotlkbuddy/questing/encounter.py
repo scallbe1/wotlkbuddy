@@ -607,6 +607,51 @@ def direct_weak_budget(player,resources,pack):
             and manageable_corridor_budget(player,resources,pack))
 
 
+def guard_group(player,chosen,enemies,origin):
+    """Only count immediate arrivals. Include anyone already near aggro range."""
+    from wotlkbuddy.combat import mob_roles
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    from wotlkbuddy.navigation.assist import assist_radius
+    assist=max(14.,assist_radius(chosen.entry))
+    group=[chosen]
+    for mob in enemies:
+        if mob.guid==chosen.guid:
+            continue
+        reach=max(20.,(mob_roles.detection_yards(mob.entry) or 20.)+2)
+        if (mob.position.distance_to(origin)<=reach or
+                hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=assist):
+            group.append(mob)
+    if len(group)>2 or any(unwinnable_enemy(player,m) or m.classification not in ('normal','unknown')
+            or not m.level or not 0<m.level<=player.level or not m.health
+            or not 0<m.health<=player.max_health for m in group):
+        return ()
+    return tuple(group)
+
+
+def guard_pull(state,chosen,enemies,unknown,driver,where,log):
+    """A solo guard or a pair of weaker melee can be pulled even if another patrol moved."""
+    from wotlkbuddy.combat.crowd_control import exact_hostile
+    from wotlkbuddy.combat.mage_tactics import holds_nova_for_casts
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear,route_patrols
+    p,r=state.player,state.resources
+    if (getattr(driver,'assessing_travel_corridor',False) is not True or unknown
+            or p.dead or p.in_combat or r is None or p.health<.90*p.max_health
+            or r.mana<.80*r.max_mana or chosen.classification!='normal'
+            or not chosen.level or chosen.level<p.level-4 or not exact_hostile(state,chosen)):
+        return None
+    group=guard_group(p,chosen,enemies,where.position)
+    if not group or len(group)==2 and (
+            not manageable_pair(p,r,group) or any(m.level>p.level-3 or holds_nova_for_casts(m.entry)
+            for m in group) or one_at_a_time(state,group,log)):
+        return None
+    if getattr(where,'map_id',None) is not None:
+        zones=route_patrols(driver,where.map_id)
+        if any(not patrol_path_clear((where.position,m.position),zones,level=p.level) for m in group):
+            return None
+    log(f'Pulling {chosen.name} with {len(group)-1} nearby adds, {len(enemies)} hostiles in view')
+    return PullPlan(True,group,'bounded route guard pull')
+
+
 def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                         player_position,target_position,quest_entries,log,sleep):
     """Assess exact spatial targets and independent pull windows."""
@@ -638,6 +683,13 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                      t.level,t.classification,t.health)
     except (OSError,ValueError,RuntimeError):
         return state,PullPlan(False,(),'target position unavailable after spatial survey')
+    if (getattr(driver,'forward_object_route',False) is True or
+            getattr(driver,'clearing_before_patrol',False) is True):
+        guards=guard_pull(state,chosen,enemies,unknown,driver,position,log)
+        if guards is not None:
+            return state,guards
+    if getattr(driver,'clearing_before_patrol',False) is True:
+        return state,PullPlan(False,tuple(enemies),'no safe guard pull before elite patrol')
     trivial=approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,log)
     if trivial is not None:
         return state,trivial
