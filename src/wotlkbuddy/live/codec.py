@@ -543,6 +543,7 @@ class ClientTelemetry:
     taxi: object | None = None  # TaxiObservation; absent with older addons
     swimming: bool | None = None  # IsSwimming(); absent with older addons
     flamestrike_hit: int | None = None  # None: unsupported, zero: no recent hit
+    blizzard_observation: str | None = None  # rooted mouseover GUID, unaligned (-), or channel
     target_ward: tuple[str, str] | None = None  # current target's ward GUID and name
 
 
@@ -786,6 +787,14 @@ def _parse_kill_event(parts, recent_kills):
         raise TelemetryError('Malformed kill event') from exc
 
 
+def _parse_blizzard(parts, previous):
+    import re
+    if (previous is not None or len(parts)!=2 or
+            (parts[1] not in ('-', 'channel') and not re.fullmatch(r'0x[Ff]130[0-9a-fA-F]{12}',parts[1]))):
+        raise TelemetryError('Invalid Blizzard observation')
+    return parts[1]
+
+
 def _parse_ward(parts, target_ward):
     import re
     if (len(parts) != 3 or target_ward is not None or
@@ -814,17 +823,14 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     truncated = False
     death_state = None
     recent_kills = {}
-    target_ward = flamestrike_hit = None
+    blizzard_observation = target_ward = flamestrike_hit = None
     fire_blast_samples = {}
     loot_sequence = None
     player_xp = player_xp_max = None
     visible_hotbar = {}
-    bag_slots = {}
-    bag_candidates = {}
-    item_quest_starters = {}
+    bag_slots, bag_candidates, item_quest_starters = {}, {}, {}
     bag_candidate_count = None
-    resources = None
-    dialog = None
+    resources = dialog = None
     completion_states: dict[int, bool] = {}
     menu: dict[tuple[str, int], QuestMenuOption] = {}
     available: dict[tuple[str, int], AvailableQuestOption] = {}
@@ -891,6 +897,8 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                 raise TelemetryError('Malformed player XP') from exc
         elif parts[0] == 'FB':
             _parse_fire_blast_sample(parts, fire_blast_samples)
+        elif parts[0] == 'BZ':
+            blizzard_observation = _parse_blizzard(parts,blizzard_observation)
         elif parts[0] == 'WT':
             target_ward = _parse_ward(parts,target_ward)
         elif parts[0] == 'FS':
@@ -1489,6 +1497,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     entries = tuple(QuestRecord(q.quest_id, q.level, q.complete, q.title,
                                 tuple(obj[q.quest_id]), q.failed) for q in quests.values())
     return ClientTelemetry(sequence, player, entries, truncated=truncated,
+                           blizzard_observation=blizzard_observation,
                            target_ward=target_ward, flamestrike_hit=flamestrike_hit,
                            resources=resources, dialog=dialog,
                            quest_completions=tuple(sorted(completion_states.items())),

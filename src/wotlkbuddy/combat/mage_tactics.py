@@ -58,7 +58,7 @@ def retreat_duration(distance,spacing=KITE_SPACING):
     return max(.35,min(1.,(spacing-distance+.4)/BACKPEDAL_SPEED))
 
 
-def retreat_geometry(state,driver,*,initial=False,excluded=()):
+def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
     """Return measured origin/target/key for the first clear short retreat step."""
     position=getattr(driver,'combat_position',None)
     awareness=getattr(driver,'awareness',None)
@@ -91,7 +91,8 @@ def retreat_geometry(state,driver,*,initial=False,excluded=()):
         # only demand the front hemisphere, so a flank step can be continued.
         if dot<0 or (initial and dot<.80*hypot(dx,dy)):
             return None
-        spacing=RECOVERY_SPACING if needs_first_aid(state) else KITE_SPACING
+        if spacing is None:
+            spacing=RECOVERY_SPACING if needs_first_aid(state) else KITE_SPACING
         step=BACKPEDAL_SPEED*retreat_duration(origin.distance_to(target),spacing)+.4
         back=Vec3(origin.x-step*fx,origin.y-step*fy,origin.z)
         # Planning the first step happens before the Nova: every mob inside its
@@ -204,6 +205,19 @@ def nova_geometry(state,driver):
 EMERGENCY_HEALTH=.60
 
 
+def holds_nova_for_casts(entry):
+    """A curse alongside a melee attack or enrage still leaves a rootable brawler."""
+    if not mob_roles.is_caster(entry):
+        return False
+    record=mob_roles.known_capabilities(entry)
+    if not record or record[0]!='caster' or not record[2]:
+        return True
+    # Sunder Armor, Savage Rage and Curse of Thule. Require positive melee
+    # evidence and keep the veto for any additional or unrecognized spell.
+    spells={cast.strip().partition(':')[0] for cast in record[2].split(';')}
+    return not (spells & {'11971','3258'} and spells <= {'11971','3258','3237'})
+
+
 def emergency_nova(state,driver):
     """Root melee attackers standing on the mage, whatever the step plan says.
 
@@ -224,7 +238,7 @@ def emergency_nova(state,driver):
     except (OSError,ValueError,RuntimeError,TimeoutError):
         return None
     reach=NOVA_RADIUS-1.
-    melee=[e for e in enemies if not mob_roles.is_caster(e.entry)
+    melee=[e for e in enemies if not holds_nova_for_casts(e.entry)
            and abs(e.position.z-origin.z)<=2 and e.position.distance_to(origin)<=reach]
     hurt=state.player.health<EMERGENCY_HEALTH*state.player.max_health
     if not (len(melee)>=2 or (melee and hurt)):
@@ -282,7 +296,7 @@ def melee_hostile_in_nova(state, driver):
         return False
     return any(m.position.distance_to(origin) <= NOVA_RADIUS
                and getattr(m, 'guid', None) != state.player.target_guid
-               and not mob_roles.is_caster(m.entry)
+               and not holds_nova_for_casts(m.entry)
                for m in list(enemies) + list(unknown))
 
 
@@ -296,7 +310,7 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     action=nova_ready(state,driver)
     if action is None:
         return state
-    if (mob_roles.is_caster(state.combat_target.entry_id)
+    if (holds_nova_for_casts(state.combat_target.entry_id)
             and not melee_hostile_in_nova(state,driver)):
         # A root stops feet and not casting. Both Novas cast at the Dalaran
         # Apprentices bought the apprentice another Fireball in return, at the
@@ -398,12 +412,15 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     entry=state.combat_target.entry_id
     recovering=needs_first_aid(state)
     spacing=RECOVERY_SPACING if recovering else KITE_SPACING
+    if not recovering and not getattr(driver,"linked_fight",None) and melee_hostile_in_nova(state,driver):
+        spacing=12.
+        log('Frost Nova on target with nearby melee, backing up to 12 yards while the root holds')
     failed=set()
     successful=0
     for _ in range(4):
         if not same_rooted_target(state,owner,target_guid,entry,driver):
             return state
-        geometry=retreat_geometry(state,driver,excluded=failed)
+        geometry=retreat_geometry(state,driver,excluded=failed,spacing=spacing)
         if geometry is None:
             log('Frost retreat skipped: no verified retreat direction')
             break
@@ -441,8 +458,11 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             continue
         successful+=1
         log(f'Frost retreat: verified separation {distance:.1f}->{separation:.1f}y')
-        if separation>=(7. if recovering else spacing) or successful>=2:
+        if separation>=(7. if recovering else spacing) or successful>=(3 if spacing>KITE_SPACING and not recovering else 2):
             break
+    if spacing>KITE_SPACING and not recovering:
+        from wotlkbuddy.combat.blizzard import try_blizzard
+        return try_blizzard(state,driver,fresh,log)
     if recovering:
         def valid(s):
             if (not same_rooted_target(s,owner,target_guid,entry,driver)
