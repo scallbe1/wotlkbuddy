@@ -230,8 +230,52 @@ def rest_before_pack(state,*,driver,capture,log):
     return capture()
 
 
+def guard_firing_route(state,world,driver,nav,refused,supervise,log):
+    """Find a short lateral approach to a live blocker. The walker still authorizes every pull."""
+    from wotlkbuddy.questing.camp_clearing import safe_route, outside_everyone, sight_line, neighbours
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    from wotlkbuddy.questing.ranged_pull import ranged_approach_clear
+    origin=world.position
+    player=state.player
+    _,enemies,unknown=driver.awareness.survey(state,world,probe=False)
+    hazards=recent_object_hazards(driver)
+    if unknown or player.in_combat or player.dead:
+        return None
+    guards=[e for e in enemies if e.classification in ('normal','unknown')
+            and e.level and 0<e.level<=player.level+2 and not unwinnable_enemy(player,e)
+            and abs(e.position.z-origin.z)<=6 and e.position.distance_to(origin)<=35
+            and any(e.position.distance_to(h)<=5 for h in hazards)]
+    for enemy in sorted(guards,key=lambda e:(neighbours(e,enemies),e.position.distance_to(origin)))[:2]:
+        angle=atan2(origin.y-enemy.position.y,origin.x-enemy.position.x)
+        for offset in (0,.24,-.24,.48,-.48):
+            supervise()
+            raw=Vec3(enemy.position.x+26*cos(angle+offset),enemy.position.y+26*sin(angle+offset),origin.z)
+            try:
+                spot=nav.nearest_point(world.map_id,raw)
+                if (spot is None or spot.distance_to(raw)>3 or not 3<=spot.distance_to(origin)<=18
+                        or spot.distance_to(enemy.position)>29 or any(spot.distance_to(p)<3 for p in refused)
+                        or not outside_everyone(spot,enemies,player.level,3.)
+                        or not ranged_approach_clear(nav,world.map_id,spot,enemy.position)
+                        or not sight_line(nav,world.map_id,spot,enemy)):
+                    continue
+                path=safe_route(nav,world.map_id,origin,spot,enemies,player.level)
+            except (OSError,ValueError,RuntimeError,TimeoutError):
+                continue
+            if (path and len(path)>1 and path[-1].distance_to(spot)<=1
+                    and sum(a.distance_to(b) for a,b in zip(path,path[1:]))<=24):
+                refused.append(spot)
+                log(f'Moving {origin.distance_to(spot):.1f}y for a shot at {enemy.name} (level {enemy.level}), then rescanning')
+                return path
+    return None
+
+
 def recover_object_encounter(driver,nav,map_id,world,destination,*,sample,guard,log,reason=''):
     """Use remembered verified pack locations rather than walking into the same pull."""
+    if 'known realm elite patrol' in reason:
+        from wotlkbuddy.questing.planned_route import plan_patrol_route
+        route=plan_patrol_route(nav,world,destination,driver,lambda:sample()[0],guard,log)
+        if route:
+            return route
     hazards=recent_object_hazards(driver)
     if not hazards:
         # Carry the stop reason: a resource-gated refusal must read as 'rest
@@ -345,10 +389,42 @@ def object_leg_end(raw,world,destination,retreating):
     return destination
 
 
+def object_waypoints(raw,world,destination,staging,log):
+    from wotlkbuddy.questing.return_turnin import delivery_legs
+    endpoint=object_leg_end(raw,world,destination,staging)
+    if not raw or abs(raw[0].z-world.z)>2.5:
+        raise LiveControlError('GameObject Detour route does not start on measured floor')
+    route=validate_nav_path(raw,world.position,endpoint,max_step=18.)
+    waypoints=delivery_legs(route)[0]
+    log(f'GameObject Detour: {len(waypoints)-1} verified legs; '
+        f'{world.position.distance_to(destination):.1f}y to objective hotspot')
+    return endpoint,route,waypoints
+
+
+def object_sampler(capture,driver,guard,owner,held,goal,world_position,pid,map_id,anchors):
+    def sample():
+        snap=capture()
+        if (snap.truncated or snap.player.guid!=owner or snap.player.dead
+                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            raise LiveControlError('GameObject route lost verified player or focus')
+        if not snap.player.in_combat:
+            guard(snap)
+        if held and not any(q.quest_id==goal.quest_id for q in snap.quests):
+            raise LiveControlError('GameObject quest disappeared during navigation')
+        opid,wp=world_position(snap)
+        if opid!=pid or wp.map_id!=map_id:
+            raise LiveControlError('WoW PID/map changed on GameObject route')
+        if not snap.player.in_combat and anchors[-1].distance_to(wp.position)>=5:
+            anchors.append(wp.position)
+            del anchors[:-48]
+        return snap,wp
+    return sample
+
+
 def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
                                 driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh):
     """Retain the object destination after verified combat/loot displacement."""
-    from wotlkbuddy.questing.return_turnin import encounter_route_failure,height_route_failure,delivery_legs
+    from wotlkbuddy.questing.return_turnin import encounter_route_failure,height_route_failure
     from wotlkbuddy.questing.height_recovery import HeightRecovery
     guard(s)
     who,world=world_position(s)
@@ -367,28 +443,15 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     retreating=False; retreats=0
     camp_tries=0; camp_due=True; anchors=[world.position]
 
-    def sample():
-        snap=capture()
-        if (snap.truncated or snap.player.guid!=owner or snap.player.dead
-                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
-            raise LiveControlError('GameObject route lost verified player or focus')
-        if not snap.player.in_combat:
-            guard(snap)
-        if held and not any(q.quest_id==goal.quest_id for q in snap.quests):
-            raise LiveControlError('GameObject quest disappeared during navigation')
-        opid,wp=world_position(snap)
-        if opid!=pid or wp.map_id!=map_id:
-            raise LiveControlError('WoW PID/map changed on GameObject route')
-        if not snap.player.in_combat and anchors[-1].distance_to(wp.position)>=5:
-            anchors.append(wp.position)
-            del anchors[:-48]
-        return snap,wp
-
+    sample=object_sampler(capture,driver,guard,owner,held,goal,world_position,pid,map_id,anchors)
+    firing=False
+    refused=[]
+    rechecks=0
     for _ in range(24):
         guard(s)
         if hypot(world.x-destination.x,world.y-destination.y)<=2.8 and abs(world.z-destination.z)<=5:
             return s
-        if camp_due and camp_tries<3 and world.position.distance_to(destination)<=CAMP_REACH:
+        if not firing and camp_due and camp_tries<3 and world.position.distance_to(destination)<=CAMP_REACH:
             camp_due=False; camp_tries+=1  # again after a block: one guard left must not end the visit
             clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
                 travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh)
@@ -398,17 +461,16 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
         raw=alternate or nav.find_path(map_id,world.position,destination)
         alternate=None
-        endpoint=object_leg_end(raw,world,destination,retreating)
-        if not raw or abs(raw[0].z-world.z)>2.5:
-            raise LiveControlError('GameObject Detour route does not start on measured floor')
-        route=validate_nav_path(raw,world.position,endpoint,max_step=18.)
-        waypoints=delivery_legs(route)[0]
-        log(f'GameObject Detour: {len(waypoints)-1} verified legs; '
-            f'{world.position.distance_to(destination):.1f}y to objective hotspot')
+        endpoint,route,waypoints=object_waypoints(raw,world,destination,retreating or firing,log)
         report=travel_object_segment(waypoints,destination=destination,world=world,
             driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
             remaining=remaining,sleep=sleep,now=now,log=log,held=held)
         reason=report.stopped_reason
+        if firing:
+            firing=False
+            if reason=='complete':
+                s,world=sample()
+                continue
         if reason=='complete':
             if retreating:
                 s,world=sample(); guard(s)
@@ -434,6 +496,19 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             if encounter_replans>12:
                 raise EncounterRouteUnavailable('GameObject encounter replan budget exhausted')
             log(f'GameObject encounter recovery {encounter_replans}/12; retaining objective destination')
+            if 'independent pull window changed' in reason and rechecks<3:
+                rechecks+=1
+                log('Patrol moved, checking for a fresh pull from here')
+                sleep(.45)
+                s,world=sample()
+                continue
+            if ('unverified caster aggro range' in reason and not retreating
+                    and len(refused)<3 and can_clear(driver)):
+                alternate=guard_firing_route(s,world,driver,nav,refused,
+                    object_planning_guard(driver,sample,guard),log)
+                if alternate:
+                    firing=True
+                    continue
             if blocked and needs_rest_only(reason):
                 # Low mana in front of a pack: drink here, then re-approach.
                 # Detouring around it at 74% walked straight into the same

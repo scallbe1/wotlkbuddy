@@ -221,7 +221,7 @@ class KeyboardQuestInput:
             '/run RepopMe()', '/run RetrieveCorpse()',
             '/cast Arcane Intellect', '/cast [target=player] Arcane Intellect',
             '/cast Frost Armor', '/cast Fireball', '/cast Frostbolt', '/cast Shoot', '/startattack', '/stopattack', '/cast Polymorph',
-            '/cast Conjure Food', '/cast Conjure Water', '/stopcasting',
+            '/cast Conjure Food', '/cast Conjure Water', '/stopcasting', '/stopspelltarget', '/cast Blizzard',
         ) or re.fullmatch(r'/run LootSlot\(([1-9]|1[0-6])\)', command) is not None
         allowed_npc_travel = (
             command.startswith('/wbttravel npc ') and
@@ -415,6 +415,15 @@ class KeyboardQuestInput:
             raise LiveControlError('Conflicting names for same bound spell ID')
         chosen = min(matching, key=lambda action: action.slot)
         self._tap(_DIGITS[chosen.key])
+
+    def aim_blizzard(self, snapshot, action):
+        from wotlkbuddy.combat.blizzard import ready_blizzard
+        if action is None or ready_blizzard(snapshot)!=action:
+            raise LiveControlError('Blizzard is no longer ready')
+        if action=='spellbook':
+            self.chat('/cast Blizzard')
+        else:
+            self._tap(_DIGITS[action.key])
 
     def cast_frost_nova(self, snapshot: ClientTelemetry, spell_id: int) -> None:
         """Self-centered instant AoE; geometry is verified by the kite planner."""

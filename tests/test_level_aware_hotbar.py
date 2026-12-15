@@ -28,7 +28,7 @@ from wotlkbuddy.combat.mage_hotbar import (
           'Arcane Intellect', 'Polymorph', 'Frost Nova'}),
     (20, {'Fireball', 'Frost Armor', 'Frostbolt', 'Fire Blast',
           'Arcane Intellect', 'Polymorph', 'Frost Nova',
-          'Blink', 'Icy Veins'}),
+          'Blink', 'Icy Veins', 'Blizzard'}),
 ])
 def test_level_eligible_spell_catalog(level, expected):
     assert set(eligible_mage_actions(level)) == expected

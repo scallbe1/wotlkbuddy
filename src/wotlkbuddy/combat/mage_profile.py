@@ -66,9 +66,9 @@ MAGE = CharacterProfile(
             ('/cast [target=player] Arcane Intellect','/cast Arcane Intellect'),clear_target=True),
     ),
     managed_actions=('Fireball','Frostbolt','Frost Nova','Polymorph','Fire Blast',
-                     'Arcane Intellect','Frost Armor','Blink','Icy Veins'),
+                     'Arcane Intellect','Frost Armor','Blink','Icy Veins','Blizzard'),
     minimum_levels=(('Fireball',1),('Frost Armor',1),('Frostbolt',4),
                     ('Fire Blast',6),('Polymorph',8),('Arcane Intellect',8),('Frost Nova',10),
-                    ('Blink',20),('Icy Veins',20)),
+                    ('Blink',20),('Icy Veins',20),('Blizzard',20)),
     essential_levels=(('Frostbolt',4),('Frost Nova',10),('Fire Blast',6),('Polymorph',8)),
 )

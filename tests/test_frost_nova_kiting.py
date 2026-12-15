@@ -312,8 +312,8 @@ def test_two_close_enemies_trigger_nova_at_full_health_without_target_switch(mon
     monkeypatch.setattr(mage_tactics,'reactive_control',no_sheep)
     mage_tactics.reactive_control_and_kite(state(),driver=a.driver,
         fresh=lambda s,*args:state(),log=lambda _:None,sleep=lambda _:None)
-    assert a.commands==['nova','down','up']
-    assert a.x==-2
+    assert a.commands==['nova']+['down','up']*3
+    assert a.x==-6
 
 
 def test_single_enemy_at_full_health_does_not_waste_nova():

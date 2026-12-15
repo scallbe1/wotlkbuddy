@@ -545,7 +545,7 @@ local managedMageSpells = {
     Fireball=true, Frostbolt=true, ['Fire Blast']=true,
     ['Arcane Intellect']=true, ['Frost Armor']=true,
     Polymorph=true, ['Frost Nova']=true,
-    Blink=true, ['Icy Veins']=true
+    Blink=true, ['Icy Veins']=true, Blizzard=true
 }
 local function visibleBarIdentity(button)
     if not GetActionBarPage or GetActionBarPage() ~= 1 then return nil end
@@ -765,6 +765,37 @@ local function recordWard(event, src, srcName, dst, dstName, spell)
         wards[dst] = {guid=src, name=srcName, time=GetTime()}
     end
 end
+-- Confirm both roots directly. Only a live hostile attacking this player
+-- under the world cursor can identify the second member of the pair.
+local function novaAttacker(unit)
+    if not UnitExists(unit) or UnitIsDead(unit) or UnitIsPlayer(unit)
+            or not UnitCanAttack('player',unit) or not UnitIsUnit(unit..'target','player') then return false end
+    for i=1,40 do
+        local name,_,_,_,_,_,expires,caster=UnitDebuff(unit,i)
+        if not name then break end
+        if name=='Frost Nova' and caster=='player' and expires and expires>GetTime()+1 then return true end
+    end
+    return false
+end
+
+local function blizzardObservation()
+    if UnitChannelInfo and UnitChannelInfo('player')=='Blizzard' then return 'channel' end
+    if not UnitAffectingCombat('player') or not novaAttacker('target') then return end
+    if not (SpellIsTargeting and SpellIsTargeting()) then
+        if not IsUsableSpell or not IsUsableSpell('Blizzard') or not GetSpellCooldown then return end
+        local start,duration,enabled=GetSpellCooldown('Blizzard')
+        if enabled~=1 or not start or not duration or start+duration>GetTime() then return end
+        local index,id=resolveSpellbook('Blizzard')
+        if index<=0 or id<=0 then return end
+    end
+    if GetMouseFocus and GetMouseFocus()==WorldFrame and novaAttacker('mouseover')
+            and not UnitIsUnit('target','mouseover') then
+        local guid=UnitGUID('mouseover')
+        if guid and guid:match('^0x[Ff]130%x%x%x%x%x%x%x%x%x%x%x%x$') then return guid end
+    end
+    return '-'
+end
+
 local killSequence = 0
 local lootSequence = 0
 local killFrame = CreateFrame('Frame')
@@ -1076,6 +1107,8 @@ local function tickData()
     end
     local targeting = SpellIsTargeting and SpellIsTargeting() and '1' or '0'
     appendLine(table.concat({'G', hoveredWorldName, targeting, hoveredGuid, hoveredDead}, '\t'))
+    local aim=blizzardObservation()
+    if aim then appendLine('BZ\t'..aim) end
     -- Prioritize explicitly requested spellbook probes ahead of optional
     -- quest detail, gear, and merchant records so a busy frame cannot
     -- silently drop the result. SD always acknowledges the request.
