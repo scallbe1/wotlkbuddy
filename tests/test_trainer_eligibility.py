@@ -77,3 +77,58 @@ def test_owed_training_does_not_wait_on_a_single_long_mesh_query(monkeypatch):
     got=te.automatic_training_candidate(NS(),None,None,lambda:(NS(player=NS(level=18)),where),None,nav,
         NS(),NS(level=17,pending=()),logs.append,essential=True)
     assert got is cain and any('Essential training' in m for m in logs)
+
+
+def test_a_level_20_rank_never_walks_to_the_starter_town_trainer(tmp_path):
+    """Live: Frost Armor Rank 3 was owed at level 20 and the run spent eleven
+    minutes walking toward Isabella, who sells six spells up to level 6."""
+    db=NS(path=tmp_path/'CreatureSpawns.db')
+    (tmp_path/'MageTrainerSpells.local.tsv').write_text(
+        'entry\tspell\trequired_level\n'
+        '2124\t143\t6\n2128\t7302\t20\n4568\t7302\t20\n')
+    state=NS(player=NS(guid='owner',level=20))
+    isabella,cain,anastasia=NS(entry=2124),NS(entry=2128),NS(entry=4568)
+    goal=NS(level=20,pending=(('Frost Armor','Rank 3',1800),))
+    assert eligible_trainers((isabella,cain,anastasia),db,state,goal,NS())==(cain,anastasia)
+
+
+def test_the_starter_town_trainer_still_serves_her_own_band(tmp_path):
+    db=NS(path=tmp_path/'CreatureSpawns.db')
+    (tmp_path/'MageTrainerSpells.local.tsv').write_text(
+        'entry\tspell\trequired_level\n2124\t143\t6\n2128\t7302\t20\n')
+    state=NS(player=NS(guid='owner',level=6))
+    isabella,cain=NS(entry=2124),NS(entry=2128)
+    goal=NS(level=6,pending=(('Frost Armor','Rank 1',80),))
+    assert eligible_trainers((isabella,cain),db,state,goal,NS())==(isabella,)
+
+
+def test_an_export_that_never_reaches_the_band_cannot_refuse_a_trainer(tmp_path):
+    """The level-4 export lesson again: a file that stops at level 6 cannot
+    say what a level 20 mage needs, so it must not clear the town's trainer."""
+    db=NS(path=tmp_path/'CreatureSpawns.db')
+    (tmp_path/'MageTrainerSpells.local.tsv').write_text(
+        'entry\tspell\trequired_level\n2124\t143\t6\n')
+    state=NS(player=NS(guid='owner',level=20))
+    isabella=NS(entry=2124)
+    goal=NS(level=20,pending=(('Frost Armor','Rank 3',1800),))
+    assert eligible_trainers((isabella,),db,state,goal,NS())==(isabella,)
+
+
+def test_the_search_widens_past_the_starter_town_when_audit_and_level_agree(tmp_path):
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.service_travel import TRAINER_RADIUS
+    from wotlkbuddy.questing.trainer_eligibility import widening_trainers
+    db=NS(path=tmp_path/'CreatureSpawns.db')
+    (tmp_path/'MageTrainerSpells.local.tsv').write_text(
+        'entry\tspell\trequired_level\n2124\t143\t6\n4568\t7302\t20\n')
+    near,far=NS(entry=2124,name='Isabella'),NS(entry=4568,name='Anastasia Hartwell')
+    def catalog(*,radius,**_):
+        # The starter town's trainer is in the first two radii; the capital's
+        # is only inside the trainer radius.
+        return (near,far) if radius>=TRAINER_RADIUS else (near,)
+    me=NS(player=NS(guid='me',level=20,quests=()))
+    owed=NS(level=20,pending=(('Frost Armor','Rank 3',1800),))
+    found,candidates=widening_trainers(profile=None,db=db,
+        where=NS(position=Vec3(0,0,0),map_id=0),profiles_root=None,catalog=catalog,
+        state=me,goal=owed,driver=NS())
+    assert candidates==(far,)
