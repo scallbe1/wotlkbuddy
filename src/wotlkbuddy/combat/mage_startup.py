@@ -32,11 +32,19 @@ def prepare_character(*,cap,driver,log):
     from wotlkbuddy.combat.mage_hotbar import reconcile_mage_hotbar
     from wotlkbuddy.questing.activity_priority_hud import activity_priority
     points=getattr(getattr(cap(),'resources',None),'unspent_talent_points',0)
-    if type(points) is int and points>0:
-        with activity_priority(driver,'talents',detail=f'{points} unspent'):
-            progress_dps_talents(capture=cap,driver=driver,log=log,max_points=1)
+    unspent=points if type(points) is int and points>0 else 0
+    # One point per startup left a level 20 mage nine runs deep and still
+    # below the Icy Veins milestone that tests/test_mage_talent_leveling_335
+    # asserts for level 20. The allocator halts at the first talent it cannot
+    # verify, so this budget bounds startup time, never build correctness.
+    budget=unspent if unspent else 1
+    if unspent:
+        with activity_priority(driver,'talents',detail=f'{unspent} unspent'):
+            progress_dps_talents(capture=cap,driver=driver,log=log,
+                                 max_points=budget)
     else:
-        progress_dps_talents(capture=cap,driver=driver,log=log,max_points=1)
+        progress_dps_talents(capture=cap,driver=driver,log=log,
+                             max_points=budget)
     reconcile_mage_hotbar(capture=cap,driver=driver,log=log)
     return cap()
 
