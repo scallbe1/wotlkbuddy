@@ -544,8 +544,8 @@ end
 local managedMageSpells = {
     Fireball=true, Frostbolt=true, ['Fire Blast']=true,
     ['Arcane Intellect']=true, ['Frost Armor']=true,
-    Polymorph=true, ['Frost Nova']=true, ['Arcane Explosion']=true,
-    Blink=true
+    Polymorph=true, ['Frost Nova']=true,
+    Blink=true, ['Icy Veins']=true
 }
 local function visibleBarIdentity(button)
     if not GetActionBarPage or GetActionBarPage() ~= 1 then return nil end

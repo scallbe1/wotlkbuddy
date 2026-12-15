@@ -21,11 +21,14 @@ from wotlkbuddy.combat.mage_hotbar import (
     # Live trainer window, 20261214: 'service 2: Blink, cost=1800c,
     # required level=20'. Until it was a managed action the reconciler
     # treated a bound Blink as an unmanaged spell and cleared it.
+    # Icy Veins is the 11th point of the Frost order, spent by level 20, and
+    # Arcane Explosion left the bar on 20261215: added for the Rift Spawns and
+    # never once cast, so its slot went to a spell he uses.
     (19, {'Fireball', 'Frost Armor', 'Frostbolt', 'Fire Blast',
-          'Arcane Intellect', 'Polymorph', 'Frost Nova', 'Arcane Explosion'}),
+          'Arcane Intellect', 'Polymorph', 'Frost Nova'}),
     (20, {'Fireball', 'Frost Armor', 'Frostbolt', 'Fire Blast',
-          'Arcane Intellect', 'Polymorph', 'Frost Nova', 'Arcane Explosion',
-          'Blink'}),
+          'Arcane Intellect', 'Polymorph', 'Frost Nova',
+          'Blink', 'Icy Veins'}),
 ])
 def test_level_eligible_spell_catalog(level, expected):
     assert set(eligible_mage_actions(level)) == expected
@@ -73,3 +76,21 @@ def test_a_bound_blink_is_not_swept_off_the_bar_as_an_unmanaged_spell():
     rows=((1,'spell',133,'Fireball'),(2,'spell',0,'Blink'),
           (3,'spell',5504,'Conjure Water'))
     assert cleanup_plan(rows,set(range(1,11)))==[(3,5504,'Conjure Water')]
+
+
+def test_a_bound_icy_veins_is_not_swept_off_the_bar_as_an_unmanaged_spell():
+    """He spent the eleventh point of the Frost order on it by level 20, and
+    the bar audit deleted it for not being managed -- which is how a spell he
+    owns became invisible."""
+    from wotlkbuddy.combat.mage_hotbar import cleanup_plan
+    rows=((1,'spell',133,'Fireball'),(2,'spell',0,'Icy Veins'),
+          (3,'spell',5504,'Conjure Water'))
+    assert cleanup_plan(rows,set(range(1,11)))==[(3,5504,'Conjure Water')]
+
+
+def test_arcane_explosion_on_the_bar_is_swept_once_the_bot_stops_managing_it():
+    """The removal is deliberate: the addon clears any bar spell the profile
+    no longer manages, and the freed button is where Icy Veins and Blink go."""
+    from wotlkbuddy.combat.mage_hotbar import cleanup_plan
+    rows=((1,'spell',133,'Fireball'),(2,'spell',42842,'Arcane Explosion'))
+    assert cleanup_plan(rows,set(range(1,11)))==[(2,42842,'Arcane Explosion')]
