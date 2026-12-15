@@ -485,3 +485,24 @@ def test_a_second_hostile_in_the_radius_casts_the_root_even_against_a_caster():
                log=notes.append, sleep=lambda _: None, now=lambda: 100)
     assert 'nova' in a.commands
     assert not any('Frost Nova held' in note for note in notes)
+
+
+def test_two_casters_in_the_radius_still_hold_the_root():
+    """A root stops feet and not casting, so with nothing melee inside the
+    blast the cast buys nothing and the veto stays. The fix is to hold it for
+    the right reason, not to stop holding it."""
+    a = Arena(extra=True)
+    original = a.state
+    def state():
+        s = original()
+        s.combat_target.entry_id = 1867
+        return s
+    a.state = state
+    a.driver.awareness.survey = lambda state, where, probe=False: (
+        state, (NS(guid='attacker', entry=1867, position=Vec3(4, 0, 0)),
+                NS(guid='other', entry=1867, position=Vec3(-4, 0, 0))), ())
+    notes = []
+    frost_kite(state(), driver=a.driver, fresh=lambda s, *args: state(),
+               log=notes.append, sleep=lambda _: None, now=lambda: 100)
+    assert not a.commands
+    assert any('Frost Nova held' in note for note in notes)
