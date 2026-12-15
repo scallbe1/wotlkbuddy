@@ -87,3 +87,16 @@ def _as_entry(entry: object) -> int:
         return int(entry)
     except (TypeError, ValueError):
         return -1
+
+
+def holds_nova_for_casts(entry):
+    """A curse alongside a melee attack or enrage still leaves a rootable brawler."""
+    if not is_caster(entry):
+        return False
+    record=known_capabilities(entry)
+    if not record or record[0]!='caster' or not record[2]:
+        return True
+    # Sunder Armor, Savage Rage and Curse of Thule. Require positive melee
+    # evidence and keep the veto for any additional or unrecognized spell.
+    spells={cast.strip().partition(':')[0] for cast in record[2].split(';')}
+    return not (spells & {'11971','3258'} and spells <= {'11971','3258','3237'})

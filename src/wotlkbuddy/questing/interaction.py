@@ -416,6 +416,13 @@ class KeyboardQuestInput:
         chosen = min(matching, key=lambda action: action.slot)
         self._tap(_DIGITS[chosen.key])
 
+    def cast_icy_veins(self, snapshot, spell_id):
+        from wotlkbuddy.combat.mage_tactics import ready_icy_veins
+        action=ready_icy_veins(snapshot)
+        if action is None or action.spell_id!=spell_id:
+            raise LiveControlError('Icy Veins readiness or binding changed')
+        self._tap(_DIGITS[action.key])
+
     def aim_blizzard(self, snapshot, action):
         from wotlkbuddy.combat.blizzard import ready_blizzard
         if action is None or ready_blizzard(snapshot)!=action:

@@ -45,7 +45,7 @@ def ladder_report(state) -> str:
     bandage = 'in bags' if bandage_slot(state) is not None else 'not available'
     target = state.combat_target
     entry = getattr(target, 'entry_id', None)
-    attacker = ('caster, so no root' if entry is not None and mob_roles.is_caster(entry)
+    attacker = ('caster, so no root' if entry is not None and mob_roles.holds_nova_for_casts(entry)
                 else 'melee' if entry is not None else 'unknown')
     return (f'health {health}%; potion {potion}; bandage {bandage}; attacker {attacker}; '
             'root or control, back away, bandage only if the attacker stays controlled')

@@ -7,7 +7,7 @@ from math import cos, sin, hypot, isfinite
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.combat import mob_roles
+from wotlkbuddy.combat.mob_roles import holds_nova_for_casts
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
 from wotlkbuddy.combat.controlled_recovery import recovery_needed, recover_rooted, bandage_slot, recover_controlled
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
@@ -205,17 +205,32 @@ def nova_geometry(state,driver):
 EMERGENCY_HEALTH=.60
 
 
-def holds_nova_for_casts(entry):
-    """A curse alongside a melee attack or enrage still leaves a rootable brawler."""
-    if not mob_roles.is_caster(entry):
-        return False
-    record=mob_roles.known_capabilities(entry)
-    if not record or record[0]!='caster' or not record[2]:
-        return True
-    # Sunder Armor, Savage Rage and Curse of Thule. Require positive melee
-    # evidence and keep the veto for any additional or unrecognized spell.
-    spells={cast.strip().partition(':')[0] for cast in record[2].split(';')}
-    return not (spells & {'11971','3258'} and spells <= {'11971','3258','3237'})
+def ready_icy_veins(state):
+    """Only use a verified digit binding after the opener has left the cast bar."""
+    if (state.truncated or state.player.dead or not state.resources
+            or state.resources.class_token!='MAGE' or state.actionbar_page!=1
+            or state.spell_targeting is not False or state.current_cast_remaining_ms
+            or state.fireball_cast_remaining_ms or 'Icy Veins' in state.player_auras):
+        return None
+    matches=[a for a in state.action_spells if a.name=='Icy Veins' and a.spell_id==12472
+             and a.usable and a.cooldown_ms==0 and 1<=a.slot<=10]
+    return matches[0] if len(matches)==1 else None
+
+
+def haste_pair_opener(state,driver,fresh,log):
+    cast=getattr(driver,'cast_icy_veins',None)
+    if not callable(cast) or getattr(driver,'linked_fight',None) is not None:
+        return state
+    action=ready_icy_veins(state)
+    if action is None:
+        return state
+    cast(state,action.spell_id)
+    current=fresh(state,.15)
+    if 'Icy Veins' in current.player_auras:
+        log('Icy Veins active for the two-guard fight')
+    else:
+        log('Icy Veins requested for two guards, aura not yet confirmed')
+    return current
 
 
 def emergency_nova(state,driver):
@@ -415,6 +430,19 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     if not recovering and not getattr(driver,"linked_fight",None) and melee_hostile_in_nova(state,driver):
         spacing=12.
         log('Frost Nova on target with nearby melee, backing up to 12 yards while the root holds')
+
+    def valid(s):
+        if (not same_rooted_target(s,owner,target_guid,entry,driver)
+                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+            return False
+        where=driver.combat_position(s)
+        _,enemies,unknown=driver.awareness.survey(s,where,probe=False)
+        selected=next((e for e in enemies if e.guid==target_guid and e.entry==entry),None)
+        return bool(selected is not None and not holds_nova_for_casts(selected.entry)
+            and where.position.distance_to(selected.position)>=7.
+            and all(e.guid==target_guid or where.position.distance_to(e.position)>8.
+                    for e in (*enemies,*unknown)))
+
     failed=set()
     successful=0
     for _ in range(4):
@@ -426,7 +454,9 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             break
         where,target,key=geometry
         distance=where.position.distance_to(target)
-        if distance>=spacing:
+        # On a target switch the same Nova may have only seconds left.
+        # If already outside melee reach, spend that time on healing.
+        if distance>=spacing or (recovering and distance>=7. and bandage_slot(state) and valid(state)):
             break
         duration=retreat_duration(distance,spacing)
         backward_pulse(driver,sleep,duration,key)
@@ -464,18 +494,6 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
         from wotlkbuddy.combat.blizzard import try_blizzard
         return try_blizzard(state,driver,fresh,log)
     if recovering:
-        def valid(s):
-            if (not same_rooted_target(s,owner,target_guid,entry,driver)
-                    or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
-                return False
-            where=driver.combat_position(s)
-            _,enemies,unknown=driver.awareness.survey(s,where,probe=False)
-            selected=next((e for e in enemies if e.guid==target_guid and e.entry==entry),None)
-            from wotlkbuddy.combat.crowd_control import is_caster
-            return bool(selected is not None and not is_caster(selected)
-                and where.position.distance_to(selected.position)>=7.
-                and all(e.guid==target_guid or where.position.distance_to(e.position)>8.
-                        for e in (*enemies,*unknown)))
         state=recover_rooted(state,driver=driver,fresh=fresh,log=log,valid=valid,now=now)
     return state
 
@@ -630,7 +648,6 @@ def healer_pair(enemies):
 
 def isolate_opening_pull(state,*,driver,fresh,log,guid,entry,sleep=real_sleep):
     """One measured backward step after an isolated melee opener lands."""
-    from wotlkbuddy.combat.crowd_control import is_caster
     locate=getattr(driver,'combat_position',None)
     awareness=getattr(driver,'awareness',None)
     clear=getattr(driver,'direct_path_clear',None)
@@ -645,7 +662,7 @@ def isolate_opening_pull(state,*,driver,fresh,log,guid,entry,sleep=real_sleep):
     origin=where.position
     _,enemies,unknown=awareness.survey(state,where,probe=False)
     chosen=next((e for e in enemies if e.guid==guid and e.entry==entry),None)
-    if chosen is None or is_caster(chosen) or not isfinite(where.facing_rad):
+    if chosen is None or holds_nova_for_casts(chosen.entry) or not isfinite(where.facing_rad):
         return state
     dx,dy=chosen.position.x-origin.x,chosen.position.y-origin.y
     fx,fy=cos(where.facing_rad),sin(where.facing_rad)
