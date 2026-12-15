@@ -1,6 +1,6 @@
 from types import SimpleNamespace as NS
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 from threading import enumerate as threads
 
 from wotlkbuddy.game.types import Vec3
@@ -12,9 +12,13 @@ class TestSpawnProgress(TestCase):
     def test_slow_grid_reports_before_two_hundred_expansions(self):
         messages = []
         nav = NS(nearest_point=lambda *a:None)
-        with patch.object(long_route, 'monotonic', side_effect=[0.,5.1]):
-            long_route.long_route(nav,0,Vec3(0,0,0),Vec3(132,0,0),refuse=lambda _:False,
-                                  cost=lambda _:0.,log=messages.append)
+        # A clock that reads 5.1s by the first expansion, with the plan budget
+        # lifted: this test is about the report, not about how long a search may
+        # take (long_route.plan_budget covers that).
+        ticks = iter([0., 1., 5.1, 5.1, 5.1, 5.1, 5.1])
+        long_route.long_route(nav,0,Vec3(0,0,0),Vec3(132,0,0),refuse=lambda _:False,
+                              cost=lambda _:0., budget=600., now=lambda: next(ticks),
+                              log=messages.append)
         self.assertIn('1/6000 grid points', messages[1])
         self.assertIn('5s elapsed',messages[1])
 
