@@ -341,16 +341,28 @@ def test_trivial_corridor_budget_rejects_low_resources_unknowns_and_extra_adds()
     def approve(enemies=pack,unknown=()):
         return approved_trivial_corridor(state,pack[0],enemies,unknown,
             NS(assessing_travel_corridor=True),(),lambda _:None)
-    assert approve() is not None
-    assert approve(unknown=(object(),)) is None
-    assert approve((*pack,replace(pack[-1],guid='fifth'))) is None
-    assert approve(tuple(replace(e,health=180) if i else e for i,e in enumerate(pack))) is None
+    # The Darkeye Bonecaster casts, and the trivial fast path trades hits with
+    # things that walk at him: this pack waits for an isolated window now
+    # (live 20261215-160541, three trivial pulls and 14 deaths later).
+    assert approve() is None
+    # Two of them, still refused: the caster check is the reason, not the count.
+    assert approve(pack[:2]) is None
+    pair=tuple(replace(e,entry=1540,name='Deathguard') for e in pack[:2])
+    state.combat_target.entry_id=1540
+    def ok(enemies=pair,unknown=()):
+        return approved_trivial_corridor(state,pair[0],enemies,unknown,
+            NS(assessing_travel_corridor=True),(),lambda _:None)
+    assert ok() is not None
+    assert ok((*pair,replace(pair[1],guid='third'))) is None
+    assert ok(unknown=(object(),)) is None
+    # One mob too sturdy for the fast path (80% of the mage's health).
+    assert ok(tuple(replace(e,health=220) if i else e for i,e in enumerate(pair))) is None
     # Gray mobs need only 40% mana (live: two level 7 Darkhounds blocked a
     # trainer trip at 62%); below that the pull still waits for rest.
     state.resources.mana=400
-    assert approve() is not None
+    assert ok() is not None
     state.resources.mana=200
-    assert approve() is None
+    assert ok() is None
 
 
 def weak_chain_scenario():
