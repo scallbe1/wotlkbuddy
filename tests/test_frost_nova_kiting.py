@@ -466,3 +466,22 @@ def test_a_height_gain_larger_than_the_travel_still_stops_the_retreat():
     a.run()
     assert any('height change' in note for note in a.notes)
     assert not any('Frost retreat: verified separation' in note for note in a.notes)
+
+
+def test_a_second_hostile_in_the_radius_casts_the_root_even_against_a_caster():
+    """A root stops feet and not spells, which is exactly what an arriving
+    second attacker is.  Live 20261215-145927: twelve holds, zero casts, and he
+    died in the patrols in front of the keep with nothing keeping the second
+    mob out of the fight."""
+    a = Arena(extra=True)
+    original = a.state
+    def state():
+        s = original()
+        s.combat_target.entry_id = 1867          # Dalaran Apprentice: casts
+        return s
+    a.state = state
+    notes = []
+    frost_kite(state(), driver=a.driver, fresh=lambda s, *args: state(),
+               log=notes.append, sleep=lambda _: None, now=lambda: 100)
+    assert 'nova' in a.commands
+    assert not any('Frost Nova held' in note for note in notes)

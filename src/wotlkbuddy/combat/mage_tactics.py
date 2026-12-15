@@ -257,6 +257,31 @@ def backward_pulse(driver,sleep,duration=.45,direction='backward'):
         driver.keyboard.key_up(scancode)
 
 
+def other_hostile_in_nova(state, driver):
+    """True when a hostile other than the current target is inside the root.
+
+    The caster veto below is about the cast he is standing in, and there it is
+    right: a root stops feet and not spells. Applied without exception it also
+    cancelled the one tool that keeps a second and third attacker from walking
+    into a caster's fight.  Live 20261215-145927 held Frost Nova in every
+    fight of the run -- twelve holds, zero casts -- while he died inside the
+    patrols in front of the keep.
+    """
+    locate = getattr(driver, 'combat_position', None)
+    awareness = getattr(driver, 'awareness', None)
+    if not callable(locate) or awareness is None:
+        return False
+    try:
+        where = locate(state)
+        _, enemies, unknown = awareness.survey(state, where, probe=False)
+        origin = where.position
+    except (OSError, RuntimeError, ValueError, TimeoutError, TypeError):
+        return False
+    return any(m.position.distance_to(origin) <= NOVA_RADIUS
+               and getattr(m, 'guid', None) != state.player.target_guid
+               for m in list(enemies) + list(unknown))
+
+
 def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     """Cast once, confirm root, and use the opening for recovery or damage."""
     if needs_first_aid(state) and 'Frost Nova' in state.target_auras:
@@ -267,12 +292,15 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     action=nova_ready(state,driver)
     if action is None:
         return state
-    if mob_roles.is_caster(state.combat_target.entry_id):
+    if (mob_roles.is_caster(state.combat_target.entry_id)
+            and not other_hostile_in_nova(state,driver)):
         # A root stops feet and not casting. Both Novas cast at the Dalaran
         # Apprentices bought the apprentice another Fireball in return, at the
         # cost of a global cooldown.  Emergency escape still uses the root:
         # against a caster that is the one thing a root does -- it cannot
-        # follow while he walks back out of range.
+        # follow while he walks back out of range.  And so does any fight with
+        # a second hostile inside the radius, which is the case the veto used
+        # to erase along with it.
         if getattr(driver,'frost_nova_held_for_caster',None)!=state.combat_target.entry_id:
             driver.frost_nova_held_for_caster=state.combat_target.entry_id
             log('Frost Nova held: the attacker casts, and a root will not stop it')
