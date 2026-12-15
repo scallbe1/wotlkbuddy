@@ -9,6 +9,9 @@ def objective_clearance_scope(travel):
         origin=kwargs['world'].position
         destination=kwargs['destination']
         prior=getattr(driver,'objective_clearance_active',False)
+        previous=getattr(driver,'forward_object_route',False)
+        driver.forward_object_route=bool(waypoints and
+            waypoints[-1].distance_to(destination)<origin.distance_to(destination)-1)
         # Do not apply the forward-pull budget to retreat segments or long travel.
         driver.objective_clearance_active=bool(
             waypoints and origin.distance_to(destination)<=80
@@ -17,6 +20,7 @@ def objective_clearance_scope(travel):
             return travel(waypoints,**kwargs)
         finally:
             driver.objective_clearance_active=prior
+            driver.forward_object_route=previous
     return scoped
 
 
