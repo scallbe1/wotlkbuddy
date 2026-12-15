@@ -18,6 +18,24 @@ from wotlkbuddy.combat.profiles import PROFILES
 DPS_TALENT_ORDERS = {token:profile.talents for token,profile in PROFILES.items()}
 
 
+def _spend_blocker(order, points, driver, class_token):
+    """Why this run cannot spend a talent point, or None if it can.
+
+    Every one of these used to return silently. Live Tras logs: a level 20
+    Frost mage, a build whose tested milestone at 20 is Icy Veins, and not
+    one talent line in any run. A silent no-spend is indistinguishable from a
+    finished build, which is how it stayed invisible for a hundred runs.
+    """
+    if not order:
+        return f'No talent order for observed {class_token}; no points spent'
+    if points <= 0:
+        return (f'Talents: client reports {points} unspent points; nothing to '
+                'spend (a finished build reports the same)')
+    if not callable(getattr(driver, 'learn_verified_talent', None)):
+        return 'Driver cannot spend verified talents; no points spent'
+    return None
+
+
 def progress_dps_talents(
     *, capture: Callable[[], ClientTelemetry], driver,
     sleep: Callable[[float], None] = real_sleep,
@@ -39,8 +57,10 @@ def progress_dps_talents(
         raise LiveControlError('Living out-of-combat character required for talents')
     class_token=first.resources.class_token.upper()
     order=DPS_TALENT_ORDERS.get(class_token,())
-    if (not order or first.resources.unspent_talent_points <= 0 or
-            not callable(getattr(driver,'learn_verified_talent',None))):
+    blocker=_spend_blocker(order,first.resources.unspent_talent_points,
+                           driver,class_token)
+    if blocker:
+        log(blocker)
         return ()
     guid=first.player.guid
     learned=[]
