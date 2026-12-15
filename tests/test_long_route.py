@@ -1,13 +1,26 @@
 """Long trips are searched over short navmesh steps that avoid what would kill him."""
 from types import SimpleNamespace as NS
 
+import pytest
+
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.navigation.long_route import long_route
 from wotlkbuddy.navigation.crowd_model import Crowd
+from wotlkbuddy.navigation.long_route import INCOMPLETE, long_route, plan_budget, refused_tally
 
 
 def open_field():
     return NS(find_path=lambda m, a, b: [a, b], nearest_point=lambda m, p: p)
+
+
+class Clock:
+    """A clock that advances a fixed step each reading, so budgets are exact."""
+
+    def __init__(self, step=1.0):
+        self.t, self.step = 0.0, step
+
+    def __call__(self):
+        self.t += self.step
+        return self.t
 
 
 def test_a_deadly_camp_on_the_straight_line_is_walked_round():
@@ -64,9 +77,78 @@ def test_a_destination_found_unreachable_is_not_searched_again():
         def nearest_point(self,m,p): return None
         def find_path(self,m,a,b): calls.append(1); return []
     route_planner.NO_LONG_ROUTE.clear()
+    route_planner.LONG_ROUTE_TIMEOUTS.clear()
     logs=[]
     for _ in range(2):
         assert route_planner.long_plan(Nav(),0,Vec3(0,0,0),Vec3(900,0,0),player_level=19,
                                        race='Scourge',crowd=None,log=logs.append) is None
     assert any('not searching again' in line for line in logs)
     assert sum('searching safe ground' in line for line in logs)==1
+
+
+def test_the_plan_budget_is_a_part_of_walking_the_trip_and_never_open_ended():
+    # Live 20261214-221757: 300 seconds of searching for a 302 yard hop, which
+    # he could have walked in 43. A cross-zone trip keeps a wide budget, but a
+    # search may never cost more than a minute of standing still.
+    assert plan_budget(302) == 10.0
+    assert plan_budget(700) == pytest.approx(20.0)
+    assert plan_budget(5000) == 60.0
+    assert plan_budget(302) < 302/7.0
+
+
+def test_a_search_that_runs_out_of_time_says_so_instead_of_claiming_the_ground_is_safe():
+    logs=[]
+    found = long_route(open_field(), 0, Vec3(0, 0, 0), Vec3(4000, 0, 0),
+                       refuse=lambda path: None, cost=lambda path: 0.0,
+                       budget=3.0, now=Clock(), log=logs.append)
+    assert found is INCOMPLETE
+    assert any('plan budget' in line for line in logs)
+
+
+def test_a_refused_camp_is_named_when_no_chain_is_found():
+    # The old line counted grid points, which left an unreadable log: live
+    # 20261214-221757 ended 302 yards from a camp and nothing said why.
+    logs=[]
+    found = long_route(open_field(), 0, Vec3(0, 0, 0), Vec3(400, 0, 0),
+                       refuse=lambda path: 'Vile Fin Matriarch', cost=lambda path: 0.0,
+                       log=logs.append)
+    assert found is None
+    failure = next(line for line in logs if 'no safe chain' in line)
+    assert 'Vile Fin Matriarch' in failure and 'steps refused' in failure
+
+
+def test_mesh_that_will_not_join_is_reported_as_mesh_and_not_as_a_camp():
+    class NoMesh:
+        def nearest_point(self, m, p): return None
+        def find_path(self, m, a, b): return [a, b]
+    logs=[]
+    assert long_route(NoMesh(), 0, Vec3(0, 0, 0), Vec3(400, 0, 0),
+                      refuse=lambda path: None, cost=lambda path: 0.0, log=logs.append) is None
+    assert 'no navmesh ground here' in next(line for line in logs if 'no safe chain' in line)
+    assert refused_tally({}) == 'nothing'
+
+
+def test_an_unfinished_search_is_not_remembered_as_an_impossible_destination():
+    # A budget that expired proves nothing: remembering it the way a finished
+    # search is remembered would refuse the trip for the whole level.
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.navigation import long_route as module
+    from wotlkbuddy.navigation import route_planner
+    original = module.long_route
+    route_planner.NO_LONG_ROUTE.clear()
+    route_planner.LONG_ROUTE_TIMEOUTS.clear()
+    logs=[]
+    try:
+        module.long_route = lambda *a, **k: INCOMPLETE
+        for _ in range(2):
+            assert route_planner.long_plan(NS(), 0, Vec3(0, 0, 0), Vec3(900, 0, 0),
+                                           player_level=20, race='Scourge', crowd=None,
+                                           log=logs.append) is None
+            if _ == 0:
+                assert not route_planner.NO_LONG_ROUTE
+        assert route_planner.NO_LONG_ROUTE
+    finally:
+        module.long_route = original
+        route_planner.NO_LONG_ROUTE.clear()
+        route_planner.LONG_ROUTE_TIMEOUTS.clear()
+    assert any('ran out of time' in line for line in logs)

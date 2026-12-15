@@ -327,11 +327,13 @@ def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sig
 
 # Destinations the safe-ground search already found unreachable, per level.
 NO_LONG_ROUTE = set()
+# ...and how many times a search toward one ran out of its plan budget.
+LONG_ROUTE_TIMEOUTS = {}
 
 
 def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, log):
     """A long trip over safe ground (navigation.long_route), as a RoutePlan."""
-    from wotlkbuddy.navigation.long_route import long_route
+    from wotlkbuddy.navigation.long_route import INCOMPLETE, long_route
 
     def refuse(path):
         points = [p for p, _ in samples(path)]
@@ -353,6 +355,16 @@ def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, lo
             f'(the search already covered all reachable ground); not searching again')
         return None
     found = long_route(nav, map_id, origin, destination, refuse=refuse, cost=cost, log=log)
+    if found is INCOMPLETE:
+        # An unfinished search says nothing about the ground, so it is not
+        # remembered as unreachable. Twice from the same spot is enough: the
+        # next cycle would pay the same budget for the same nothing.
+        LONG_ROUTE_TIMEOUTS[key] = LONG_ROUTE_TIMEOUTS.get(key, 0) + 1
+        if LONG_ROUTE_TIMEOUTS[key] >= 2:
+            NO_LONG_ROUTE.add(key)
+            log(f'Long route: two searches ran out of time toward this destination; '
+                f'not searching again at level {player_level}')
+        return None
     if found is None:
         # Live 20261213-165915: the same 10-minute search, ending the same
         # way, ran again every cycle while he trod water in Lordamere Lake.

@@ -22,6 +22,33 @@ from wotlkbuddy.game.types import Vec3
 STEP = 40.0                 # yards between grid points: short, cheap navmesh queries
 RUN_YARDS = 7.0
 NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
+PLAN_SHARE = 0.2            # planning should cost a small part of just walking the trip
+MIN_PLAN_SECONDS = 10.
+MAX_PLAN_SECONDS = 60.
+INCOMPLETE = 'plan budget ended before the search covered the ground'
+
+
+def plan_budget(yards):
+    """Seconds worth standing still to plan a chain of safe steps this long.
+
+    Every grid edge costs a navmesh call, so an unbounded search is time that
+    was never walked. Live 20261214-221757 spent 300 seconds and 56,277 navmesh
+    replies looking for a safe chain toward a camp 302 yards away -- about five
+    times the cost of simply walking there -- and found nothing. Live
+    20261213-165915 ran the same search for ten minutes on end.
+    """
+    return min(MAX_PLAN_SECONDS, max(MIN_PLAN_SECONDS, PLAN_SHARE * yards / RUN_YARDS))
+
+
+def refused_tally(refused):
+    """The blockers, most frequent first: what actually stopped the search.
+
+    The old line said only how many points were searched, which left the two
+    opposite causes -- a camp too big for him, or mesh that will not join near
+    the destination -- indistinguishable in the log.
+    """
+    return '; '.join(f'{name} {count}' for name, count in
+                     sorted(refused.items(), key=lambda item: -item[1])[:4]) or 'nothing'
 
 
 def flat(a, b):
@@ -67,28 +94,44 @@ class Grid:
         return self.edges[key]
 
 
-def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions=6000, log=lambda _: None):
-    """The quickest chain of safe navmesh steps, or None.
+def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions=6000,
+               budget=None, now=None, log=lambda _: None):
+    """The quickest chain of safe navmesh steps, None, or INCOMPLETE.
 
     refuse(path) -> reason string when a step may not be walked; cost(path) ->
-    extra seconds (fights) for walking it.
+    extra seconds (fights) for walking it. INCOMPLETE means the plan budget ran
+    out before the ground was covered: that is not evidence the destination is
+    unsafe, and a caller must not remember it as though it were.
     """
-    started = last_report = monotonic()
+    span = flat(origin, destination)
+    limit = plan_budget(span) if budget is None else budget
+    clock = now or monotonic        # read late, so a caller can steer the clock
+    started = last_report = clock()
     log(f'Long route: searching safe ground toward ({destination.x:.0f}, '
-        f'{destination.y:.0f}, {destination.z:.0f}), {flat(origin, destination):.0f} yards away')
+        f'{destination.y:.0f}, {destination.z:.0f}), {span:.0f} yards away')
     grid = Grid(nav, map_id, origin, destination)
     start = (0, 0)
     grid.points[start] = origin
-    queue = [(flat(origin, destination)/RUN_YARDS, 0.0, start)]
+    queue = [(span/RUN_YARDS, 0.0, start)]
     best, came = {start: 0.0}, {}
-    expansions = 0
+    refused, expansions = {}, 0
+
+    def blocked(reason):
+        refused[reason] = refused.get(reason, 0) + 1
+
     while queue and expansions < max_expansions:
+        elapsed = clock() - started
+        if elapsed >= limit:
+            log(f'Long route: stopped after {elapsed:.0f}s, the plan budget for a '
+                f'{span:.0f} yard trip; {expansions} grid points searched, steps refused: '
+                f'{refused_tally(refused)}')
+            return INCOMPLETE
         _, seconds, cell = heappop(queue)
         if seconds > best.get(cell, float('inf')):
             continue
         expansions += 1
         here = grid.points[cell]
-        stamp = monotonic()
+        stamp = clock()
         if stamp - last_report >= 5:
             log(f'Long route: {stamp-started:.0f}s elapsed, {expansions}/{max_expansions} '
                 f'grid points checked, {len(queue)} queued, current candidate '
@@ -96,7 +139,8 @@ def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions
             last_report = stamp
         if flat(here, destination) <= STEP*1.5:
             last = grid.step(here, destination)
-            if last and not refuse(last[0]):
+            reason = None if last is None else refuse(last[0])
+            if last and not reason:
                 total = seconds+last[1]/RUN_YARDS+cost(last[0])
                 legs = [last[0]]
                 while cell in came:
@@ -108,21 +152,30 @@ def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions
                 log(f'Long route: {len(out)} waypoints, about {total:.0f} seconds, '
                     f'{expansions} grid points searched')
                 return tuple(out), total
+            blocked(reason or 'no navmesh join')
         for dx, dy in NEIGHBOURS:
             nxt = (cell[0]+dx, cell[1]+dy)
             there = grid.point(nxt, here.z)
             if there is None:
+                blocked('no navmesh ground here')
                 continue
             edge = grid.step(here, there)
-            if edge is None or refuse(edge[0]):
+            if edge is None:
+                blocked('no navmesh join')
+                continue
+            reason = refuse(edge[0])
+            if reason:
+                blocked(reason)
                 continue
             extra = cost(edge[0])
             if extra == float('inf'):
+                blocked('crowd cost')
                 continue
             total = seconds+edge[1]/RUN_YARDS+extra
             if total < best.get(nxt, float('inf')):
                 best[nxt] = total
                 came[nxt] = (cell, edge[0])
                 heappush(queue, (total+flat(there, destination)/RUN_YARDS, total, nxt))
-    log(f'Long route: no safe chain of steps found ({expansions} grid points searched)')
+    log(f'Long route: no safe chain of steps found ({expansions} grid points searched in '
+        f'{clock()-started:.0f}s, steps refused: {refused_tally(refused)})')
     return None
