@@ -257,15 +257,18 @@ def backward_pulse(driver,sleep,duration=.45,direction='backward'):
         driver.keyboard.key_up(scancode)
 
 
-def other_hostile_in_nova(state, driver):
-    """True when a hostile other than the current target is inside the root.
+def melee_hostile_in_nova(state, driver):
+    """True when a hostile other than the current target is inside the root
+    AND a root stops it -- a melee creature.
 
     The caster veto below is about the cast he is standing in, and there it is
     right: a root stops feet and not spells. Applied without exception it also
-    cancelled the one tool that keeps a second and third attacker from walking
-    into a caster's fight.  Live 20261215-145927 held Frost Nova in every
-    fight of the run -- twelve holds, zero casts -- while he died inside the
-    patrols in front of the keep.
+    cancelled the one tool that keeps a second attacker from walking into a
+    caster's fight.  Live 20261215-145927 held Frost Nova in every fight of the
+    run -- twelve holds, zero casts -- while he died inside the patrols in
+    front of the keep.  A caster plus a melee mob is the good cast: the root
+    takes the melee mob out of the fight and the damage goes to the caster.
+    Two casters are not, and stay held.
     """
     locate = getattr(driver, 'combat_position', None)
     awareness = getattr(driver, 'awareness', None)
@@ -279,6 +282,7 @@ def other_hostile_in_nova(state, driver):
         return False
     return any(m.position.distance_to(origin) <= NOVA_RADIUS
                and getattr(m, 'guid', None) != state.player.target_guid
+               and not mob_roles.is_caster(m.entry)
                for m in list(enemies) + list(unknown))
 
 
@@ -293,7 +297,7 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     if action is None:
         return state
     if (mob_roles.is_caster(state.combat_target.entry_id)
-            and not other_hostile_in_nova(state,driver)):
+            and not melee_hostile_in_nova(state,driver)):
         # A root stops feet and not casting. Both Novas cast at the Dalaran
         # Apprentices bought the apprentice another Fireball in return, at the
         # cost of a global cooldown.  Emergency escape still uses the root:
