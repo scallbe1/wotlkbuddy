@@ -213,8 +213,7 @@ def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,go
         # gave up on the crate camp.
         log('Camp clearing: no planned pull; circling for a firing angle instead')
         return False
-    log('Objective camp clear; walking in to the objective')
-    return True
+    return bool(cleared)
 
 
 def rest_before_pack(state,*,driver,capture,log):
@@ -389,13 +388,59 @@ def object_leg_end(raw,world,destination,retreating):
     return destination
 
 
-def object_waypoints(raw,world,destination,staging,log):
+def approach_before_elite(legs,zones,level,log):
+    """Keep a distant crossing out of the current walk. Never trim the safety zone."""
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear
+    from wotlkbuddy.questing.elite_threats import gap,near_path,radius_of
+    from wotlkbuddy.questing.relay_routes import distance_xy
+    if len(legs)<3:
+        return legs
+    nearby=near_path(zones,legs,reach=None)
+    if not nearby or patrol_path_clear(legs,nearby,level=level):
+        return legs
+    # Use only original validated waypoints. Leave room to fight, loot and
+    # stop before the first blocked leg. Live and static gates still run.
+    # Cover long empty stretches without forcing a replan every 36 yards.
+    limit=max(36.,gap(legs[0],nearby,level)-50.)
+    walked=0.
+    for index,(a,b) in enumerate(zip(legs,legs[1:])):
+        step=a.distance_to(b)
+        if walked+step>limit or any(distance_xy(z,a,b)<radius_of(z,level)+12 for z in nearby):
+            break
+        walked+=step
+    else:
+        return legs
+    if walked<8 or legs[0].distance_to(legs[index])<8:
+        return legs
+    if not patrol_path_clear(legs[:index+1],zones,level=level):
+        return legs
+    blocker=next((z for a,b in zip(legs,legs[1:]) for z in nearby
+                  if distance_xy(z,a,b)<radius_of(z,level)),None)
+    name=getattr(blocker,'name','') or 'Elite'
+    log(f'{name} blocks a later leg. Advancing {walked:.1f}y on clear ground, then rescanning')
+    return legs[:index+1]
+
+
+def object_approach(legs,world,driver,log):
+    from wotlkbuddy.questing.elite_avoidance import route_patrols
+    from wotlkbuddy.questing.elite_threats import player_level
+    from wotlkbuddy.questing.planned_route import active_plan
+    if (not callable(getattr(driver,'scan_hostiles',None)) or
+            getattr(driver,'hunt_patrol_watch',False) is True or
+            active_plan(driver,world.map_id,world.position) is not None):
+        return legs
+    return approach_before_elite(legs,route_patrols(driver,world.map_id),player_level(driver),log)
+
+
+def object_waypoints(raw,world,destination,staging,log,driver=None):
     from wotlkbuddy.questing.return_turnin import delivery_legs
     endpoint=object_leg_end(raw,world,destination,staging)
     if not raw or abs(raw[0].z-world.z)>2.5:
         raise LiveControlError('GameObject Detour route does not start on measured floor')
     route=validate_nav_path(raw,world.position,endpoint,max_step=18.)
     waypoints=delivery_legs(route)[0]
+    if not staging:
+        waypoints=object_approach(waypoints,world,driver,log)
     log(f'GameObject Detour: {len(waypoints)-1} verified legs; '
         f'{world.position.distance_to(destination):.1f}y to objective hotspot')
     return endpoint,route,waypoints
@@ -498,7 +543,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
         raw=alternate or nav.find_path(map_id,world.position,destination)
         alternate=None
-        endpoint,route,waypoints=object_waypoints(raw,world,destination,retreating or firing,log)
+        endpoint,route,waypoints=object_waypoints(raw,world,destination,retreating or firing,log,driver)
         report=travel_object_segment(waypoints,destination=destination,world=world,
             driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
             remaining=remaining,sleep=sleep,now=now,log=log,held=held)

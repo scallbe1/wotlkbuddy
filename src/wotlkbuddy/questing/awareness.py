@@ -95,7 +95,9 @@ class ObjectAwareness:
             state=hover_acquire_guard(self,state,guid,entry)
             if state.player.in_combat or state.player.target_guid==guid:
                 return state
-        interval=3. if getattr(self.driver,'objective_clearance_active',False) is True else 12.
+        nearby_guard=any(getattr(self.driver,flag,False) is True for flag in
+                         ('objective_clearance_active','clearing_before_patrol','forward_object_route'))
+        interval=3. if nearby_guard else 12.
         if stamp-self.last_tab>=interval:
             self.last_tab=stamp
             self.log(f'Target acquisition fallback: Tab cycle for {entry} {guid}')
