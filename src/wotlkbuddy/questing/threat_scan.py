@@ -128,6 +128,23 @@ def alternate_company(guid, enemies):
                and e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
 
 
+def assess_alternate_guard(state,driver,company,entry,log):
+    """Defer a single possible add to the full live pull assessment."""
+    if (company!=1 or getattr(driver,'forward_object_route',False) is not True
+            or not callable(getattr(driver,'assess_pull',None))
+            or not verified_ranged_target(state.combat_target,entry)):
+        return False
+    p,r=state.player,state.resources
+    if r is None or p.in_combat or p.dead:
+        return False
+    if p.health<.90*p.max_health or r.mana<.80*r.max_mana:
+        log(f'One possible add near {entry}. Recovering before another scan '
+            f'(HP {p.health}/{p.max_health}, mana {r.mana}/{r.max_mana})')
+        raise LiveControlError('Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective')
+    log(f'One possible add near {entry}. Checking the selected guard and its neighbours')
+    return True
+
+
 def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, candidates, driver, fresh, max_targets, pack_positions, log, remember_failure=True, enemies=()):
     from wotlkbuddy.questing.hunt_routes import remember_pack
     from time import monotonic
@@ -163,7 +180,7 @@ def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, cand
                     raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')
                 distance,chosen_guid,chosen_entry=alternative
                 company=alternate_company(chosen_guid,enemies)
-                if company:
+                if company and not assess_alternate_guard(state,driver,company,chosen_entry,log):
                     # Live: Tab fell on a bear standing with two apprentices
                     # behind trees; pulling it "alone" brought all three.
                     driver.chat('/cleartarget')
