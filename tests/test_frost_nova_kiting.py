@@ -506,3 +506,73 @@ def test_two_casters_in_the_radius_still_hold_the_root():
                log=notes.append, sleep=lambda _: None, now=lambda: 100)
     assert not a.commands
     assert any('Frost Nova held' in note for note in notes)
+
+
+def second_guard(entry, *, extra=False, lose_root=False):
+    """After Fire Blast kills the first guard, the second still has the original root."""
+    a=recovery_arena(lose_root=lose_root)
+    a.hp=48
+    a.rooted=True
+    a.driver.last_frost_kite=96
+    original=a.state
+    def state():
+        snapshot=original()
+        snapshot.combat_target.entry_id=entry
+        return snapshot
+    selected=NS(guid='attacker',entry=entry,position=Vec3(7.2,0,0))
+    other=NS(guid='another',entry=1939,position=Vec3(4,0,0))
+    enemies=(selected,other) if extra else (selected,)
+    a.driver.awareness.survey=lambda s,w,probe=False:(s,enemies,())
+    a.state=state
+    def fresh(s,*args):
+        if a.used:
+            a.rooted=not lose_root
+            if a.rooted:
+                a.hp=min(100,a.hp+4)
+        return state()
+    a.run=lambda:frost_kite(state(),driver=a.driver,fresh=fresh,log=lambda _:None,
+                            sleep=lambda _:None,now=lambda:100)
+    return a
+
+
+def test_bandage_during_remaining_root_after_first_brute_dies():
+    from wotlkbuddy.combat.survival import ladder_report
+    a=second_guard(1939)
+    assert 'attacker melee' in ladder_report(a.state())
+    result=a.run()
+    assert a.commands[:2]==['/stopattack','/use [target=player] 0 14']
+    assert result.player.health>48
+    assert a.x==0
+
+
+def test_second_guard_recovery_requires_safe_root():
+    for a in (second_guard(1940),second_guard(1939,extra=True)):
+        a.run()
+        assert not a.used
+    a=second_guard(1939,lose_root=True)
+    a.run()
+    assert a.used and a.commands[-1]=='/stopcasting'
+
+
+def test_pair_haste_requires_live_digit_and_ready_cooldown():
+    from wotlkbuddy.combat.mage_tactics import haste_pair_opener
+    a=Arena()
+    s=a.state()
+    s.actionbar_page=1
+    s.spell_targeting=False
+    s.player_auras=()
+    attempts=[]
+    a.driver.cast_icy_veins=lambda state,sid:attempts.append(sid)
+    def activate():
+        return haste_pair_opener(s,a.driver,lambda *_:s,lambda _:None)
+    activate()
+    s.action_spells=(ActionSpell(7,12472,'Icy Veins',True,None,3000),)
+    activate()
+    s.action_spells=(ActionSpell(7,12472,'Icy Veins',True,None,0),)
+    s.current_cast_remaining_ms=500
+    activate()
+    s.current_cast_remaining_ms=0
+    activate()
+    s.player_auras=('Icy Veins',)
+    activate()
+    assert attempts==[12472]

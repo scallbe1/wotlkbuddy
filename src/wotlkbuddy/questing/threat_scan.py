@@ -1119,7 +1119,9 @@ def assess_and_execute_corridor_pull(state,chosen_guid,chosen_entry,*,driver,gua
         if state.player.target_guid!=chosen_guid or not verified_ranged_target(target,chosen_entry):
             raise LiveControlError('Unsafe encounter: target moved during assessment')
     return execute_preemptive_pull(state,chosen_guid,chosen_entry,driver=driver,
-        fresh=fresh,defend=defend,finish=finish,blocked=blocked,log=log,isolate=awareness is not None and callable(assess) and len(plan.enemies)==1 and len(enemies)>1)
+        fresh=fresh,defend=defend,finish=finish,blocked=blocked,log=log,
+        guard_pair=callable(assess) and len(plan.enemies)==2 and plan.reason=='bounded route guard pull',
+        isolate=awareness is not None and callable(assess) and len(plan.enemies)==1 and len(enemies)>1)
 
 
 def assessed_damage_target(state,driver,plan,guid,entry,log):
@@ -1131,7 +1133,7 @@ def assessed_damage_target(state,driver,plan,guid,entry,log):
     return guid,entry
 
 
-def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend,finish,blocked,log,isolate=False):
+def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend,finish,blocked,log,isolate=False,guard_pair=False):
     """Shared verified opener and combat handoff for a selected damage target."""
     target=state.combat_target
     if state.player.target_guid!=chosen_guid or not verified_ranged_target(target,chosen_entry):
@@ -1160,6 +1162,10 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
     cast_delay=(min(2.5,max(.10,cast_ms/1000.+.02))
                 if cast_ms is not None else 2.1)
     state=fresh(mid,cast_delay)
+    if (guard_pair and ability is not None and state.player.target_guid==chosen_guid
+            and verified_ranged_target(state.combat_target,chosen_entry)):
+        from wotlkbuddy.combat.mage_tactics import haste_pair_opener
+        state=haste_pair_opener(state,driver,fresh,log)
     if isolate and state.player.in_combat:
         from wotlkbuddy.combat.mage_tactics import isolate_opening_pull
         state=isolate_opening_pull(state,driver=driver,fresh=fresh,log=log,
