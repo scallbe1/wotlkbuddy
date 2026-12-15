@@ -18,6 +18,14 @@ from wotlkbuddy.combat.mage_hotbar import (
     (10, {'Fireball', 'Frost Armor', 'Frostbolt',
           'Fire Blast', 'Arcane Intellect', 'Polymorph',
           'Frost Nova'}),
+    # Live trainer window, 20261214: 'service 2: Blink, cost=1800c,
+    # required level=20'. Until it was a managed action the reconciler
+    # treated a bound Blink as an unmanaged spell and cleared it.
+    (19, {'Fireball', 'Frost Armor', 'Frostbolt', 'Fire Blast',
+          'Arcane Intellect', 'Polymorph', 'Frost Nova', 'Arcane Explosion'}),
+    (20, {'Fireball', 'Frost Armor', 'Frostbolt', 'Fire Blast',
+          'Arcane Intellect', 'Polymorph', 'Frost Nova', 'Arcane Explosion',
+          'Blink'}),
 ])
 def test_level_eligible_spell_catalog(level, expected):
     assert set(eligible_mage_actions(level)) == expected
@@ -55,3 +63,13 @@ def test_remove_food_drink_and_conjuration_but_preserve_other_items():
     assert cleanup_plan(rows,set(range(1,11)))==[
         (2,5504,'Conjure Water'),(3,587,'Conjure Food'),
         (4,5350,'Conjured Water'),(5,5349,'Conjured Muffin')]
+
+
+def test_a_bound_blink_is_not_swept_off_the_bar_as_an_unmanaged_spell():
+    """cleanup_plan clears spells it does not manage, which is right for
+    Conjure Water and was wrong for the escape spell he just bought. The
+    decision keys on the name, so no spell id is needed here."""
+    from wotlkbuddy.combat.mage_hotbar import cleanup_plan
+    rows=((1,'spell',133,'Fireball'),(2,'spell',0,'Blink'),
+          (3,'spell',5504,'Conjure Water'))
+    assert cleanup_plan(rows,set(range(1,11)))==[(3,5504,'Conjure Water')]
