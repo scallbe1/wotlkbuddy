@@ -39,3 +39,20 @@ class DistantEliteTests(TestCase):
             self.assertEqual(legs,self.path[:3])
             _,_,escape=object_waypoints(self.path,where,self.path[-1],True,self.log,driver)
             self.assertEqual(escape,route)
+
+    def test_alternate_guard_needs_rest_then_full_assessment(self):
+        from wotlkbuddy.questing.threat_scan import assess_alternate_guard
+        from wotlkbuddy.live.control import LiveControlError
+        driver=NS(forward_object_route=True,assess_pull=Mock())
+        state=NS(player=NS(health=339,max_health=392,in_combat=False,dead=False),
+                 resources=NS(mana=364,max_mana=1096),
+                 combat_target=NS(entry_id=1939,attackable=True,dead=False,reaction=2,fireball_in_range=True))
+        with self.assertRaisesRegex(LiveControlError,'resource-gated corridor pack'):
+            assess_alternate_guard(state,driver,1,1939,self.log)
+        state.player.health=392
+        state.resources.mana=1096
+        self.assertTrue(assess_alternate_guard(state,driver,1,1939,self.log))
+        self.assertFalse(assess_alternate_guard(state,driver,2,1939,self.log))
+        self.assertFalse(assess_alternate_guard(state,driver,1,1940,self.log))
+        driver.assess_pull=None
+        self.assertFalse(assess_alternate_guard(state,driver,1,1939,self.log))
