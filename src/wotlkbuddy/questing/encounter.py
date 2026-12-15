@@ -83,6 +83,11 @@ def manageable_corridor_budget(player,resources,enemies,*,approach=False):
 
 # Gray enemies (no XP) at least six levels below: two level 7 Darkhounds
 # blocked a level 17 trainer trip at 62% mana under the 65% fresh-pull rule.
+# Two is what the mage can actually fight while nothing is controlled: crowd
+# control arms only for a recognised linked fight, so every extra mob in a
+# 'trivial' census arrives as a free attacker. Live 20261215-160541 pulled
+# three, logged 23 escapes with an uncancellable caster, and died 14 times.
+TRIVIAL_MAX_PULL=2
 TRIVIAL_MIN_HEALTH=.60
 TRIVIAL_MIN_MANA=.40
 
@@ -522,10 +527,10 @@ def one_at_a_time(state,pack,log=lambda _:None):
 
 def approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,log):
     """When the entire census is trivial, do not demand a stationary patrol window."""
-    from wotlkbuddy.combat.crowd_control import exact_hostile
+    from wotlkbuddy.combat.crowd_control import exact_hostile, is_caster
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     player,resources=state.player,state.resources
-    if (unknown or not 2<=len(enemies)<=4 or resources is None
+    if (unknown or not 2<=len(enemies)<=TRIVIAL_MAX_PULL or resources is None
             or player.dead or player.in_combat or getattr(state,'current_cast_remaining_ms',0)
             or not pull_is_required(driver,chosen,quest_entries)
             or not any(e.guid==chosen.guid for e in enemies)
@@ -537,6 +542,10 @@ def approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,
     if not all(m.classification in ('normal','unknown') and m.level is not None
                and 0<m.level<=player.level-(7 if m.classification=='unknown' else 6)
                and 0<m.health<=.80*player.max_health and not unwinnable_enemy(player,m)
+               # A caster breaks the premise of a trivial pack: the whole-group
+               # budget trades hits with things that walk at him, and a caster
+               # neither walks nor stops (live: 'attacker caster, so no root').
+               and not is_caster(m)
                for m in pack):
         return None
     if sum(m.health for m in pack)>2.5*player.max_health:
