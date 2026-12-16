@@ -170,7 +170,7 @@ def near_path(zones, path, reach=None):
 
 
 def separated_floor(zone, path, level):
-    """Require collision evidence throughout the exposed part of a lower route.
+    """Require an observed passage or collision evidence across the exposed route.
 
     Only fixed spawns and matching sightings can qualify. An
     altitude difference alone is insufficient on a ramp or an open ledge.
@@ -178,13 +178,17 @@ def separated_floor(zone, path, level):
     map_id=getattr(zone,'stationary_map',None)
     if map_id is None or len(path)<2:
         return False
+    from wotlkbuddy.questing.interior_routes import demonstrated_passage
     from math import ceil
     from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
     from wotlkbuddy.questing.relay_routes import distance_xy
     radius=radius_of(zone,level)+2
     collision=default_vmap_atlas()
     if collision is None:
-        return False
+        return demonstrated_passage(zone,path)
+    # A recording cannot override visible or uncertain sight lines
+    # when the local collision atlas is available.
+    recorded=demonstrated_passage(zone,path)
     flat=max(p.z for p in path)-min(p.z for p in path)<=1.5
     checked=0
     for a,b in zip(path,path[1:]):
@@ -198,7 +202,7 @@ def separated_floor(zone, path, level):
             x,y,z=a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f
             if hypot(zone.x-x,zone.y-y)>radius:
                 continue
-            if zone.z-z<4 or checked>=100:
+            if (zone.z-z<4 and not recorded) or checked>=100:
                 return False
             start=Vec3(x,y,z+1.6)
             end=Vec3(zone.x,zone.y,zone.z+1.6)
@@ -207,7 +211,7 @@ def separated_floor(zone, path, level):
             if zone.z-z<12:
                 # Close below a room, insist on cover across the width of
                 # a flat walk. Keep stair climbs and open doorways blocked.
-                if not flat:
+                if not flat and not recorded:
                     return False
                 for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
                     edge=Vec3(x+dx,y+dy,z+2)

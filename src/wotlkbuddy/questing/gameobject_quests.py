@@ -12,6 +12,7 @@ from time import monotonic, sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.questing.interior_routes import recorded_section,interior_trace
 from wotlkbuddy.questing.combat import objective_progress, realm_objective_matches
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable, unsafe_route_encounter, detour_around_encounters, path_avoids_pack
 from wotlkbuddy.questing.profile import QuestingProfile, condition_value
@@ -509,6 +510,19 @@ def object_start(s,destination,pid,world_position,capture,driver,nav,guard,log,n
         nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
 
 
+def object_route(nav,world,destination,alternate,interior,check,log):
+    if alternate:
+        return destination,False,alternate
+    section=recorded_section(nav,world,destination,check,log)
+    if section:
+        # The staircase initially leads away from the final object. Keep
+        # the forward guard scan active toward the next measured landing.
+        return section[-1],True,section
+    approach=interior and min(world.position.distance_to(p) for p in interior)>30 and world.z<interior[0].z+2
+    target=interior[0] if approach else destination
+    return target,False,nav.find_path(world.map_id,world.position,target)
+
+
 def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
                                 driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh):
     """Retain the object destination after verified combat/loot displacement."""
@@ -518,6 +532,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     guard(s)
     map_id=world.map_id
     owner=s.player.guid
+    interior=interior_trace(map_id,destination)
     height=HeightRecovery(world.position,destination)
     held=any(q.quest_id==goal.quest_id for q in s.quests)  # a quest to take here is not held yet
     encounter_replans=0
@@ -541,10 +556,11 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         remaining=max_seconds-(now()-started)
         if remaining<15:
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
-        raw=alternate or nav.find_path(map_id,world.position,destination)
+        target,section,raw=object_route(nav,world,destination,alternate,interior,
+            object_planning_guard(driver,sample,guard),log)
         alternate=None
-        endpoint,route,waypoints=object_waypoints(raw,world,destination,retreating or firing,log,driver)
-        report=travel_object_segment(waypoints,destination=destination,world=world,
+        endpoint,route,waypoints=object_waypoints(raw,world,target,retreating or firing or bool(section),log,driver)
+        report=travel_object_segment(waypoints,destination=target,world=world,
             driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
             remaining=remaining,sleep=sleep,now=now,log=log,held=held)
         reason=report.stopped_reason
@@ -562,7 +578,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 alternate=recover_object_encounter(driver,nav,map_id,world,destination,
                     sample=sample,guard=guard,log=log)
                 continue
-            if waypoints[-1]==route[-1]:
+            if waypoints[-1]==route[-1] and not interior:
                 return fresh(s)
             s,world=sample(); guard(s)
             if world.position.distance_to(waypoints[-1])>7:

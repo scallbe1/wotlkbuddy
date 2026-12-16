@@ -361,7 +361,7 @@ def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints
     return sites
 
 
-def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=()):
+def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=(),short=False):
     """Prefer a zero-threat retreat; otherwise make a measurable safer step.
 
     Use previously traversed ghost waypoints and local mesh samples. Avoid
@@ -374,7 +374,7 @@ def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=()):
         return ()
     initial_clearance=clearance(origin,initial)
     points=list(route_hints)
-    for radius in (8.,14.,22.,32.,44.):
+    for radius in ((5.,8.,12.,16.,22.) if short else (8.,14.,22.,32.,44.)):
         for i in range(12):
             angle=2*pi*i/12
             for dz in (0.,-4.,4.):
@@ -388,13 +388,13 @@ def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=()):
     ranked=[]
     seen=[]
     for point in points:
-        if (wet(point) or not 4<=origin.distance_to(point)<=50 or abs(point.z-origin.z)>10
+        if (wet(point) or not 4<=origin.distance_to(point)<=(23 if short else 50) or abs(point.z-origin.z)>10
                 or any(point.distance_to(other)<2 for other in seen)):
             continue
         seen.append(point)
         # Cheap geometric rank limits expensive path queries.
         ranked.append((len(nearby_threats(point,hazards)),
-                       -min(45.,clearance(point,hazards)),origin.distance_to(point),point))
+                       -min(27. if short else 45.,clearance(point,hazards)),origin.distance_to(point),point))
     ranked.sort(key=lambda item:item[:3])
     candidates=[]
     for _,_,_,point in ranked[:36]:
@@ -415,7 +415,9 @@ def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=()):
                    for h in local_reclaim_threats(nav,map_id,p,hazards)):
                 continue
             length=sum(a.distance_to(b) for a,b in zip(path,path[1:]))
-            candidates.append((len(local),-min(40.,clearance(point,hazards)),length,path))
+            if short and length>26:
+                continue
+            candidates.append((len(local),-min(26. if short else 40.,clearance(point,hazards)),length,path))
             if not local and len(candidates)>=3:
                 break
         except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
