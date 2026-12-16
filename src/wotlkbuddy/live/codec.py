@@ -543,6 +543,7 @@ class ClientTelemetry:
     taxi: object | None = None  # TaxiObservation; absent with older addons
     swimming: bool | None = None  # IsSwimming(); absent with older addons
     flamestrike_hit: int | None = None  # None: unsupported, zero: no recent hit
+    blizzard_bar_slot: int | None = None  # read-only, never a key binding
     blizzard_observation: str | None = None  # rooted mouseover GUID, unaligned (-), or channel
     target_ward: tuple[str, str] | None = None  # current target's ward GUID and name
     demo_rows: tuple[str, ...] = ()
@@ -788,6 +789,27 @@ def _parse_kill_event(parts, recent_kills):
         raise TelemetryError('Malformed kill event') from exc
 
 
+def _parse_xp(parts,player_xp):
+    if len(parts)!=3 or player_xp is not None:
+        raise TelemetryError('Invalid or repeated player XP')
+    try:
+        player_xp,player_xp_max=map(int,parts[1:])
+        if not 0<=player_xp<=player_xp_max:
+            raise ValueError('invalid XP')
+    except ValueError as exc:
+        raise TelemetryError('Malformed player XP') from exc
+    return player_xp,player_xp_max
+
+
+def _parse_blizzard_slot(parts,blizzard_bar_slot):
+    import re
+    if (len(parts)!=2 or blizzard_bar_slot is not None or
+            not re.fullmatch(r'[1-9][0-9]{0,2}',parts[1]) or int(parts[1])>120):
+        raise TelemetryError('Invalid Blizzard bar slot')
+    blizzard_bar_slot=int(parts[1])
+    return blizzard_bar_slot
+
+
 def _parse_blizzard(parts, previous):
     import re
     if (previous is not None or len(parts)!=2 or
@@ -824,6 +846,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     truncated = False
     death_state = None
     recent_kills = {}
+    blizzard_bar_slot = None
     blizzard_observation = target_ward = flamestrike_hit = None
     fire_blast_samples = {}
     loot_sequence = None
@@ -888,16 +911,11 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
         elif parts[0] == 'HV':
             _parse_visible_hotbar(parts, visible_hotbar)
         elif parts[0] == 'PX':
-            if len(parts)!=3 or player_xp is not None:
-                raise TelemetryError('Invalid or repeated player XP')
-            try:
-                player_xp,player_xp_max=map(int,parts[1:])
-                if not 0<=player_xp<=player_xp_max:
-                    raise ValueError('invalid XP')
-            except ValueError as exc:
-                raise TelemetryError('Malformed player XP') from exc
+            player_xp,player_xp_max=_parse_xp(parts,player_xp)
         elif parts[0] == 'FB':
             _parse_fire_blast_sample(parts, fire_blast_samples)
+        elif parts[0] == 'BX':
+            blizzard_bar_slot=_parse_blizzard_slot(parts,blizzard_bar_slot)
         elif parts[0] == 'BZ':
             blizzard_observation = _parse_blizzard(parts,blizzard_observation)
         elif parts[0] == 'WT':
@@ -1498,6 +1516,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     entries = tuple(QuestRecord(q.quest_id, q.level, q.complete, q.title,
                                 tuple(obj[q.quest_id]), q.failed) for q in quests.values())
     return ClientTelemetry(sequence, player, entries, truncated=truncated,
+                           blizzard_bar_slot=blizzard_bar_slot,
                            blizzard_observation=blizzard_observation, demo_rows=tuple(demo_rows),
                            target_ward=target_ward, flamestrike_hit=flamestrike_hit,
                            resources=resources, dialog=dialog,

@@ -94,6 +94,9 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
         log(f'Hotbar: removed {name} from button {b}; empty slot confirmed in two frames')
         state=after
     for name in eligible_mage_actions(state.player.level):
+        if name=='Blizzard' and getattr(state,'blizzard_bar_slot',None):
+            log(f'Blizzard verified on action slot {state.blizzard_bar_slot}, preserving hotbar')
+            continue
         existing=next((r for r in state.visible_hotbar if r[1]=='spell' and r[3]==name and r[0] in bound(state)),None)
         empty=next((r[0] for r in state.visible_hotbar if r[1]=='empty' and r[0] in bound(state)),None)
         if existing is None and (not full(state) or empty is None) and name not in ESSENTIAL_REQUIRED_LEVELS:

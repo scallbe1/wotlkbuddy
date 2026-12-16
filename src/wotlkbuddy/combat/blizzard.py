@@ -5,7 +5,7 @@ from wotlkbuddy.live.control import LiveControlError
 def ready_blizzard(state):
     if (not getattr(state,'blizzard_observation',None) or state.blizzard_observation=='channel'
             or state.spell_targeting is not False or state.truncated or state.player.dead
-            or not state.player.in_combat or state.player.health<.6*state.player.max_health
+            or not state.player.in_combat or state.player.health<.45*state.player.max_health
             or state.actionbar_page!=1 or state.current_cast_remaining_ms
             or 'Frost Nova' not in state.target_auras):
         return None
@@ -49,6 +49,18 @@ def second_attacker(state,driver):
 
 
 def try_blizzard(state,driver,fresh,log):
+    # Nova can still hold the global cooldown after a short retreat.
+    for _ in range(3):
+        if ready_blizzard(state) or not second_attacker(state,driver):
+            break
+        nova_guid=state.player.target_guid
+        if (not state.player.in_combat or state.player.dead or state.truncated or
+                'Frost Nova' not in state.target_auras or not any(
+                    a.name=='Frostbolt' and 0<a.cooldown_ms<=500 for a in state.action_spells)):
+            return state
+        state=fresh(state,.15)
+        if state.player.target_guid!=nova_guid:
+            return state
     action=ready_blizzard(state)
     factory=getattr(driver,'corpse_mouse',None)
     if not action or not callable(factory) or not callable(getattr(driver,'aim_blizzard',None)):

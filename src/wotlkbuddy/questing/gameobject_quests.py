@@ -247,13 +247,13 @@ def guard_firing_route(state,world,driver,nav,refused,supervise,log):
             and any(e.position.distance_to(h)<=5 for h in hazards)]
     for enemy in sorted(guards,key=lambda e:(neighbours(e,enemies),e.position.distance_to(origin)))[:2]:
         angle=atan2(origin.y-enemy.position.y,origin.x-enemy.position.x)
-        for offset in (0,.24,-.24,.48,-.48):
+        for radius,offset in ((30,.24),(30,-.24),(30,0),(29,.48),(29,-.48),(26,0),(26,.24),(26,-.24),(26,.48),(26,-.48)):
             supervise()
-            raw=Vec3(enemy.position.x+26*cos(angle+offset),enemy.position.y+26*sin(angle+offset),origin.z)
+            raw=Vec3(enemy.position.x+radius*cos(angle+offset),enemy.position.y+radius*sin(angle+offset),origin.z)
             try:
                 spot=nav.nearest_point(world.map_id,raw)
                 if (spot is None or spot.distance_to(raw)>3 or not 3<=spot.distance_to(origin)<=18
-                        or spot.distance_to(enemy.position)>29 or any(spot.distance_to(p)<3 for p in refused)
+                        or spot.distance_to(enemy.position)>31 or any(spot.distance_to(p)<3 for p in refused)
                         or not outside_everyone(spot,enemies,player.level,3.)
                         or not ranged_approach_clear(nav,world.map_id,spot,enemy.position)
                         or not sight_line(nav,world.map_id,spot,enemy)):

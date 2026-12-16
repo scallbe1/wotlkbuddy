@@ -426,8 +426,11 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     entry=state.combat_target.entry_id
     recovering=needs_first_aid(state)
     spacing=RECOVERY_SPACING if recovering else KITE_SPACING
-    if (not recovering and not getattr(driver,"linked_fight",None)
+    # A second attacker makes an early bandage unsafe. Create room
+    # for Blizzard while both roots can still be verified.
+    if (not getattr(driver,"linked_fight",None) and state.player.health>=.45*state.player.max_health
             and melee_hostile_in_nova(state,driver,radius=12.)):
+        recovering=False
         spacing=12.
         log('Frost Nova on target with nearby melee, backing up to 12 yards while the root holds')
 

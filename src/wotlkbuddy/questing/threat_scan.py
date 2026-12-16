@@ -48,6 +48,14 @@ def entrance_guard_order(driver,candidates,enemies,origin,path):
     """Prefer exterior defenders in route order over the required enemy."""
     goal=getattr(driver,'entrance_approach_guid',None)
     if not isinstance(goal,str):
+        if getattr(driver,'forward_object_route',False) is True:
+            def priority(row):
+                distance,guid,_=row
+                mob=next((m for m in enemies if m.guid==guid),None)
+                adds=sum(e.guid!=guid and (e.position.distance_to(origin)<20 or
+                         e.position.distance_to(mob.position)<16) for e in enemies) if mob else len(enemies)
+                return distance>12,adds,abs(distance-31.)
+            return sorted(candidates,key=priority)
         return sorted(candidates,key=lambda row:(0,row[0]) if row[0]<=20 else (1,abs(row[0]-32)))
     positions={m.guid:m.position for m in enemies}
     def rank(row):
@@ -500,7 +508,11 @@ def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead,
     from time import monotonic
     hazards=blocked_caster_hazards(enemies,blocked_nearby,origin,path_ahead)
     casters=[m for m in enemies if m.position in hazards]
-    if hazards and player is not None and weak_approach_strength(player,casters):
+    # A single blocked close guard can hide a second patrol around the bend.
+    seek_angle=(getattr(driver,'forward_object_route',False) is True and player is not None
+                and any((m.level or player.level)>=player.level-5 for m in casters)
+                and getattr(driver,'hunt_travel_kind',None)!='retreat')
+    if hazards and not seek_angle and player is not None and weak_approach_strength(player,casters):
         names=sorted({f'{getattr(m,"name",None) or m.entry} (level {m.level})' for m in casters})
         log(f'Out of sight ahead: {", ".join(names)}; weak enough to fight, so he keeps going '
             'and will fight them if they come')
@@ -829,8 +841,9 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
             continue
         # Only watch when the actual route is blocked by geometry and the
         # player is pursuing an objective. No indefinite wait for static mobs.
-        if (candidates or not behind or not (manageable or bend) or
-                not getattr(driver,'active_quest_entries',()) or sample>=5):
+        objective=getattr(driver,'forward_object_route',False) is True
+        if (candidates or not behind or not (objective or manageable or bend) or
+                not (objective or getattr(driver,'active_quest_entries',())) or sample>=5):
             break
         measured=getattr(driver,'combat_position',None)
         if not callable(measured):
@@ -843,7 +856,7 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
             log('Live guard patrol moving at bend; watching for a ranged pull before advancing')
             watching=True
         previous=current
-        state=fresh(state,.65)
+        state=fresh(state,.22 if objective else .65)
         where=measured(state)
         if where.map_id!=position.map_id or where.position.distance_to(origin)>.75:
             raise LiveControlError('Unsafe encounter: independent pull window changed; reobserve')
@@ -1097,6 +1110,11 @@ def assess_and_execute_corridor_pull(state,chosen_guid,chosen_entry,*,driver,gua
         target=state.combat_target
     assess=getattr(driver,'assess_pull',None)
     if callable(assess):
+        from wotlkbuddy.questing.ranged_spacing import make_range
+        state=make_range(state,driver,awareness,chosen_guid,chosen_entry,fresh,log)
+        guard(state)
+        if state.player.in_combat:
+            return defend(state)
         state,plan=assess_corridor_pull(driver,assess,state)
         state,plan,recovered=recover_rejected_corridor(state,plan,driver=driver,assess=assess,guard=guard,log=log)
         if state.player.in_combat:
@@ -1181,15 +1199,16 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
         target = state.combat_target
         if target and (target.dead or target.health < before_hp):
             break
-        if not followed and ability is not None and callable(cast_action):
+        if (not followed and ability is not None and callable(cast_action)
+                and not getattr(state,'current_cast_remaining_ms',0)):
             # The opener is still in flight: start the next cast now, as a
             # player would, instead of standing still until combat registers.
-            followed = True
             follow = selected_action(state, log=log)
             if follow is not None and verified_ranged_target(target, chosen_entry):
+                followed = True
                 cast_action(state, follow.spell_id)
                 log(f'Follow-up {follow.name} while the opener flies (key {follow.key})')
-        state = fresh(state, .65)
+        state = fresh(state, .2 if not followed else .45)
     if state.player.in_combat:
         return defend(state)
     target = state.combat_target

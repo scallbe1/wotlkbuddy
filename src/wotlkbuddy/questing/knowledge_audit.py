@@ -16,11 +16,15 @@ from wotlkbuddy.questing import first_aid, training_goals
 def _hotbar_line(state) -> str:
     names = {name for row in (state.visible_hotbar or ())
              if len(row) == 4 and (name := row[3])}
+    slot=getattr(state,'blizzard_bar_slot',None)
+    if slot:
+        names.add('Blizzard')
     expected = eligible_mage_actions(state.player.level)
     missing = [spell for spell in expected if spell not in names]
     held = len(expected) - len(missing)
     return (f'Startup audit (level {state.player.level}): hotbar {held}/'
             f'{len(expected)} combat spells on verified buttons'
+            + (f' (Blizzard on action slot {slot})' if slot else '')
             + ('' if not missing else f'; MISSING: {", ".join(missing)}'))
 
 
