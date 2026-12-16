@@ -30,31 +30,38 @@ def escape_candidates(where,selected,enemies,unknown):
 
 
 def root_if_ready(state,driver,selected,where,fresh,log):
-    if (where.position.distance_to(selected.position)>7. or
-            'Frost Nova' in getattr(state,'target_auras',()) or
+    """Root the attacker, reporting whether he is rooted.
+
+    A run is only a run if the thing chasing him has stopped: live
+    Arlan 20261216-212928 spent 32 seconds and 24.9 yards 'escaping' a level
+    11 at level 8 with no Frost Nova learned (it arrives at 10), because the
+    step below did not ask whether the root existed.
+    """
+    rooted='Frost Nova' in getattr(state,'target_auras',())
+    if (where.position.distance_to(selected.position)>7. or rooted or
             getattr(state,'current_cast_remaining_ms',0) or
             getattr(state,'fireball_cast_remaining_ms',0)):
-        return state
+        return state,rooted
     cast=getattr(driver,'cast_frost_nova',None)
     if not callable(cast):
-        return state
+        return state,rooted
     actions=[a for a in getattr(state,'action_spells',()) if a.name=='Frost Nova'
              and a.usable and a.cooldown_ms==0 and a.in_range is not False
              and a.key in '1234567890']
     if len(actions)!=1:
-        return state
+        return state,rooted
     from wotlkbuddy.combat.crowd_control import LinkedFight
     if isinstance(getattr(driver,'linked_fight',None),LinkedFight):
-        return state  # Do not break existing control of other attackers.
+        return state,rooted  # Do not break existing control of other attackers.
     try:
         cast(state,actions[0].spell_id)
     except LiveControlError as exc:
         # Live 20261213-152034: this refusal aborted the whole defence every
         # two seconds; at full mana he cast nothing at a level 23 lion and died.
         log(f'Emergency escape: Frost Nova not cast ({exc}); stepping away anyway')
-        return state
+        return state,rooted
     log('Emergency escape: Frost Nova attempted; moving away rather than resuming damage')
-    return fresh(state,.18)
+    return fresh(state,.18),True
 
 
 def escape_observation(state,driver):
@@ -131,7 +138,14 @@ def disengage_if_overmatched(state,*,driver,fresh,log,sleep=real_sleep):
         observation=escape_observation(state,driver)
         if observation is None:
             return state,True
-    state=root_if_ready(state,driver,selected,where,fresh,log)
+    state,rooted=root_if_ready(state,driver,selected,where,fresh,log)
+    if not rooted:
+        # Your rule: root, then run the other way. Without the root the step
+        # only spreads the same damage over more seconds, so the defensive
+        # ladder keeps fighting the fight it has instead of pretending.
+        log('Emergency escape held: no root on the attacker; '
+            'running without one only spreads the damage')
+        return state,False
     if not state.player.in_combat or not verified_attacker(state):
         return state,True
     observation=escape_observation(state,driver)
