@@ -210,6 +210,18 @@ def bolt_in_flight(flying, state, target_guid):
     return SPELL_MIN_DAMAGE.get(spell_id, 0)
 
 
+def settle_late_hit(state,pending,misses,fresh):
+    """Allow a final projectile to land before interrupting the entire route."""
+    guid,entry,hp,_=pending
+    for _ in range(5 if misses else 0):
+        target=state.combat_target
+        if (not state.player.in_combat or state.player.target_guid!=guid or
+                not target or target.entry_id!=entry or target.dead or target.health<hp):
+            break
+        state=fresh(state,.2)
+    return state
+
+
 def settle_previous_cast(state, pending, no_damage, *, log):
     """Confirm the last cast's damage from the frame we already needed.
 
@@ -230,7 +242,7 @@ def settle_previous_cast(state, pending, no_damage, *, log):
     no_damage += 1
     if no_damage >= 2:
         raise CombatInterrupted(
-            'Two Fireballs failed to damage verified attacker; '
+            f'Two casts without confirmed damage to verified attacker (last {spell_name}); '
             'aborting rather than casting indefinitely')
     return no_damage
 
@@ -365,15 +377,15 @@ def defend_against_aggro(
             target_entry = state.combat_target.entry_id
             no_damage = 0
             log(f'Defending against verified attacker {target_entry}, GUID {target_guid}')
-        # The frame we just acquired is the first honest reading of whether the
-        # previous cast landed, so confirm it here instead of waiting for it
-        # after the cast.
         state, diverted = wards.respond(state, driver=driver, fresh=fresh, log=log)
         if diverted:
             pending = flying = None
             no_damage = 0
             continue
         if pending is not None:
+            state=settle_late_hit(state,pending,no_damage,fresh)
+            if not state.player.in_combat or not still_authorized(state,target_guid,target_entry,driver):
+                continue
             no_damage = settle_previous_cast(state, pending, no_damage, log=log)
             pending = None
         state=apply_tactics(state,reactive=True,driver=driver,fresh=fresh,log=log,sleep=sleep)

@@ -607,7 +607,7 @@ def direct_weak_budget(player,resources,pack):
             and manageable_corridor_budget(player,resources,pack))
 
 
-def guard_group(player,chosen,enemies,origin):
+def guard_group(player,chosen,enemies,origin,*,health_ratio=1.):
     """Only count immediate arrivals. Include anyone already near aggro range."""
     from wotlkbuddy.combat import mob_roles
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
@@ -623,9 +623,31 @@ def guard_group(player,chosen,enemies,origin):
             group.append(mob)
     if len(group)>2 or any(unwinnable_enemy(player,m) or m.classification not in ('normal','unknown')
             or not m.level or not 0<m.level<=player.level or not m.health
-            or not 0<m.health<=player.max_health for m in group):
+            or not 0<m.health<=health_ratio*player.max_health for m in group):
         return ()
     return tuple(group)
+
+
+def nova_guard_group(state,chosen,enemies,origin):
+    """Small HP margin only for a rested mage with a verified melee guard or pair."""
+    from wotlkbuddy.combat.mob_roles import holds_nova_for_casts,known_capabilities
+    from wotlkbuddy.questing.threat_scan import heal_reserve
+    p,r=state.player,state.resources
+    if (getattr(r,'class_token',None)!='MAGE' or p.health<.95*p.max_health or
+            r.mana<.9*r.max_mana or not heal_reserve(state) or
+            not any(a.name=='Frost Nova' and a.usable and a.cooldown_ms==0
+                    for a in getattr(state,'action_spells',()))):
+        return ()
+    group=guard_group(p,chosen,enemies,origin,health_ratio=1.05)
+    if not group or any(m.level>p.level-3 or m.classification!='normal'
+            or not known_capabilities(m.entry) or holds_nova_for_casts(m.entry)
+            or abs(m.position.z-origin.z)>3 for m in group):
+        return ()
+    if any(m.guid not in {g.guid for g in group} and
+           (m.position.distance_to(origin)<22 or
+            min(m.position.distance_to(g.position) for g in group)<16) for m in enemies):
+        return ()
+    return group
 
 
 def guard_pull(state,chosen,enemies,unknown,driver,where,log):
@@ -643,7 +665,9 @@ def guard_pull(state,chosen,enemies,unknown,driver,where,log):
     if not group or len(group)==2 and (
             not manageable_pair(p,r,group) or any(m.level>p.level-3 or holds_nova_for_casts(m.entry)
             for m in group) or one_at_a_time(state,group,log)):
-        return None
+        group=nova_guard_group(state,chosen,enemies,where.position)
+        if not group:
+            return None
     if getattr(where,'map_id',None) is not None:
         zones=route_patrols(driver,where.map_id)
         if any(not patrol_path_clear((where.position,m.position),zones,level=p.level) for m in group):

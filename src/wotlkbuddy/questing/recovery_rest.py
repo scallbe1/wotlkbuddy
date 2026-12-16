@@ -170,6 +170,31 @@ def swim_to_land(where, *, nav, sample, driver, log, read_hazards, rejected):
         log('Dry ground verified; checking for nearby enemies before resting')
 
 
+def approaching_rest_threat(origin,before,after):
+    """Position-only hazard feeds cannot identify a patrol by name.
+    Require a closer arrival, or an immediate threat inside melee range.
+    """
+    for enemy in after:
+        distance=origin.distance_to(enemy)
+        if distance<=8:
+            return True
+        previous=min(before,key=enemy.distance_to,default=None)
+        if previous is None or enemy.distance_to(previous)>5 or origin.distance_to(previous)>distance+.45:
+            return True
+    return False
+
+
+def rescan_rest_site(where,local,sample,read_hazards,nav,sleep):
+    sleep(.45)
+    state,latest=sample()
+    if state.player.in_combat or latest.map_id!=where.map_id or latest.position.distance_to(where.position)>1:
+        return state,latest,(),None
+    hazards=tuple(read_hazards(state,latest.position))
+    current=local_reclaim_threats(nav,latest.map_id,latest.position,hazards)
+    threats=current if approaching_rest_threat(latest.position,local,current) else ()
+    return state,latest,hazards,threats
+
+
 def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
                      route_hints=(), log=lambda _:None, sleep=real_sleep):
     guid=initial.player.guid
@@ -197,6 +222,7 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
         capture()
         take_prepared_reclaim_exit(state,where,driver=driver,nav=nav,
             hazards=tuple(read_hazards(state,where.position)),sample=sample,defend=defend,log=log)
+    reclaim=bool(route_hints or prepared)
     retreat_attempts=0
     supply_rounds=0
     buff_attempts={}
@@ -217,10 +243,14 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
             continue
         hazards=tuple(read_hazards(state,where.position))
         local=local_reclaim_threats(nav,where.map_id,where.position,hazards)
+        if local and not reclaim and retreat_attempts<3:
+            state,where,hazards,local=rescan_rest_site(where,local,sample,read_hazards,nav,sleep)
+            if local is None:
+                continue
         if local and retreat_attempts<3:
             retreat_attempts+=1
             path=plan_rest_site(nav,where.map_id,where.position,hazards,
-                                route_hints=route_hints)
+                                route_hints=route_hints,short=not reclaim)
             if path:
                 log(f'Retreating before recovery: {where.position.distance_to(path[-1]):.1f}y '
                     f'away from {len(local)} nearby potential attackers')

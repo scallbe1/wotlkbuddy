@@ -178,6 +178,9 @@ def separated_floor(zone, path, level):
     map_id=getattr(zone,'stationary_map',None)
     if map_id is None or len(path)<2:
         return False
+    from wotlkbuddy.questing.interior_routes import demonstrated_passage
+    if demonstrated_passage(zone,path):
+        return True
     from math import ceil
     from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
     from wotlkbuddy.questing.relay_routes import distance_xy
