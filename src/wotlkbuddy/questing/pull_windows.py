@@ -140,3 +140,62 @@ def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
     log(f'Independent pull window: exact target {actual.entry} {actual.guid}; '
         f'{len(observed)-1} other hostiles spatially separated in two observations; reactive defense armed')
     return current,PullPlan(True,(actual,),'observed independent ranged pull window')
+
+
+def guard_margins(origin,primary,enemies):
+    """Signed distances outside the player detection and guard assist ranges."""
+    # The low-health flee radius belongs to encounter assessment.
+    # For the opener watch the immediate gap as the patrol departs.
+    assist=MIN_TARGET_SEPARATION+2.
+    return {m.guid:(p-max(22.,(mob_roles.detection_yards(m.entry) or 20.)+3),t-assist)
+            for m in enemies if m.guid!=primary.guid
+            for p,t in (clearance(m,origin,primary),)}
+
+
+def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep,log):
+    """Watch local movement before budgeting a pair. Never authorize a cast here."""
+    from wotlkbuddy.combat.crowd_control import exact_hostile
+    fresh=getattr(awareness,'_fresh',None)
+    if not callable(fresh) or len(enemies)<2:
+        return state,enemies
+    old={m.guid:m for m in enemies}
+    prior=guard_margins(first.position,chosen,enemies)
+    if not any(min(pair)<5 for pair in prior.values()):
+        return state,enemies
+    watching=set()
+    for _ in range(16):
+        sleep(SAMPLE_SECONDS)
+        state=fresh(state)
+        if state.player.dead or state.player.in_combat or not exact_hostile(state,chosen):
+            return state,None
+        where=player_position(state)
+        if where.map_id!=first.map_id or where.position.distance_to(first.position)>.75:
+            return state,None
+        state,observed,unknown=awareness.survey(state,where,probe=False)
+        new={m.guid:m for m in observed}
+        primary=new.get(chosen.guid)
+        if (unknown or
+                not primary or primary.entry!=chosen.entry or
+                not exact_hostile(state,chosen) or state.player.in_combat):
+            return state,None
+        current=guard_margins(where.position,primary,observed)
+        local=watching | {g for margins in (prior,current) for g,d in margins.items() if min(d)<5}
+        if not local<=prior.keys() or not local<=current.keys():
+            return state,None
+        for g in local:
+            if old[g].entry!=new[g].entry:
+                return state,None
+            if (new[g].position.distance_to(old[g].position)>.5 or
+                    abs(current[g][1]-prior[g][1])>.5):
+                if not watching:
+                    log(f'Waiting for patrol separation near {chosen.name} ({g})')
+                watching.add(g)
+        if not watching:
+            return state,observed
+        if all(min(*prior[g],*current[g])>=0 and
+               all(b>=5 or b>=a-.4 for a,b in zip(prior[g],current[g])) for g in watching):
+            log(f'Patrol clear for two observations near {chosen.name}, rechecking pull')
+            return state,observed
+        old,prior=new,current
+    log('Patrol still overlaps the pull, reassessing from another position')
+    return state,None

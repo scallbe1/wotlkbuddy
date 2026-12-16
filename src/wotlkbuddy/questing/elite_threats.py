@@ -126,11 +126,22 @@ def predicted_positions(driver, map_id, memory, now):
     return tuple(out.items())
 
 
+@lru_cache(maxsize=256)
+def fixed_spawns(map_id, entry):
+    from wotlkbuddy.navigation.patrol_model import load_threats
+    matches=[t for t in load_threats().get(map_id, ()) if t.entry==entry]
+    if any(getattr(t,'wander',None)!=0 for t in matches):
+        return ()
+    return tuple(t.position for t in matches)
+
+
 def live_zones(map_id, level, sightings):
     """Zones round (position, entry) pairs from predicted_positions."""
     from wotlkbuddy.questing.planned_route import elite_radius
     return tuple(Zone(p.x, p.y, p.z, elite_radius(entry, map_id, level) if entry is not None
-                      else radius_of(p, level), 'elite seen here') for p, entry in sightings)
+                      else radius_of(p, level), 'elite seen here',
+                      map_id if entry and any(q.distance_to(p)<=.4 for q in fixed_spawns(map_id,entry))
+                      else None) for p, entry in sightings)
 
 
 def gap(point, zones, level=20):
@@ -161,7 +172,7 @@ def near_path(zones, path, reach=None):
 def separated_floor(zone, path, level):
     """Require collision evidence throughout the exposed part of a lower route.
 
-    Never discount a patrol, a wandering spawn or a live observation. An
+    Only fixed spawns and matching sightings can qualify. An
     altitude difference alone is insufficient on a ramp or an open ledge.
     """
     map_id=getattr(zone,'stationary_map',None)
@@ -174,11 +185,12 @@ def separated_floor(zone, path, level):
     collision=default_vmap_atlas()
     if collision is None:
         return False
+    flat=max(p.z for p in path)-min(p.z for p in path)<=1.5
     checked=0
     for a,b in zip(path,path[1:]):
         if distance_xy(zone,a,b)>radius:
             continue
-        steps=max(1,ceil(a.distance_to(b)/2))
+        steps=max(1,ceil(a.distance_to(b)/(1 if flat else 2)))
         if steps>100:
             return False
         for i in range(steps+1):
@@ -186,11 +198,20 @@ def separated_floor(zone, path, level):
             x,y,z=a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f
             if hypot(zone.x-x,zone.y-y)>radius:
                 continue
-            if zone.z-z<12 or checked>=100:
+            if zone.z-z<4 or checked>=100:
                 return False
             start=Vec3(x,y,z+1.6)
             end=Vec3(zone.x,zone.y,zone.z+1.6)
             if collision.clear(map_id,start,end) is not False:
                 return False
+            if zone.z-z<12:
+                # Close below a room, insist on cover across the width of
+                # a flat walk. Keep stair climbs and open doorways blocked.
+                if not flat:
+                    return False
+                for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
+                    edge=Vec3(x+dx,y+dy,z+2)
+                    if collision.clear(map_id,edge,end) is not False:
+                        return False
             checked+=1
     return checked>0

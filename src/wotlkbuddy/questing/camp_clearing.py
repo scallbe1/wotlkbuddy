@@ -194,6 +194,25 @@ def pull_exact(state, enemy, *, driver, fresh, log):
     state = driver.face_combat_target(state)
     if state.player.in_combat:
         return driver.on_aggro(state), True
+    awareness = getattr(driver, 'awareness', None)
+    locate = getattr(driver, 'combat_position', None)
+    if callable(locate) and callable(getattr(awareness, '_fresh', None)):
+        from wotlkbuddy.questing.pull_windows import time_guard_pull
+        where = locate(state)
+        state, enemies, unknown = awareness.survey(state, where, probe=False)
+        primary = next((m for m in enemies if m.guid == enemy.guid), None)
+        if state.player.in_combat:
+            return driver.on_aggro(state), True
+        if not primary or any(_flat(m.position, where.position) < 25 or
+                              _flat(m.position, primary.position) < 18 for m in unknown):
+            return state, False
+        state, current = time_guard_pull(state, primary, enemies, where, awareness=awareness,
+            player_position=locate, sleep=awareness.sleep, log=log)
+        if state.player.in_combat:
+            return driver.on_aggro(state), True
+        if (current is None or not exact_hostile(state, enemy) or
+                not outside_everyone(where.position, current, state.player.level, 1, except_guid=enemy.guid)):
+            return state, False
     action = selected_action(state, opening=True)
     if action is None:
         return state, False
@@ -282,6 +301,7 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
         pulls += 1 if fought else 0
         if not fought:
             # Untargetable or out of sight from here: do not retry the same spot forever.
+            refused.append(spot)
             max_pulls -= 1
     log(f'Camp clearing stopped after {pulls} pulls (budget or pull limit)')
     return None

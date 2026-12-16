@@ -65,3 +65,37 @@ class ManualMageLessons(TestCase):
             self.assertFalse(patrol_path_clear(path,[fixed]))
             atlas.return_value=None
             self.assertFalse(patrol_path_clear(path,[fixed]))
+
+    def time_pull(self,frames):
+        from wotlkbuddy.questing.pull_windows import time_guard_pull
+        self.state.player.in_combat=False
+        where=NS(position=Vec3(0,0,0),map_id=0)
+        remaining=iter(frames)
+        awareness=NS(_fresh=lambda s:s,survey=lambda s,w,probe:(s,next(remaining),()))
+        self.waits=[]
+        return time_guard_pull(self.state,frames[0][0],next(remaining),where,
+            awareness=awareness,player_position=lambda s:where,sleep=self.waits.append,
+            log=lambda _:None)[1]
+
+    def test_patrol_must_clear_player_and_guard_twice(self):
+        selected=mob('first',26)
+        selected.name='Guard'
+        selected.entry=1943
+        self.state.combat_target.entry_id=1943
+        frames=[(selected,mob('patrol',x,y)) for x,y in
+                ((19,9),(22,10),(26,13),(28,17),(29,18))]
+        self.assertEqual(self.time_pull(frames),frames[-1])
+        self.assertEqual(len(self.waits),4)
+        self.assertIsNone(self.time_pull(frames[:2]+[(selected,)]))
+        self.assertEqual(self.time_pull(frames[:1]*2),frames[0])
+        self.assertIsNone(self.time_pull(frames[:2]+frames[1:2]*15))
+
+    def test_fixed_room_requires_cover_across_lower_walk(self):
+        path=(Vec3(997,689,69.8),Vec3(999,689,69.8))
+        fixed=Zone(1003.79,690.01,76.19,30,'Stationary',0)
+        with patch('wotlkbuddy.navigation.realm_vmap.default_vmap_atlas') as atlas:
+            atlas.return_value.clear.return_value=False
+            self.assertTrue(patrol_path_clear(path,[fixed]))
+            self.assertFalse(patrol_path_clear((path[0],Vec3(1001,689,76)),[fixed]))
+            atlas.return_value.clear.side_effect=lambda m,a,b:a.y>689.5
+            self.assertFalse(patrol_path_clear(path,[fixed]))

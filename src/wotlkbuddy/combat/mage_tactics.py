@@ -120,11 +120,8 @@ def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
 def retreat_separates_group(state,driver,origin,dest,enemies,unknown,*,nova_planned=False):
     """Allow planned adds only if each short step increases separation."""
     fight=getattr(driver,'linked_fight',None)
-    # Frost Nova is centred on the caster, so while a root is observed on the
-    # selected attacker every creature standing in the blast is rooted with it
-    # and cannot close during a short back-pedal. Without this, the same cluster
-    # that made the Nova worth casting vetoed every step, and the bot stood
-    # still for the whole root while melee hit it.
+    # Only the selected root is confirmed. Avoid closing on a stair
+    # arrival even if its horizontal distance is inside the blast.
     rooted='Frost Nova' in state.target_auras
     allowed={state.player.target_guid}
     if isinstance(fight,LinkedFight) and fight.primary is not None and fight.secondary is not None:
@@ -136,6 +133,8 @@ def retreat_separates_group(state,driver,origin,dest,enemies,unknown,*,nova_plan
         before,after=mob.position.distance_to(origin),mob.position.distance_to(dest)
         if min(before,after)>16:
             continue
+        if rooted and abs(mob.position.z-origin.z)>2 and after<before:
+            return False
         if rooted and before<=NOVA_RADIUS:
             continue
         # Before the Nova: a mob inside its radius (a yard of margin, it can
@@ -286,7 +285,7 @@ def backward_pulse(driver,sleep,duration=.45,direction='backward'):
         driver.keyboard.key_up(scancode)
 
 
-def melee_hostile_in_nova(state, driver):
+def melee_hostile_in_nova(state, driver, *, radius=NOVA_RADIUS):
     """True when a hostile other than the current target is inside the root
     AND a root stops it -- a melee creature.
 
@@ -309,7 +308,7 @@ def melee_hostile_in_nova(state, driver):
         origin = where.position
     except (OSError, RuntimeError, ValueError, TimeoutError, TypeError):
         return False
-    return any(m.position.distance_to(origin) <= NOVA_RADIUS
+    return any(m.position.distance_to(origin) <= radius
                and getattr(m, 'guid', None) != state.player.target_guid
                and not holds_nova_for_casts(m.entry)
                for m in list(enemies) + list(unknown))
@@ -427,7 +426,8 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     entry=state.combat_target.entry_id
     recovering=needs_first_aid(state)
     spacing=RECOVERY_SPACING if recovering else KITE_SPACING
-    if not recovering and not getattr(driver,"linked_fight",None) and melee_hostile_in_nova(state,driver):
+    if (not recovering and not getattr(driver,"linked_fight",None)
+            and melee_hostile_in_nova(state,driver,radius=12.)):
         spacing=12.
         log('Frost Nova on target with nearby melee, backing up to 12 yards while the root holds')
 
@@ -440,7 +440,7 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
         selected=next((e for e in enemies if e.guid==target_guid and e.entry==entry),None)
         return bool(selected is not None and not holds_nova_for_casts(selected.entry)
             and where.position.distance_to(selected.position)>=7.
-            and all(e.guid==target_guid or where.position.distance_to(e.position)>8.
+            and all(e.guid==target_guid or where.position.distance_to(e.position)>14.
                     for e in (*enemies,*unknown)))
 
     failed=set()
