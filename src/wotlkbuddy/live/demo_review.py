@@ -23,7 +23,7 @@ def begin(row, history, previous_end):
                 other_hostiles_within_30=sum(d<=30 for d in nearby),
                 nearest_other_hostile_yards=round(min(nearby),2) if nearby else None,
                 seconds_since_previous_fight=None if previous_end is None else round(row['t']-previous_end,2),
-                minimum_hp=row['hp'], targets=[], attackers=[], casts=[], damage_in=0, damage_out=0,
+                minimum_hp=row['hp'], cast_starts=[], targets=[], attackers=[], casts=[], damage_in=0, damage_out=0,
                 healing_received=0, kills=[], nova_windows=[], bandage_observed=False)
 
 
@@ -42,6 +42,8 @@ def observe(fight, row):
             fight['healing_received'] += event['amount']
         if kind=='PARTY_KILL' and npc:
             fight['kills'].append(npc)
+        if kind=='SPELL_CAST_START' and direction=='out':
+            fight['cast_starts'].append(dict(t=event['t'],name=event['name'],selected=row['target']))
         if kind=='SPELL_CAST_SUCCESS' and direction!='in':
             fight['casts'].append(dict(t=event['t'],name=event['name'],npc=npc))
             if event['name']=='Frost Nova' or event['spell']==122:
@@ -63,12 +65,14 @@ def analyze(stream):
     previous=active=None
     count=lost=0
     spells=Counter()
+    starts=Counter()
     for line in stream:
         if not line.strip():
             continue
         row=json.loads(line)
         count+=1
         lost+=row['events_lost']
+        starts.update(e['name'] for e in row['events'] if e['kind']=='SPELL_CAST_START' and e['direction']=='out')
         spells.update(e['name'] for e in row['events']
                       if e['kind']=='SPELL_CAST_SUCCESS' and e['direction']!='in')
         if previous is not None:
@@ -90,6 +94,8 @@ def analyze(stream):
             active=begin(row,history,fights[-1]['end'] if fights else None)
             for earlier in history:
                 for e in earlier['events']:
+                    if e['kind']=='SPELL_CAST_START' and e['direction']=='out':
+                        active['cast_starts'].append(dict(t=e['t'],name=e['name'],selected=earlier['target']))
                     if e['kind']=='SPELL_CAST_SUCCESS' and e['direction']=='out' and e['npc']:
                         active['casts'].append(dict(t=e['t'],name=e['name'],npc=e['npc']))
             fights.append(active)
@@ -121,4 +127,4 @@ def analyze(stream):
         group['confirmed_kills']+=len(fight['kills'])
     return dict(by_distinct_npcs_dealing_damage=outcomes,samples=count,seconds=previous['t'],events_lost=lost,gaps=gaps,
                 median_observed_opening_yards=median(ranges) if ranges else None,
-                spell_successes=dict(spells),journal_changes=journal,fights=fights)
+                spell_starts=dict(starts),spell_successes=dict(spells),journal_changes=journal,fights=fights)

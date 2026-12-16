@@ -82,7 +82,9 @@ def patrol_path_clear(path,patrols,*,level=20):
     from wotlkbuddy.questing.elite_threats import near_path, radius_of
     if not path:
         return False
-    patrols=near_path(tuple(patrols),tuple(path))
+    from wotlkbuddy.questing.elite_threats import separated_floor
+    patrols=tuple(h for h in near_path(tuple(patrols),tuple(path))
+                  if not separated_floor(h,path,level))
     if not patrols:
         return True
     radii=[radius_of(h,level) for h in patrols]
@@ -197,7 +199,8 @@ def route_patrol_offenders(path,patrols,*,level=20):
     if not points or not patrols:
         return ()
     legs=list(zip(points,points[1:])) or [(points[0],points[0])]
-    return tuple(h for h in near_path(tuple(patrols),tuple(points)) if any(
+    from wotlkbuddy.questing.elite_threats import separated_floor
+    return tuple(h for h in near_path(tuple(patrols),tuple(points)) if not separated_floor(h,points,level) and any(
         distance_xy(h,a,b)<radius_of(h,level) or hypot(h.x-p.x,h.y-p.y)<radius_of(h,level)
         for a,b in legs for p in points))
 

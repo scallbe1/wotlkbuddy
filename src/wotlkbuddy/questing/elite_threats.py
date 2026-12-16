@@ -31,6 +31,7 @@ class Zone(Vec3):
     """A point an elite can stand on, and how close is too close to it."""
     radius: float = 0.0
     name: str = ''
+    stationary_map: int | None = None
 
 
 def radius_of(point, fallback_level):
@@ -84,7 +85,8 @@ def static_zones(map_id, level, race):
                                       radius, threat.name))
         else:
             p = threat.position
-            zones.append(Zone(p.x, p.y, p.z, radius, threat.name))
+            zones.append(Zone(p.x, p.y, p.z, radius, threat.name,
+                              map_id if getattr(threat,'wander',None)==0 else None))
     return tuple(zones)
 
 
@@ -154,3 +156,41 @@ def near_path(zones, path, reach=None):
         if lo_x-r <= z.x <= hi_x+r and lo_y-r <= z.y <= hi_y+r:
             out.append(z)
     return tuple(out)
+
+
+def separated_floor(zone, path, level):
+    """Require collision evidence throughout the exposed part of a lower route.
+
+    Never discount a patrol, a wandering spawn or a live observation. An
+    altitude difference alone is insufficient on a ramp or an open ledge.
+    """
+    map_id=getattr(zone,'stationary_map',None)
+    if map_id is None or len(path)<2:
+        return False
+    from math import ceil
+    from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
+    from wotlkbuddy.questing.relay_routes import distance_xy
+    radius=radius_of(zone,level)+2
+    collision=default_vmap_atlas()
+    if collision is None:
+        return False
+    checked=0
+    for a,b in zip(path,path[1:]):
+        if distance_xy(zone,a,b)>radius:
+            continue
+        steps=max(1,ceil(a.distance_to(b)/2))
+        if steps>100:
+            return False
+        for i in range(steps+1):
+            f=i/steps
+            x,y,z=a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f
+            if hypot(zone.x-x,zone.y-y)>radius:
+                continue
+            if zone.z-z<12 or checked>=100:
+                return False
+            start=Vec3(x,y,z+1.6)
+            end=Vec3(zone.x,zone.y,zone.z+1.6)
+            if collision.clear(map_id,start,end) is not False:
+                return False
+            checked+=1
+    return checked>0

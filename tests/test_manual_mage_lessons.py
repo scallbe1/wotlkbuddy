@@ -1,0 +1,67 @@
+"""Regression cases from manual Frostbolt pulls and lower-floor travel."""
+from types import SimpleNamespace as NS
+from unittest import TestCase
+from unittest.mock import patch
+
+from wotlkbuddy.combat.blizzard import second_attacker
+from wotlkbuddy.combat.runtime import selected_action
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.live.codec import ActionSpell
+from wotlkbuddy.questing.elite_avoidance import patrol_path_clear,route_patrol_offenders
+from wotlkbuddy.questing.elite_threats import Zone
+
+
+def mob(guid,x,y=0):
+    return NS(guid=guid,entry=1942,position=Vec3(x,y,0),health=395,level=18)
+
+
+class ManualMageLessons(TestCase):
+    def setUp(self):
+        self.state=NS(truncated=False,player=NS(target_guid='first',dead=False,level=20,health=392,max_health=392),
+                      resources=NS(class_token='MAGE',mana=900,max_mana=1096),
+                      combat_target=NS(entry_id=1942,attackable=True,attacks_player=True,
+                                       health=300,max_health=417,dead=False,reaction=2),
+                      current_cast_remaining_ms=0,player_auras=(),target_auras=('Frostbolt',),
+                      action_spells=(ActionSpell(2,3140,'Fireball',True,True,0),
+                                     ActionSpell(5,7322,'Frostbolt',True,True,0)))
+
+    def test_repeat_bolt_but_preserve_range_resistance_and_execute(self):
+        s=self.state
+        self.assertEqual(selected_action(s).name,'Frostbolt')
+        with patch('wotlkbuddy.combat.resistances.resisted_bolt',return_value='Frostbolt'):
+            self.assertEqual(selected_action(s).name,'Fireball')
+        s.action_spells+=(ActionSpell(8,2137,'Fire Blast',True,True,0),)
+        s.combat_target.health=14
+        self.assertEqual(selected_action(s).name,'Fire Blast')
+        s.combat_target.health=300
+        s.action_spells=s.action_spells[:1]
+        self.assertEqual(selected_action(s).name,'Fireball')
+
+    def check_pair(self,known,unknown=()):
+        driver=NS(combat_position=lambda s:NS(position=Vec3(0,0,0)),
+                  awareness=NS(survey=lambda *a,**kw:(self.state,known,unknown)))
+        return second_attacker(self.state,driver)
+
+    def test_local_pair_with_distant_camp(self):
+        pair=[mob('first',10.8),mob('second',10,2)]
+        camp=[mob(str(i),30,i) for i in range(35)]
+        self.assertEqual(self.check_pair(pair+camp),'second')
+        self.assertIsNone(self.check_pair(pair+camp+[mob('add',18)]))
+        self.assertIsNone(self.check_pair(pair+camp,[mob('unknown',-4)]))
+        self.assertIsNone(self.check_pair([mob('first',7.4),mob('second',7.5)]))
+
+    def test_lower_walk_requires_static_obstruction_and_stationary_spawn(self):
+        path=(Vec3(0,0,61),Vec3(16,0,61))
+        fixed=Zone(8,4,76,30,'Stationary',0)
+        with patch('wotlkbuddy.navigation.realm_vmap.default_vmap_atlas') as atlas:
+            atlas.return_value.clear.return_value=False
+            self.assertTrue(patrol_path_clear(path,[fixed]))
+            self.assertEqual(route_patrol_offenders(path,[fixed]),())
+            self.assertFalse(patrol_path_clear(path,[Zone(8,4,76,30,'Patrol')]))
+            self.assertFalse(patrol_path_clear((path[0],Vec3(16,0,70)),[fixed]))
+            atlas.return_value.clear.return_value=None
+            self.assertFalse(patrol_path_clear(path,[fixed]))
+            atlas.return_value.clear.side_effect=[False,True]
+            self.assertFalse(patrol_path_clear(path,[fixed]))
+            atlas.return_value=None
+            self.assertFalse(patrol_path_clear(path,[fixed]))
