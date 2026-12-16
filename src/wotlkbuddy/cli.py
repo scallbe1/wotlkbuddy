@@ -659,6 +659,8 @@ def _live_status(args: argparse.Namespace) -> None:
 
 def _register_world_observation_commands(sub):
     """Register read-only world and transport observation commands."""
+    from wotlkbuddy.live.demonstration import register_demo
+    register_demo(sub)
     wp = sub.add_parser('world-position',
                         help='Read-only live player world XYZ with addon GUID cross-check')
     wp.add_argument('--countdown', type=float, default=5)
