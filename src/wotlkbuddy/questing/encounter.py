@@ -607,19 +607,22 @@ def direct_weak_budget(player,resources,pack):
             and manageable_corridor_budget(player,resources,pack))
 
 
-def guard_group(player,chosen,enemies,origin,*,health_ratio=1.):
+def guard_group(player,chosen,enemies,origin,*,health_ratio=1.,departed=()):
     """Only count immediate arrivals. Include anyone already near aggro range."""
     from wotlkbuddy.combat import mob_roles
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     from wotlkbuddy.navigation.assist import assist_radius
+    from wotlkbuddy.questing.pull_windows import distant_floor
     assist=max(14.,assist_radius(chosen.entry))
     group=[chosen]
     for mob in enemies:
         if mob.guid==chosen.guid:
             continue
+        if not unwinnable_enemy(player,mob) and distant_floor(mob,origin,chosen):
+            continue
         reach=max(20.,(mob_roles.detection_yards(mob.entry) or 20.)+2)
         if (mob.position.distance_to(origin)<=reach or
-                hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=assist):
+                hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=(16 if mob.guid in departed else assist)):
             group.append(mob)
     if len(group)>2 or any(unwinnable_enemy(player,m) or m.classification not in ('normal','unknown')
             or not m.level or not 0<m.level<=player.level or not m.health
@@ -650,7 +653,7 @@ def nova_guard_group(state,chosen,enemies,origin):
     return group
 
 
-def guard_pull(state,chosen,enemies,unknown,driver,where,log):
+def guard_pull(state,chosen,enemies,unknown,driver,where,log,*,departed=()):
     """A solo guard or a pair of weaker melee can be pulled even if another patrol moved."""
     from wotlkbuddy.combat.crowd_control import exact_hostile
     from wotlkbuddy.combat.mage_tactics import holds_nova_for_casts
@@ -661,7 +664,7 @@ def guard_pull(state,chosen,enemies,unknown,driver,where,log):
             or r.mana<.80*r.max_mana or chosen.classification!='normal'
             or not chosen.level or chosen.level<p.level-4 or not exact_hostile(state,chosen)):
         return None
-    group=guard_group(p,chosen,enemies,where.position)
+    group=guard_group(p,chosen,enemies,where.position,departed=departed)
     if not group or len(group)==2 and (
             not manageable_pair(p,r,group) or any(m.level>p.level-3 or holds_nova_for_casts(m.entry)
             for m in group) or one_at_a_time(state,group,log)):
@@ -702,12 +705,13 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
             not t.attackable or t.reaction is None or
             not (1<=t.reaction<=3 or neutral_quest_target(state,quest_entries))):
         return state,PullPlan(False,(),'could not verify exact hostile after spatial survey')
+    departed=set()
     if (not unknown and any(m.guid==chosen_guid for m in enemies) and
             (getattr(driver,'forward_object_route',False) is True or
              getattr(driver,'clearing_before_patrol',False) is True or chosen.entry in quest_entries)):
         from wotlkbuddy.questing.pull_windows import time_guard_pull
         state,current=time_guard_pull(state,chosen,enemies,position,awareness=awareness,
-            player_position=player_position,sleep=sleep,log=log)
+            player_position=player_position,sleep=sleep,log=log,departed=departed)
         if state.player.in_combat:
             return state,None
         if current is None:
@@ -721,7 +725,7 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
         return state,PullPlan(False,(),'target position unavailable after spatial survey')
     if (getattr(driver,'forward_object_route',False) is True or
             getattr(driver,'clearing_before_patrol',False) is True):
-        guards=guard_pull(state,chosen,enemies,unknown,driver,position,log)
+        guards=guard_pull(state,chosen,enemies,unknown,driver,position,log,departed=departed)
         if guards is not None:
             return state,guards
     if getattr(driver,'clearing_before_patrol',False) is True:

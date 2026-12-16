@@ -620,12 +620,32 @@ local function visibleBarIdentity(button)
     if count~=1 then return nil end
     return 'spell',chosen,shown
 end
+-- Auxiliary slots are read only. Never turn an unbound spell into a digit key.
 local barEditEnabled = false
+local blizzardBar = {untilTime=0}
+function blizzardBar.inspect()
+    if not barEditEnabled or UnitAffectingCombat('player') or not GetActionInfo then return end
+    if GetTime() >= blizzardBar.untilTime then
+        blizzardBar.untilTime=GetTime()+1
+        blizzardBar.slot=nil
+        for slot=1,120 do
+            local kind,rawId=GetActionInfo(slot)
+            if kind=='spell' then
+                local id,name=resolveActionSpell(slot,rawId)
+                if id and name=='Blizzard' then
+                    blizzardBar.slot=slot
+                    break
+                end
+            end
+        end
+    end
+    return blizzardBar.slot
+end
 SLASH_WOTLKBUDDYBAR1 = '/wbtbar'
 SlashCmdList['WOTLKBUDDYBAR'] = function(message)
     -- Commands come from the explicitly enabled keyboard controller.
     if UnitAffectingCombat('player') or UnitIsDeadOrGhost('player') then return end
-    if message == 'inspect' then barEditEnabled = true; return end
+    if message == 'inspect' then barEditEnabled = true; blizzardBar.untilTime=0; return end
     local op,b,sid,newId=string.match(message,'^(%a+) (%d+) (%d+) (%d+)$')
     if not op then op,b,sid=string.match(message,'^(%a+) (%d+) (%d+)$') end
     local button, spellId = tonumber(b), tonumber(sid)
@@ -1170,6 +1190,8 @@ local function tickData()
     end
     local targeting = SpellIsTargeting and SpellIsTargeting() and '1' or '0'
     appendLine(table.concat({'G', hoveredWorldName, targeting, hoveredGuid, hoveredDead}, '\t'))
+    local extraSlot=blizzardBar.inspect()
+    if extraSlot then appendLine('BX\t'..tostring(extraSlot)) end
     local aim=blizzardObservation()
     if aim then appendLine('BZ\t'..aim) end
     -- Prioritize explicitly requested spellbook probes ahead of optional

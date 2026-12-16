@@ -87,8 +87,8 @@ class ManualMageLessons(TestCase):
         self.assertEqual(self.time_pull(frames),frames[-1])
         self.assertEqual(len(self.waits),4)
         self.assertIsNone(self.time_pull(frames[:2]+[(selected,)]))
-        self.assertEqual(self.time_pull(frames[:1]*2),frames[0])
-        self.assertIsNone(self.time_pull(frames[:2]+frames[1:2]*15))
+        self.assertEqual(self.time_pull(frames[:1]*5),frames[0])
+        self.assertIsNone(self.time_pull(frames[:2]+frames[1:2]*35))
 
     def test_fixed_room_requires_cover_across_lower_walk(self):
         path=(Vec3(997,689,69.8),Vec3(999,689,69.8))

@@ -152,7 +152,27 @@ def guard_margins(origin,primary,enemies):
             for p,t in (clearance(m,origin,primary),)}
 
 
-def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep,log):
+def across_opening(before,after,origin,primary):
+    """A patrol passing beside the mage can be closing without crossing aggro range."""
+    a,b=before.position,after.position
+    dx,dy=b.x-a.x,b.y-a.y
+    speed2=dx*dx+dy*dy
+    if speed2<.04 or planar(b,primary.position)<30 or planar(b,origin)>=planar(a,origin):
+        return False
+    # Closest point along the observed heading. Never extrapolate an opening
+    # for a mob already inside the detection margin.
+    t=max(0.,((origin.x-b.x)*dx+(origin.y-b.y)*dy)/speed2)
+    nearest=hypot(b.x+t*dx-origin.x,b.y+t*dy-origin.y)
+    return nearest>=(mob_roles.detection_yards(after.entry) or 20.)+2.
+
+
+def distant_floor(mob,origin,primary):
+    point=mob.position
+    return (abs(point.z-origin.z)>6 and abs(point.z-primary.position.z)>6 and
+            min(point.distance_to(origin),point.distance_to(primary.position))>10)
+
+
+def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep,log,departed=None):
     """Watch local movement before budgeting a pair. Never authorize a cast here."""
     from wotlkbuddy.combat.crowd_control import exact_hostile
     fresh=getattr(awareness,'_fresh',None)
@@ -163,8 +183,9 @@ def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep
     if not any(min(pair)<5 for pair in prior.values()):
         return state,enemies
     watching=set()
-    for _ in range(16):
-        sleep(SAMPLE_SECONDS)
+    baseline=old
+    for tick in range(36):
+        sleep(.22)
         state=fresh(state)
         if state.player.dead or state.player.in_combat or not exact_hostile(state,chosen):
             return state,None
@@ -180,20 +201,37 @@ def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep
             return state,None
         current=guard_margins(where.position,primary,observed)
         local=watching | {g for margins in (prior,current) for g,d in margins.items() if min(d)<5}
-        if not local<=prior.keys() or not local<=current.keys():
+        if not local<=baseline.keys() or not local<=prior.keys() or not local<=current.keys():
             return state,None
         for g in local:
             if old[g].entry!=new[g].entry:
                 return state,None
-            if (new[g].position.distance_to(old[g].position)>.5 or
-                    abs(current[g][1]-prior[g][1])>.5):
-                if not watching:
-                    log(f'Waiting for patrol separation near {chosen.name} ({g})')
+            # Measure world motion independently from relative separation.
+            # A roaming target can walk past an entirely stationary guard.
+            if (distant_floor(old[g],where.position,primary) and
+                    distant_floor(new[g],where.position,primary) and
+                    abs(new[g].position.z-where.position.z)>=abs(old[g].position.z-where.position.z)-.1):
+                continue
+            moved=new[g].position.distance_to(baseline[g].position)>.45
+            target_moved=primary.position.distance_to(chosen.position)>.45
+            if moved or (target_moved and min(prior[g][1],current[g][1])<5):
+                if g not in watching:
+                    mover=new[g] if moved else primary
+                    log(f'Watching moving {getattr(mover,"name",None) or mover.entry} {mover.guid} '
+                        f'near {chosen.name}, guard gap {current[g][1]+16:.1f}y')
                 watching.add(g)
-        if not watching:
+        if not watching and tick>=3:
             return state,observed
-        if all(min(*prior[g],*current[g])>=0 and
-               all(b>=5 or b>=a-.4 for a,b in zip(prior[g],current[g])) for g in watching):
+        if watching and all(across_opening(old[g],new[g],where.position,primary) or
+               min(*prior[g],*current[g])>=0 and
+               all(b>=6 or b>=a-.2 for a,b in zip(prior[g],current[g])) for g in watching):
+            if departed is not None:
+                # Only an actually departing neighbor can be discounted from
+                # the extended low-health assistance radius. Keep local guards.
+                departed.update(g for g in watching
+                    if new[g].position.distance_to(baseline[g].position)>.45
+                    and current[g][1]>prior[g][1]+.2 and current[g][0]>=prior[g][0]
+                    and current[g][1]>=1. and current[g][0]>=2.)
             log(f'Patrol clear for two observations near {chosen.name}, rechecking pull')
             return state,observed
         old,prior=new,current
