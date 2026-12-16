@@ -245,9 +245,13 @@ def guard_firing_route(state,world,driver,nav,refused,supervise,log):
             and e.level and 0<e.level<=player.level+2 and not unwinnable_enemy(player,e)
             and abs(e.position.z-origin.z)<=6 and e.position.distance_to(origin)<=35
             and any(e.position.distance_to(h)<=5 for h in hazards)]
-    for enemy in sorted(guards,key=lambda e:(neighbours(e,enemies),e.position.distance_to(origin)))[:2]:
+    stationary=getattr(driver,'stationary_guards',set())
+    if not isinstance(stationary,set):
+        stationary=set()
+    ordered=sorted(guards,key=lambda e:(e.guid not in stationary,neighbours(e,enemies),e.position.distance_to(origin)))
+    for enemy in ordered[:2]:
         angle=atan2(origin.y-enemy.position.y,origin.x-enemy.position.x)
-        for radius,offset in ((30,.24),(30,-.24),(30,0),(29,.48),(29,-.48),(26,0),(26,.24),(26,-.24),(26,.48),(26,-.48)):
+        for radius,offset in ((30,.24),(30,-.24),(30,0),(29,.48),(29,-.48),(26,0),(26,.24),(26,-.24),(26,.48),(26,-.48),(23,0),(23,.25),(23,-.25)):
             supervise()
             raw=Vec3(enemy.position.x+radius*cos(angle+offset),enemy.position.y+radius*sin(angle+offset),origin.z)
             try:
@@ -266,6 +270,40 @@ def guard_firing_route(state,world,driver,nav,refused,supervise,log):
                 refused.append(spot)
                 log(f'Moving {origin.distance_to(spot):.1f}y for a shot at {enemy.name} (level {enemy.level}), then rescanning')
                 return path
+    return guard_lookout(world,ordered,stationary,enemies,player,nav,refused,supervise,log)
+
+
+def guard_lookout(world,guards,stationary,enemies,player,nav,refused,supervise,log):
+    """Take a short checked look toward a distant fixed guard, outside aggro."""
+    from wotlkbuddy.combat import mob_roles
+    from wotlkbuddy.questing.camp_clearing import safe_route
+    start=world.position
+    for guard in guards:
+        distance=guard.position.distance_to(start)
+        if guard.guid not in stationary or distance<28:
+            continue
+        supervise()
+        ratio=5./distance
+        raw=Vec3(start.x+ratio*(guard.position.x-start.x),start.y+ratio*(guard.position.y-start.y),start.z)
+        try:
+            spot=nav.nearest_point(world.map_id,raw)
+            if (not spot or spot.distance_to(raw)>1.5 or any(spot.distance_to(p)<3 for p in refused)
+                    or spot.distance_to(guard.position)>distance-3):
+                continue
+            path=safe_route(nav,world.map_id,start,spot,enemies,player.level)
+            if (not path or len(path)<2 or path[-1].distance_to(spot)>1 or
+                    sum(a.distance_to(b) for a,b in zip(path,path[1:]))>7):
+                continue
+            # Even the full walk length must leave room for a fresh scan.
+            if any(start.distance_to(m.position)<(mob_roles.detection_yards(m.entry) or 20)+10
+                   for m in enemies):
+                continue
+        except (OSError,ValueError,RuntimeError,TimeoutError):
+            continue
+        refused.append(spot)
+        log(f'Stationary guard {guard.name} {guard.guid} out of sight, moving '
+            f'{start.distance_to(spot):.1f}y to check again outside aggro range')
+        return path
     return None
 
 

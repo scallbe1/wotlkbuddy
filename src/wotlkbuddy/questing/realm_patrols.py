@@ -147,6 +147,8 @@ def bind_realm_patrols(driver, spawn_path, log):
     each gold elite now comes from navigation/elite_patrols.tsv with its own
     range for this character.
     """
+    from wotlkbuddy.questing.guard_watch import load_routes
+    driver.guard_routes=load_routes(spawn_path,log)
     try:
         from wotlkbuddy.navigation.patrol_model import load_threats
         count = sum(len(v) for v in load_threats().values())
