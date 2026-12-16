@@ -44,13 +44,14 @@ def test_a_cast_is_not_followed_by_a_wait_for_the_projectile():
     sleeps = []
     driver = NS(chat=Mock(), cast_action_spell=Mock(), cast_fireball=Mock(),
         emergency_stop_requested=lambda:False, wow_is_foreground=lambda:True)
-    frames = iter([armed(n) for n in range(2, 14)])
+    frames = iter([armed(n) for n in range(2, 20)])
     try:
         defend_against_aggro(initial=armed(1), capture=lambda: next(frames),
             driver=driver, sleep=sleeps.append)
         raise AssertionError('expected the no-damage guard to abort the fight')
     except CombatInterrupted as error:
-        assert 'Two Fireballs failed' in str(error)
+        assert 'Two casts without confirmed damage' in str(error)
+        assert 'last Frostbolt' in str(error)
     assert driver.cast_action_spell.call_count == 2
     assert .30 not in sleeps
 
@@ -129,7 +130,7 @@ def test_a_rooted_attacker_we_already_fought_is_not_retargeted():
     with pytest.raises(CombatInterrupted) as caught:
         defend_against_aggro(initial=armed(1), capture=lambda: next(capture),
             driver=driver, sleep=lambda _: None, log=notes.append)
-    assert 'Two Fireballs failed' in str(caught.value)
+    assert 'Two casts without confirmed damage' in str(caught.value)
     assert driver.cast_action_spell.call_count == 2
     assert '/targetenemy' not in [call.args[0] for call in driver.chat.call_args_list]
     assert any('keeping attacker' in note for note in notes)

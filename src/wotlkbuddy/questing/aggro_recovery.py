@@ -69,6 +69,7 @@ def recoverable_aggro_error(exc):
         'Cast did not complete within bounded observation',
         'Exceeded bounded Fireball casts on one target',
         'Two Fireballs failed to damage verified attacker',
+        'Two casts without confirmed damage to verified attacker',
         'Two Fireballs did not damage an actively attacking mob',
         # A strafing/flying target can beat a stationary turn mid-fight;
         # the verified attacker still exists, so settle and reacquire.

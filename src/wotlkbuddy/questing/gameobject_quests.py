@@ -515,8 +515,10 @@ def object_route(nav,world,destination,alternate,interior,check,log):
         return destination,False,alternate
     section=recorded_section(nav,world,destination,check,log)
     if section:
-        return destination,True,section
-    approach=interior and world.position.distance_to(interior[0])>30 and world.z<interior[0].z+2
+        # The staircase initially leads away from the final object. Keep
+        # the forward guard scan active toward the next measured landing.
+        return section[-1],True,section
+    approach=interior and min(world.position.distance_to(p) for p in interior)>30 and world.z<interior[0].z+2
     target=interior[0] if approach else destination
     return target,False,nav.find_path(world.map_id,world.position,target)
 
@@ -558,7 +560,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             object_planning_guard(driver,sample,guard),log)
         alternate=None
         endpoint,route,waypoints=object_waypoints(raw,world,target,retreating or firing or bool(section),log,driver)
-        report=travel_object_segment(waypoints,destination=destination,world=world,
+        report=travel_object_segment(waypoints,destination=target,world=world,
             driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
             remaining=remaining,sleep=sleep,now=now,log=log,held=held)
         reason=report.stopped_reason

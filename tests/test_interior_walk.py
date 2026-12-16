@@ -23,8 +23,9 @@ class InteriorWalk(TestCase):
     def test_walk_all_floors_even_when_goal_gets_farther(self):
         trace=interior_trace(0,self.goal)
         for _ in range(10):
-            _,section,path=object_route(self.nav,self.world,self.goal,None,trace,Mock(),Mock())
+            target,section,path=object_route(self.nav,self.world,self.goal,None,trace,Mock(),Mock())
             self.assertTrue(section)
+            self.assertEqual(target,path[-1])
             self.assertTrue(demonstrated_passage(self.zone,path))
             self.world.position=path[-1]
             self.world.z=path[-1].z
@@ -77,3 +78,21 @@ class InteriorWalk(TestCase):
             return s
         result=settle_late_hit(state,pending,1,hit)
         self.assertEqual(settle_previous_cast(result,pending,1,log=Mock()),0)
+
+    def test_late_hit_window_only_before_second_miss(self):
+        state=NS(player=NS(in_combat=True,target_guid='a'),combat_target=NS(entry_id=1939,health=284,dead=False))
+        pending=('a',1939,284,'Frostbolt')
+        fresh=Mock(return_value=state)
+        settle_late_hit(state,pending,0,fresh)
+        fresh.assert_not_called()
+        settle_late_hit(state,pending,1,fresh)
+        self.assertEqual(fresh.call_count,5)
+
+    @patch('wotlkbuddy.navigation.realm_vmap.default_vmap_atlas')
+    def test_recorded_stair_requires_cover_when_atlas_present(self,atlas):
+        from wotlkbuddy.questing.elite_threats import separated_floor
+        stairs=KEEP[36:44]
+        self.assertTrue(demonstrated_passage(self.zone,stairs))
+        for sight,allowed in ((False,True),(None,False),(True,False)):
+            atlas.return_value.clear.return_value=sight
+            self.assertEqual(separated_floor(self.zone,stairs,21),allowed)
