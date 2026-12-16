@@ -62,6 +62,10 @@ class GuardWatch:
         self.clear={}
         self.waiting=False
         self.movers=set()
+        self.patrol_samples=0
+        self.previous={}
+        self.driver.patrol_pair=frozenset()
+        self.driver.patrol_choice=None
         self.ready=set()
         self.history=getattr(driver,'guard_motion',{})
         if not isinstance(self.history,dict):
@@ -96,6 +100,41 @@ class GuardWatch:
         self.labels[m.guid]=label
         return label
 
+    def patrol_only(self,nearby,available):
+        """Prefer the nearest exposed roamer. Selection still requires live authorization."""
+        self.patrol_samples+=1
+        origin=self.where.position
+        shots=[m for m in nearby if m.guid in available and m.guid in self.movers]
+        if not shots:
+            self.previous={}
+            if self.patrol_samples>=8:
+                self.log('Patrol out of sight after eight checks, seeking a firing angle')
+                return False
+            return True
+        previous=self.previous
+        self.previous={}
+        for mob in sorted(shots,key=lambda m:m.position.distance_to(origin)):
+            margins=guard_margins(origin,mob,nearby)
+            self.previous[mob.guid]=margins
+            prior=previous.get(mob.guid)
+            if prior is None or prior.keys()!=margins.keys():
+                continue
+            if all(min(*prior[g],*gap)>0 and all(b>=6 or b>=a-.2
+                   for a,b in zip(prior[g],gap)) for g,gap in margins.items()):
+                self.ready={mob.guid}
+                self.driver.patrol_choice=(mob.guid,mob.entry)
+                self.log(f'Isolated patrol {mob.name} {mob.guid} at '
+                         f'{mob.position.distance_to(origin):.1f}y, checking pull')
+                return False
+        if self.patrol_samples>=8 and len(nearby)==2 and all(m.guid in self.movers for m in nearby):
+            self.driver.patrol_pair=frozenset((m.guid,m.entry) for m in nearby)
+            target=min(shots,key=lambda m:m.position.distance_to(origin))
+            self.ready={target.guid}
+            self.driver.patrol_choice=(target.guid,target.entry)
+            self.log('Two patrols still together, checking both against the mage combat budget')
+            return False
+        return True
+
     def hold(self,enemies,candidates,behind):
         origin=self.where.position
         ids={g for _,g,_ in candidates}|{g for _,g in behind}
@@ -109,7 +148,9 @@ class GuardWatch:
         guards=[m for m in nearby if m.guid in ids and labels[m.guid].startswith('stationary')]
         available={g for _,g,_ in candidates}
         if not guards:
-            return bool(ids & self.movers) and (bool(behind) or len(nearby)>1)
+            return bool(ids & self.movers) and self.patrol_only(nearby,available)
+        self.previous={}
+        self.patrol_samples=0
         # An independent guard can be taken while a different pair is still covered.
         ready=set()
         for guard in guards:
@@ -132,6 +173,9 @@ class GuardWatch:
         if not self.hold(enemies,candidates,behind):
             return False
         if sample%12==4 and self.movers:
-            self.log('Waiting here for patrol separation before pulling a stationary guard')
+            if self.driver.stationary_guards:
+                self.log('Waiting here for patrol separation before pulling a stationary guard')
+            else:
+                self.log('Watching patrols for a single pull')
             self.waiting=True
         return True

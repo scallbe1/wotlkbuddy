@@ -662,13 +662,19 @@ def guard_pull(state,chosen,enemies,unknown,driver,where,log,*,departed=()):
     from wotlkbuddy.combat.mage_tactics import holds_nova_for_casts
     from wotlkbuddy.questing.elite_avoidance import patrol_path_clear,route_patrols
     p,r=state.player,state.resources
+    patrol=(getattr(driver,'forward_object_route',False) is True and
+            getattr(driver,'patrol_choice',None)==(chosen.guid,chosen.entry))
     if (getattr(driver,'assessing_travel_corridor',False) is not True or unknown
             or p.dead or p.in_combat or r is None or p.health<.90*p.max_health
             or r.mana<.80*r.max_mana or chosen.classification!='normal'
-            or not chosen.level or chosen.level<p.level-4 or not exact_hostile(state,chosen)):
+            or not chosen.level or chosen.level<p.level-(5 if patrol else 4) or not exact_hostile(state,chosen)):
         return None
     group=guard_group(p,chosen,enemies,where.position,departed=departed)
-    if not group or len(group)==2 and (
+    if patrol and len(group)==2:
+        group=nova_guard_group(state,chosen,enemies,where.position,departed=departed)
+        if not group:
+            return None
+    elif not group or len(group)==2 and (
             not manageable_pair(p,r,group) or any(m.level>p.level-3 or holds_nova_for_casts(m.entry)
             for m in group) or one_at_a_time(state,group,log)):
         group=nova_guard_group(state,chosen,enemies,where.position,departed=departed)
@@ -714,7 +720,8 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
              getattr(driver,'clearing_before_patrol',False) is True or chosen.entry in quest_entries)):
         from wotlkbuddy.questing.pull_windows import time_guard_pull
         state,current=time_guard_pull(state,chosen,enemies,position,awareness=awareness,
-            player_position=player_position,sleep=sleep,log=log,departed=departed)
+            player_position=player_position,sleep=sleep,log=log,departed=departed,
+            patrol_pair=getattr(driver,'patrol_pair',None) if getattr(driver,'forward_object_route',False) is True else None)
         if state.player.in_combat:
             return state,None
         if current is None:
