@@ -194,3 +194,18 @@ def test_the_search_stops_after_one_full_sweep():
         defend=Mock(side_effect=[LiveControlError(UNRESOLVED)] * 8 + [snapshot(combat=False)]),
         sleep=sleep, now=lambda: 0., log=lambda _: None, look=look)
     assert look.call_count == 4
+
+
+def test_recovery_gives_up_instead_of_bleeding_out_with_nothing_to_hit():
+    """Arden-style death: aggro from off screen, /targetenemy never verified, and
+    the loop spends itself while he is bitten down (live Arlan 20261216-181214,
+    six of eleven deaths, one attempt logged at 1/117 with 331/331 mana)."""
+    initial = snapshot(health=300)
+    defend = Mock(side_effect=LiveControlError(UNRESOLVED))
+    notes = []
+    out = settle_aggro(initial=initial, capture=bleeding(start=300, step=60),
+                       driver=driver(), defend=defend, log=notes.append,
+                       now=lambda: 0., sleep=lambda _: None, seconds=90)
+    assert not out.player.dead
+    assert defend.call_count == 2
+    assert any('leaving it to the survival ladder' in note for note in notes)
