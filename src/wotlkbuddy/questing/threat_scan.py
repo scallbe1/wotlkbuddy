@@ -724,9 +724,6 @@ def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
             try:
                 if not direct_path_clear(origin,enemy.position):
                     blocked_nearby.append((distance,enemy.guid))
-                    log(f'Stopping: {getattr(enemy,"name",None) or enemy.entry} (level '
-                        f'{getattr(enemy,"level","?")}) is {distance:.0f} yards ahead out of sight, '
-                        'so he cannot shoot it first; looking for a spot with a clear shot')
                     continue
             except (OSError,RuntimeError,ValueError,TimeoutError) as exc:
                 blocked_nearby.append((distance,enemy.guid))
@@ -787,7 +784,11 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
     previous={}
     rested=False
     watching=False
-    for sample in range(6):
+    from wotlkbuddy.questing.guard_watch import GuardWatch
+    objective=(getattr(driver,'forward_object_route',False) is True and
+               getattr(driver,'hunt_travel_kind',None)!='retreat' and callable(getattr(driver,'combat_position',None)))
+    watch=GuardWatch(driver,position,log) if objective else None
+    for sample in range(60 if watch else 6):
         state,enemies,unknown=(awareness.survey(state,position,relevant) if sample==0
                                else awareness.survey(state,position,relevant,probe=False))
         enemies=ignore_gray(state.player,enemies,log,quest_entries=getattr(driver,'active_quest_entries',()),
@@ -805,6 +806,22 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
         candidates,behind,points=spatial_corridor_candidates(pullable,origin,path_ahead,
             blocked=blocked,detection_yards=detection_yards,corridor_yards=corridor_yards,
             direct_path_clear=direct_path_clear,log=log)
+        if watch and not unknown and (candidates or behind):
+            if watch.observe(enemies,candidates,behind,sample):
+                if sample==59:
+                    log('Patrol still present, refreshing from this position')
+                    raise LiveControlError('Unsafe encounter: independent pull window changed; reobserve')
+                state=fresh(state,.22)
+                if state.player.in_combat:
+                    return state,enemies,unknown,[],[],[],True
+                where=driver.combat_position(state)
+                if where.map_id!=position.map_id or where.position.distance_to(origin)>.75:
+                    raise LiveControlError('Unsafe encounter: independent pull window changed; reobserve')
+                continue
+            if watch.ready:
+                candidates=[row for row in candidates if row[1] in watch.ready]
+            elif behind and driver.stationary_guards and all(d>12 and g in watch.movers for d,g,_ in candidates):
+                candidates=[]
         pack=corridor_pack(enemies,points,origin)
         manageable=(not unknown and not any(is_caster(e) for e in pack)
                      and weak_approach_strength(state.player,pack))
@@ -841,9 +858,8 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
             continue
         # Only watch when the actual route is blocked by geometry and the
         # player is pursuing an objective. No indefinite wait for static mobs.
-        objective=getattr(driver,'forward_object_route',False) is True
-        if (candidates or not behind or not (objective or manageable or bend) or
-                not (objective or getattr(driver,'active_quest_entries',())) or sample>=5):
+        if (watch or candidates or not behind or not (manageable or bend) or
+                not getattr(driver,'active_quest_entries',()) or sample>=5):
             break
         measured=getattr(driver,'combat_position',None)
         if not callable(measured):
@@ -856,7 +872,7 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
             log('Live guard patrol moving at bend; watching for a ranged pull before advancing')
             watching=True
         previous=current
-        state=fresh(state,.22 if objective else .65)
+        state=fresh(state,.65)
         where=measured(state)
         if where.map_id!=position.map_id or where.position.distance_to(origin)>.75:
             raise LiveControlError('Unsafe encounter: independent pull window changed; reobserve')
