@@ -25,13 +25,25 @@ def second_attacker(state,driver):
         return None
     where=driver.combat_position(state)
     _,enemies,unknown=driver.awareness.survey(state,where,probe=False)
-    if unknown or len(enemies)!=2:
+    # The successful tower pull had 37 creatures in view but only two
+    # clustered at the aim point. Check both the player and the blast area.
+    primary=next((m for m in enemies if m.guid==state.player.target_guid),None)
+    if primary is None:
         return None
-    primary,other=sorted(enemies,key=lambda e:e.guid!=state.player.target_guid)
+    partners=[m for m in enemies if m.guid!=primary.guid and
+              m.position.distance_to(primary.position)<=5]
+    if len(partners)!=1:
+        return None
+    other=partners[0]
+    bystanders=[m for m in enemies if m.guid not in (primary.guid,other.guid)]
+    if any(m.position.distance_to(where.position)<=10 or
+           min(m.position.distance_to(p.position) for p in (primary,other))<=12
+           for m in (*bystanders,*unknown)):
+        return None
     if (primary.guid!=state.player.target_guid or primary.entry!=state.combat_target.entry_id
             or primary.guid==other.guid or primary.position.distance_to(other.position)>5
             or any(unwinnable_enemy(state.player,m) or abs(m.position.z-where.position.z)>2
-                   or not 9<=m.position.distance_to(where.position)<=18 for m in enemies)):
+                   or not 9<=m.position.distance_to(where.position)<=18 for m in (primary,other))):
         return None
     return other.guid
 

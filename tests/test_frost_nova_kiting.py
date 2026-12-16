@@ -576,3 +576,17 @@ def test_pair_haste_requires_live_digit_and_ready_cooldown():
     s.player_auras=('Icy Veins',)
     activate()
     assert attempts==[12472]
+
+
+def test_add_above_stairs_beyond_nova_changes_retreat_and_blocks_bandage():
+    for a in (Arena(),recovery_arena()):
+        landing=NS(guid='stairs',entry=1942,position=Vec3(8,3,2.7))
+        def survey(state,where,probe=False):
+            _,enemies,_=a.survey(state,where,probe)
+            return state,(*enemies,landing),()
+        a.driver.awareness.survey=survey
+        a.run()
+        assert a.commands[0]=='nova'
+        assert not any(command.startswith('/use') for command in a.commands)
+        if not hasattr(a,'used'):
+            assert a.x==-6

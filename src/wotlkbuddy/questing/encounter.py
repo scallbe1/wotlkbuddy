@@ -678,6 +678,18 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
             not t.attackable or t.reaction is None or
             not (1<=t.reaction<=3 or neutral_quest_target(state,quest_entries))):
         return state,PullPlan(False,(),'could not verify exact hostile after spatial survey')
+    if (not unknown and any(m.guid==chosen_guid for m in enemies) and
+            (getattr(driver,'forward_object_route',False) is True or
+             getattr(driver,'clearing_before_patrol',False) is True or chosen.entry in quest_entries)):
+        from wotlkbuddy.questing.pull_windows import time_guard_pull
+        state,current=time_guard_pull(state,chosen,enemies,position,awareness=awareness,
+            player_position=player_position,sleep=sleep,log=log)
+        if state.player.in_combat:
+            return state,None
+        if current is None:
+            return state,PullPlan(False,tuple(enemies),'guard or patrol changed, reobserve')
+        enemies=current
+        t=state.combat_target
     try:
         chosen=Enemy(chosen.guid,chosen.entry,chosen.name,target_position(state),
                      t.level,t.classification,t.health)
