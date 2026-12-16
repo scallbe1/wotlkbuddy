@@ -9,6 +9,9 @@ FOCUS_GRACE_SECONDS=1.5
 # Four 100-degree turns sweep past a full circle: enough to bring an attacker
 # into frame from any bearing without spinning in place forever.
 LOOK_SWEEPS=4
+# Half the health he carried into the loop is the point where standing and
+# re-targeting stops being a plan: the escape ladder needs health to run on.
+HEALTH_TREND_ABANDON=.5
 
 
 class NpcInteractionInterrupted(LiveControlError):
@@ -139,6 +142,16 @@ def settle_aggro(*, initial, capture, driver, defend,
                     log(f'Look-around skipped: {turn_exc}')
                 else:
                     sweeps+=1
+            if (sweeps>=LOOK_SWEEPS or not callable(look)) and \
+                    state.player.health<=HEALTH_TREND_ABANDON*entered:
+                # Nothing to hit and half his health gone since this loop began.
+                # Live Arlan 20261216-181214 lost six of eleven deaths inside this
+                # loop -- attempts logged at 44/117, 23/117 and 1/117 with full
+                # mana -- while the survival ladder waited outside for a turn.
+                log(f'Aggro recovery abandoned at {state.player.health}/'
+                    f'{state.player.max_health} (from {entered}) with the attacker '
+                    'unresolved; leaving it to the survival ladder')
+                return state
         guard(state)
         if state.player.dead or not state.player.in_combat:
             return state
