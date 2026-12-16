@@ -545,6 +545,7 @@ class ClientTelemetry:
     flamestrike_hit: int | None = None  # None: unsupported, zero: no recent hit
     blizzard_observation: str | None = None  # rooted mouseover GUID, unaligned (-), or channel
     target_ward: tuple[str, str] | None = None  # current target's ward GUID and name
+    demo_rows: tuple[str, ...] = ()
 
 
 def _parse_hearth_row(parts, hearth):
@@ -878,13 +879,13 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     fireball_record_seen = False
     fireball_key = None
     fireball_cast_remaining_ms = None
-    mouse_world_name = None
-    mouse_world_guid = None
-    mouse_world_dead = None
-    spell_targeting = None
+    mouse_world_name = mouse_world_guid = mouse_world_dead = spell_targeting = None
+    demo_rows = []
     for line in content.splitlines():
         parts = line.split('\t')
-        if parts[0] == 'HV':
+        if parts[0] in ('ME','MD'):
+            demo_rows.append(line)
+        elif parts[0] == 'HV':
             _parse_visible_hotbar(parts, visible_hotbar)
         elif parts[0] == 'PX':
             if len(parts)!=3 or player_xp is not None:
@@ -1497,7 +1498,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     entries = tuple(QuestRecord(q.quest_id, q.level, q.complete, q.title,
                                 tuple(obj[q.quest_id]), q.failed) for q in quests.values())
     return ClientTelemetry(sequence, player, entries, truncated=truncated,
-                           blizzard_observation=blizzard_observation,
+                           blizzard_observation=blizzard_observation, demo_rows=tuple(demo_rows),
                            target_ward=target_ward, flamestrike_hit=flamestrike_hit,
                            resources=resources, dialog=dialog,
                            quest_completions=tuple(sorted(completion_states.items())),

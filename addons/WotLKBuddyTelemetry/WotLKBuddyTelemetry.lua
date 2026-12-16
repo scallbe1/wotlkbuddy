@@ -796,17 +796,80 @@ local function blizzardObservation()
     return '-'
 end
 
+-- Short, player-only event history for manual demonstrations. No chat or key data.
+local demo = {serial=0, rows={}}
+function demo.add(kind, direction, guid, id, name, amount)
+    demo.serial=demo.serial+1
+    if not guid or not guid:match('^0x[Ff]130%x%x%x%x%x%x%x%x%x%x%x%x$') then guid='' end
+    local row=table.concat({'ME',demo.serial,math.floor(GetTime()*1000),kind,direction,
+        guid,tonumber(id) or 0,safe(name,48),math.max(0,math.floor(tonumber(amount) or 0))},'\t')
+    table.insert(demo.rows,{time=GetTime(),line=row})
+    if #demo.rows>24 then table.remove(demo.rows,1) end
+end
+
+function demo.combat(kind,src,dst,id,name,school,amount)
+    local me=UnitGUID('player')
+    if not me or (src~=me and dst~=me) then return end
+    local direction=src==me and (dst==me and 'self' or 'out') or 'in'
+    local other=src==me and dst or src
+    if kind=='SWING_DAMAGE' then
+        demo.add(kind,direction,other,0,'Melee',id)
+    elseif kind=='SPELL_DAMAGE' or kind=='SPELL_PERIODIC_DAMAGE' or kind=='RANGE_DAMAGE'
+            or kind=='SPELL_HEAL' or kind=='SPELL_PERIODIC_HEAL' then
+        demo.add(kind,direction,other,id,name,amount)
+    elseif kind=='SPELL_CAST_START' or kind=='SPELL_CAST_SUCCESS' or kind=='SPELL_MISSED'
+            or kind=='SPELL_AURA_APPLIED' or kind=='SPELL_AURA_REMOVED' then
+        demo.add(kind,direction,other,id,name,0)
+    elseif kind=='PARTY_KILL' then
+        demo.add(kind,direction,other,0,'',0)
+    end
+end
+
+function demo.append(appendLine,remaining)
+    local header=table.concat({'MD',demo.serial,math.floor(GetTime()*1000)},'\t')
+    if #header+1>remaining then return end
+    appendLine(header)
+    remaining=remaining-#header-1
+    for i=#demo.rows,1,-1 do
+        if GetTime()-demo.rows[i].time>3 then break end
+        local row=demo.rows[i].line
+        if #row+1>remaining then break end
+        appendLine(row)
+        remaining=remaining-#row-1
+    end
+end
+
 local killSequence = 0
 local lootSequence = 0
 local killFrame = CreateFrame('Frame')
 killFrame:RegisterEvent('COMBAT_LOG_EVENT_UNFILTERED')
 killFrame:RegisterEvent('LOOT_OPENED')
+killFrame:RegisterEvent('PLAYER_TARGET_CHANGED')
+killFrame:RegisterEvent('UNIT_SPELLCAST_CHANNEL_START')
+killFrame:RegisterEvent('UNIT_SPELLCAST_CHANNEL_STOP')
+for _,event in ipairs({'QUEST_DETAIL','QUEST_PROGRESS','QUEST_COMPLETE','QUEST_FINISHED','GOSSIP_SHOW'}) do
+    killFrame:RegisterEvent(event)
+end
 killFrame:RegisterEvent('PLAYER_EQUIPMENT_CHANGED')
 killFrame:SetScript('OnEvent', function(_, event, ...)
+    if event=='UNIT_SPELLCAST_CHANNEL_START' or event=='UNIT_SPELLCAST_CHANNEL_STOP' then
+        local unit,name=...
+        if unit=='player' then demo.add(event,'self',nil,0,name,0) end
+        return
+    end
+    if event:match('^QUEST_') or event=='GOSSIP_SHOW' then
+        demo.add(event,'out',UnitGUID('npc'),0,'',0)
+        return
+    end
+    if event == 'PLAYER_TARGET_CHANGED' then
+        demo.add('TARGET','out',UnitGUID('target'),0,'',0)
+        return
+    end
     if event == 'PLAYER_EQUIPMENT_CHANGED' then blastProfile=nil; blastSamples={}; return end
     if event == 'LOOT_OPENED' then lootSequence = lootSequence + 1; return end
     -- Original 3.3.5a combat log arguments (no modern hideCaster/raidFlags).
     local timestamp, subevent, sourceGUID, sourceName, sourceFlags, destGUID, destName = ...
+    demo.combat(subevent,sourceGUID,destGUID,select(9,...))
     recordFlamestrike(subevent, sourceGUID, destGUID, select(9, ...))
     recordWard(subevent, sourceGUID, sourceName, destGUID, destName, select(9, ...))
     if subevent == 'SPELL_DAMAGE' and sourceGUID == UnitGUID('player') then
@@ -2181,6 +2244,7 @@ local function tickData()
             end
         end
     end
+    demo.append(appendLine,CAPACITY-20-payloadBytes)
     if isTruncated then table.insert(lines, 'E\tTRUNCATED') end
     return table.concat(lines, '\n') .. '\n'
 end
