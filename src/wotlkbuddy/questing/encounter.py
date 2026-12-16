@@ -631,7 +631,7 @@ def guard_group(player,chosen,enemies,origin,*,health_ratio=1.,departed=()):
     return tuple(group)
 
 
-def nova_guard_group(state,chosen,enemies,origin):
+def nova_guard_group(state,chosen,enemies,origin,*,departed=()):
     """Small HP margin only for a rested mage with a verified melee guard or pair."""
     from wotlkbuddy.combat.mob_roles import holds_nova_for_casts,known_capabilities
     from wotlkbuddy.questing.threat_scan import heal_reserve
@@ -641,12 +641,15 @@ def nova_guard_group(state,chosen,enemies,origin):
             not any(a.name=='Frost Nova' and a.usable and a.cooldown_ms==0
                     for a in getattr(state,'action_spells',()))):
         return ()
-    group=guard_group(p,chosen,enemies,origin,health_ratio=1.05)
+    from wotlkbuddy.questing.pull_windows import distant_floor
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    group=guard_group(p,chosen,enemies,origin,health_ratio=1.05,departed=departed)
     if not group or any(m.level>p.level-3 or m.classification!='normal'
             or not known_capabilities(m.entry) or holds_nova_for_casts(m.entry)
             or abs(m.position.z-origin.z)>3 for m in group):
         return ()
     if any(m.guid not in {g.guid for g in group} and
+           (unwinnable_enemy(p,m) or not all(distant_floor(m,origin,g) for g in group)) and
            (m.position.distance_to(origin)<22 or
             min(m.position.distance_to(g.position) for g in group)<16) for m in enemies):
         return ()
@@ -668,7 +671,7 @@ def guard_pull(state,chosen,enemies,unknown,driver,where,log,*,departed=()):
     if not group or len(group)==2 and (
             not manageable_pair(p,r,group) or any(m.level>p.level-3 or holds_nova_for_casts(m.entry)
             for m in group) or one_at_a_time(state,group,log)):
-        group=nova_guard_group(state,chosen,enemies,where.position)
+        group=nova_guard_group(state,chosen,enemies,where.position,departed=departed)
         if not group:
             return None
     if getattr(where,'map_id',None) is not None:

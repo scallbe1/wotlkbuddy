@@ -72,3 +72,20 @@ class Spacing(TestCase):
             reject_blocked_caster_route(NS(forward_object_route=True),[guard('a',17)],[(17,'a')],
                 self.origin,[Vec3(8,0,0)],player=NS(level=21))
         remember.assert_called_once()
+
+    def test_final_mage_budget_checks_both_guards_floors(self):
+        from wotlkbuddy.questing.encounter import guard_pull
+        a,b=guard('a',28),guard('b',29,8)
+        for m in (a,b):
+            m.health,m.entry,m.level=417,1942,18
+        s=NS(player=NS(level=21,health=407,max_health=407,in_combat=False,dead=False,target_guid='a'),
+             resources=NS(mana=1125,max_mana=1125,class_token='MAGE'),
+             combat_target=NS(entry_id=1942,attackable=True,dead=False,health=417,reaction=2),
+             mage_supplies=NS(bandage_totals=(1,)),
+             action_spells=[NS(name='Frost Nova',usable=True,cooldown_ms=0)])
+        def plan(add):
+            return guard_pull(s,a,[a,b,add],(),NS(assessing_travel_corridor=True),
+                              NS(position=Vec3(0,0,0)),lambda _:None)
+        self.assertEqual(plan(guard('floor',18,0,9)).enemies,(a,b))
+        self.assertIsNone(plan(guard('stairs',18,0,3)))
+        self.assertIsNone(plan(guard('close',29,8,8)))
