@@ -73,3 +73,76 @@ class GuardTiming(TestCase):
         self.assertIsNone(look([self.guard,brute('near',20)]))
         nav.segment_clear=lambda *a:False
         self.assertIsNone(look([self.guard]))
+
+    def test_two_roamers_select_isolated_brute_and_send_frostbolt(self):
+        from wotlkbuddy.questing.threat_scan import execute_preemptive_pull
+        from wotlkbuddy.live.codec import ActionSpell
+        frames=[(brute('D120',x),brute('D14A',30,y))
+                for x,y in [(24,13),(23,14),(22,15),(21,16),(20,17)]]
+        result=self.scan(frames,lambda a,b:True)
+        self.assertEqual(result[3],[(21.,'D120',1939)])
+        s=self.state
+        s.player.target_guid='D120'
+        s.resources.class_token='MAGE'
+        s.truncated=False
+        s.player_auras=s.target_auras=()
+        s.quests=()
+        s.combat_target=NS(entry_id=1939,health=356,max_health=356,attackable=True,
+                           dead=False,reaction=2,fireball_in_range=True,attacks_player=False)
+        s.current_cast_name='Frostbolt'
+        s.current_cast_remaining_ms=0
+        s.action_spells=[ActionSpell(5,7322,'Frostbolt',True,True,0)]
+        plan=self.assess(result[1],s)
+        self.assertTrue(plan.allowed)
+        self.assertEqual([m.guid for m in plan.enemies],['D120'])
+        casts=[]
+        self.driver.cast_action_spell=lambda state,spell:casts.append(spell)
+        def fresh(state,delay):
+            state.player.in_combat=True
+            return state
+        execute_preemptive_pull(s,'D120',1939,driver=self.driver,fresh=fresh,defend=lambda s:s,
+                               finish=lambda s:s,blocked=set(),log=self.logs.append)
+        self.assertEqual(casts,[7322])
+
+    def test_moving_pair_gets_assessed_and_must_have_defenses(self):
+        from wotlkbuddy.questing.pull_windows import time_guard_pull
+        frames=[(brute('D120',24-i),brute('D14A',29-i)) for i in range(10)]
+        result=self.scan(frames,lambda a,b:True)
+        self.assertEqual(result[3][0][1],'D120')
+        a,b=result[1]
+        s=self.state
+        s.player.target_guid=a.guid
+        s.resources.class_token='MAGE'
+        s.mage_supplies=NS(bandage_totals=(2,))
+        s.action_spells=[NS(name='Frost Nova',usable=True,cooldown_ms=0)]
+        s.combat_target=NS(entry_id=1939,attackable=True,dead=False,health=356,reaction=2)
+        def verify():
+            samples=iter([(brute('D120',16+i*.5),brute('D14A',21+i*.5)) for i in range(36)])
+            awareness=NS(_fresh=lambda st:st,survey=lambda *args,**kw:(s,next(samples),()))
+            return time_guard_pull(s,a,(a,b),self.world,awareness=awareness,player_position=lambda _:self.world,
+                    sleep=lambda _:None,log=self.logs.append,patrol_pair=self.driver.patrol_pair)[1]
+        self.assertEqual(len(verify()),2)
+        plan=self.assess((a,b),s)
+        self.assertTrue(plan.allowed)
+        self.assertEqual(len(plan.enemies),2)
+        s.action_spells[0].cooldown_ms=20000
+        self.assertIsNone(verify())
+
+    def test_blocked_roamer_requests_an_angle_instead_of_waiting_for_a_guard(self):
+        frames=[(brute('D120',22+i),) for i in range(10)]
+        result=self.scan(frames,lambda a,b:False)
+        self.assertFalse(result[3])
+        self.assertTrue(result[4])
+        self.assertTrue(any('firing angle' in l for l in self.logs))
+
+    def assess(self,enemies,s):
+        from wotlkbuddy.questing.encounter import survey_spatial_pull
+        self.driver.assessing_travel_corridor=True
+        s.combat_target.level=16
+        s.combat_target.classification='normal'
+        awareness=NS(survey=lambda *a,**kw:(s,enemies,()),acquire=lambda *a:s,_fresh=lambda st:st)
+        with patch('wotlkbuddy.questing.elite_avoidance.route_patrols',return_value=()):
+            _,plan=survey_spatial_pull(initial=s,driver=self.driver,awareness=awareness,position=self.world,
+                chosen_guid='D120',player_position=lambda _:self.world,target_position=lambda _:enemies[0].position,
+                quest_entries=(),log=self.logs.append,sleep=lambda _:None)
+        return plan

@@ -172,7 +172,7 @@ def distant_floor(mob,origin,primary):
             min(point.distance_to(origin),point.distance_to(primary.position))>10)
 
 
-def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep,log,departed=None):
+def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep,log,departed=None,patrol_pair=None):
     """Watch local movement before budgeting a pair. Never authorize a cast here."""
     from wotlkbuddy.combat.crowd_control import exact_hostile
     fresh=getattr(awareness,'_fresh',None)
@@ -220,6 +220,12 @@ def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep
                     log(f'Watching moving {getattr(mover,"name",None) or mover.entry} {mover.guid} '
                         f'near {chosen.name}, guard gap {current[g][1]+16:.1f}y')
                 watching.add(g)
+        if tick>=3 and patrol_pair and len(observed)==2 and patrol_pair==frozenset(
+                (m.guid,m.entry) for m in observed):
+            from wotlkbuddy.questing.encounter import nova_guard_group
+            if len(nova_guard_group(state,primary,observed,where.position))==2:
+                log('Both moving guards fit the rested mage budget, verifying the opener')
+                return state,observed
         if not watching and tick>=3:
             return state,observed
         if watching and all(across_opening(old[g],new[g],where.position,primary) or
