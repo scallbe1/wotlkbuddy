@@ -344,6 +344,9 @@ def turnin_profile_quest(
         return report('quest_missing_before_reward',
                       'Quest disappeared before reward submission', target=True, dialog=True)
     choice = 0
+    # What was actually taken belongs in the completion record, not only in the
+    # selection line above it: a run is audited from the completion line.
+    reward_note = 'gold and experience only (no reward panel)'
     if dialog.reward_choices:
         selected = select_mage_reward(reward.reward_choices, dialog.reward_choices)
         vendor_fallback = selected is None
@@ -386,6 +389,12 @@ def turnin_profile_quest(
                           'Reward option list changed or vanished before selection',
                           target=True, dialog=True)
         choice = selected.index
+        price = getattr(selected, 'vendor_price', None)
+        count = getattr(selected, 'quantity', None) or 1
+        worth = (f", vendor value {price * count} copper"
+                 if price is not None else '')
+        reward_note = (f"{selected.name!r} (item {selected.item_id or 'unknown'}, "
+                       f"equip {selected.equip_slot or 'unknown'}{worth})")
         if vendor_fallback:
             notify(f'No preferred Mage reward; choosing highest vendor value: '
                    f'{selected.name!r}, {selected.vendor_price * selected.quantity} copper '
@@ -431,11 +440,12 @@ def turnin_profile_quest(
             confirmed=again
         server_confirmed=history(confirmed) is True
         evidence='server_history' if server_confirmed else 'xp_and_verified_followup'
-        notify(f'Quest {quest_id} completion verified by {evidence}')
+        notify(f'Quest {quest_id} completion verified by {evidence}; reward taken: '
+               f'{reward_note}')
         unlocked = followup_profile(profile,catalog,confirmed,npc_id,npc_name,quest_id)
         followup = accept_followup(unlocked,confirmed,npc_id,npc_name,quest_id,
             capture=capture,driver=driver,sleep=sleep,now=now,log=notify)
-        return report('turned_in', f'Quest {quest_id} confirmed by {evidence}',
+        return report('turned_in', f'Quest {quest_id} confirmed by {evidence}; reward {reward_note}',
                       target=True, dialog=True, submitted=True, history=server_confirmed,
                       followup=followup,evidence=evidence)
     return report('completion_unverified',
