@@ -269,6 +269,15 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
     # combat she comes to him, and reactive control sheeps her then.
     log(f'Opening on {chosen.name or chosen.entry} with reactive control: {names}; '
         f'{len(plan.enemies)-len(pack)} farther guards are not part of this pull')
+    # The failed Polymorph left the escort selected, and the engagement then
+    # saw 'target moved' and started over, seven times in a minute (live
+    # 20261217-234833: 'Target not in line of sight' on the Friar each time).
+    # Select the objective again so the attack -- and its step-to-a-firing-
+    # spot recovery when the wall blocks the shot -- runs on him.
+    if awareness is not None and state.player.target_guid!=chosen.guid:
+        state=select_exact(state,chosen,driver=driver,fresh=awareness._fresh,max_tabs=4)
+        if state.player.in_combat:
+            return state,None
     return state,PullPlan(True,pack,'required healer pair; reactive control')
 
 

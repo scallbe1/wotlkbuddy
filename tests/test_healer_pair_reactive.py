@@ -48,3 +48,24 @@ def test_a_named_objective_opens_at_once_and_the_far_ring_is_not_its_pack(monkey
     _, result = cc.prepare_healer_pull(state(), plan, VACHON, driver=driver, awareness=None,
                                        quest_entries=(1664,), log=notes.append)
     assert result.allowed and {e.guid for e in result.enemies} == {'v', 'f'}
+
+
+def test_after_a_blocked_polymorph_the_objective_is_selected_again(monkeypatch):
+    # Live 20261217-234833: the Friar stayed selected after 'Target not in
+    # line of sight', and the engagement restarted seven times.
+    plan = PullPlan(True, (VACHON, FRIAR), 'x')
+    denied = PullPlan(False, plan.enemies, 'healer pack requires verified control')
+    monkeypatch.setattr(cc, 'controlled_healer_pull', lambda s, *a, **k: (s, denied))
+    picked = []
+
+    def select(s, enemy, **k):
+        picked.append(enemy.guid)
+        s.player.target_guid = enemy.guid
+        return s
+    monkeypatch.setattr(cc, 'select_exact', select)
+    current = state()
+    current.player.target_guid = 'f'
+    _, result = cc.prepare_healer_pull(current, plan, VACHON, driver=NS(named_objective=(1664, None)),
+                                       awareness=NS(_fresh=None), quest_entries=(1664,),
+                                       log=lambda _: None)
+    assert result.allowed and picked == ['v'] and current.player.target_guid == 'v'
