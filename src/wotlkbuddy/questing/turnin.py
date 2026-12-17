@@ -57,9 +57,15 @@ def select_mage_reward(options: tuple[QuestRewardChoice, ...],
         'INVTYPE_ROBE': 40, 'INVTYPE_WRIST': 40, 'INVTYPE_HAND': 40,
         'INVTYPE_WAIST': 40, 'INVTYPE_LEGS': 40, 'INVTYPE_FEET': 40,
         'INVTYPE_CLOAK': 30, 'INVTYPE_NECK': 30, 'INVTYPE_FINGER': 30,
-        'INVTYPE_TRINKET': 30, 'INVTYPE_HOLDABLE': 30,
-        'INVTYPE_RANGEDRIGHT': 30, 'INVTYPE_WEAPON': 30,
-        'INVTYPE_2HWEAPON': 30, 'INVTYPE_WEAPONMAINHAND': 30,
+        'INVTYPE_TRINKET': 30,
+        # A weapon is not an accessory. Live Arlan 20261217-043811 at Anastasia
+        # Hartwell offered the Arcane Staff (two-hand) against the Arcane Orb
+        # (holdable); both scored thirty, equal item levels made the choice
+        # ambiguous, and the price fallback bought the orb because it sells for
+        # more. A caster's staff outranks cloth; an off-hand ornament trails it.
+        'INVTYPE_HOLDABLE': 20,
+        'INVTYPE_RANGEDRIGHT': 35, 'INVTYPE_WEAPON': 40,
+        'INVTYPE_2HWEAPON': 45, 'INVTYPE_WEAPONMAINHAND': 40,
     }
     if any(o.equip_slot not in priorities or o.item_level < 0 for o in usable):
         return None
