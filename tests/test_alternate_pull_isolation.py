@@ -39,3 +39,44 @@ def test_an_isolated_alternate_is_still_used():
     far = (mob('a1', 1867, 60, 0), mob('a2', 1867, 70, 10))
     (state, guid, entry), sent = _acquire((BEAR, *far))
     assert (guid, entry) == ('bear', 1797) and not sent
+
+
+def _acquire_with_memo(enemies):
+    """Same refusal, with the hazard memo the Detour planners read."""
+    state = NS(player=NS(target_guid='bear', in_combat=False), combat_target=NS(entry_id=1797))
+    awareness = NS(acquire=lambda s, guid, entry: state)
+    driver = NS(chat=lambda m: None, dangerous_hunt_positions=[])
+    logs = []
+    with pytest.raises(LiveControlError):
+        acquire_corridor_target(state, 'a1', 1867, awareness=awareness,
+                                candidates=[(25, 'a1', 1867), (30, 'bear', 1797)],
+                                driver=driver, fresh=lambda s: s, max_targets=4,
+                                pack_positions=[], log=logs.append,
+                                remember_failure=False, enemies=enemies)
+    return driver, logs
+
+
+def test_a_refused_group_is_recorded_so_the_next_route_goes_around_it():
+    """Live 20261217-041231: a Scarlet zealot with two friars behind Captain
+    Vachon, un-pullable and not the objective. He was offered the same approach
+    into the same pack until the session stopped."""
+    from wotlkbuddy.questing.threat_scan import refused_group_positions
+    driver, logs = _acquire_with_memo((BEAR, *APPRENTICES))
+    assert len(driver.dangerous_hunt_positions) == 3
+    assert any('planning around 3 of them' in m for m in logs)
+    assert refused_group_positions('missing', (BEAR,)) == ()
+    far = (mob('a1', 1867, 60, 0), mob('a2', 1867, 70, 10))
+    assert refused_group_positions('a1', far) == tuple(m.position for m in far)
+
+
+def test_an_isolated_alternate_records_no_hazard():
+    state = NS(player=NS(target_guid='bear', in_combat=False), combat_target=NS(entry_id=1797))
+    awareness = NS(acquire=lambda s, guid, entry: state)
+    driver = NS(chat=lambda m: None, dangerous_hunt_positions=[])
+    far = (mob('a1', 1867, 60, 0), mob('a2', 1867, 70, 10))
+    acquire_corridor_target(state, 'a1', 1867, awareness=awareness,
+                            candidates=[(25, 'a1', 1867), (30, 'bear', 1797)],
+                            driver=driver, fresh=lambda s: s, max_targets=4,
+                            pack_positions=[], log=lambda m: None,
+                            remember_failure=False, enemies=(BEAR, *far))
+    assert driver.dangerous_hunt_positions == []

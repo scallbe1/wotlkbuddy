@@ -136,6 +136,16 @@ def alternate_company(guid, enemies):
                and e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
 
 
+def refused_group_positions(guid, enemies):
+    """Where a refused pull would have brought the whole group from."""
+    me = next((e for e in enemies if e.guid == guid), None)
+    if me is None:
+        return ()
+    return tuple(e.position for e in enemies
+                 if e.guid == guid or
+                 e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
+
+
 def assess_alternate_guard(state,driver,company,entry,log):
     """Defer a single possible add to the full live pull assessment."""
     if (company!=1 or getattr(driver,'forward_object_route',False) is not True
@@ -192,8 +202,18 @@ def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, cand
                     # Live: Tab fell on a bear standing with two apprentices
                     # behind trees; pulling it "alone" brought all three.
                     driver.chat('/cleartarget')
+                    # Record where that group stands. The Detour planners
+                    # already steer around these positions, and without the
+                    # memo the next plan brings him back to the same faces on
+                    # the same side. Live 20261217-041231 behind Captain
+                    # Vachon: a zealot with two friars that he neither needs
+                    # nor can pull alone, and the route kept offering it.
+                    group = refused_group_positions(chosen_guid, enemies)
+                    if group:
+                        remember_pack(driver, group, monotonic())
                     log(f'Alternate corridor enemy {chosen_entry} {chosen_guid} is not alone '
-                        f'({company} others within {ALTERNATE_COMPANY_YARDS:.0f}y); not pulling it')
+                        f'({company} others within {ALTERNATE_COMPANY_YARDS:.0f}y); not pulling it'
+                        + (f', and planning around {len(group)} of them' if group else ''))
                     raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')
                 log(f'Using alternate verified corridor enemy {chosen_entry} {chosen_guid}')
         else:
