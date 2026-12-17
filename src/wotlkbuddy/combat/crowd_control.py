@@ -217,34 +217,61 @@ def verified_uncontrolled_pair(state,plan,chosen,escort,escort_snapshot):
     return PullPlan(True,verified,'verified normal weaker pair; high resources')
 
 
+LINK_YARDS = 12.  # a guard farther than this from the objective is not his escort
+
+
+def linked_pack(chosen, enemies):
+    """The objective and the enemies standing with it, not the whole camp.
+
+    Live 20261217-232720: every guard on the operator's corridor was dead, and
+    Captain Vachon with the Friar beside him stood 26.7 yards away, but the
+    pack judged included the Scarlets on the far side of the tower ring.
+    """
+    return tuple(e for e in enemies
+                 if e.guid == chosen.guid or e.position.distance_to(chosen.position) <= LINK_YARDS)
+
+
+def named_objective(driver, chosen, quest_entries):
+    named = getattr(driver, 'named_objective', None)
+    return (chosen.entry in quest_entries and isinstance(named, tuple) and len(named) == 2
+            and named[0] == chosen.entry)
+
+
 def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
     """Healer pack: verified control first; a required pair he can bear opens anyway."""
     state,result=controlled_healer_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                         quest_entries=quest_entries,log=log)
     if result is None or result.allowed or state.player.in_combat or state.player.dead:
         return state,result
-    if not required_pair_bearable(state,plan,chosen,driver,quest_entries):
-        return state,result
     from wotlkbuddy.questing.encounter import PullPlan, repeated_pack_refusal
-    if not repeated_pack_refusal(driver,plan.enemies):
+    pack=linked_pack(chosen,plan.enemies)
+    linked=PullPlan(False,pack,plan.reason)
+    names=', '.join(f'{e.name or e.entry} (level {e.level})' for e in pack)
+    if not required_pair_bearable(state,linked,chosen,driver,quest_entries):
+        log(f'Healer pack at {chosen.name or chosen.entry}: {names} (of {len(plan.enemies)} seen) '
+            'is not a fight he can take without control here; not opening')
+        return state,result
+    # A named creature he has walked up to is not left for a second visit:
+    # the first refusal is remembered as a rejected encounter and the next
+    # approach is deferred on sight, so 'twice' never comes.
+    if not named_objective(driver,chosen,quest_entries) and not repeated_pack_refusal(driver,pack):
         return state,result
     # Live 20261217-212543 (second run): Captain Vachon and the Friar beside
     # him in clear sight at 28 yards, full health and mana, and the pull was
     # refused for the rest of the run because the sheep could never be set up
     # first (the Friar's GUID would not select, or the wall hid her). Once in
     # combat she comes to him, and reactive control sheeps her then.
-    names=', '.join(f'{e.name or e.entry} (level {e.level})' for e in plan.enemies)
-    log(f'Healer pair {names}: control could not be set up twice; opening on '
-        f'{chosen.name or chosen.entry} with reactive control')
-    return state,PullPlan(True,plan.enemies,'required healer pair; reactive control')
+    log(f'Opening on {chosen.name or chosen.entry} with reactive control: {names}; '
+        f'{len(plan.enemies)-len(pack)} farther guards are not part of this pull')
+    return state,PullPlan(True,pack,'required healer pair; reactive control')
 
 
 def required_pair_bearable(state,plan,chosen,driver,quest_entries):
-    """Two normal enemies for a required objective, whose health he can outlast."""
+    """One or two normal enemies for a required objective, whose health he can outlast."""
     player,resources=state.player,state.resources
     required=(chosen.entry in quest_entries or
               isinstance(getattr(driver,'entrance_approach_guid',None),str))
-    return bool(required and len(plan.enemies)==2 and resources is not None
+    return bool(required and 1<=len(plan.enemies)<=2 and resources is not None
         and player.health>=.95*player.max_health and resources.mana>=.90*resources.max_mana
         and all(e.classification in ('normal','unknown') and e.level is not None
                 and 0<e.level<=player.level+1 and e.health>0 for e in plan.enemies)

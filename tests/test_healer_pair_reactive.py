@@ -33,3 +33,18 @@ def test_not_for_an_optional_pair_or_low_mana():
     low = state()
     low.resources.mana = 300
     assert not cc.required_pair_bearable(low, plan, VACHON, NS(), (1664,))
+
+
+def test_a_named_objective_opens_at_once_and_the_far_ring_is_not_its_pack(monkeypatch):
+    # Live 20261217-232720: corridor cleared, Vachon and his Friar 26.7 yards
+    # away, Scarlets across the ring counted in, refused, then deferred.
+    far = NS(guid='r', entry=1537, name='Scarlet Zealot', level=9, classification='normal',
+             health=176, position=Vec3(2120.0, -500.0, 81.8))
+    plan = PullPlan(True, (VACHON, FRIAR, far), 'x')
+    denied = PullPlan(False, plan.enemies, 'healer pack requires verified control')
+    monkeypatch.setattr(cc, 'controlled_healer_pull', lambda s, *a, **k: (s, denied))
+    driver = NS(named_objective=(1664, None))
+    notes = []
+    _, result = cc.prepare_healer_pull(state(), plan, VACHON, driver=driver, awareness=None,
+                                       quest_entries=(1664,), log=notes.append)
+    assert result.allowed and {e.guid for e in result.enemies} == {'v', 'f'}
