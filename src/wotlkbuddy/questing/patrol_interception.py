@@ -78,13 +78,42 @@ def select_for_interaction(state,mob,npc_name,npc_id,owner,capture,driver,sleep,
     return selected if selected.player.target_guid.lower()==mob.guid.lower() else None
 
 
-def wait_for_window(*,observe,capture,driver,npc_name,npc_id,owner,sleep,now,deadline,log,open_window):
+WAIT_STATUS_SECONDS = 30.
+WAIT_STALL_SECONDS = 120.
+
+
+def wait_for_window(*,observe,capture,driver,npc_name,npc_id,owner,sleep,now,deadline,log,open_window,
+                    stall_seconds=WAIT_STALL_SECONDS):
     # No travel, no repeated route initialization, no chat if already selected.
+    # The sweep budget is a whole loop -- 930 s for Hamlin Atkins' 66-point
+    # route -- and a stationary wait used to spend all of it in silence while
+    # the merchant was visible and targeted 20 y away (live 20261217-104158:
+    # 1m54 to 17m24 standing on his route, sixty 'Targeting' lines, no sale).
+    # Track the gap instead: say what it is, and stop as soon as it stops
+    # closing so the caller can try another merchant.
+    started=now()
+    closest=inf
+    closest_at=started
+    reported=0.
     for _ in range(6000):
         if now()>=deadline:
             break
         state,where=observe()
         mob=nearby_npc(state,where,driver,npc_id)
+        if mob is not None:
+            distance=mob.position.distance_to(where.position)
+            if distance < closest - 0.5:
+                closest, closest_at = distance, now()
+        if mob is not None and INTERACTION_YARDS < distance <= PRESELECT_YARDS:
+            waited=now()-started
+            if waited-reported >= WAIT_STATUS_SECONDS:
+                reported=waited
+                log(f'Waiting here for {npc_name}: he is {distance:.0f} y away '
+                    f'(closest so far {closest:.0f} y, {waited:.0f} s waited)')
+            if now()-closest_at >= stall_seconds:
+                log(f'{npc_name} stopped closing: closest pass was {closest:.0f} y away '
+                    f'after {now()-started:.0f} s of waiting')
+                return None
         if mob is not None and mob.position.distance_to(where.position)<=PRESELECT_YARDS:
             selected=select_for_interaction(state,mob,npc_name,npc_id,owner,capture,driver,sleep,now,log)
             if selected is not None:
