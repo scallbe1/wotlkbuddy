@@ -115,6 +115,26 @@ def observe_patrol_window(state,chosen,enemies,first,*,awareness,fresh,player_po
     return state,None,False
 
 
+def group_instead_of_waiting(player,resources,position,chosen,enemies,quest_entries=()):
+    """Ask whether the group as it stands is a fight worth taking.
+
+    The isolated window is one tactic, not a precondition. Sean: two enemies at
+    or below the Mage''s level are usually safe, especially with the healer
+    sheeped first -- the opener already prefers that sheep. Waiting for a patrol
+    to separate was the only option offered, so live 20261217-141734 in front of
+    Captain Vachon produced thirteen 'independent pull window changed' stops in
+    seven minutes while the fight it could already win sat there.
+    """
+    from wotlkbuddy.questing.encounter import assess_encounter
+    if resources is None or getattr(player,'dead',False) or getattr(player,'in_combat',False):
+        return None
+    pack=tuple(enemies)
+    if len(pack)<2:
+        return None
+    plan=assess_encounter(player,resources,position,chosen,pack,quest_entries)
+    return plan if plan.allowed else None
+
+
 def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
                           player_position,target_position,quest_entries,sleep,log):
     """Observe a single safe ranged opportunity before widening to an escort."""
@@ -145,7 +165,17 @@ def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
     if current.player.in_combat:
         return current,None
     if not opened:
-        return current,None if observed is not None and not initially_open else denied
+        if observed is not None and not initially_open:
+            return current,None
+        where=player_position(current)
+        # Only a group seen during these observations qualifies; the snapshot
+        # this call started with may already be wrong.
+        group=group_instead_of_waiting(current.player,current.resources,where.position,
+                                       chosen,tuple(observed or ()),quest_entries)
+        if group is not None:
+            log(f'Taking the group as it stands instead of waiting for a window: {group.reason}')
+            return current,group
+        return current,denied
     where=player_position(current)
     from dataclasses import replace
     if (current.player.dead or current.resources is None
