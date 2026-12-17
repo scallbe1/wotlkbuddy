@@ -229,14 +229,31 @@ def capture_monitor(monitor_index: int = 0, *,
                     sleep: Callable[[float], None] = real_sleep) -> ClientTelemetry:
     """Read a fresh checksum-valid frame, tolerating transient render faults.
 
-    Missing markers or mixed-frame checksums permit two fresh grabs only.
-    Never reuse stale telemetry or retry checksum-valid malformed payloads.
+    Missing markers or mixed-frame checksums permit two fresh grabs only, and a
+    checksum-valid but unreadable payload permits PAYLOAD_REDRAW_GRABS. Every
+    attempt takes a new screenshot: stale telemetry is never reused.
     """
     try:
         import mss
     except ImportError as exc:
         raise RuntimeError('Install screenshot capture: pip install -e ".[live]"') from exc
-    return capture_through_outage(lambda: _capture_once(mss, monitor_index, sleep), sleep=sleep)
+
+    def grab():
+        for attempt in range(1, PAYLOAD_REDRAW_GRABS + 1):
+            try:
+                return _capture_once(mss, monitor_index, sleep)
+            except _ValidChecksumPayloadError:
+                if attempt >= PAYLOAD_REDRAW_GRABS:
+                    raise
+                # A valid checksum over an unreadable payload is the grid caught
+                # mid-redraw, not a bad layout. Live Arlan 20261217-024803 ended
+                # 21s after a Hearthstone loading screen because one frame
+                # carried a duplicated death-state row and an eight-field bag
+                # row -- neither row this AddOn can build. A payload that stays
+                # broken across grabs is a real AddOn fault and still raises.
+                sleep(.15)
+
+    return capture_through_outage(grab, sleep=sleep)
 
 
 def screen_digest(monitor_index: int = 0):
@@ -258,6 +275,11 @@ def screen_digest(monitor_index: int = 0):
     except Exception:
         return None
 
+
+# Fresh grabs allowed for a checksum-valid payload that cannot be read. Three is
+# enough to cross one redraw and short enough that a genuine AddOn fault is
+# still reported as an error rather than hidden.
+PAYLOAD_REDRAW_GRABS=3
 
 CAPTURE_OUTAGE_SECONDS = 180.
 
