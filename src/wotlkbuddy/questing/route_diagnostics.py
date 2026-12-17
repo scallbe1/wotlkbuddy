@@ -46,17 +46,18 @@ class DetourDiagnostics:
         self.rejections={}
 
     def reject(self,reason):
+        # Counted, not printed: the summary at the end of the search says the
+        # same thing once. Live 20261217-144900 spent 64 console lines on
+        # per-candidate and per-rejection chatter that all repeated it.
         self.rejections[reason]=self.rejections.get(reason,0)+1
-        self.log(f'Navigation planning: rejected route: {reason}')
 
     def candidate(self,point,radius):
         self.attempts+=1
-        self.log(f'Navigation planning: detour candidate {self.attempts}, radius {radius:.0f}y, XYZ {xyz(point)}')
 
     def summary(self,accepted):
-        details=', '.join(f'{reason}={count}' for reason,count in self.rejections.items()) or 'none'
-        self.log(f'Navigation planning: finished in {monotonic()-self.started:.1f}s; '
-                 f'{self.attempts} alternate candidates, {accepted} accepted; rejections: {details}')
+        details=', '.join(f'{reason} {count}' for reason,count in self.rejections.items()) or 'none'
+        self.log(f'Navigation planning: {self.attempts} route(s) tried around the blockers, '
+                 f'{accepted} usable ({details}) in {monotonic()-self.started:.1f}s')
 
 
 def route_activity(frame):

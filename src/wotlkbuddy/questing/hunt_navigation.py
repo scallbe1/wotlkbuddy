@@ -186,7 +186,7 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
                 # The demonstrated way around the group outranks a direct line
                 # through it, even though the direct line validates.
                 log(f'Direct route crosses a group he refused to pull '
-                    f'({len(getattr(driver, "dangerous_hunt_positions", ()))} positions)); '
+                    f'({len(getattr(driver, "dangerous_hunt_positions", ()))} positions); '
                     'using the recorded passage instead')
                 try:
                     recorded = local_recording()
