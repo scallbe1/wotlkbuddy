@@ -46,7 +46,15 @@ def validate_nav_path(raw: Sequence[Vec3], start: Vec3, destination: Vec3,
         raise LiveControlError('Navmesh returned no usable bounded waypoint path')
     if any(not _finite(p) for p in raw):
         raise LiveControlError('Navmesh returned invalid world coordinates')
-    if raw[0].distance_to(start) > 6:
+    # Horizontal, then height on its own terms. Straight-line distance treated
+    # every slope as a mismatch: standing below a door cut into a hill, the
+    # mesh surface a few yards above the reported position made a perfectly
+    # walkable route 'start away' (live Arlan 20261217-022945 logged 28 of
+    # these outside Maggot Eye's house). The eight yard allowance is the same
+    # vertical tolerance this function already applies to its own segments, so
+    # a genuinely different floor still refuses, and position is re-verified
+    # every pulse while he walks the first leg.
+    if _distance_xy(raw[0], start) > 6 or abs(raw[0].z - start.z) > 8:
         raise LiveControlError('Navmesh route starts away from the verified player position')
     # Horizontal only: Detour ends the path where it put the destination on
     # the mesh. A camp's height comes from the spawn table and can sit ten
