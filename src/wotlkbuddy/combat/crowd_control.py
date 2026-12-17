@@ -218,6 +218,40 @@ def verified_uncontrolled_pair(state,plan,chosen,escort,escort_snapshot):
 
 
 def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
+    """Healer pack: verified control first; a required pair he can bear opens anyway."""
+    state,result=controlled_healer_pull(state,plan,chosen,driver=driver,awareness=awareness,
+                                        quest_entries=quest_entries,log=log)
+    if result is None or result.allowed or state.player.in_combat or state.player.dead:
+        return state,result
+    if not required_pair_bearable(state,plan,chosen,driver,quest_entries):
+        return state,result
+    from wotlkbuddy.questing.encounter import PullPlan, repeated_pack_refusal
+    if not repeated_pack_refusal(driver,plan.enemies):
+        return state,result
+    # Live 20261217-212543 (second run): Captain Vachon and the Friar beside
+    # him in clear sight at 28 yards, full health and mana, and the pull was
+    # refused for the rest of the run because the sheep could never be set up
+    # first (the Friar's GUID would not select, or the wall hid her). Once in
+    # combat she comes to him, and reactive control sheeps her then.
+    names=', '.join(f'{e.name or e.entry} (level {e.level})' for e in plan.enemies)
+    log(f'Healer pair {names}: control could not be set up twice; opening on '
+        f'{chosen.name or chosen.entry} with reactive control')
+    return state,PullPlan(True,plan.enemies,'required healer pair; reactive control')
+
+
+def required_pair_bearable(state,plan,chosen,driver,quest_entries):
+    """Two normal enemies for a required objective, whose health he can outlast."""
+    player,resources=state.player,state.resources
+    required=(chosen.entry in quest_entries or
+              isinstance(getattr(driver,'entrance_approach_guid',None),str))
+    return bool(required and len(plan.enemies)==2 and resources is not None
+        and player.health>=.95*player.max_health and resources.mana>=.90*resources.max_mana
+        and all(e.classification in ('normal','unknown') and e.level is not None
+                and 0<e.level<=player.level+1 and e.health>0 for e in plan.enemies)
+        and sum(e.health for e in plan.enemies)<=2.5*player.max_health)
+
+
+def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
     """Only authorize a healer pack with verified control and bounded active damage."""
     from dataclasses import replace
     from wotlkbuddy.questing.encounter import PullPlan
