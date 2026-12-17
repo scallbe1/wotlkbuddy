@@ -684,4 +684,6 @@ def announce_spawn_arrival(s,world_position,remote_camp,reference_only,staging,g
             'not trusting location as spawn proof')
     else:
         log(f'At candidate spawn for {goal.entry}; will recheck targets')
+        from wotlkbuddy.questing.goal_commitment import note_close_to_objective
+        note_close_to_objective(getattr(s.player, "guid", None))
 

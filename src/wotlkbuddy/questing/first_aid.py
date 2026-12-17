@@ -167,10 +167,41 @@ def cloth_needed(supply):
     for tier in range((best-1)//2, -1, -1):
         rank = tier_rank(best, tier)
         deficit = max(0, BANDAGE_RESERVE - stocked(supply, rank) - planned)
-        crafts = min(cloth[tier] // recipe_cost(rank), deficit)
+        crafts = cloth[tier] // recipe_cost(rank)
+        if not raises_skill(supply, rank):
+            crafts = min(crafts, deficit)
         need[tier] = crafts * recipe_cost(rank)
         planned += crafts
     return tuple(need)
+
+
+# Skill at which each bandage recipe turns grey and stops raising First Aid
+# (3.3.5 difficulty; ranks in BANDAGE_IDS order, Linen to Heavy Frostweave).
+GREY_AT = (60, 100, 150, 185, 210, 240, 270, 300, 320, 350, 365, 375, 410, 460)
+
+
+def raises_skill(supply, rank):
+    """True while crafting `rank` can still raise First Aid toward its cap.
+
+    Live Arlan: crafting stopped at a stack of 20 Linen Bandages, so First Aid
+    sat at 21/75 for hours, Heavy Linen (skill 40) was never reached, and the
+    spare linen was sold.
+    """
+    skill = getattr(supply, 'first_aid_skill', 0) or 0
+    cap = getattr(supply, 'first_aid_cap', 0) or 0
+    return 1 <= rank <= len(GREY_AT) and 0 < skill < cap and skill < GREY_AT[rank-1]
+
+
+# First Aid skill at which the trainer offers something new: a bandage
+# recipe (Heavy Linen at 40, Wool at 80, ...) or the next rank of the skill
+# (Journeyman at 50, Expert at 125, Artisan at 200, Master at 275, ...).
+TRAINER_NEWS_AT = (40, 50, 80, 115, 125, 150, 180, 200, 210, 240, 260, 275,
+                   290, 330, 350, 360, 400)
+
+
+def trainer_has_more(audited_skill, skill):
+    """True once skill has crossed a level where the trainer teaches more."""
+    return bool(skill) and any(audited_skill < at <= skill for at in TRAINER_NEWS_AT)
 
 
 def bandage_recipe(rank):
@@ -226,8 +257,8 @@ def craft_learned_bandages(state, *, driver, log, fresh, max_casts):
             break
         if before < cost or (state.resources.free_bag_slots < 1 and stock % BANDAGE_RESERVE == 0):
             break
-        if stocked(supply, rank) >= BANDAGE_RESERVE:
-            break  # A full stack of 20; spare cloth is sold, not crafted.
+        if stocked(supply, rank) >= BANDAGE_RESERVE and not raises_skill(supply, rank):
+            break  # A full stack of 20 and no skill to gain; spare cloth is sold.
         driver.chat(f'/wbtcraft {rank}')
         state = fresh(state, 4.0)
         after = state.mage_supplies
@@ -248,7 +279,7 @@ def crafting_opportunity(supply):
     if not 1<=rank<=len(BANDAGE_IDS) or len(cloth)!=7 or len(totals)!=14:
         return True  # Preserve the initial recipe-discovery path.
     rank=craftable_rank(supply)
-    return rank is not None and stocked(supply,rank)<BANDAGE_RESERVE
+    return rank is not None and (stocked(supply,rank)<BANDAGE_RESERVE or raises_skill(supply,rank))
 
 
 def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
@@ -397,7 +428,8 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
             # new bandage ranks arrive with skill, which tracks play time.
             if (memory.known and
                     level - memory.level < FIRST_AID_RECHECK_LEVELS and
-                    (not skill or skill-memory.skill < 10)):
+                    (not skill or skill-memory.skill < 10) and
+                    not trainer_has_more(memory.skill, skill)):
                 return
             if clock() - memory.last_visit < FIRST_AID_RETRY_SECONDS:
                 return

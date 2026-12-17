@@ -104,3 +104,16 @@ def test_two_guards_at_his_level_are_not_memoed_as_a_route_obstacle():
         NS(player=NS(in_combat=False, dead=False, level=11, health=120, max_health=192),
            resources=NS(mana=520, max_mana=520)), pair)
     assert not group_is_fightable(healthy, (_guard(1537, 0.0),))
+
+
+def test_a_scanned_pair_without_max_health_is_judged_on_its_health():
+    # Live 20261217-225038: encounter.Enemy carries 'health' only, and the
+    # refused-group check crashed the run with AttributeError 'max_health'.
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.encounter import Enemy
+    from wotlkbuddy.questing.threat_scan import group_is_fightable
+    healthy = NS(player=NS(in_combat=False, dead=False, level=12, health=207, max_health=207),
+                 resources=NS(mana=555, max_mana=555))
+    pair = (Enemy('a', 1537, 'Scarlet Zealot', Vec3(0, 0, 0), 9, 'normal', 176),
+            Enemy('b', 1538, 'Scarlet Friar', Vec3(5, 0, 0), 9, 'normal', 166))
+    assert group_is_fightable(healthy, pair)
