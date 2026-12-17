@@ -239,6 +239,12 @@ def named_objective(driver, chosen, quest_entries):
 
 def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
     """Healer pack: verified control first; a required pair he can bear opens anyway."""
+    if named_objective(driver,chosen,quest_entries):
+        # Judge and sheep the named creature's own escort, not the whole camp:
+        # unseen guards across the ring (no level read yet) refused the pull
+        # before any Polymorph was tried (live 20261217-232720).
+        from wotlkbuddy.questing.encounter import PullPlan
+        plan=PullPlan(plan.allowed,linked_pack(chosen,plan.enemies),plan.reason)
     state,result=controlled_healer_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                         quest_entries=quest_entries,log=log)
     if result is None or result.allowed or state.player.in_combat or state.player.dead:
@@ -278,6 +284,23 @@ def required_pair_bearable(state,plan,chosen,driver,quest_entries):
         and sum(e.health for e in plan.enemies)<=2.5*player.max_health)
 
 
+def control_gate_reason(state,plan,ordered,required,awareness):
+    """Why the sheep-first pull was not even tried, in words for the log."""
+    player,resources=state.player,state.resources
+    if not ordered:
+        return 'no healer or escort to control in this pack'
+    if not required:
+        return 'not a required objective or corridor guard'
+    if awareness is None or resources is None or player.dead or player.in_combat:
+        return 'no live observation'
+    if player.health<.95*player.max_health or resources.mana<.90*resources.max_mana:
+        return f'health {player.health}/{player.max_health}, mana {resources.mana}/{resources.max_mana} below 95%/90%'
+    odd=[f'{e.name or e.entry} (level {e.level}, {e.classification})' for e in plan.enemies
+         if e.classification not in ('normal','unknown') or e.level is None
+         or not 0<e.level<=player.level+1 or e.health<=0]
+    return f'{len(plan.enemies)} in the pack, not all ordinary and at most a level above him: {", ".join(odd)}'
+
+
 def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
     """Only authorize a healer pack with verified control and bounded active damage."""
     from dataclasses import replace
@@ -296,6 +319,7 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
             or resources.mana<.90*resources.max_mana
             or any(e.classification not in ('normal','unknown') or e.level is None
                    or not 0<e.level<=player.level+1 or e.health<=0 for e in plan.enemies)):
+        log('Healer pull not set up: '+control_gate_reason(state,plan,ordered,required,awareness))
         return state,denied
     rules=control_rules(state,driver)
     if not rules:
