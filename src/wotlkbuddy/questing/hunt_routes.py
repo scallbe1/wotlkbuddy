@@ -174,7 +174,9 @@ def detour_around_encounters(nav,map_id,origin,destination,hazards,*,
     from wotlkbuddy.questing.elite_avoidance import patrol_path_clear
     from wotlkbuddy.questing.elite_threats import radius_of
     diagnostics=DetourDiagnostics(log)
-    log(f'Navigation planning: detour from {xyz(origin)} to {xyz(destination)}; {len(hazards)} remembered threat positions, {len(rejected)} rejected corridors; movement paused')
+    # No entry line: the outcome lines below say what happened, and a
+    # coordinate dump per query was the wall of white the operator reads
+    # as 'the bot doesn't know where to walk safely'.
     def route(a,b):
         guard()
         try:
