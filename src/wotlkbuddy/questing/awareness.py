@@ -196,9 +196,16 @@ class ObjectAwareness:
                 enemies.append(replace(enemy,guid=mob.guid,position=mob.position,
                                        health=mob.health if mob.health is not None else enemy.health,
                                        level=mob.level if mob.level is not None else enemy.level))
-        if rows and (enemies or unknown
+        # A repeat of the same census is console noise, not information: live
+        # Arlan 20261217-020620 spent 136 of 1,108 lines (12%) restating five
+        # objects and one hostile. Say it when it changes; otherwise keep the
+        # heartbeat.
+        summary=(len(rows), len(enemies), inferred, passive, len(unknown),
+                 tuple(sorted(str(enemy.guid) for enemy in enemies)))
+        if rows and (summary != getattr(self, '_last_aware_summary', None)
                      or monotonic() - getattr(self, '_last_aware_note', 0.)
                      >= 15.):
+            self._last_aware_summary = summary
             self._last_aware_note = monotonic()
             self.log(f'Object awareness: {len(rows)} nearby objects, {len(enemies)-inferred} confirmed hostile, '
                      f'{inferred} potential faction/template hostile, {passive} passive ignored, '
