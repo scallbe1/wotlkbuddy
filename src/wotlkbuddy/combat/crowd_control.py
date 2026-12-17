@@ -411,8 +411,37 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
                 return state,None
             return state,denied
     describe_control_failure(state,baseline,escort,log)
+    if not state.player.in_combat and escort_out_of_sight_and_apart(state,baseline,primary,escort,remaining):
+        # Live 20261217-212543 below Captain Vachon: the Scarlet Friar stood
+        # on the tower's walled ring 12 yards away and the Zealot 23 yards
+        # from her in the open. Polymorph failed 'Target not in line of
+        # sight' every time, so the pair was refused and nothing was ever
+        # cleared. A wall that stops a sheep stops her seeing him too, and
+        # she is too far from the Zealot to join: the Zealot is a pull of
+        # his own.
+        state=select_exact(state,primary,driver=driver,fresh=fresh)
+        if exact_hostile(state,primary) and not state.player.in_combat:
+            log(f'Linked pull: {escort.name or escort.entry} is behind a wall and '
+                f'{escort.position.distance_to(primary.position):.0f} yards from '
+                f'{primary.name or primary.entry}; pulling {primary.name or primary.entry} alone')
+            return state,PullPlan(True,(primary,),'escort out of sight and apart')
     log(f'Linked pull: {rule.spell} not confirmed; no planned damage pull')
     return state,None if state.player.in_combat else denied
+
+
+ESCORT_APART_YARDS = 15.  # an out-of-sight escort this far from the primary does not join its pull
+
+
+def escort_out_of_sight_and_apart(state,baseline,primary,escort,remaining):
+    error=getattr(state,'ui_error',None)
+    blocked=(isinstance(error,tuple) and len(error)==3 and error[1]==escort.guid
+             and 'line of sight' in str(error[2]).lower()
+             and not (isinstance(baseline,tuple) and len(baseline)==3 and baseline[0]==error[0]))
+    try:
+        return blocked and all(other.position.distance_to(primary.position)>=ESCORT_APART_YARDS
+                               for other in (escort,*remaining))
+    except AttributeError:
+        return False
 
 
 def refresh_expired_control(state,fight,*,driver,fresh,log):
