@@ -76,6 +76,30 @@ def corridor_entry(map_id, origin, destination):
     return best
 
 
+ARRIVED = 6.  # within this of the corridor's end he is already past it
+
+
+def corridor_end_near(map_id, target):
+    """(corridor name, the point on it nearest `target`) for a corridor that
+    serves `target`, or None.
+
+    The entrance model navigates one mesh step at a time toward a named
+    creature, so the destination it hands the planner is the next step, never
+    the creature. Matching corridors against that step finds the corridor's
+    nearest point beside its own entry (Captain Vachon, live
+    20261217-210322: entry and exit 3 yards apart, under the 12-yard minimum),
+    and the demonstrated way round the tower was never walked.
+    """
+    best = None
+    for name, points in recorded_corridors(map_id):
+        end = min(points, key=target.distance_to)
+        if target.distance_to(end) > EXIT_RADIUS:
+            continue
+        if best is None or target.distance_to(end) < target.distance_to(best[1]):
+            best = (name, end)
+    return best
+
+
 def connector(nav, map_id, a, b, check):
     if a == b:
         return (a,)
