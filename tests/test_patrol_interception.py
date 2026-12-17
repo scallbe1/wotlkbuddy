@@ -57,3 +57,63 @@ def test_holiday_quest_is_not_a_permanent_leveling_offer():
     catalog=RealmQuestCatalog({123:node},'test')
     state=NS(player=NS(level=6),resources=NS(race_token='Scourge',class_token='MAGE'),quest_completions=())
     assert not catalog.discovery_eligible(catalog[123],state,set(),set())
+
+
+def _fixed_distance_wait(monkeypatch, distance, *, stall_seconds=120., step=1.):
+    """A merchant who stays at one distance while he waits, as in live 104158."""
+    import wotlkbuddy.questing.patrol_interception as pi
+    clock = [0.]
+    logs = []
+    monkeypatch.setattr(pi, 'nearby_npc',
+                        lambda state, where, driver, npc_id: NS(guid='m', position=Vec3(distance, 0, 0)))
+    monkeypatch.setattr(pi, 'select_for_interaction', lambda *a, **k: None)
+
+    def sleep(seconds):
+        clock[0] += max(step, seconds)
+
+    outcome = pi.wait_for_window(observe=lambda: (NS(player=NS(target_guid='none')), NS(position=Vec3(0, 0, 0))),
+                                 capture=lambda: None, driver=None, npc_name='Hamlin Atkins', npc_id=3547,
+                                 owner=None, sleep=sleep, now=lambda: clock[0], deadline=1e6, log=logs.append,
+                                 open_window=True, stall_seconds=stall_seconds)
+    return outcome, clock[0], logs
+
+
+def test_a_patrol_that_stops_closing_ends_the_wait_early(monkeypatch):
+    """Live 20261217-104158: he stood on Hamlin Atkins' route from 1m54 to 17m24
+    -- the whole sweep budget for a 66-point route -- targeting him sixty times
+    while the merchant never came within interaction range and the log said nothing."""
+    outcome, waited, logs = _fixed_distance_wait(monkeypatch, 14.)
+    assert outcome is None
+    assert waited <= 140., f'a wait that only gives up at the sweep budget wastes the run ({waited:.0f}s)'
+    assert any('he is 14 y away' in line for line in logs), logs
+    assert 'stopped closing' in logs[-1] and 'closest pass was 14 y' in logs[-1]
+
+
+def test_a_closing_patrol_is_not_called_a_stall(monkeypatch):
+    """An NPC walking closer is not a stall: he gets the whole sweep budget."""
+    import wotlkbuddy.questing.patrol_interception as pi
+    from wotlkbuddy.questing.npc_patrol import INTERACTION_YARDS
+    clock = [0.]
+    logs = []
+    monkeypatch.setattr(pi, 'nearby_npc', lambda state, where, driver, npc_id:
+                        NS(guid='m', position=Vec3(max(INTERACTION_YARDS - 1., 14. - 0.06 * clock[0]), 0, 0)))
+    selected = ['none']
+
+    def select(state, *a, **k):
+        selected[0] = 'm'
+        return NS(player=NS(target_guid='m'))
+
+    def observe():
+        return NS(player=NS(target_guid=selected[0])), NS(position=Vec3(0, 0, 0))
+
+    monkeypatch.setattr(pi, 'select_for_interaction', select)
+    monkeypatch.setattr(pi, 'open_patrol_window', lambda state, **kwargs: NS(dialog=NS(kind='gossip')))
+
+    def sleep(seconds):
+        clock[0] += 25.
+
+    outcome = pi.wait_for_window(observe=observe,
+                                 capture=lambda: None, driver=None, npc_name='Hamlin Atkins', npc_id=3547,
+                                 owner=None, sleep=sleep, now=lambda: clock[0], deadline=1e6, log=logs.append,
+                                 open_window=True, stall_seconds=120.)
+    assert outcome is not None and not any('stopped closing' in line for line in logs)
