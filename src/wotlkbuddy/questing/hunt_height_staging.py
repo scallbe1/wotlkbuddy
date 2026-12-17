@@ -57,6 +57,24 @@ def lower_floor_approach_prefix(nav,where,target,*,include_indirect=False):
             # in stages, not to assess the boss's entire room from here.
             if length<max(distance+8.,distance*1.5):
                 return None
+        # A fixed ten yard stub follows the straightest heading, and at the back
+        # of a tower that is a flat run along the wall: live Arlan
+        # 20261217-032714 logged the same 'Target height +3.2y' short prefix
+        # nineteen times outside Captain Vachon while the validated route above
+        # plainly rose to him. When the objective is a floor away, walk to the
+        # foot of the climb so the next plan starts on the ramp.
+        direction=1. if target.z>origin.z else -1.
+        gained=0.
+        foot=None
+        for index in range(1,len(path)):
+            gained+=(path[index].z-path[index-1].z)*direction
+            if gained>=1.5:
+                foot=index
+                break
+        if foot is not None and foot>=2:
+            ramp=tuple(path[:foot])
+            if ramp[-1].distance_to(origin)>3:
+                return ramp
         prefix=[path[0]]
         length=0.
         for point in path[1:]:

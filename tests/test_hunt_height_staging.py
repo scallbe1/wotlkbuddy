@@ -2,7 +2,8 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 import pytest
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.questing.hunt_height_staging import alternate_floor_points,recover_height_staging
+from wotlkbuddy.questing.hunt_height_staging import (
+    alternate_floor_points, lower_floor_approach_prefix, recover_height_staging)
 from wotlkbuddy.questing.hunt_retry import HuntRouteState,select_spawn_goal
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
@@ -136,3 +137,29 @@ def test_stalled_entrance_offer_reaches_normal_encounter_assessment(monkeypatch)
     driver.assess_pull.assert_called_once_with(state,(42,))
     navigate.assert_not_called()
     assert driver.entrance_firing_offer is None
+
+
+def test_the_prefix_walks_to_the_foot_of_the_climb():
+    """Live Arlan 20261217-032714 outside Captain Vachon's tower: the route rose
+    to him, but a fixed ten yard stub kept stopping on the flat run along the
+    back wall, where the linked guards stood -- nineteen identical steps, with
+    the reported height delta stuck at +3.2y."""
+    origin=Vec3(0.,0.,100.)
+    target=Vec3(30.,0.,108.)
+    where=NS(position=origin,map_id=0)
+    nav=NS(find_path=lambda m,a,b:[a,Vec3(12.,0.,100.),Vec3(24.,0.,100.),
+                                   Vec3(27.,0.,105.),target])
+    prefix=lower_floor_approach_prefix(nav,where,target)
+    assert prefix is not None
+    assert prefix[-1].z==100. and prefix[-1].x==24.
+    # Past the old ten yard stub, and no height wasted: this is the ramp foot.
+    assert origin.distance_to(prefix[-1])>10.
+
+
+def test_a_ramp_that_starts_at_his_feet_is_walked_up():
+    origin=Vec3(0.,0.,100.)
+    target=Vec3(10.,0.,108.)
+    where=NS(position=origin,map_id=0)
+    nav=NS(find_path=lambda m,a,b:[a,Vec3(3.,0.,104.),Vec3(6.,0.,107.),target])
+    prefix=lower_floor_approach_prefix(nav,where,target)
+    assert prefix is not None and prefix[-1].z==108.
