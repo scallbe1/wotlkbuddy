@@ -49,3 +49,38 @@ def test_group_quests_are_never_worked_or_taken():
     class P:
         quests: tuple
     assert [q.quest_id for q in solo_profile(P(profile.quests)).quests] == [447]
+
+
+def test_one_guard_on_the_way_to_a_named_objective_is_taken_not_waited_for():
+    """Live 20261217-035009: Arlan, level 11, below Captain Vachon.
+
+    Twenty-two stops in six minutes at 192/192 health and 365/520 mana, each
+    one followed by the same mesh approach into the same guard's firing line.
+    """
+    import pytest
+    from wotlkbuddy.live.control import LiveControlError
+    from wotlkbuddy.questing.threat_scan import reject_blocked_caster_route
+    from wotlkbuddy.combat import mob_roles
+    player = NS(level=11, max_health=192, dead=False)
+    origin, ahead = Vec3(0, 0, 0), [Vec3(0, 30, 0)]
+    def guard(level=12):
+        return NS(entry=1867, name='Dalaran Apprentice', level=level,
+                  classification='normal', health=263, guid='g',
+                  position=Vec3(5, 18, 0))
+    assert mob_roles.is_caster(1867)
+    logs = []
+    named = NS(entrance_approach_guid='0xF13000068000086D')
+    reject_blocked_caster_route(named, [guard()], [(18, 'g')], origin, ahead,
+                                player=player, log=logs.append)
+    assert 'Named objective ahead: taking Dalaran Apprentice (level 12)' in logs[0]
+    with pytest.raises(LiveControlError):
+        reject_blocked_caster_route(NS(), [guard()], [(18, 'g')], origin, ahead,
+                                    player=player, log=logs.append)
+    with pytest.raises(LiveControlError):
+        reject_blocked_caster_route(named, [guard(), guard()], [(18, 'g')], origin,
+                                    ahead, player=player, log=logs.append)
+    with pytest.raises(LiveControlError):
+        reject_blocked_caster_route(NS(entrance_approach_guid='0xF1',
+                                       hunt_travel_kind='retreat'), [guard()],
+                                    [(18, 'g')], origin, ahead, player=player,
+                                    log=logs.append)
