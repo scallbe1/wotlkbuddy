@@ -16,6 +16,15 @@ from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 
 
+START_HEALING_POTIONS = 3  # enough to begin a run without a town trip
+
+
+def enough_potions_to_start(state):
+    from wotlkbuddy.questing.potion_procurement import inventory_counts
+    counts = inventory_counts(state)
+    return counts is not None and counts.get('health', 0) >= START_HEALING_POTIONS
+
+
 @dataclass
 class SessionInventory:
     report: dict
@@ -87,6 +96,13 @@ class SessionInventory:
                 or state.loot_open or (state.dialog and state.dialog.kind!='none')
                 or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
             return None
+        if start and enough_potions_to_start(state):
+            # The operator: with three or more healing potions the run starts
+            # where he stands; selling and topping up wait for the next time
+            # questing brings him past a merchant (only one nearby is used now).
+            log('Run start: healing potions on hand are enough; no trip to town '
+                'to restock or sell, only a merchant close by')
+            start=False
         sale=None
         if (estimated_vendor_copper(state,profile) or 0)>0:
             sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
