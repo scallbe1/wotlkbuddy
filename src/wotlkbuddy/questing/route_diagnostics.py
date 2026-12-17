@@ -8,15 +8,24 @@ def xyz(point):
     return f'({point.x:.1f},{point.y:.1f},{point.z:.1f})'
 
 
+QUIET_PLANNING_SECONDS = 1.0
+
+
 @contextmanager
-def planning_status(label, log, *, interval=5.0):
-    """Report long native queries even while the calling thread is blocked."""
+def planning_status(label, log, *, interval=5.0, quiet_below=QUIET_PLANNING_SECONDS):
+    """Report a slow native query; say nothing about a fast one.
+
+    Every Detour query printed 'movement paused' and a return time, which put
+    twenty-nine lines of white coordinates on the console in a run where
+    nothing was wrong -- Sean's reading of that wall was 'the bot doesn't know
+    where to walk safely'. Silence is the honest signal for a query that
+    answers in a tenth of a second; a slow one still speaks.
+    """
     started=monotonic()
     stop=Event()
     def heartbeat():
         while not stop.wait(interval):
-            log(f'Navigation planning: still waiting for {label}; {monotonic()-started:.1f}s elapsed; movement paused')
-    log(f'Navigation planning: {label}; movement paused')
+            log(f'Waiting on the mesh for {label}: {monotonic()-started:.1f}s elapsed; movement paused')
     worker=Thread(target=heartbeat,name='navigation-diagnostic',daemon=True)
     worker.start()
     try:
@@ -24,7 +33,9 @@ def planning_status(label, log, *, interval=5.0):
     finally:
         stop.set()
         worker.join()
-        log(f'Navigation planning: {label} returned after {monotonic()-started:.2f}s')
+        elapsed=monotonic()-started
+        if elapsed>=quiet_below:
+            log(f'Mesh query took {elapsed:.1f}s for {label}')
 
 
 class DetourDiagnostics:

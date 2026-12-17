@@ -61,6 +61,7 @@ class HuntRouteState:
     access_attempts: dict = field(default_factory=dict)
     resource_gate_waits: dict = field(default_factory=dict)
     local_pull_attempts: dict[str, int] = field(default_factory=dict)
+    encounter_refusals: dict[str, int] = field(default_factory=dict)
 
 
 def wait_for_patrol_refresh(driver,sleep):
@@ -117,6 +118,24 @@ def select_spawn_goal(s, *, routes, nearby, spec, allowed_sources, expected,
             raise list(routes.failed_navigation.values())[-1]
         raise LiveControlError('No new spawn positions within safe search radius after alternate searches')
     return goal
+
+
+RECORDED_ROUTE_ASK_AT = 3
+
+
+def recorded_route_request(key, refusals):
+    """Ask the operator for a route, once, when patience has clearly failed.
+
+    Three encounter refusals at the same spawn means the machine has tried what
+    it knows. A human watching the walk knows whether a ramp exists; the bot
+    only knows that every route it can produce crosses something it will not
+    fight. The ask is printed once at the threshold so it cannot become noise.
+    """
+    if refusals != RECORDED_ROUTE_ASK_AT:
+        return None
+    return (f'No safe walk to {key} after {refusals} encounter refusals. '
+            'If this objective matters, record the route you would walk '
+            '(record-demo, then tools/demo_to_corridor.py) and the planner will use it')
 
 
 def handle_spawn_failure(exc, *, routes, key, allowed_sources, capture,
@@ -176,7 +195,12 @@ def handle_spawn_failure(exc, *, routes, key, allowed_sources, capture,
     if unsafe_encounter:
         routes.route_replans+=1
         routes.force_spawn_search=True
+        refusals=routes.encounter_refusals.get(key,0)+1
+        routes.encounter_refusals[key]=refusals
         log(f'Unsafe pack near spawn {key}; planning another quest route from live position')
+        ask=recorded_route_request(key,refusals)
+        if ask:
+            log(ask)
         return
     routes.failed_navigation[key] = exc
     if 'backtracked but fresh detour route unavailable:' in str(exc).lower():

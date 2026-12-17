@@ -10,7 +10,9 @@ def test_direct_route_logs_planning_without_changing_route():
     nav=NS(find_path=lambda _,a,b:[a,b])
     route=detour_around_encounters(nav,0,start,end,[],log=messages.append)
     assert route[0]==start and route[-1]==end
-    assert any('movement paused' in m for m in messages)
+    # A query that answers at once is not news: the console used to print two
+    # white coordinate lines for every one of them, ~29 per run.
+    assert not any('movement paused' in m or 'Mesh query took' in m for m in messages)
     assert any('1 accepted' in m for m in messages)
 
 
@@ -30,8 +32,29 @@ def test_slow_query_heartbeat_stops_when_query_returns():
     messages=[]
     def log(message):
         messages.append(message)
-        if 'still waiting' in message:
+        if 'Waiting on the mesh' in message:
             seen.set()
-    with planning_status('test query',log,interval=.01):
+    with planning_status('test query',log,interval=.01,quiet_below=0.0):
         assert seen.wait(2)
-    assert 'returned after' in messages[-1]
+    assert 'Mesh query took' in messages[-1]
+
+
+def test_a_slow_query_speaks_and_a_fast_one_does_not():
+    from time import sleep
+    for wait, expected in ((0.0, False), (0.05, True)):
+        messages = []
+        with planning_status('test query', messages.append, interval=9., quiet_below=.02):
+            sleep(wait)
+        assert any('Mesh query took' in m for m in messages) is expected
+
+
+def test_the_operator_is_asked_for_a_route_once_the_bot_is_stuck():
+    """His words: 'a console message that says need user to record a route'."""
+    from wotlkbuddy.questing.hunt_retry import recorded_route_request
+    assert recorded_route_request('spawn 1664', 1) is None
+    assert recorded_route_request('spawn 1664', 2) is None
+    ask = recorded_route_request('spawn 1664', 3)
+    assert 'No safe walk to spawn 1664 after 3 encounter refusals' in ask
+    assert 'record-demo' in ask and 'demo_to_corridor.py' in ask
+    # Printed once at the threshold, so it cannot become the new noise.
+    assert recorded_route_request('spawn 1664', 4) is None
