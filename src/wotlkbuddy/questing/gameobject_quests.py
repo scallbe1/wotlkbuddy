@@ -230,7 +230,7 @@ def rest_before_pack(state,*,driver,capture,log):
     return capture()
 
 
-def guard_firing_route(state,world,driver,nav,refused,supervise,log):
+def guard_firing_route(state,world,driver,nav,refused,supervise,log,*,missed=None):
     """Find a short lateral approach to a live blocker. The walker still authorizes every pull."""
     from wotlkbuddy.questing.camp_clearing import safe_route, outside_everyone, sight_line, neighbours
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
@@ -244,7 +244,7 @@ def guard_firing_route(state,world,driver,nav,refused,supervise,log):
     guards=[e for e in enemies if e.classification in ('normal','unknown')
             and e.level and 0<e.level<=player.level+2 and not unwinnable_enemy(player,e)
             and abs(e.position.z-origin.z)<=6 and e.position.distance_to(origin)<=35
-            and any(e.position.distance_to(h)<=5 for h in hazards)]
+            and (e.guid==missed or any(e.position.distance_to(h)<=5 for h in hazards))]
     stationary=getattr(driver,'stationary_guards',set())
     if not isinstance(stationary,set):
         stationary=set()
@@ -256,7 +256,7 @@ def guard_firing_route(state,world,driver,nav,refused,supervise,log):
             raw=Vec3(enemy.position.x+radius*cos(angle+offset),enemy.position.y+radius*sin(angle+offset),origin.z)
             try:
                 spot=nav.nearest_point(world.map_id,raw)
-                if (spot is None or spot.distance_to(raw)>3 or not 3<=spot.distance_to(origin)<=18
+                if (spot is None or spot.distance_to(raw)>3 or not 3<=spot.distance_to(origin)<=10
                         or spot.distance_to(enemy.position)>31 or any(spot.distance_to(p)<3 for p in refused)
                         or not outside_everyone(spot,enemies,player.level,3.)
                         or not ranged_approach_clear(nav,world.map_id,spot,enemy.position)
@@ -266,7 +266,7 @@ def guard_firing_route(state,world,driver,nav,refused,supervise,log):
             except (OSError,ValueError,RuntimeError,TimeoutError):
                 continue
             if (path and len(path)>1 and path[-1].distance_to(spot)<=1
-                    and sum(a.distance_to(b) for a,b in zip(path,path[1:]))<=24):
+                    and sum(a.distance_to(b) for a,b in zip(path,path[1:]))<=13):
                 refused.append(spot)
                 log(f'Moving {origin.distance_to(spot):.1f}y for a shot at {enemy.name} (level {enemy.level}), then rescanning')
                 return path
@@ -561,6 +561,28 @@ def object_route(nav,world,destination,alternate,interior,check,log):
     return target,False,nav.find_path(world.map_id,world.position,target)
 
 
+def local_guard_retry(reason,state,world,driver,nav,refused,sample,guard,log,attempt):
+    """A changing patrol or missed cast says nothing about the route upstairs."""
+    if attempt>5:
+        raise EncounterRouteUnavailable('No confirmed guard opening, keeping position for the next cycle')
+    if state.player.in_combat:
+        raise LiveControlError('Combat or death present; navigation is not a combat routine')
+    missed=reason.split()[-1] if 'unconfirmed ranged opener' in reason else None
+    if (attempt>1 and len(refused)<3 and can_clear(driver)
+            and (missed or 'unverified caster aggro range' in reason)):
+        path=guard_firing_route(state,world,driver,nav,refused,
+            object_planning_guard(driver,sample,guard),log,missed=missed)
+        if path:
+            return path
+    log(f'Guard approach {attempt}/5: holding position for a fresh scan and pull')
+    return None
+
+
+def guard_retry_reason(reason):
+    return any(part in reason for part in ('independent pull window changed',
+        'unverified caster aggro range','unconfirmed ranged opener','guard or patrol changed'))
+
+
 def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
                                 driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh):
     """Retain the object destination after verified combat/loot displacement."""
@@ -636,19 +658,16 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                     and clear_before_patrol(s,world,destination,driver,log)):
                 s,world=sample()
                 continue
-            if 'independent pull window changed' in reason and rechecks<3:
+            if not retreating and guard_retry_reason(reason):
                 rechecks+=1
-                log('Patrol moved, checking for a fresh pull from here')
-                sleep(.45)
+                alternate=local_guard_retry(reason,s,world,driver,nav,refused,sample,guard,log,rechecks)
+                firing=bool(alternate)
+                camp_due=False
+                if not firing:
+                    sleep(.45)
                 s,world=sample()
                 continue
-            if ('unverified caster aggro range' in reason and not retreating
-                    and len(refused)<3 and can_clear(driver)):
-                alternate=guard_firing_route(s,world,driver,nav,refused,
-                    object_planning_guard(driver,sample,guard),log)
-                if alternate:
-                    firing=True
-                    continue
+            rechecks=0
             if blocked and needs_rest_only(reason):
                 # Low mana in front of a pack: drink here, then re-approach.
                 # Detouring around it at 74% walked straight into the same

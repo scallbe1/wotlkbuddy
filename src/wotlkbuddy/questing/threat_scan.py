@@ -1210,6 +1210,21 @@ def assessed_damage_target(state,driver,plan,guid,entry,log):
     return guid,entry
 
 
+def settle_object_opener(state,guid,entry,hp,quests,fresh):
+    """Allow a queued follow-up to finish and travel before judging the pull."""
+    quiet=0
+    for _ in range(24):
+        t=state.combat_target
+        if (state.player.in_combat or state.player.target_guid!=guid or not t or
+                t.entry_id!=entry or t.dead or t.health<hp or credited(quests,state.quests)):
+            break
+        quiet=0 if getattr(state,'current_cast_remaining_ms',0) else quiet+1
+        if quiet>=9:
+            break
+        state=fresh(state,.18)
+    return state
+
+
 def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend,finish,blocked,log,isolate=False,guard_pair=False):
     """Shared verified opener and combat handoff for a selected damage target."""
     target=state.combat_target
@@ -1268,6 +1283,9 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
                 cast_action(state, follow.spell_id)
                 log(f'Follow-up {follow.name} while the opener flies (key {follow.key})')
         state = fresh(state, .2 if not followed else .45)
+    objective=getattr(driver,'forward_object_route',False) is True
+    if objective and not lost_target:
+        state=settle_object_opener(state,chosen_guid,chosen_entry,before_hp,before_quests,fresh)
     if state.player.in_combat:
         return defend(state)
     target = state.combat_target
@@ -1293,6 +1311,9 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
         log(f'Preemptive {chosen_guid} took verified damage; '
             'letting reactive defense handle any subsequent aggro')
         return finish(state)
+    if objective:
+        log(f'No confirmed hit on {chosen_guid}, keeping it eligible for a fresh assessment')
+        raise LiveControlError(f'Unsafe encounter: unconfirmed ranged opener {chosen_guid}')
     # Unknown result, not a successful kill. Never cast again at the same
     # GUID from the same firing position; navigation may move around the
     # obstruction, while reactive defense remains enabled if it attacks.
