@@ -554,6 +554,23 @@ def blocked_caster_hazards(enemies,blocked_nearby,origin,path_ahead):
     return hazards
 
 
+GUARD_APART_YARDS = 10.  # a guard with no other hostile this close is its own pull
+
+
+def takeable_guard(mob, player):
+    # A guard fatter than he is is still one guard: at level 11 the Scarlet
+    # casters carry ~260 hit points against his 192, which a full-mana mage
+    # opens with a Frostbolt and a root.
+    return (mob.classification in ('normal', 'unknown') and mob.level is not None
+            and mob.level <= player.level + 2 and mob.health <= 2 * player.max_health)
+
+
+def guards_stand_apart(casters, enemies):
+    return all(not any(other.guid != m.guid and other.position.distance_to(m.position) <= GUARD_APART_YARDS
+                       for other in enemies)
+               for m in casters)
+
+
 def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead,*,player=None,log=lambda _:None):
     """Stop for an out-of-sight caster only when he could not win the fight.
 
@@ -585,21 +602,20 @@ def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead,
     # test treats as unbeatable and nothing about the camp was ever cleared.
     # One ordinary guard on the way to a named objective is the fight to take;
     # the careful single-pull path handles it from here. A pack still stops him.
-    if (hazards and len(casters) == 1 and player is not None
+    if (hazards and player is not None
             and isinstance(getattr(driver, 'entrance_approach_guid', None), str)
-            and getattr(driver, 'hunt_travel_kind', None) != 'retreat'):
-        guard_mob = casters[0]
-        if (guard_mob.classification in ('normal', 'unknown')
-                and guard_mob.level is not None
-                and guard_mob.level <= player.level + 2
-                # A guard fatter than he is is still one guard: at level 11
-                # the Scarlet casters carry ~260 hit points against his 192,
-                # which a full-mana mage opens with a Frostbolt and a root.
-                and guard_mob.health <= 2 * player.max_health):
-            log(f'Named objective ahead: taking {guard_mob.name or guard_mob.entry} '
-                f'(level {guard_mob.level}) on the firing line rather than waiting for '
-                'an approach with no guard in it')
-            return
+            and getattr(driver, 'hunt_travel_kind', None) != 'retreat'
+            # One guard, or -- walking the operator's corridor round to the
+            # named creature -- several guards standing apart, each its own
+            # fight (live 20261217-210322: the tower circuit passes two Scarlet
+            # Friars 22 yards apart at its south end).
+            and (len(casters) == 1 or (getattr(driver, 'hunt_recorded_corridor', False) is True
+                                       and guards_stand_apart(casters, enemies)))
+            and all(takeable_guard(m, player) for m in casters)):
+        names = ', '.join(f'{m.name or m.entry} (level {m.level})' for m in casters)
+        log(f'Named objective ahead: taking {names} on the firing line one at a time '
+            'rather than waiting for an approach with no guard in it')
+        return
     if hazards:
         remember_pack(driver,hazards,monotonic())
         raise LiveControlError('Unsafe encounter: route closes into unverified caster aggro range; seek a verified firing approach')
