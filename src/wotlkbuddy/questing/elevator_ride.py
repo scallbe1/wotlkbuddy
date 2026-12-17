@@ -198,13 +198,24 @@ def ride_elevator(*, crossing, keyboard, pid, owner, seconds, log, ghost=False):
         return ride_crossing(io, crossing, seconds=seconds, log=log)
 
 
-def elevator_source(raw, start, destination, map_id, *, log=lambda _: None):
-    """The first elevator crossing on a complete route, or None."""
+def elevator_source(raw, start, destination, map_id, *, log=lambda _: None,
+                    elevators=None):
+    """The first elevator crossing on a route, or None.
+
+    A route that stops at a recorded lift is still the way up. Requiring the
+    walk to finish within six yards of the destination discarded it: Detour
+    ends the path inside the shaft, so the crossing for a lift in the known
+    table never counted. Live Arlan 20261217-043811 sat below Anastasia
+    Hartwell refusing to move, with 'Route requires unverified vertical
+    transport' repeated, while the same elevator (20655) had carried him down
+    earlier in the day. The ride is one hop; the session replans on the
+    landing.
+    """
     if not raw or not 2 <= len(raw) <= 512:
         return None
-    if raw[0].distance_to(start) > 6 or raw[-1].distance_to(destination) > 6:
+    if raw[0].distance_to(start) > 6:
         return None
-    crossing = first_crossing(raw, map_id)
+    crossing = first_crossing(raw, map_id, elevators)
     if crossing is not None:
         e = crossing.elevator
         log(f'Route rides elevator {e.entry} at ({e.x:.0f},{e.y:.0f}): '
