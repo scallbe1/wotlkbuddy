@@ -8,6 +8,11 @@ from math import hypot
 
 from wotlkbuddy.combat import mob_roles
 
+# Two observation budgets per target: the first keeps the firing-position
+# 20261217-012941 selected Maggot Eye 33.2y away and 3.3y above, then watched
+# from a firing position for an isolated pull across twelve cycles -- waiting
+# for a stationary quest NPC to leave its house while a patrol kept moving.
+PATROL_PATIENCE_GIVEUP=2
 SAMPLE_SECONDS=.65
 MIN_TARGET_SEPARATION=14.
 MIN_PLAYER_CLEARANCE=20.
@@ -56,7 +61,7 @@ def isolated_window(origin,chosen,before,after,unknown):
     return True
 
 
-def observe_patrol_window(state,chosen,enemies,first,*,awareness,fresh,player_position,sleep,log):
+def observe_patrol_window(state,chosen,enemies,first,*,awareness,fresh,player_position,sleep,log,memory=None):
     """Reuse the same firing position while a nearby moving add clears it."""
     from wotlkbuddy.combat.crowd_control import exact_hostile
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
@@ -93,6 +98,20 @@ def observe_patrol_window(state,chosen,enemies,first,*,awareness,fresh,player_po
             log('Patrol moving near selected guard; watching from current firing position for an isolated pull')
         watching=True
         previous=tuple(observed)
+    # Out of samples with a patrol still moving. Everything nearby is still
+    # ordinary and winnable -- an unknown or an unwinnable creature returned
+    # early -- so repeated patience has stopped buying safety and is only
+    # buying time. Take the pull the second time round.
+    if memory is not None:
+        key=str(chosen.guid)
+        attempts=memory.get(key,0)+1
+        if attempts>=PATROL_PATIENCE_GIVEUP:
+            memory.pop(key,None)
+            log('Patrol has not isolated this target twice; taking the pull '
+                'with what is nearby -- everything here is winnable and '
+                'waiting has not moved the patrol')
+            return state,tuple(observed),True
+        memory[key]=attempts
     return state,None,False
 
 
@@ -116,8 +135,13 @@ def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
     if not initially_open and len(enemies)>6:
         return state,None
     denied=PullPlan(False,tuple(enemies),'independent pull window changed; reobserve')
+    memory=getattr(driver,'patrol_window_memory',None)
+    if not isinstance(memory,dict):
+        memory={}
+        driver.patrol_window_memory=memory
     current,observed,opened=observe_patrol_window(state,chosen,enemies,first,
-        awareness=awareness,fresh=fresh,player_position=player_position,sleep=sleep,log=log)
+        awareness=awareness,fresh=fresh,player_position=player_position,sleep=sleep,
+        log=log,memory=memory)
     if current.player.in_combat:
         return current,None
     if not opened:
