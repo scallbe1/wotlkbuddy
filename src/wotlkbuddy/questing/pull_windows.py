@@ -78,14 +78,16 @@ def observe_patrol_window(state,chosen,enemies,first,*,awareness,fresh,player_po
         if state.player.in_combat or not exact_hostile(state,chosen) or unknown:
             return state,None,False
         old={e.guid:e for e in previous}
-        if ({e.guid for e in observed}!=old.keys()
-                or any(unwinnable_enemy(state.player,e) for e in observed)):
+        if any(unwinnable_enemy(state.player,e) for e in observed):
             return state,None,False
+        if {e.guid for e in observed}!=old.keys():
+            # A patrol walking in or out of view: the window changed again.
+            return state,*patience_spent(state,chosen,observed,memory,log)
         if isolated_window(where.position,chosen,previous,observed,unknown):
             return state,observed,True
         primary=next(e for e in observed if e.guid==chosen.guid)
         if primary.position.distance_to(chosen.position)>2:
-            return state,None,False
+            return state,*patience_spent(state,chosen,observed,memory,log)
         moving=any(e.guid!=chosen.guid and e.position.distance_to(old[e.guid].position)>.75
                    for e in observed)
         if not moving and not watching:
@@ -98,21 +100,33 @@ def observe_patrol_window(state,chosen,enemies,first,*,awareness,fresh,player_po
             log('Patrol moving near selected guard; watching from current firing position for an isolated pull')
         watching=True
         previous=tuple(observed)
-    # Out of samples with a patrol still moving. Everything nearby is still
-    # ordinary and winnable -- an unknown or an unwinnable creature returned
-    # early -- so repeated patience has stopped buying safety and is only
-    # buying time. Take the pull the second time round.
-    if memory is not None:
-        key=str(chosen.guid)
-        attempts=memory.get(key,0)+1
-        if attempts>=PATROL_PATIENCE_GIVEUP:
-            memory.pop(key,None)
-            log('Patrol has not isolated this target twice; taking the pull '
-                'with what is nearby -- everything here is winnable and '
-                'waiting has not moved the patrol')
-            return state,tuple(observed),True
-        memory[key]=attempts
-    return state,None,False
+    # Out of samples with a patrol still moving.
+    return state,*patience_spent(state,chosen,observed,memory,log)
+
+
+def patience_spent(state,chosen,observed,memory,log):
+    """(enemies, True) to take the pull now, or (None, False) to keep waiting.
+
+    Everything nearby is ordinary and winnable here -- an unknown or an
+    unwinnable creature returns earlier -- so repeated patience has stopped
+    buying safety and is only buying time. Every failed window counts, not
+    only a watch that ran out of samples: live 20261217-230938, a Scarlet
+    Zealot 30 yards off the tower circuit with a patrol walking in and out of
+    view ended each watch early, and 'pull window changed' repeated for a
+    minute and a half without the count ever reaching two.
+    """
+    if memory is None:
+        return None,False
+    key=str(chosen.guid)
+    attempts=memory.get(key,0)+1
+    if attempts>=PATROL_PATIENCE_GIVEUP:
+        memory.pop(key,None)
+        log('Patrol has not isolated this target twice; taking the pull '
+            'with what is nearby -- everything here is winnable and '
+            'waiting has not moved the patrol')
+        return tuple(observed),True
+    memory[key]=attempts
+    return None,False
 
 
 def group_instead_of_waiting(player,resources,position,chosen,enemies,quest_entries=()):
