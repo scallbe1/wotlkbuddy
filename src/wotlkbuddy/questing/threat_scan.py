@@ -136,6 +136,44 @@ def alternate_company(guid, enemies):
                and e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
 
 
+def refused_group_mobs(guid, enemies):
+    """The creatures a refused pull would have brought."""
+    me = next((e for e in enemies if e.guid == guid), None)
+    if me is None:
+        return ()
+    return tuple(e for e in enemies
+                 if e.guid == guid or
+                 e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
+
+
+def group_is_fightable(state, group):
+    """Two ordinary enemies at or below the Mage are a pull, not an obstacle.
+
+    A refused group is remembered so the Detour planner stops offering that
+    corridor. Right for a pack he cannot win; wrong for the pair of guards Sean
+    says he should simply take -- the memo routed him away from the fight the
+    encounter budget already allows, so the pull assessment never ran and the
+    run produced nine replans and no close (live 20261217-144900). Unknown
+    fields read as unfightable: this only decides whether to avoid.
+    """
+    player = getattr(state, 'player', None)
+    resources = getattr(state, 'resources', None)
+    if player is None or resources is None or len(group) > 2 or len(group) < 2:
+        return False
+    if getattr(player, 'in_combat', False) or getattr(player, 'dead', False):
+        return False
+    if not getattr(player, 'max_health', 0) or not getattr(resources, 'max_mana', 0):
+        return False
+    if player.health < .90 * player.max_health or resources.mana < .80 * resources.max_mana:
+        return False
+    if not all(getattr(mob, 'classification', '') == 'normal' for mob in group):
+        return False
+    if not all(mob.level is not None and 0 < mob.level <= player.level for mob in group):
+        return False
+    if not all(mob.max_health and mob.max_health <= 1.15 * player.max_health for mob in group):
+        return False
+    return sum(mob.max_health for mob in group) <= 2.0 * player.max_health
+
 def refused_group_positions(guid, enemies):
     """Where a refused pull would have brought the whole group from."""
     me = next((e for e in enemies if e.guid == guid), None)
@@ -208,12 +246,14 @@ def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, cand
                     # the same side. Live 20261217-041231 behind Captain
                     # Vachon: a zealot with two friars that he neither needs
                     # nor can pull alone, and the route kept offering it.
-                    group = refused_group_positions(chosen_guid, enemies)
-                    if group:
-                        remember_pack(driver, group, monotonic())
+                    group = refused_group_mobs(chosen_guid, enemies)
+                    fighting = group_is_fightable(state, group)
+                    if group and not fighting:
+                        remember_pack(driver, tuple(mob.position for mob in group), monotonic())
                     log(f'Alternate corridor enemy {chosen_entry} {chosen_guid} is not alone '
                         f'({company} others within {ALTERNATE_COMPANY_YARDS:.0f}y); not pulling it'
-                        + (f', and planning around {len(group)} of them' if group else ''))
+                        + (f'; {len(group)} ordinary at his level, worth taking' if fighting
+                           else (f', and planning around {len(group)} of them' if group else '')))
                     raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')
                 log(f'Using alternate verified corridor enemy {chosen_entry} {chosen_guid}')
         else:
