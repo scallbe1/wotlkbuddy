@@ -13,7 +13,9 @@ def test_direct_route_logs_planning_without_changing_route():
     # A query that answers at once is not news: the console used to print two
     # white coordinate lines for every one of them, ~29 per run.
     assert not any('movement paused' in m or 'Mesh query took' in m for m in messages)
-    assert any('1 accepted' in m for m in messages)
+    planning=[m for m in messages if m.startswith('Navigation planning:')]
+    assert sum('usable' in m for m in planning)==1, planning
+    assert any('1 usable' in m for m in planning), planning
 
 
 def test_blocked_route_reports_candidate_rejections_and_exhaustion():
@@ -21,9 +23,10 @@ def test_blocked_route_reports_candidate_rejections_and_exhaustion():
     messages=[]
     nav=NS(find_path=lambda _,a,b:[a,b],nearest_point=lambda *_:None)
     assert detour_around_encounters(nav,0,start,end,[Vec3(30,0,0)],log=messages.append) is None
-    assert any('rejected route: hostile clearance' in m for m in messages)
-    assert any('detour candidate 21' in m for m in messages)
-    assert any('0 accepted' in m for m in messages)
+    planning=[m for m in messages if m.startswith('Navigation planning:')]
+    assert sum('usable' in m for m in planning)==1, planning
+    assert any('0 usable (hostile clearance 1, staging point not reachable or too close 21)' in m
+               for m in planning), planning
 
 
 def test_slow_query_heartbeat_stops_when_query_returns():
