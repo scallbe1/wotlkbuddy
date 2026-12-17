@@ -16,6 +16,31 @@ from wotlkbuddy.questing.elite_evacuation import EliteEvacuation
 from wotlkbuddy.live.control import LiveControlError
 
 
+def share_retreat_budget(driver, routes, quest_id):
+    """Give the retreat budget to the objective, not to one attempt at it.
+
+    A hunt builds its route state once, so a retry arrived with a fresh
+    allowance. Live Arlan 20261217-020620 gave ground four times -- 58.7 yards
+    each -- outside one house door while working Maggot Eye.
+    """
+    key=str(quest_id or '')
+    ledger=getattr(driver,'hunt_retreats_used',None)
+    if not isinstance(ledger,dict):
+        ledger={}
+        driver.hunt_retreats_used=ledger
+    routes.retreat_ledger=ledger
+    routes.retreat_key=key
+    routes.tactical_retreats=max(routes.tactical_retreats,ledger.get(key,0))
+    return routes
+
+
+def record_retreat(routes):
+    """Count the ground given, and remember it for the next attempt."""
+    routes.tactical_retreats+=1
+    if routes.retreat_key:
+        routes.retreat_ledger[routes.retreat_key]=routes.tactical_retreats
+
+
 @dataclass
 class HuntRouteState:
     recently_visited: dict[tuple[int, int, int], int] = field(default_factory=dict)
@@ -28,6 +53,8 @@ class HuntRouteState:
     required_waits: int = 0
     structured_attempts: int = 0
     tactical_retreats: int = 0
+    retreat_ledger: dict = field(default_factory=dict)
+    retreat_key: str = ''
     retreat_origins: list[Vec3] = field(default_factory=list)
     terrain: HuntTerrain = field(default_factory=HuntTerrain)
     height_attempts: dict = field(default_factory=dict)
@@ -380,7 +407,7 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
             routes.retreat_origins.append(where.position)
             log(f'Changing approach: retreating {where.position.distance_to(point):.1f}y along a verified route')
             routes.staging_visited.append(point)
-            routes.tactical_retreats+=1
+            record_retreat(routes)
             out=tactical_navigate(driver,navigate,capture(),point,path,'retreat')
             if out.player.in_combat:
                 clear_remaining_aggro(out)
