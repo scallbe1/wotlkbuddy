@@ -72,3 +72,28 @@ def test_patience_is_not_spent_a_third_time_on_the_same_target(monkeypatch):
     assert observed is not None and len(observed) == 2
     assert memory == {}
     assert any('taking the pull' in n for n in notes)
+
+
+class Wanderer:
+    """A patrol that walks out of view: the watch ends early every time."""
+
+    def __init__(self, chosen):
+        self.chosen = chosen
+
+    def __call__(self, current, where, probe=False):
+        return current, (self.chosen,), ()
+
+
+def test_a_patrol_leaving_view_also_spends_patience(monkeypatch):
+    # Live 20261217-230938: each watch ended early as the patrol walked in and
+    # out of view, so the count never reached two and the stall never ended.
+    chosen, add = creature('zealot'), creature('patrol', x=6., y=4.)
+    memory = {}
+    args = dict(awareness=NS(survey=Wanderer(chosen)), fresh=lambda s: state(chosen),
+                player_position=lambda s: NS(position=Vec3(0., 0., 0.), map_id=0),
+                sleep=lambda _: None, log=lambda _: None, memory=memory)
+    first = NS(position=Vec3(0., 0., 0.), map_id=0)
+    _, observed, opened = observe_patrol_window(state(chosen), chosen, (chosen, add), first, **args)
+    assert not opened and memory == {'zealot': 1}
+    _, observed, opened = observe_patrol_window(state(chosen), chosen, (chosen, add), first, **args)
+    assert opened and observed == (chosen,)
