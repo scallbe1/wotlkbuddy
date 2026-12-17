@@ -146,3 +146,46 @@ def test_identical_template_spawns_are_still_distinct_linked_enemies():
     primary=NS(entry=20,guid='first',position=Vec3(60,0,0))
     escort=NS(entry=20,guid='second',position=Vec3(62,0,0))
     assert linked_neighbors(primary,primary.position,[primary,escort])==(escort,)
+
+
+class HouseMesh:
+    """The objective is inside: the ground mesh reaches the door but not her."""
+
+    def find_path(self, map_id, start, end):
+        if end.x >= 70:
+            return (start, Vec3(55, 0, 0))
+        return (start, end)
+
+    def segment_clear(self, map_id, start, end):
+        return start.distance_to(end) <= 2.6
+
+
+def _outside_objective(enemies, player):
+    world = NS(map_id=0, position=Vec3(0, 0, 0))
+    goal = NS(entry=1655, guid='nissa', position=Vec3(80, 0, 0))
+    return plan_approach(HouseMesh(), world, goal, enemies, [],
+                         visited=[], guard=lambda: None, player=player)
+
+
+def test_guards_outside_the_door_are_cleared_when_they_are_beatable():
+    """Live Arlan 20261217-025505 at Nissa Agamand: the objective stood inside
+    a house with patrols outside that this mage could kill easily, and 94
+    routes were rejected for hostile clearance. Each guard was vetoed by the
+    other guard standing thirteen yards away."""
+    player = NS(level=10, health=177, max_health=177)
+    near = NS(entry=1525, guid='near', position=Vec3(40, 0, 0),
+              level=10, classification='normal', health=110, max_health=110)
+    far = NS(entry=1525, guid='far', position=Vec3(45, 6, 0),
+             level=10, classification='normal', health=110, max_health=110)
+    route = _outside_objective([near, far], player)
+    assert route is not None and route.guard
+    assert route.guid == 'near'
+
+
+def test_an_unbeatable_companion_still_keeps_the_door_guard():
+    player = NS(level=10, health=177, max_health=177)
+    ordinary = NS(entry=1525, guid='near', position=Vec3(40, 0, 0),
+                  level=10, classification='normal', health=110, max_health=110)
+    elite = NS(entry=1536, guid='elite', position=Vec3(45, 6, 0),
+               level=13, classification='elite', health=900, max_health=900)
+    assert _outside_objective([ordinary, elite], player) is None

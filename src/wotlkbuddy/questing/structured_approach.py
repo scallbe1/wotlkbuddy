@@ -10,6 +10,7 @@ from math import hypot
 from wotlkbuddy.questing.hunt_routes import (
     path_avoids_pack, recoverable_hunt_failure, RouteCombatInterrupted)
 from wotlkbuddy.questing.ranged_pull import firing_geometry_hint, short_path_clear
+from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.live.control import LiveControlError
@@ -108,7 +109,7 @@ def linked_firing_stages(nav,world,center,escorts,options,hazards,guard):
     return viable
 
 
-def plan_approach(nav, world, goal, enemies, unknown, *, visited, guard):
+def plan_approach(nav, world, goal, enemies, unknown, *, visited, guard, player=None):
     """Prefer entrance-facing objective access; then isolated guard clearing."""
     target=min((e for e in enemies if e.entry==goal.entry),
                key=lambda e:e.position.distance_to(goal.position),default=None)
@@ -130,8 +131,19 @@ def plan_approach(nav, world, goal, enemies, unknown, *, visited, guard):
                   key=lambda e:e.position.distance_to(world.position))[:6]
     for enemy in guards:
         guard()
+        # A guard standing with an ordinary partner is still a pull: the
+        # partner is beatable, and the group discipline already fights two.
+        # Requiring a completely clean thirteen yards made two guards outside a
+        # house door veto each other forever -- live Arlan 20261217-025505 at
+        # Nissa Agamand logged 94 routes rejected for hostile clearance while
+        # the objective stood inside, unreachable on the ground mesh. Only a
+        # partner this character cannot beat holds the guard out of reach.
+        if player is not None and unwinnable_enemy(player,enemy):
+            # Do not volunteer for the fight this character cannot finish.
+            continue
         if any(other.guid!=enemy.guid and abs(other.position.z-enemy.position.z)<=6
                and hypot(other.position.x-enemy.position.x,other.position.y-enemy.position.y)<=13
+               and (player is None or unwinnable_enemy(player,other))
                for other in enemies):
             continue
         if any(m.position.distance_to(enemy.position)<=16 for m in unknown):
@@ -189,7 +201,8 @@ def explore_required_approach(s, *, routes, goal, world, driver, nav, navigate,
         clear_remaining_aggro(state)
         return True
     try:
-        approach=plan_approach(nav,world,goal,enemies,unknown,
+        approach=plan_approach(nav,world,goal,enemies,unknown,player=(
+            getattr(s,'player',None) or getattr(world,'player',None)),
                                visited=routes.staging_visited,guard=check)
     except RouteCombatInterrupted:
         current=capture()
