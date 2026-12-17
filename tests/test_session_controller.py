@@ -292,3 +292,28 @@ def test_supervised_ordinary_hunt_failure_immediately_refreshes_objectives(monke
     report=s.guarded_phase('objectives',1)
     assert report['active_objective']['status']=='local_retry'
     assert not s.handle_objectives(report,1)
+
+
+def test_the_same_geometric_refusal_stops_re_queueing_the_same_walk():
+    """Live Arlan 20261216-234838: 'Route requires unverified vertical transport
+    at leg 64' was retried 154 times across 80 cycles in the Undercity while
+    other work sat unranked. Geometry does not change between cycles."""
+    s = session()
+    reason = ('Route requires unverified vertical transport at leg 64: '
+              '(1532.10,240.73,-41.24) -> (1555.30,241.02,-4.10)')
+    report = {'active_objective': {'status': 'local_retry', 'quest_id': 462,
+                                   'reason': reason}}
+    assert s.handle_objectives(report, 1) is False
+    assert s.handle_objectives(report, 2) is False
+    assert s.handle_objectives(report, 3) is True
+    assert s.reason == 'local_route_geometry_blocked'
+    assert any(step['action'] == 'local_retry_giving_up' for step in s.steps)
+
+
+def test_a_different_refusal_reason_starts_the_count_again():
+    s = session()
+    for cycle, reason in enumerate(('first obstruction', 'second obstruction',
+                                    'first obstruction'), start=1):
+        report = {'active_objective': {'status': 'local_retry',
+                                       'reason': reason}}
+        assert s.handle_objectives(report, cycle) is False, reason
