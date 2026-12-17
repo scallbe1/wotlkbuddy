@@ -8,7 +8,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.hunt_objective_state import HuntObjectiveState
-from wotlkbuddy.questing.hunt_retry import HuntRouteState
+from wotlkbuddy.questing.hunt_retry import HuntRouteState, share_retreat_budget
 from wotlkbuddy.questing.hunt_loot import LootStats
 from wotlkbuddy.questing.hunt_engagement import BlockedEngagements
 from wotlkbuddy.questing.hunt_telemetry import HuntTelemetry
@@ -101,6 +101,9 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
     objectives = HuntObjectiveState()
     progress = HuntProgress()
     routes = HuntRouteState()
+    # Retreats are paid for by the objective: the second attempt at the same
+    # camp must not start with a fresh allowance.
+    share_retreat_budget(driver, routes, quest_id)
     if getattr(driver,'hunt_terrain',None) is not None:
         routes.terrain=driver.hunt_terrain
     from wotlkbuddy.questing.hunt_loot import LootStats, loot_corpse
