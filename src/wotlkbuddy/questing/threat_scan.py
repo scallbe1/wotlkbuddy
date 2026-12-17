@@ -517,6 +517,29 @@ def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead,
         log(f'Out of sight ahead: {", ".join(names)}; weak enough to fight, so he keeps going '
             'and will fight them if they come')
         return
+    # A named individual is worth walking up to, guard and all. Live
+    # 20261217-035009 below Captain Vachon: twenty-two identical stops at full
+    # health and mana -- 'route closes into unverified caster aggro range',
+    # recover in place, re-run the same mesh approach, stop again -- because
+    # the guard in front of him is a level or two above, which the winnability
+    # test treats as unbeatable and nothing about the camp was ever cleared.
+    # One ordinary guard on the way to a named objective is the fight to take;
+    # the careful single-pull path handles it from here. A pack still stops him.
+    if (hazards and len(casters) == 1 and player is not None
+            and isinstance(getattr(driver, 'entrance_approach_guid', None), str)
+            and getattr(driver, 'hunt_travel_kind', None) != 'retreat'):
+        guard_mob = casters[0]
+        if (guard_mob.classification in ('normal', 'unknown')
+                and guard_mob.level is not None
+                and guard_mob.level <= player.level + 2
+                # A guard fatter than he is is still one guard: at level 11
+                # the Scarlet casters carry ~260 hit points against his 192,
+                # which a full-mana mage opens with a Frostbolt and a root.
+                and guard_mob.health <= 2 * player.max_health):
+            log(f'Named objective ahead: taking {guard_mob.name or guard_mob.entry} '
+                f'(level {guard_mob.level}) on the firing line rather than waiting for '
+                'an approach with no guard in it')
+            return
     if hazards:
         remember_pack(driver,hazards,monotonic())
         raise LiveControlError('Unsafe encounter: route closes into unverified caster aggro range; seek a verified firing approach')
