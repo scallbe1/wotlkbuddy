@@ -267,6 +267,24 @@ def hunt_kill_objectives(
         collect_items=collect_items, reference_search_points=reference_search_points)
 
 
+def remember_named_objective(driver, spawns, allowed_sources, current_map):
+    """A kill objective with one realm spawn is a named creature: recorded
+    corridors that reach it are walked to it (see recorded_toward_named)."""
+    named = None
+    if len(allowed_sources) == 1:
+        try:
+            map_id = current_map()
+            found = spawns.find(allowed_sources[0], map_id, limit=2)
+        except (LiveControlError, AttributeError, TypeError, ValueError, OSError, StopIteration):
+            found = ()
+        if len(found) == 1:
+            named = (map_id, found[0].position)
+    try:
+        driver.named_objective = named
+    except AttributeError:
+        pass
+
+
 def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
               max_kills, sleep, now, log, target_xyz, world_position,
               collect_items, reference_search_points) -> HuntReport:
@@ -307,8 +325,8 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
         if prepared is None:
             continue
         s, spec, observed, allowed_sources = prepared
-        progress.observed = observed
-        expected = allowed_sources[0]
+        progress.observed, expected = observed, allowed_sources[0]
+        remember_named_objective(driver, spawns, allowed_sources, lambda: world_position(s)[1].map_id)
         s = rest(s,full=bool(routes.route_replans and len(allowed_sources)==1))
         s = buffs(s)
         if (s.player.health/max(1,s.player.max_health) < .70 or

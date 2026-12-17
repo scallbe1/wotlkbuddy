@@ -15,17 +15,42 @@ def test_the_tower_circuit_serves_captain_vachon_from_its_south_end():
     assert len(passage) > 60 and max(p.x for p in passage) > 2190  # all the way round the east side
 
 
-def test_the_named_approach_walks_the_corridor_to_its_end(monkeypatch):
-    calls = []
+class LineNav:
+    def find_path(self, map_id, a, b):
+        return [a, b]
 
-    def fake_passage(nav, world, dest, driver, capture, guard, log, *, max_distance):
-        calls.append(dest)
-        return [world.position, dest]
-    monkeypatch.setattr(rc, 'plan_recorded_passage', fake_passage)
+
+def test_the_named_approach_walks_the_corridor_to_its_end():
     driver = NS(entrance_guard_path=(Vec3(2175, -499, 78), VACHON))
     world = NS(map_id=0, position=Vec3(2175.52, -499.04, 78.2))
-    legs = hn.recorded_toward_named(None, world, driver, None, None, lambda _: None, float('inf'))
-    assert legs[-1] == calls[0] and calls[0].y < -550
+    legs = hn.recorded_toward_named(LineNav(), world, driver, None, None, lambda _: None, float('inf'))
+    _, end = rc.corridor_end_near(0, VACHON)
+    assert legs[-1] == end and driver.hunt_recorded_corridor is True
+    assert max(p.x for p in legs) > 2190  # round the east side, not across the back
+
+
+def test_from_the_north_he_joins_the_corridor_at_its_start_not_its_far_end():
+    # Live 20261217-220439: matched against the camp centre, the far (south)
+    # end was taken as the start and walked to in a straight line.
+    driver = NS(entrance_guard_path=(), named_objective=(0, VACHON))
+    north = Vec3(2172.4, -421.96, 71.4)
+    name, track = rc.track_toward(0, north, VACHON, hn.NAMED_CORRIDOR_REACH)
+    points = dict(rc.recorded_corridors(0))[name]
+    assert track[0] == points[0] and track[-1].distance_to(VACHON) < 30
+    legs = hn.recorded_toward_named(LineNav(), NS(map_id=0, position=north), driver,
+                                    None, None, lambda _: None, float('inf'))
+    assert legs[0] == north and max(p.x for p in legs) > 2190
+
+
+def test_a_kill_objective_with_one_spawn_is_named_and_many_are_not():
+    from wotlkbuddy.questing.combat import remember_named_objective
+    one = NS(find=lambda entry, map_id, limit: (NS(position=VACHON),))
+    many = NS(find=lambda entry, map_id, limit: (NS(position=VACHON), NS(position=VACHON)))
+    driver = NS()
+    remember_named_objective(driver, one, (1664,), lambda: 0)
+    assert driver.named_objective == (0, VACHON)
+    remember_named_objective(driver, many, (1537,), lambda: 0)
+    assert driver.named_objective is None
 
 
 def test_at_the_corridor_end_he_carries_on_by_mesh():
