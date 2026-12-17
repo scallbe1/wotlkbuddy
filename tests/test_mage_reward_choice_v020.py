@@ -182,3 +182,25 @@ class VendorRewardTests(unittest.TestCase):
         parsed=parse_payload(raw,3)
         self.assertEqual(parsed.reward_choices[0].vendor_price,125)
         self.assertEqual(parsed.reward_choices[0].quantity,1)
+
+
+STAFF = QuestRewardChoice(1, 'Arcane Staff', True, 'INVTYPE_2HWEAPON', 15, 2106)
+ORB = QuestRewardChoice(2, 'Arcane Orb', True, 'INVTYPE_HOLDABLE', 15, 2105)
+ROBE = QuestRewardChoice(1, 'Arcane Robe', True, 'INVTYPE_ROBE', 15, 2103)
+
+
+def test_a_casters_staff_beats_an_off_hand_orb_at_equal_item_level():
+    """Live Arlan 20261217-043811 at Anastasia Hartwell: the Arcane Staff and
+    the Arcane Orb both scored thirty and shared an item level, so the tie was
+    refused and the vendor-price fallback bought the orb."""
+    assert select_mage_reward((ORB, STAFF), 2).name == 'Arcane Staff'
+    assert select_mage_reward((STAFF, ORB), 2).name == 'Arcane Staff'
+
+
+def test_an_off_hand_ornament_trails_cloth():
+    assert select_mage_reward((ORB, ROBE), 2).name == 'Arcane Robe'
+
+
+def test_an_unknown_slot_still_refuses_to_guess():
+    mystery = QuestRewardChoice(2, 'Heraldic Tabard', True, 'INVTYPE_TABARD', 20, 1)
+    assert select_mage_reward((STAFF, mystery), 2) is None
