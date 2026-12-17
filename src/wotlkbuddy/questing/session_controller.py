@@ -23,6 +23,12 @@ from wotlkbuddy.questing.hunt_telemetry import HuntSliceExpired
 from wotlkbuddy.questing.death_hazards import DeathHazards
 
 
+# Consecutive identical local-route refusals before the session stops re-queueing
+# the same walk: the geometry behind the verdict has not changed between cycles,
+# so neither has the verdict. Two levels, so one transient refusal stays cheap.
+LOCAL_RETRY_GIVEUP=3
+
+
 @dataclass
 class QuestSession:
     args: argparse.Namespace
@@ -345,6 +351,22 @@ class QuestSession:
         status = objective.get('status')
         if status=='local_retry':
             self.steps.append({'cycle':cycle,'action':'local_objective_retry',**objective})
+            reason=str(objective.get('reason') or '')
+            previous=getattr(self,'retry_reason','')
+            streak=getattr(self,'retry_streak',0)+1 if reason and reason==previous else 1
+            self.retry_reason, self.retry_streak = reason, streak
+            if streak>=LOCAL_RETRY_GIVEUP:
+                # The same refusal means the same geometry: live
+                # Arlan 20261216-234838 retried one Undercity leg 154 times over
+                # 80 cycles ('Route requires unverified vertical transport at
+                # leg 64') while productive work sat unranked. Fall through and
+                # let other work be chosen; the route is replanned later rather
+                # than re-verified twice a second.
+                self.steps.append({'cycle':cycle,'action':'local_retry_giving_up',
+                                   'reason':reason[:140],'streak':streak})
+                self.retry_reason, self.retry_streak = '', 0
+                self.reason='local_route_geometry_blocked'
+                return True
             return False  # rank fresh objectives; do not launch an offer journey
         if status not in ('no_supported_objective', None):
             self.reason = ('unresolved_active_objectives'
