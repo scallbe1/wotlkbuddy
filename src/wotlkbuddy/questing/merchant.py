@@ -486,20 +486,49 @@ def static_merchants(options,spawns,map_id,log):
     Bates' patrol crossing to sell junk, with a new quest waiting at the NPC it
     had just left.
     """
+    kept=[target for target in options if not patrols(spawns,target,map_id)]
+    for target in options:
+        if target not in kept:
+            log(f'Opportunistic sale: skipping {target.name}, who walks a patrol route')
+    return type(options)(kept) if isinstance(options,tuple) else kept
+
+
+PATROL_EXTRA_WALK_YARDS = 400.
+
+
+def prefer_static_merchants(options,spawns,map_id,log,*,extra_walk_yards=PATROL_EXTRA_WALK_YARDS):
+    """On a planned trip a patrolling vendor is tried only as a last resort.
+
+    Live 20261217-104158: three merchants named by the profile failed target
+    verification inside seventy seconds, the fourth candidate at 100.6 yards was
+    Hamlin Atkins, and because the candidate list is pure distance order he won
+    over vendors who stand still and sell the same goods. Standing on a patrol
+    route cost 15.5 minutes. Distance order still wins when the nearest vendor
+    who stands still is a genuinely long way off -- an hour of walking is worse
+    than a wait that might pay.
+    """
+    still=[target for target in options if not patrols(spawns,target,map_id)]
+    walking=[target for target in options if target not in still]
+    if not still or not walking:
+        return options
+    if walking[0].distance+extra_walk_yards<still[0].distance:
+        log(f'Nearest merchant who stands still is {still[0].distance:.0f} y away; visiting '
+            f'{walking[0].name}, {walking[0].distance:.0f} y away, who walks a patrol route')
+        return options
+    log(f'Visiting {still[0].name}, {still[0].distance:.0f} y away, who stands still, before '
+        f'{walking[0].name} {walking[0].distance:.0f} y away, who walks a patrol route')
+    ranked=still+walking
+    return type(options)(ranked) if isinstance(options,tuple) else ranked
+
+
+def patrols(spawns,target,map_id):
     lookup=getattr(spawns,'patrol',None)
     if not callable(lookup):
-        return options
-    kept=[]
-    for target in options:
-        try:
-            moving=bool(lookup(target.entry,map_id,target.position))
-        except (OSError,ValueError):
-            moving=False
-        if moving:
-            log(f'Opportunistic sale: skipping {target.name}, who walks a patrol route')
-        else:
-            kept.append(target)
-    return type(options)(kept) if isinstance(options,tuple) else kept
+        return False
+    try:
+        return bool(lookup(target.entry,map_id,target.position))
+    except (OSError,ValueError):
+        return False
 
 
 def _free_bag_space(
@@ -529,16 +558,18 @@ def _free_bag_space(
     from wotlkbuddy.questing.vendor_egress import vendor_hearth
     def position(state):
         return verified_live_position(state,pid=pid)
-    options=catalog(world.position,world.map_id)
-    if local_only:
-        options=static_merchants(options,spawns,world.map_id,log)
+    def rank(options):
+        # A vendor walking his rounds is a last resort, even on a planned trip.
+        return (static_merchants(options,spawns,world.map_id,log) if local_only else
+                prefer_static_merchants(options,spawns,world.map_id,log))
+    options=rank(catalog(world.position,world.map_id))
     if not local_only and vendor_hearth(state=initial,where=world,options=options,catalog=catalog,
             spawns=spawns,driver=driver,capture=capture,world_position=position,log=log):
         initial=capture()
         real_pid,world=position(initial)
         if real_pid!=pid or initial.player.dead or initial.player.in_combat:
             raise LiveControlError('Unsafe player state after vendor Hearthstone')
-        options=catalog(world.position,world.map_id)
+        options=rank(catalog(world.position,world.map_id))
     if not options:
         if local_only:
             return None
