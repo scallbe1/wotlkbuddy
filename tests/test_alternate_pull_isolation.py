@@ -80,3 +80,27 @@ def test_an_isolated_alternate_records_no_hazard():
                             pack_positions=[], log=lambda m: None,
                             remember_failure=False, enemies=(BEAR, *far))
     assert driver.dangerous_hunt_positions == []
+
+
+def _guard(entry, x, level=11, health=150, classification='normal'):
+    return NS(guid=f'0xF1300006{entry:02d}0000001', entry=entry, name='guard',
+              position=Vec3(x, 0.0, 34.0), level=level, classification=classification,
+              health=health, max_health=health)
+
+
+def test_two_guards_at_his_level_are_not_memoed_as_a_route_obstacle():
+    """Sean: target more enemies and pull them. A refused pair used to be
+    remembered as a hazard, so the planner routed around the very fight the
+    encounter budget already allows (live 20261217-144900: nine replans, no
+    close, and the pull assessment never ran)."""
+    from wotlkbuddy.questing.threat_scan import group_is_fightable
+    healthy = NS(player=NS(in_combat=False, dead=False, level=11, health=192, max_health=192),
+                 resources=NS(mana=520, max_mana=520))
+    pair = (_guard(1537, 0.0), _guard(1538, 6.0))
+    assert group_is_fightable(healthy, pair)
+    assert not group_is_fightable(healthy, (_guard(1537, 0.0), _guard(1538, 6.0, level=14)))
+    assert not group_is_fightable(healthy, (_guard(1537, 0.0), _guard(1538, 6.0, classification='elite')))
+    assert not group_is_fightable(
+        NS(player=NS(in_combat=False, dead=False, level=11, health=120, max_health=192),
+           resources=NS(mana=520, max_mana=520)), pair)
+    assert not group_is_fightable(healthy, (_guard(1537, 0.0),))
