@@ -97,6 +97,10 @@ class ChoiceTests(unittest.TestCase):
         self.assertTrue(result.history_confirmed)
         self.assertIn('/run GetQuestReward(1)', game.commands)
         self.assertNotIn('/run GetQuestReward(2)', game.commands)
+        # The completion record must say what was taken, so a run can be
+        # audited from that one line: which quest, and which reward.
+        self.assertIn("reward 'Flax Gloves' (item 3275, equip INVTYPE_HAND)",
+                      result.explanation)
 
     def test_no_reward_telemetry_does_not_guess_index_one(self):
         game = RewardGame()
