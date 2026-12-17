@@ -604,8 +604,7 @@ def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead,
     # the careful single-pull path handles it from here. A pack still stops him.
     if (hazards and player is not None
             and (isinstance(getattr(driver, 'entrance_approach_guid', None), str)
-                 or (getattr(driver, 'hunt_recorded_corridor', False) is True
-                     and getattr(driver, 'named_objective', None) is not None))
+                 or getattr(driver, 'hunt_named_corridor', False) is True)
             and getattr(driver, 'hunt_travel_kind', None) != 'retreat'
             # One guard, or -- walking the operator's corridor round to the
             # named creature -- several guards standing apart, each its own

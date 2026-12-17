@@ -167,9 +167,15 @@ def named_target(driver, map_id):
     if isinstance(guard_path, (tuple, list)) and guard_path:
         return guard_path[-1]
     named = getattr(driver, 'named_objective', None)
-    if isinstance(named, tuple) and len(named) == 2 and named[0] == map_id:
-        return named[1]
-    return None
+    if not (isinstance(named, tuple) and len(named) == 2 and isinstance(named[0], int)):
+        return None
+    entry, spawns = named
+    try:
+        found = spawns.find(entry, map_id, limit=2)
+    except (AttributeError, TypeError, ValueError, OSError):
+        return None
+    # Exactly one realm spawn: a named individual, not a kill count.
+    return found[0].position if len(found) == 1 else None
 
 
 def recorded_toward_named(nav, world, driver, capture, guard, log, max_distance):
@@ -205,7 +211,7 @@ def recorded_toward_named(nav, world, driver, capture, guard, log, max_distance)
     log(f'Following recorded corridor {name}: joining {world.position.distance_to(join):.0f}y away, '
         f'then {len(track) - 1} recorded steps to ({track[-1].x:.0f}, {track[-1].y:.0f}), '
         f'{track[-1].distance_to(target):.0f}y from the objective; fighting what stands on it')
-    driver.hunt_recorded_corridor = True
+    driver.hunt_recorded_corridor = driver.hunt_named_corridor = True
     return legs
 
 
@@ -215,7 +221,7 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
     from wotlkbuddy.questing.patrol_route_policy import patrol_aware_bypass
     max_distance=inf   # no trip-length cap (the operator: no invented limits)
     from wotlkbuddy.questing.recorded_corridors import plan_recorded_passage
-    driver.hunt_recorded_corridor = False
+    driver.hunt_recorded_corridor = driver.hunt_named_corridor = False
     path = approach_path if approach_path is not None else nav.find_path(
         world.map_id, world.position, dest)
     def local_recording():

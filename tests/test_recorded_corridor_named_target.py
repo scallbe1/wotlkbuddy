@@ -32,7 +32,7 @@ def test_the_named_approach_walks_the_corridor_to_its_end():
 def test_from_the_north_he_joins_the_corridor_at_its_start_not_its_far_end():
     # Live 20261217-220439: matched against the camp centre, the far (south)
     # end was taken as the start and walked to in a straight line.
-    driver = NS(entrance_guard_path=(), named_objective=(0, VACHON))
+    driver = NS(entrance_guard_path=(), named_objective=(1664, NS(find=lambda e, m, limit: (NS(position=VACHON),))))
     north = Vec3(2172.4, -421.96, 71.4)
     name, track = rc.track_toward(0, north, VACHON, hn.NAMED_CORRIDOR_REACH)
     points = dict(rc.recorded_corridors(0))[name]
@@ -46,11 +46,13 @@ def test_a_kill_objective_with_one_spawn_is_named_and_many_are_not():
     from wotlkbuddy.questing.combat import remember_named_objective
     one = NS(find=lambda entry, map_id, limit: (NS(position=VACHON),))
     many = NS(find=lambda entry, map_id, limit: (NS(position=VACHON), NS(position=VACHON)))
-    driver = NS()
-    remember_named_objective(driver, one, (1664,), lambda: 0)
-    assert driver.named_objective == (0, VACHON)
-    remember_named_objective(driver, many, (1537,), lambda: 0)
-    assert driver.named_objective is None
+    driver = NS(entrance_guard_path=())
+    remember_named_objective(driver, one, (1664,))
+    assert hn.named_target(driver, 0) == VACHON
+    remember_named_objective(driver, many, (1537,))
+    assert hn.named_target(driver, 0) is None
+    remember_named_objective(driver, one, (1537, 1538))
+    assert hn.named_target(driver, 0) is None
 
 
 def test_at_the_corridor_end_he_carries_on_by_mesh():
