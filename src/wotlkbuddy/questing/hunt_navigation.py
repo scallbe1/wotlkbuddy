@@ -89,7 +89,8 @@ def preserved_route_interrupted(report):
 
 
 def verify_patrol_clearance(legs,driver,map_id):
-    from wotlkbuddy.questing.elite_avoidance import route_patrols,patrol_path_clear,remembered_patrols
+    from wotlkbuddy.questing.elite_avoidance import route_patrols,patrol_path_clear
+    from wotlkbuddy.questing.hunt_routes import path_avoids_pack
     from wotlkbuddy.questing.planned_route import active_plan
     if legs and active_plan(driver,map_id,legs[0]) is not None:
         return
@@ -131,6 +132,30 @@ def toward_recorded_corridor(nav,world,dest,patrols,log,max_distance):
     return legs
 
 
+PACK_CROSSING_YARDS = 20.
+
+
+def prefer_recorded_over_pack_line(legs, driver):
+    """True when a route the mesh returned happily walks into a refused pack.
+
+    Recorded corridors were consulted only when the direct route was incomplete,
+    which is the wrong comparison: a navmesh line to a named individual is always
+    complete, and the reason he cannot use it is the group standing in it. Live
+    20261217-110002, Captain Vachon: twenty-nine direct navmesh plans, a
+    demonstrated corridor thirteen yards away, no swap, nothing ever incomplete.
+    """
+    from wotlkbuddy.questing.hunt_routes import path_avoids_pack
+    # Only a named individual is worth the long way round: for an ordinary kill
+    # count, walking past a group and pulling it later is fine, and #748 showed
+    # what a broader trigger costs -- hazard memory is populated on nearly every
+    # hunt route, so thirty-six navigation tests changed at once.
+    if not isinstance(getattr(driver, 'entrance_approach_guid', None), str):
+        return False
+    hazards = [pos for pos, _ in getattr(driver, 'dangerous_hunt_positions', ())]
+    return bool(hazards) and bool(legs) and not path_avoids_pack(
+        legs, hazards, radius=PACK_CROSSING_YARDS)
+
+
 def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
                    precise,last_partial_gap,nav,driver,capture,guard,log):
     from wotlkbuddy.questing.elite_avoidance import route_patrols,patrol_path_clear
@@ -157,6 +182,18 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
         else:
             legs = validate_nav_path(path, world.position, dest,
                 max_step=5.0 if precise else 18.0, max_distance=max_distance)
+            if not preserve_approach and prefer_recorded_over_pack_line(legs, driver):
+                # The demonstrated way around the group outranks a direct line
+                # through it, even though the direct line validates.
+                log(f'Direct route crosses a group he refused to pull '
+                    f'({len(getattr(driver, "dangerous_hunt_positions", ()))} positions)); '
+                    'using the recorded passage instead')
+                try:
+                    recorded = local_recording()
+                except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError):
+                    recorded = None
+                if recorded is not None:
+                    legs = recorded
     except LiveControlError as exc:
         if preserve_approach or not any(word in str(exc).lower() for word in
                 ('partial path', 'navmesh', 'mesh gap', 'vertical transport')):
