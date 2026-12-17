@@ -210,7 +210,7 @@ def bolt_in_flight(flying, state, target_guid):
     return SPELL_MIN_DAMAGE.get(spell_id, 0)
 
 
-def chain_behind_bolt(state, ability, before_hp, target_guid, *, log):
+def chain_behind_bolt(state, ability, before_hp, target_guid, *, cast, log):
     """Fire Blast the moment a bolt is released, when bolt plus blast kill.
 
     The chain was only checked on the next decision, after focus, wards,
@@ -223,14 +223,17 @@ def chain_behind_bolt(state, ability, before_hp, target_guid, *, log):
     target = state.combat_target
     if (not incoming or target is None or not state.player.in_combat or state.player.dead
             or state.player.target_guid != target_guid or target.health != before_hp):
-        return None
+        return False
     notes = []
     chosen = selected_action(state, incoming=incoming, defending=True, log=notes.append)
-    if chosen is None or chosen.name != 'Fire Blast' or not any('chained behind' in n for n in notes):
-        return None
+    if (chosen is None or chosen.name != 'Fire Blast' or not callable(cast)
+            or not any('chained behind' in n for n in notes)):
+        return False
     for note in notes:
         log(note)
-    return chosen
+    cast(state, chosen.spell_id)
+    log(f'Defensive Fire Blast via verified action key {chosen.key}')
+    return True
 
 
 def settle_late_hit(state,pending,misses,fresh):
@@ -456,15 +459,9 @@ def defend_against_aggro(
             log('Attacker defeated or target changed; combat persists, reacquiring')
             target_guid = None
             continue
-        # The projectile is deliberately not waited on. `settle_previous_cast`
-        # confirms it on the next decision, when a fresh frame arrives anyway,
-        # which removes both this wait and its too-early 'no damage' readings.
-        pending=(target_guid,target_entry,before_hp,
-                 ability.name if ability is not None else 'Fireball'); flying=(target_guid,before_hp,getattr(ability,'spell_id',0))
-        blast=chain_behind_bolt(state,ability,before_hp,target_guid,log=log)
-        if blast is not None and callable(cast_action):
-            cast_action(state,blast.spell_id)
-            casts_used+=1
-            log(f'Defensive Fire Blast via verified action key {blast.key}')
-            pending=(target_guid,target_entry,before_hp,'Fire Blast'); flying=None
+        # The projectile is not waited on: `settle_previous_cast` confirms it on
+        # the next decision (no idle wait, no too-early 'no damage' readings).
+        pending=(target_guid,target_entry,before_hp,ability.name if ability is not None else 'Fireball'); flying=(target_guid,before_hp,getattr(ability,'spell_id',0))
+        if chain_behind_bolt(state,ability,before_hp,target_guid,cast=cast_action,log=log):
+            casts_used+=1; pending=(target_guid,target_entry,before_hp,'Fire Blast'); flying=None
     raise CombatInterrupted('Defensive fight cast limit reached')
