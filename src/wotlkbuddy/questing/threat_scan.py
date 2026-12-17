@@ -170,9 +170,12 @@ def group_is_fightable(state, group):
         return False
     if not all(mob.level is not None and 0 < mob.level <= player.level for mob in group):
         return False
-    if not all(mob.max_health and mob.max_health <= 1.15 * player.max_health for mob in group):
+    # Scanned enemies carry current health only (encounter.Enemy); a full-health
+    # guard reads the same. Live 20261217-225038 crashed on 'max_health'.
+    sizes = [getattr(mob, 'max_health', None) or getattr(mob, 'health', None) for mob in group]
+    if not all(size and size <= 1.15 * player.max_health for size in sizes):
         return False
-    return sum(mob.max_health for mob in group) <= 2.0 * player.max_health
+    return sum(sizes) <= 2.0 * player.max_health
 
 def refused_group_positions(guid, enemies):
     """Where a refused pull would have brought the whole group from."""

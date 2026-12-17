@@ -12,7 +12,25 @@ leaves the journal. The commitment ends early when he levels up (training
 then comes first, as the operator asked) or when the quest is deferred as
 blocked. Survival, combat, resting and bag space are never held back.
 """
+from time import monotonic
+
 from wotlkbuddy.questing.quest_priority import active_deferrals
+
+# Standing at the objective, a level gained on the way in does not send him
+# back to town first. Live 20261217-223612: he walked the tower circuit to 27
+# yards from Captain Vachon, levelled on the last guard, and turned round for
+# the trainer 880 yards away, never to come back that session.
+CLOSE_HOLD_SECONDS = 300.
+_close_to_objective = {}
+
+
+def note_close_to_objective(guid):
+    _close_to_objective[guid] = monotonic()
+
+
+def close_to_objective(guid):
+    stamp = _close_to_objective.get(guid)
+    return stamp is not None and monotonic() - stamp < CLOSE_HOLD_SECONDS
 
 
 def goal_memory(args):
@@ -53,6 +71,9 @@ def current_goal(args, state):
         return None
     quest = next((q for q in state.quests if q.quest_id == goal['quest_id']), None)
     blocked = goal['quest_id'] in active_deferrals(state, getattr(args, '_quest_deferrals', None))
+    if (state.player.level != goal['level'] and quest is not None and not blocked
+            and close_to_objective(state.player.guid)):
+        goal['level'] = state.player.level  # finish it here; training next
     if quest is None or state.player.level != goal['level'] or blocked:
         memory.pop(state.player.guid, None)
         return None

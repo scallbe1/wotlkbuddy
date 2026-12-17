@@ -368,7 +368,7 @@ def test_stack_of_20_best_bandages_then_sell_the_spare_cloth():
         counts = [0]*14
         counts[1] = heavy_linen_stock
         return NS(bandage_rank=2, cloth_totals=(linen, 0, 0, 0, 0, 0, 0),
-                  bandage_totals=tuple(counts), first_aid_skill=90, first_aid_cap=150)
+                  bandage_totals=tuple(counts), first_aid_skill=100, first_aid_cap=150)
     assert first_aid.craftable_rank(supply(3, 0)) == 2
     assert first_aid.craftable_rank(supply(1, 0)) is None
     assert first_aid.cloth_needed(supply(30, 12))[0] == 16      # 8 more Heavy Linen

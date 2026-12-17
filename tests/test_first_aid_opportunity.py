@@ -19,8 +19,9 @@ def test_one_linen_waits_for_another_instead_of_a_plain_linen_bandage():
     assert not crafting_opportunity(supply((1,12,0,0,0,0,0),stock=0))
 
 
-def test_a_full_stack_of_20_stops_crafting_whatever_the_skill():
+def test_a_full_stack_of_20_stops_crafting_once_the_recipe_is_grey():
     cloth=(4,0,0,0,0,0,0)
     assert not crafting_opportunity(supply(cloth,skill=150))
-    assert not crafting_opportunity(supply(cloth,skill=80))
-    assert crafting_opportunity(supply(cloth,stock=19,skill=80))
+    assert not crafting_opportunity(supply(cloth,skill=100))  # Heavy Linen grey
+    assert crafting_opportunity(supply(cloth,skill=80))        # still raises skill
+    assert crafting_opportunity(supply(cloth,stock=19,skill=100))
