@@ -334,7 +334,11 @@ def recorded_corridor_legs(nav,world,staging,driver,capture,guard,log):
     """
     from wotlkbuddy.questing.elite_avoidance import route_patrols
     from wotlkbuddy.questing.hunt_navigation import toward_recorded_corridor
+    from wotlkbuddy.questing.hunt_navigation import recorded_toward_named
     from wotlkbuddy.questing.recorded_corridors import plan_recorded_passage
+    legs=recorded_toward_named(nav,world,driver,capture,guard,log,float('inf'))
+    if legs:
+        return legs
     legs=plan_recorded_passage(nav,world,staging,driver,capture,guard,log,max_distance=float('inf'))
     if legs:
         driver.hunt_recorded_corridor=True

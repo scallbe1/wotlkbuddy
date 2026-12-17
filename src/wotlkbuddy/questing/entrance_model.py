@@ -403,6 +403,12 @@ def valid_firing_offer(driver,state,where,target):
 
 def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,nav,driver,awareness,log):
     if memory.steps>=18:
+        # Start over next time rather than failing on sight: live
+        # 20261217-220439 spent five minutes and fifty quest cycles raising
+        # this at once, standing 40 yards from Captain Vachon.
+        memory.steps=0
+        memory.pending_path=()
+        terrain.suspend_entrance()
         raise EncounterRouteUnavailable('Entrance model exhausted 18 movement attempts without reaching a viable firing position')
     def check():
         current=awareness.capture()

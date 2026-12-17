@@ -100,6 +100,34 @@ def corridor_end_near(map_id, target):
     return best
 
 
+def track_toward(map_id, origin, target, reach):
+    """(corridor name, its points from where he joins to its point nearest
+    `target`) for a recorded corridor that reaches within `reach` of a named
+    creature, or None.
+
+    The recording is walked in the direction that ends beside the creature,
+    joining at the point of that stretch nearest to him. Matching the corridor
+    against the camp centre instead (live 20261217-220439, Captain Vachon)
+    picked the corridor's far end as its 'start' and walked a straight mesh
+    line to it across the back of the tower, never the operator's way round.
+    """
+    best = None
+    for name, points in recorded_corridors(map_id):
+        exit_i = min(range(len(points)), key=lambda i: target.distance_to(points[i]))
+        if target.distance_to(points[exit_i]) > reach:
+            continue
+        if exit_i < len(points) - 1 - exit_i:
+            points, exit_i = tuple(reversed(points)), len(points) - 1 - exit_i
+        track = points[:exit_i + 1]
+        # Past the end toward the creature, the corridor has nothing more to give.
+        if origin.distance_to(target) <= track[-1].distance_to(target) + ARRIVED:
+            continue
+        join = min(range(len(track)), key=lambda i: origin.distance_to(track[i]))
+        if best is None or track[-1].distance_to(target) < best[1][-1].distance_to(target):
+            best = (name, track[join:])
+    return best
+
+
 def connector(nav, map_id, a, b, check):
     if a == b:
         return (a,)

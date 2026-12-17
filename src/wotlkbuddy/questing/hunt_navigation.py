@@ -157,40 +157,61 @@ def prefer_recorded_over_pack_line(legs, driver):
 
 
 NAMED_CORRIDOR_REACH = 60.  # a corridor ending farther from the creature does not serve it
+NAMED_JOIN_REACH = 120.     # from farther out, ordinary travel brings him closer first
+
+
+def named_target(driver, map_id):
+    """The named creature being approached: the entrance model's target, or
+    the single realm spawn of the current kill objective."""
+    guard_path = getattr(driver, 'entrance_guard_path', ())
+    if isinstance(guard_path, (tuple, list)) and guard_path:
+        return guard_path[-1]
+    named = getattr(driver, 'named_objective', None)
+    if not (isinstance(named, tuple) and len(named) == 2 and isinstance(named[0], int)):
+        return None
+    entry, spawns = named
+    try:
+        found = spawns.find(entry, map_id, limit=2)
+    except (AttributeError, TypeError, ValueError, OSError):
+        return None
+    # Exactly one realm spawn: a named individual, not a kill count.
+    return found[0].position if len(found) == 1 else None
 
 
 def recorded_toward_named(nav, world, driver, capture, guard, log, max_distance):
-    """Legs along a recorded corridor toward the named creature being approached.
+    """Legs along the operator's recorded corridor to the named creature.
 
-    The entrance model hands the planner its next mesh step and a prefix
-    (approach_path), and with a prefix no recorded passage was ever planned:
-    the log said 'using the recorded passage instead' and walked the mesh line
-    into the pack again (live 20261217-210322, Captain Vachon, eighteen times).
-    The corridor is matched against the creature itself, walked to the point
-    on it nearest the creature, and the entrance model carries on from there.
+    The operator walked the way round; he follows it point by point from
+    where he joins it to its point nearest the creature, fighting what stands
+    on it as he goes. Live 20261217-220439: matched against the camp centre,
+    the corridor was never walked, and the entrance model then spent eighteen
+    attempts on the mesh line into the group behind Captain Vachon.
     """
-    from wotlkbuddy.questing.elite_avoidance import route_patrols
-    from wotlkbuddy.questing.recorded_corridors import corridor_end_near, plan_recorded_passage, ARRIVED
-    guard_path = getattr(driver, 'entrance_guard_path', ())
-    if not guard_path:
+    from wotlkbuddy.questing.recorded_corridors import track_toward
+    target = named_target(driver, world.map_id)
+    if target is None:
         return None
-    target = guard_path[-1]
-    found = corridor_end_near(world.map_id, target)
-    if found is None or found[1].distance_to(target) > NAMED_CORRIDOR_REACH:
+    found = track_toward(world.map_id, world.position, target, NAMED_CORRIDOR_REACH)
+    if found is None:
         return None
-    name, end = found
-    # Only from farther out than the corridor's end: once he is past it,
-    # stepping toward the creature must not send him back to the end.
-    if world.position.distance_to(target) <= end.distance_to(target) + ARRIVED:
+    name, track = found
+    join = track[0]
+    if world.position.distance_to(join) > NAMED_JOIN_REACH:
         return None
-    legs = plan_recorded_passage(nav, world, end, driver, capture, guard, log,
-                                 max_distance=max_distance)
-    if legs is None:
-        legs = toward_recorded_corridor(nav, world, end, route_patrols(driver, world.map_id),
-                                        log, max_distance)
-    if legs is not None:
-        log(f'Going round by recorded corridor {name} to ({end.x:.0f}, {end.y:.0f}), its nearest '
-            f'point to the objective, before the final approach')
+    if world.position.distance_to(join) <= 2.:
+        legs = (world.position, *track[1:]) if len(track) > 1 else (world.position, join)
+    else:
+        try:
+            connector = validate_nav_path(nav.find_path(world.map_id, world.position, join),
+                                          world.position, join, max_step=5.,
+                                          max_distance=max_distance)
+        except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError):
+            return None
+        legs = (*connector, *track[1:])
+    log(f'Following recorded corridor {name}: joining {world.position.distance_to(join):.0f}y away, '
+        f'then {len(track) - 1} recorded steps to ({track[-1].x:.0f}, {track[-1].y:.0f}), '
+        f'{track[-1].distance_to(target):.0f}y from the objective; fighting what stands on it')
+    driver.hunt_recorded_corridor = driver.hunt_named_corridor = True
     return legs
 
 
@@ -200,7 +221,7 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
     from wotlkbuddy.questing.patrol_route_policy import patrol_aware_bypass
     max_distance=inf   # no trip-length cap (the operator: no invented limits)
     from wotlkbuddy.questing.recorded_corridors import plan_recorded_passage
-    driver.hunt_recorded_corridor = False
+    driver.hunt_recorded_corridor = driver.hunt_named_corridor = False
     path = approach_path if approach_path is not None else nav.find_path(
         world.map_id, world.position, dest)
     def local_recording():
@@ -212,34 +233,29 @@ def plan_hunt_legs(world,dest,approach_path,preserve_approach,camp_transit,
             driver.hunt_recorded_corridor = True
         return recorded
     bypassed = False
+    named = (None if preserve_approach or named_target(driver, world.map_id) is None else
+             recorded_toward_named(nav, world, driver, capture, guard, log, max_distance))
     try:
-        if camp_transit:
+        if named is not None:
+            # The operator's way round outranks any mesh line to a named
+            # creature it serves, interrupted or not: after a fight half way
+            # round, a replan toward the next mesh step would cut back across.
+            legs, bypassed = named, True
+        elif camp_transit:
             legs, last_partial_gap = camp_transit_legs(
                 path, world.position, dest, last_partial_gap,
                 validate_nav_path, log, max_step=5.0 if precise else 18.0)
         else:
             legs = validate_nav_path(path, world.position, dest,
                 max_step=5.0 if precise else 18.0, max_distance=max_distance)
-            named = (None if preserve_approach or
-                     not isinstance(getattr(driver, 'entrance_approach_guid', None), str) else
-                     recorded_toward_named(nav, world, driver, capture, guard, log, max_distance))
-            if named is not None:
-                # The operator's way round outranks any mesh line to a named
-                # creature it serves, interrupted or not: after a fight half
-                # way round, a replan toward the next mesh step would cut
-                # back across the tower.
-                legs = named
-                driver.hunt_recorded_corridor = True
-            elif not preserve_approach and prefer_recorded_over_pack_line(legs, driver):
+            if not preserve_approach and prefer_recorded_over_pack_line(legs, driver):
                 # The demonstrated way around the group outranks a direct line
                 # through it, even though the direct line validates.
                 log(f'Direct route crosses a group he refused to pull '
                     f'({len(getattr(driver, "dangerous_hunt_positions", ()))} positions); '
                     'using the recorded passage instead')
                 try:
-                    recorded = (local_recording() if approach_path is None else
-                                recorded_toward_named(nav, world, driver, capture, guard, log,
-                                                      max_distance))
+                    recorded = local_recording()
                 except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError):
                     recorded = None
                 if recorded is not None:

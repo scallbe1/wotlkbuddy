@@ -267,6 +267,16 @@ def hunt_kill_objectives(
         collect_items=collect_items, reference_search_points=reference_search_points)
 
 
+def remember_named_objective(driver, spawns, allowed_sources):
+    """The kill objective's only source entry, for recorded corridors that
+    reach a named creature (see hunt_navigation.named_target)."""
+    try:
+        driver.named_objective = ((allowed_sources[0], spawns)
+                                  if len(allowed_sources) == 1 else None)
+    except AttributeError:
+        pass
+
+
 def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
               max_kills, sleep, now, log, target_xyz, world_position,
               collect_items, reference_search_points) -> HuntReport:
@@ -307,8 +317,8 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
         if prepared is None:
             continue
         s, spec, observed, allowed_sources = prepared
-        progress.observed = observed
-        expected = allowed_sources[0]
+        progress.observed, expected = observed, allowed_sources[0]
+        remember_named_objective(driver, spawns, allowed_sources)
         s = rest(s,full=bool(routes.route_replans and len(allowed_sources)==1))
         s = buffs(s)
         if (s.player.health/max(1,s.player.max_health) < .70 or
