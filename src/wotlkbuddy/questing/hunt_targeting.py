@@ -61,7 +61,7 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             selected=False
             attempts=0
             for mob in sorted(possible,key=rank)[:6]:
-                if not target_height_reachable(nav,where,mob.position):
+                if not offered_here(driver,where,mob) and not target_height_reachable(nav,where,mob.position):
                     log(f'Target approach blocked: {mob.entry} {mob.guid}; '
                         f'height {mob.position.z-where.z:+.1f}y, no verified connected route')
                     continue
@@ -122,3 +122,10 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                     break
                 visited.add(s.player.target_guid)
     return s
+
+
+def offered_here(driver,where,mob):
+    """The entrance model offered a pull at this mob from where he stands."""
+    offer=getattr(driver,'entrance_firing_offer',None)
+    return (isinstance(offer,tuple) and len(offer)==4 and offer[1]==mob.guid
+            and offer[2].distance_to(where.position)<=1)

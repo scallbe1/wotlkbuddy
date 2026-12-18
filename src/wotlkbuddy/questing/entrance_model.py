@@ -333,6 +333,26 @@ def local_firing_target(state,where,memory):
             not any(where.position.distance_to(p)<4 for p in memory.offered))
 
 
+def select_for_firing(state,where,memory,awareness,log):
+    """Target the objective itself once the mesh ends inside spell range.
+
+    Live 20261218-045852: Captain Melrache stood 33 yards away and 4.6 yards
+    up on a platform the mesh does not reach. The walk ended, nobody ever
+    targeted him (the height check refused it), and 58 quest cycles went to
+    'no further verified ramp/doorway route'. A mage shoots from here.
+    """
+    if (state.player.in_combat or where.position.distance_to(memory.target)>35
+            or abs(where.z-memory.target.z)>6):
+        return False
+    current=awareness.acquire(state,memory.guid,memory.entry)
+    ok=local_firing_target(current,where,memory)
+    log(f'Entrance model: mesh ends {where.position.distance_to(memory.target):.1f}y from '
+        f'entry {memory.entry}, {memory.target.z-where.z:+.1f}y up; '
+        + ('selected it in spell range, pulling from here' if ok
+           else 'could not select it in spell range from here'))
+    return ok
+
+
 def offer_local_firing_position(state,where,memory,driver,awareness,world_position,routes,log):
     """One bounded normal pull at a reachable-height target when staging stalls."""
     if routes.force_spawn_search or not local_firing_target(state,where,memory):
@@ -433,6 +453,10 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
             where.map_id,memory.entry,memory.target),check)
         point=path[-1] if path else None
         if point is None:
+            if select_for_firing(state,where,memory,awareness,log) and offer_local_firing_position(
+                    awareness.capture(),where,memory,driver,awareness,world_position,routes,log):
+                terrain.failures=0
+                return False
             raise EncounterRouteUnavailable('Entrance model has no further verified ramp/doorway route; not circling the same target')
         memory.pending_path=path
         log('Entrance model: using short verified local firing approach instead of restarting the descent')
