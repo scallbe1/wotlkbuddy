@@ -33,6 +33,10 @@ ROUTE_REACH = 20.
 SCAN_YARDS = 48.
 CHOICE_SECONDS = 60.
 MOVED_YARDS = 1.5
+WANDER_YARDS = 12.    # random movement around a spawn stays inside this...
+WANDER_SECONDS = 8.   # ...and a patrol walks farther than that in this long
+FLOOR_GAP = 8.        # a crypt or tower floor: this much higher or lower...
+FLOOR_SLOPE = .5      # ...and steeper than a walkable hillside between them
 CONTROL_PLANS = ('crowd-controlled', 'reactive control')
 WEAK_PLANS = ('gray enemies only', 'trivial full-census', 'clearly weaker enemies',
               'bounded direct weak corridor', 'bounded weaker ordinary', 'three weaker normal')
@@ -58,7 +62,7 @@ def _sightings(driver):
 
 
 def note_positions(driver, enemies, *, now=monotonic):
-    """Remember where each GUID was first seen; movement marks a patrol."""
+    """Remember where each GUID was first seen and how far it has strayed."""
     memory = _sightings(driver)
     stamp = now()
     for key in [k for k, v in memory.items() if stamp - v[0] > 180]:
@@ -66,9 +70,30 @@ def note_positions(driver, enemies, *, now=monotonic):
     for m in enemies:
         first = memory.get(m.guid)
         if first is None:
-            memory[m.guid] = (stamp, m.position, False)
-        elif not first[2] and first[1].distance_to(m.position) > MOVED_YARDS:
-            memory[m.guid] = (first[0], first[1], True)
+            memory[m.guid] = (stamp, m.position, False, 0.)
+            continue
+        gap = first[1].distance_to(m.position)
+        farthest = max(first[3] if len(first) > 3 else float('inf'), gap)
+        memory[m.guid] = (first[0], first[1], first[2] or gap > MOVED_YARDS, farthest)
+
+
+def wanderer(driver, mob, *, now=monotonic):
+    """Yards a creature strays around its spawn, when it only wanders.
+
+    Live 20261218-205950: every Ancestor in the Agamand crypt shuffles a few
+    yards around its spawn, so all twenty were called patrols and each one
+    within 30 yards counted as walking into any fight. A creature watched for
+    WANDER_SECONDS that has never strayed more than WANDER_YARDS from where it
+    was first seen is a standing guard with a slightly longer reach. Anything
+    that strays farther is a patrol for good. Until then movement still means
+    patrol, so a patrol seen for the first time is treated as before.
+    """
+    seen = _sightings(driver).get(mob.guid)
+    if seen is None or not seen[2] or len(seen) < 4:
+        return None
+    if seen[3] > WANDER_YARDS or now() - seen[0] < WANDER_SECONDS:
+        return None
+    return seen[3]
 
 
 def route_legs(driver, map_id, entry):
@@ -78,18 +103,51 @@ def route_legs(driver, map_id, entry):
 
 def is_patrol(driver, map_id, mob):
     seen = _sightings(driver).get(mob.guid)
+    if wanderer(driver, mob) is not None:
+        return False
     if seen is not None and seen[2]:
         return True
     history = getattr(driver, 'guard_motion', None)
     if isinstance(history, dict):
         record = history.get((map_id, mob.entry, mob.guid))
-        if record is not None and record[2]:
+        if record is not None and record[2] and (seen is None or not seen[2]
+                                                 or record[1].distance_to(mob.position) > WANDER_YARDS):
             return True
     stationary = getattr(driver, 'stationary_guards', None)
     if isinstance(stationary, (set, frozenset)) and mob.guid in stationary:
         return False
     from wotlkbuddy.questing.guard_watch import on_route
     return on_route(mob.position, route_legs(driver, map_id, mob.entry))
+
+
+def apart(a, b):
+    """Two points on different floors: a ceiling between them, not a slope.
+
+    Live 20261218-205950: at the top of the Agamand family crypt every
+    Ancestor on the three floors below (9 to 32 yards down) was counted as
+    joining his fight, so no pull was ever 'two or fewer' and he stood at the
+    door for twenty minutes while they came up one at a time. A creature on
+    another floor has no line of sight: it neither notices him nor answers a
+    call for help. Outdoors (hills, the Scarlet camps, Vachon's ridge) the
+    realm spawns never meet this test; buildings, crypts and caves do.
+    """
+    dz = abs(a.z - b.z)
+    return dz >= FLOOR_GAP and dz >= FLOOR_SLOPE * hypot(a.x - b.x, a.y - b.y)
+
+
+def floor_distance(p, q):
+    """Distance from p to q, or infinity when q is on another floor."""
+    return float('inf') if apart(p, q) else p.distance_to(q)
+
+
+def floor_segment_gap(p, a, b):
+    """Flat gap from p to a route leg, ignoring the parts on another floor."""
+    dx, dy = b.x - a.x, b.y - a.y
+    length = dx * dx + dy * dy
+    t = 0. if length == 0 else max(0., min(1., ((p.x - a.x) * dx + (p.y - a.y) * dy) / length))
+    from wotlkbuddy.game.types import Vec3
+    q = Vec3(a.x + t * dx, a.y + t * dy, a.z + t * (b.z - a.z))
+    return float('inf') if apart(p, q) else hypot(p.x - q.x, p.y - q.y)
 
 
 def _segment_gap(p, a, b):
@@ -100,7 +158,7 @@ def _segment_gap(p, a, b):
 
 
 def route_passes(legs, points, reach):
-    return any(_segment_gap(p, a, b) <= reach for a, b in legs for p in points)
+    return any(floor_segment_gap(p, a, b) <= reach for a, b in legs for p in points)
 
 
 def forecast(chosen, enemies, spot, *, player, driver, map_id):
@@ -115,13 +173,15 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
             continue
         same_floor = abs(m.position.z - chosen.position.z) <= 4
         flat = hypot(m.position.x - chosen.position.x, m.position.y - chosen.position.y)
+        # It strays about half its observed spread either side of its spawn.
+        stray = (wanderer(driver, m) or 0.) / 2
         why = None
         if same_floor and flat <= reach:
             why = f'{flat:.0f}y from it'
-        elif m.position.distance_to(spot) <= AGGRO_YARDS:
+        elif floor_distance(m.position, spot) <= AGGRO_YARDS + stray:
             why = f'{m.position.distance_to(spot):.0f}y from where he fights'
         elif is_patrol(driver, map_id, m):
-            near = min(m.position.distance_to(spot), m.position.distance_to(chosen.position))
+            near = min(floor_distance(m.position, spot), floor_distance(m.position, chosen.position))
             if near <= PATROL_REACH:
                 why = f'patrol {near:.0f}y away'
             elif route_passes(route_legs(driver, map_id, m.entry), (spot, chosen.position), ROUTE_REACH):
@@ -133,7 +193,9 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
 
 
 def describe(m, driver, map_id, origin):
-    kind = 'patrol' if is_patrol(driver, map_id, m) else 'guard'
+    stray = wanderer(driver, m)
+    kind = ('patrol' if is_patrol(driver, map_id, m)
+            else f'guard (wanders {stray:.0f}y)' if stray else 'guard')
     return (f'{getattr(m, "name", None) or m.entry} L{m.level if m.level is not None else "?"} '
             f'{kind} {m.position.distance_to(origin):.0f}y')
 
@@ -144,7 +206,8 @@ def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=()):
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     options = []
     for m in enemies:
-        if m.guid in exclude or gray_to(player, m) or unwinnable_enemy(player, m):
+        if (m.guid in exclude or gray_to(player, m) or unwinnable_enemy(player, m)
+                or apart(m.position, spot)):
             continue
         f = forecast(m, enemies, spot, player=player, driver=driver, map_id=map_id)
         if f.count <= MAX_ENGAGED:
