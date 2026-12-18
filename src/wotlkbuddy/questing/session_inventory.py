@@ -231,3 +231,9 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
 
     driver.loot_nearby_corpses = loot_nearby
     driver.drain_encounter_loot = drain_and_equip
+    from wotlkbuddy.questing.safe_rest import withdraw_to_rest
+    from wotlkbuddy.live.world_position import verified_nearby_creature_details
+    driver.rest_threats = lambda state, center, radius: verified_nearby_creature_details(
+        state, pid=pid, center=center, radius=radius)
+    driver.withdraw_before_rest = lambda state: withdraw_to_rest(
+        state, location=location, driver=driver, nav=nav, log=log)
