@@ -251,6 +251,10 @@ def maintain_mage_supplies(
             'for verified conjuring and eating/drinking')
         return first
 
+    from wotlkbuddy.questing.safe_rest import before_meal
+    first = before_meal(first, driver, health_goal, mana_goal, capture)
+    if first.player.in_combat or first.player.dead or first.player.guid != guid:
+        raise SupplyCombatInterrupted('Supplies interrupted by verified combat')
     from wotlkbuddy.questing.activity_priority_hud import begin_resource_priority, restore_priority
     previous_priority = begin_resource_priority(driver, first, health_goal, mana_goal, restock, reserve, log)
     session=SupplySession(capture=capture,driver=driver,guid=guid,sleep=sleep,log=log)
