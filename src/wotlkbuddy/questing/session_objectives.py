@@ -217,8 +217,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     else:
         from wotlkbuddy.questing.quest_priority import defer_blocked_quest
         from wotlkbuddy.questing.bag_pressure import recover_hunt_bag_space
-        with recover_hunt_bag_space(ensure_space=ensure_reward_bag_space, cap=cap,
-                                    report=report, log=log), defer_blocked_quest(
+        from wotlkbuddy.questing.elevator_exit import ride_out_transport
+        with recover_hunt_bag_space(ensure_space=ensure_reward_bag_space, cap=cap, report=report, log=log), ride_out_transport(location=location, cap=cap, driver=driver, nav=nav, pid=pid, report=report, log=log), defer_blocked_quest(
                 state,target_quest.quest_id,getattr(args,'_quest_deferrals',None),log=log,capture=cap):
             complete_objective(
                 args, quest_profile=quest_profile, target_mode=target_mode,

@@ -303,14 +303,14 @@ def ride_on_the_way(raw, where, point, *, sample, cap, driver, nav, pid, log):
         return False
     elevator = crossing.elevator
     wait_at = elevator.landing(crossing.approach, crossing.approach.z, WAIT_MARGIN)
-    log(f'Capture quest: the way down rides elevator {elevator.entry}; walking to its stop')
+    log(f'The route rides elevator {elevator.entry}; walking to its stop')
     if where.position.distance_to(wait_at) > 1.5:
         path = validate_nav_path(nav.find_path(where.map_id, where.position, wait_at),
                                  where.position, wait_at, max_step=18)
         report = follow_world_path(path, sample=sample, max_seconds=600,
                                    **smooth_walk(driver=driver, nav=nav, map_id=where.map_id, log=log))
         if getattr(report, 'stopped_reason', 'complete') != 'complete':
-            log(f'Capture quest: walk to the elevator stopped: {report.stopped_reason}')
+            log(f'Walk to the elevator stopped: {report.stopped_reason}')
             return True
     ride_elevator(crossing=crossing, keyboard=driver.keyboard, pid=pid, owner=cap().player.guid,
                   seconds=elevator.period_ms / 1000 * RIDE_TRIES * 2 + 20, log=log)
