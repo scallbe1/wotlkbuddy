@@ -28,11 +28,11 @@ AHEAD_YARDS = 35.
 REHOLD_SECONDS = 25.
 
 
-def route_ahead(origin, path):
+def route_ahead(origin, path, limit=AHEAD_YARDS):
     points, travelled, last = [], 0., origin
     for p in path:
         travelled += last.distance_to(p)
-        if travelled > AHEAD_YARDS:
+        if travelled > limit:
             break
         points.append(p)
         last = p
@@ -47,13 +47,14 @@ def reach_to_route(driver, map_id, mob, spots):
     return gap
 
 
-def patrols_in_the_way(driver, map_id, enemies, origin, spots):
+def patrols_in_the_way(driver, map_id, enemies, origin, spots, player=None):
     from wotlkbuddy.questing.isolation import is_patrol
     from wotlkbuddy.questing.encounter import gray_to
     recent = getattr(driver, 'patrol_hold_released', None) or {}
     out = []
     for m in enemies:
         if (m.position.distance_to(origin) > LOOK_YARDS or not is_patrol(driver, map_id, m)
+                or (player is not None and gray_to(player, m))
                 or monotonic() - recent.get(m.guid, -1e9) < REHOLD_SECONDS):
             continue
         if reach_to_route(driver, map_id, m, (origin, *spots)) <= HOLD_REACH:
@@ -88,7 +89,7 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
             raise
         return state
     note_positions(driver, enemies)
-    waiting = patrols_in_the_way(driver, map_id, enemies, origin, spots)
+    waiting = patrols_in_the_way(driver, map_id, enemies, origin, spots, state.player)
     if not waiting or state.player.in_combat:
         return state
     patrol = waiting[0]
@@ -106,9 +107,15 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         note_positions(driver, enemies)
         current = next((e for e in enemies if e.guid == patrol.guid), None)
         if current is None:
-            log(f'Patrol {name} out of sight; carrying on')
+            missing = getattr(driver, '_patrol_missing', 0) + 1
+            driver._patrol_missing = missing
+            if missing < 4:
+                continue
+            driver._patrol_missing = 0
+            log(f'Patrol {name} out of sight for 2s; carrying on')
             release(driver, patrol.guid)
             return state
+        driver._patrol_missing = 0
         gap = current.position.distance_to(origin)
         fight = forecast(current, enemies, origin, player=state.player, driver=driver, map_id=map_id)
         if gap <= PULL_RANGE and fight.count <= MAX_ENGAGED:
@@ -138,9 +145,121 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
     return state
 
 
+SAFE_GAP = 22.        # never walk this close to a live hostile he is not fighting
+STEP_AHEAD = 15.      # scans come every few yards; judge only the next stretch
+BOUNDARY_WAIT = 30.
+
+
+def blockers(driver, state, enemies, origin, spots):
+    """Live enemies that walking the next stretch would pull, outside the target group."""
+    from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    quest = set(getattr(driver, 'active_quest_entries', ()) or ())
+    targets = [e for e in enemies if e.entry in quest]
+    out = []
+    for m in enemies:
+        if gray_to(state.player, m) or m.entry in quest:
+            continue
+        if any(t.position.distance_to(m.position) <= ASSIST_YARDS for t in targets):
+            continue   # the objective's own guard: its pull plan (with a sheep) handles it
+        if min(m.position.distance_to(p) for p in (origin, *spots)) < SAFE_GAP:
+            out.append(m)
+    return out
+
+
+def weak(player, mobs):
+    return all(m.classification in ('normal', 'unknown') and m.level is not None
+               and m.level <= player.level - 4 for m in mobs)
+
+
+def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):
+    """Do not walk into a camp: pull what stands in the way one fight at a time.
+
+    Live 20261218-190850: the corridor scan kept 'deferring' the Friar and the
+    Vanguard as off the route and walked on until four Scarlets, two of them
+    healers, were on him. Now any live enemy within SAFE_GAP of the next
+    stretch stops the walk. The inventory names the enemy he can fight alone
+    or in a pair from here and the scan pulls it; patrols are waited for; only
+    a weak group (four or more levels below him) is walked past as before.
+    """
+    from wotlkbuddy.questing.isolation import (describe, isolated_choice, note_positions,
+                                               remember_choice, is_patrol)
+    from wotlkbuddy.live.control import LiveControlError
+    awareness = getattr(driver, 'awareness', None)
+    if (awareness is None or state.player.in_combat or not path_ahead
+            or getattr(driver, 'hunt_travel_kind', None) == 'retreat'
+            or getattr(driver, '_withdrawing_to_rest', False)):
+        return state
+    where = player_position
+    origin, map_id = where.position, where.map_id
+    spots = route_ahead(origin, list(path_ahead), STEP_AHEAD)
+    deadline, announced = now() + BOUNDARY_WAIT, False
+    while True:
+        try:
+            state, enemies, _ = awareness.survey(state, where, probe=False)
+        except Exception as exc:
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                raise
+            return state
+        if state.player.in_combat:
+            return state
+        note_positions(driver, enemies)
+        blocking = blockers(driver, state, enemies, origin, spots)
+        if not blocking or weak(state.player, blocking):
+            return state
+        reachable = [e for e in enemies if e.position.distance_to(origin) <= 33]
+        pick = isolated_choice(reachable, origin, player=state.player, driver=driver, map_id=map_id,
+                               exclude=()) if reachable else None
+        if pick is not None:
+            # Forecast against everything seen, not only what is in range.
+            from wotlkbuddy.questing.isolation import forecast
+            pick = forecast(pick.chosen, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+        if not announced:
+            log('Camp ahead: ' + '; '.join(describe(m, driver, map_id, origin) for m in
+                sorted(enemies, key=lambda m: m.position.distance_to(origin))))
+            announced = True
+        if pick is not None and pick.count <= 2:
+            remember_choice(driver, pick.chosen)
+            driver.camp_pull_pending = pick.chosen.guid
+            log(f'Camp ahead: not walking on with {len(blocking)} in the way; pulling '
+                f'{getattr(pick.chosen, "name", None) or pick.chosen.entry} from here '
+                f'({pick.count} in that fight)')
+            return state
+        moving = any(is_patrol(driver, map_id, m) for m in enemies)
+        if now() >= deadline or not moving:
+            raise LiveControlError(
+                'Unsafe encounter: camp ahead has no pull of two or fewer from here ('
+                + ', '.join(getattr(m, 'name', None) or str(m.entry) for m in blocking) + ')')
+        state = fresh(state, .5)
+        if state.player.in_combat:
+            return state
+
+
 def before_advance(driver, state, player_position, path_ahead, fresh, log):
-    """Realm route gate, then the patrol hold: everything to check before a step."""
+    """Realm route gate, patrol hold, then the camp boundary: checks before a step."""
     from wotlkbuddy.questing.elite_avoidance import gate_realm_route
     gate_realm_route(driver, state, player_position, path_ahead)
-    return hold_for_patrol(state, driver=driver, player_position=player_position,
-                           path_ahead=path_ahead, fresh=fresh, log=log)
+    state = hold_for_patrol(state, driver=driver, player_position=player_position,
+                            path_ahead=path_ahead, fresh=fresh, log=log)
+    if state.player.in_combat:
+        return state
+    return camp_boundary(state, driver=driver, player_position=player_position,
+                         path_ahead=path_ahead, fresh=fresh, log=log)
+
+
+def require_camp_pull(driver, state, log):
+    """End of a threat scan: the camp pull it was told to make must have happened.
+
+    Otherwise the walk would carry him into the camp (the old 'deferring pull
+    and continuing Detour'). A kill of that enemy, or any fight, counts.
+    """
+    from wotlkbuddy.live.control import LiveControlError
+    guid = getattr(driver, 'camp_pull_pending', None)
+    if guid is None:
+        return state
+    driver.camp_pull_pending = None
+    killed = {g for _, g, _ in getattr(state, 'recent_kills', ()) or ()}
+    if guid in killed or getattr(driver, 'engaged_target_guid', None) == guid:
+        return state
+    driver.isolation_choice = None
+    log(f'Camp ahead: could not open on {guid} from here; not walking into the camp')
+    raise LiveControlError('Unsafe encounter: camp pull not made from this position; not advancing into the camp')

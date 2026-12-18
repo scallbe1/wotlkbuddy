@@ -175,6 +175,9 @@ def isolation_order(driver, candidates):
 def gate_pull(state, plan, *, driver, awareness, player_position, log):
     """Refuse an approved pull that would put more than two enemies on him."""
     from wotlkbuddy.questing.encounter import PullPlan
+    if plan is not None and not plan.allowed and awareness is not None and not state.player.in_combat:
+        state, plan = honour_choice(state, plan, driver=driver, awareness=awareness,
+                                    player_position=player_position, log=log)
     if plan is None or not plan.allowed or awareness is None or state.player.in_combat:
         return state, plan
     chosen = next((m for m in plan.enemies if m.guid == state.player.target_guid), None)
@@ -230,3 +233,37 @@ def gated_assess(survey_pull, *, driver, capture, log, player_position, target_p
         return gate_pull(state, plan, driver=driver, awareness=getattr(driver, 'awareness', None),
                          player_position=player_position, log=log)
     return assess
+
+
+def honour_choice(state, plan, *, driver, awareness, player_position, log):
+    """The pull the inventory picked is taken even if an older rule refused it.
+
+    The older survey counts every Scarlet within 30 yards (they run for help
+    at low health), so in a camp it refuses every pull and he walks on into
+    the camp instead. The inventory forecast already counted who really joins.
+    """
+    from wotlkbuddy.questing.encounter import PullPlan
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    guid = state.player.target_guid
+    if guid is None or guid != current_choice(driver):
+        return state, plan
+    player, res = state.player, state.resources
+    if (res is None or player.health < .80 * player.max_health
+            or res.mana < .60 * max(1, res.max_mana)):
+        return state, plan
+    try:
+        where = player_position(state)
+        state, enemies, _ = awareness.survey(state, where, probe=False)
+    except Exception as exc:
+        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            raise
+        return state, plan
+    chosen = next((e for e in enemies if e.guid == guid), None)
+    if chosen is None or unwinnable_enemy(player, chosen) or state.player.in_combat:
+        return state, plan
+    f = forecast(chosen, enemies, where.position, player=player, driver=driver, map_id=where.map_id)
+    if f.count > MAX_ENGAGED or any(m.level is None for m in (chosen, *f.joiners)):
+        return state, plan
+    log(f'Isolation: taking the inventory pick {getattr(chosen, "name", None) or chosen.entry} '
+        f'({f.count} in that fight) although the older check said: {plan.reason}')
+    return state, PullPlan(True, (chosen, *f.joiners), f'isolated by camp inventory: {f.count}')

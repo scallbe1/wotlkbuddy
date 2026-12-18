@@ -1,0 +1,104 @@
+"""Live 20261218-190850: walked into the Melrache camp; four Scarlets on him."""
+from time import monotonic
+from types import SimpleNamespace as NS
+
+import pytest
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.encounter import Enemy, PullPlan
+from wotlkbuddy.questing import isolation
+from wotlkbuddy.questing.patrol_hold import camp_boundary, require_camp_pull
+
+HERE = Vec3(3000., -540., 120.)
+AHEAD = [Vec3(3015., -540., 120.), Vec3(3030., -540., 120.), Vec3(3045., -540., 120.)]
+
+
+def foe(guid, x, y, entry=1540, level=10, name='Scarlet Vanguard'):
+    return Enemy(guid, entry, name, Vec3(x, y, 120.), level, 'normal', 200)
+
+
+GUARD_A = foe('ga', 3025., -548.)                                # 25y, on the way
+GUARD_B = foe('gb', 3040., -530., 1539, name='Scarlet Neophyte')  # 41y
+PATROL_A = foe('pa', 3060., -560., 1538, name='Scarlet Friar')
+PATROL_B = foe('pb', 3070., -515., 1538, name='Scarlet Friar')
+MELRACHE = foe('mel', 3080., -560., 1665, level=12, name='Captain Melrache')
+BODYGUARD = foe('bg', 3084., -556., 1660, level=8, name='Scarlet Bodyguard')
+CAMP = (GUARD_A, GUARD_B, PATROL_A, PATROL_B, MELRACHE, BODYGUARD)
+
+
+class Awareness:
+    def __init__(self, enemies):
+        self.enemies = enemies
+
+    def survey(self, state, where, probe=False):
+        return state, self.enemies, ()
+
+
+def driver(enemies, moving=('pa', 'pb')):
+    d = NS(guard_routes={}, stationary_guards=set(), active_quest_entries=(1665,),
+           camp_sightings={g: (monotonic(), Vec3(0, 0, 0), True) for g in moving})
+    d.awareness = Awareness(enemies)
+    return d
+
+
+def run(enemies, **kw):
+    d, logs = driver(enemies, **kw), []
+    clock = iter(range(0, 10000, 5))
+    state = NS(player=NS(in_combat=False, level=13, health=222, max_health=222))
+    camp_boundary(state, driver=d, player_position=NS(position=HERE, map_id=0, z=120.),
+                  path_ahead=AHEAD, fresh=lambda s, delay=.15: s, log=logs.append,
+                  now=lambda: next(clock))
+    return d, logs
+
+
+def test_first_guard_in_the_way_is_pulled_alone_from_here():
+    d, logs = run(CAMP)
+    assert logs[0].startswith('Camp ahead: ')
+    assert 'pulling Scarlet Vanguard from here (1 in that fight)' in logs[-1]
+    assert isolation.current_choice(d) == 'ga' and d.camp_pull_pending == 'ga'
+
+
+def test_after_the_guard_he_walks_on_until_the_neophyte_is_next_in_the_way():
+    d, logs = run((GUARD_B, PATROL_A, PATROL_B, MELRACHE, BODYGUARD))
+    assert not logs                     # 27y from the next stretch: keep walking
+    near = foe('gb', 3030., -533., 1539, name='Scarlet Neophyte')
+    d, logs = run((near, PATROL_A, PATROL_B, MELRACHE, BODYGUARD))
+    assert 'pulling Scarlet Neophyte' in logs[-1]
+
+
+def test_melrache_and_his_bodyguard_do_not_block_the_walk_to_them():
+    d, logs = run((MELRACHE, BODYGUARD))
+    assert not logs
+
+
+def test_a_pack_with_no_small_pull_and_nothing_moving_stops_the_walk():
+    pack = (foe('a', 3020., -540.), foe('b', 3022., -536.), foe('c', 3018., -544.))
+    with pytest.raises(LiveControlError, match='no pull of two or fewer'):
+        run(pack, moving=())
+
+
+def test_a_weak_group_is_walked_past_as_before():
+    pack = tuple(foe(g, 3020. + i, -540., level=9) for i, g in enumerate('abc'))
+    d, logs = run(pack, moving=())
+    assert not logs
+
+
+def test_the_scan_must_actually_open_on_the_camp_pick():
+    d = NS(camp_pull_pending='ga', isolation_choice=('ga', 1540, monotonic()))
+    with pytest.raises(LiveControlError, match='not advancing into the camp'):
+        require_camp_pull(d, NS(recent_kills=()), lambda _: None)
+    d.camp_pull_pending = 'ga'
+    assert require_camp_pull(d, NS(recent_kills=((1, 'ga', 'x'),)), lambda _: None)
+
+
+def test_the_inventory_pick_overrides_the_thirty_yard_scarlet_rule():
+    d = driver((GUARD_A, GUARD_B))
+    isolation.remember_choice(d, GUARD_A)
+    state = NS(player=NS(in_combat=False, target_guid='ga', level=13, health=222, max_health=222),
+               resources=NS(mana=591, max_mana=591))
+    logs = []
+    _, plan = isolation.gate_pull(state, PullPlan(False, (GUARD_A, GUARD_B), 'linked group exceeds budget'),
+                                  driver=d, awareness=d.awareness, log=logs.append,
+                                  player_position=lambda s: NS(position=HERE, map_id=0, z=120.))
+    assert plan.allowed and 'inventory pick' in logs[0]
