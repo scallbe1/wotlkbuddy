@@ -353,7 +353,12 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
             state=check(defend(state))
             continue
         mana_goal=reserve.mana_goal
-        if quick_clear and reserve.pressure==0 and _no_hostile_threat(state):
+        from wotlkbuddy.questing.safe_rest import camp_ready
+        # 'No hostile in range' must mean the creatures around him, not just
+        # the target frame: live 20261218-204542 skipped the drink at 54% mana
+        # with a Friar 7 yards from the path, walked on and was face-pulled.
+        ready=camp_ready(driver,state,log)
+        if quick_clear and reserve.pressure==0 and _no_hostile_threat(state) and ready:
             if state.player.health/max(1,state.player.max_health)>=.70:
                 log('Quick kill with no hostile in range; mana recovers in transit')
                 return state
@@ -366,9 +371,11 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
                 if state.player.in_combat:
                     state=check(defend(state))
             continue
-        if _post_recovery_satisfied(state,reserve.mana_goal):
+        if not ready:
+            mana_goal=max(mana_goal,.90)
+        elif _post_recovery_satisfied(state,reserve.mana_goal):
             return state
-        if enough_for_next_fight(state,reserve,log):
+        if ready and enough_for_next_fight(state,reserve,log):
             return state
         if getattr(state,'swimming',None) is True:
             # No food, water or sitting in the water (live 20261213-165915:
@@ -403,7 +410,7 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
                 log('New aggro during regeneration; defending')
                 state=check(defend(state))
                 break
-            if _post_recovery_satisfied(state,reserve.mana_goal):
+            if _post_recovery_satisfied(state,mana_goal):
                 return state
             sleep(2)
             state=capture()

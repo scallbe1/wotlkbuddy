@@ -266,7 +266,15 @@ def settle_previous_cast(state, pending, no_damage, *, log):
         log(f'Defensive {spell_name}: observed target HP {hp_before}->{checked.health}')
         return 0
     no_damage += 1
-    if no_damage >= 2:
+    # A healer heals the damage back between two reads: live 20261218-204542
+    # aborted on a Scarlet Friar after two 'no damage' casts, lost the target
+    # and Tabbed around while she and a Neophyte beat him down.
+    from wotlkbuddy.combat.mob_roles import is_healer
+    limit = 4 if is_healer(check_entry) else 2
+    if no_damage < limit and limit > 2:
+        log(f'Defensive {spell_name}: no net damage on a healer ({hp_before}->{checked.health}); '
+            'she healed it back, keeping the target')
+    if no_damage >= limit:
         raise CombatInterrupted(
             f'Two casts without confirmed damage to verified attacker (last {spell_name}); '
             'aborting rather than casting indefinitely')

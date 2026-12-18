@@ -146,8 +146,52 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
 
 
 SAFE_GAP = 22.        # never walk this close to a live hostile he is not fighting
+CAMP_HEALTH = .85     # every camp pull starts rested: a patrol may join mid-fight
+CAMP_MANA = .75
 STEP_AHEAD = 15.      # scans come every few yards; judge only the next stretch
 BOUNDARY_WAIT = 30.
+
+
+def announce_plan(driver, state, enemies, origin, map_id, log, now):
+    """Say the plan when the camp changes, not on every step of the walk."""
+    key = tuple(sorted(e.guid for e in enemies))
+    last = getattr(driver, 'camp_plan_said', None)
+    if last and last[0] == key and now() - last[1] < 45:
+        return
+    driver.camp_plan_said = (key, now())
+    log(camp_plan(driver, state, enemies, origin, map_id))
+
+
+def camp_plan(driver, state, enemies, origin, map_id):
+    """The camp in words: guards, patrols, and the order he will take them."""
+    from wotlkbuddy.questing.isolation import describe, forecast, is_patrol, isolated_choice
+    from wotlkbuddy.questing.encounter import gray_to
+    live = [e for e in enemies if not gray_to(state.player, e)]
+    guards = [e for e in live if not is_patrol(driver, map_id, e)]
+    patrols = [e for e in live if is_patrol(driver, map_id, e)]
+    near = lambda m: m.position.distance_to(origin)
+    order, left = [], list(live)
+    while left and len(order) < 8:
+        # Nearest fight first: the walk meets the camp from this side.
+        pick = next((p for p in (isolated_choice([m], origin, player=state.player, driver=driver,
+                                                 map_id=map_id) and forecast(m, left, origin,
+                                 player=state.player, driver=driver, map_id=map_id)
+                                 for m in sorted(left, key=near)) if p and p.count <= 2), None)
+        if pick is None:
+            break
+        order.append(f'{getattr(pick.chosen, "name", None) or pick.chosen.entry}'
+                     + (' (patrol, as it passes)' if is_patrol(driver, map_id, pick.chosen) else '')
+                     + (f' with {pick.count - 1} more' if pick.count > 1 else ''))
+        gone = {pick.chosen.guid, *(j.guid for j in pick.joiners)}
+        left = [e for e in left if e.guid not in gone]
+    rest = (f'; then {len(left)} that cannot be split yet: '
+            + ', '.join(describe(m, driver, map_id, origin) for m in left)) if left else ''
+    return (f'Camp plan: {len(guards)} standing guard(s) '
+            f'[{"; ".join(describe(m, driver, map_id, origin) for m in sorted(guards, key=near)) or "none"}], '
+            f'{len(patrols)} patrol(s) '
+            f'[{"; ".join(describe(m, driver, map_id, origin) for m in sorted(patrols, key=near)) or "none"}]; '
+            f'order: {" -> ".join(order) or "none from here"}{rest}; rest to '
+            f'{CAMP_HEALTH:.0%} health / {CAMP_MANA:.0%} mana out of reach between pulls')
 
 
 def blockers(driver, state, enemies, origin, spots):
@@ -181,7 +225,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
     or in a pair from here and the scan pulls it; patrols are waited for; only
     a weak group (four or more levels below him) is walked past as before.
     """
-    from wotlkbuddy.questing.isolation import (describe, isolated_choice, note_positions,
+    from wotlkbuddy.questing.isolation import (isolated_choice, note_positions,
                                                remember_choice, is_patrol)
     from wotlkbuddy.live.control import LiveControlError
     awareness = getattr(driver, 'awareness', None)
@@ -216,9 +260,16 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             from wotlkbuddy.questing.isolation import forecast
             pick = forecast(pick.chosen, enemies, origin, player=state.player, driver=driver, map_id=map_id)
         if not announced:
-            log('Camp ahead: ' + '; '.join(describe(m, driver, map_id, origin) for m in
-                sorted(enemies, key=lambda m: m.position.distance_to(origin))))
+            announce_plan(driver, state, enemies, origin, map_id, log, now)
             announced = True
+        res = state.resources
+        if (res is None or state.player.health < CAMP_HEALTH * state.player.max_health
+                or res.mana < CAMP_MANA * res.max_mana):
+            log(f'Camp ahead: {state.player.health}/{state.player.max_health} health, '
+                f'{getattr(res, "mana", 0)}/{getattr(res, "max_mana", 0)} mana; resting out of '
+                f'reach to {CAMP_HEALTH:.0%}/{CAMP_MANA:.0%} before the next pull')
+            raise LiveControlError('Unsafe encounter: resource-gated corridor pack; '
+                                   'recover and re-approach same objective')
         if pick is not None and pick.count <= 2:
             remember_choice(driver, pick.chosen)
             driver.camp_pull_pending = pick.chosen.guid

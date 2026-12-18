@@ -30,6 +30,7 @@ class LinkedFight:
     rest_attempted: bool = False
     bandage_attempted: bool = False
     opening_aggro: bool = False
+    released_said: bool = False
 
 
 # Roles come from mob_roles.tsv, compiled from the realm by
@@ -709,7 +710,10 @@ def linked_focus(state, *, driver, fresh, log):
             log('Escort still live at low health; holding damage to recover '
                 'rather than cleaning up')
             return state, False
-        log(f'Priority enemy defeated; releasing {fight.rule.spell} escort for cleanup')
+        if not getattr(fight, 'released_said', False):
+            log(f'Priority enemy defeated; releasing {fight.rule.spell} escort for cleanup; '
+                'it is the only target from here')
+            fight.released_said = True
         return state, True
     return state,False
 
