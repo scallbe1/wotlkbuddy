@@ -440,7 +440,14 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
         distance = current.position.distance_to(trainer.position)
         automatic = (getattr(args, '_hunt_memory', None) is not None
                      or getattr(args, '_continuous_training_check', False))
-        if automatic and distance > FIRST_AID_LOCAL_DETOUR_YARDS:
+        # A new recipe waiting is training, not an errand: live
+        # 20261218-045852 reached skill 42 (Heavy Linen Bandage at 40) and
+        # deferred the visit at 437y and then 1124y, run after run.
+        news = memory is not None and trainer_has_more(memory.skill, skill)
+        if news:
+            log(f'First Aid priority: skill {skill} has passed a new trainer rank since the '
+                f'audit at {memory.skill}; visiting {trainer.name} {distance:.0f}y away to learn it')
+        if automatic and distance > FIRST_AID_LOCAL_DETOUR_YARDS and not news:
             report['first_aid_deferred'] = {'trainer': trainer.name, 'distance_yards': round(distance),
                                             'reason': 'optional town service outside local detour budget'}
             log(f'First Aid priority: {trainer.name} is {distance:.0f}y away; '

@@ -375,3 +375,25 @@ def test_stack_of_20_best_bandages_then_sell_the_spare_cloth():
     assert not first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=20), supply(30, 12))  # 10 left < 16
     assert first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=14), supply(30, 12))      # 16 left
     assert first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=20), supply(30, 20))      # stack full
+
+
+def test_new_trainer_rank_overrides_the_distance_deferral(monkeypatch, tmp_path):
+    """Live 20261218-045852: skill 42 (Heavy Linen at 40), Neela 437y off, deferred."""
+    first_aid.save_memory('GUID-1', 'Aarr', first_aid.FirstAidMemory(
+        True, 0.0, 12, 33, True), tmp_path)
+    visits, logs = [], []
+    monkeypatch.setattr(first_aid, 'visit_service_npc', lambda **kw: visits.append(kw))
+    scene = lambda: (NS(player=NS(level=13, guid='GUID-1', name='Aarr'),
+                        mage_supplies=NS(first_aid_skill=42)),
+                     NS(position=Vec3(2200.0, 200.0, 30.0), map_id=0))
+    try:
+        first_aid.first_aid_phase(
+            NS(_hunt_memory={}), cap=lambda: scene()[0], driver=object(),
+            location=scene, pid=1, nav=object(),
+            db=Spawns({5759: [Vec3(3200., 200., 30.)]}),
+            hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
+            report={}, log=logs.append, memory_root=tmp_path, clock=lambda: 10**6)
+    except Exception:
+        pass
+    assert visits
+    assert any('passed a new trainer rank since the audit at 33' in line for line in logs)
