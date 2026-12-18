@@ -16,6 +16,11 @@ REST_SCAN = 60.
 REST_CLEARANCE = 32.   # detection (about 18y) plus a patrol's stride
 
 
+def floor_distance(a, b):
+    from wotlkbuddy.questing.isolation import floor_distance as gap
+    return gap(a, b)
+
+
 def live_threats(state, where, driver):
     scan = getattr(driver, 'rest_threats', None)
     if not callable(scan):
@@ -43,7 +48,7 @@ def rest_spot(state, where, threats, *, driver, nav, log):
     for map_id, point in retreat_candidates(list(anchors), state, where, driver, nav, log):
         if map_id != where.map_id or not 6 <= where.position.distance_to(point) <= 90:
             continue
-        if min(point.distance_to(p) for p in points) < REST_CLEARANCE:
+        if min(floor_distance(point, p) for p in points) < REST_CLEARANCE:
             continue
         try:
             path = validate_nav_path(nav.find_path(map_id, where.position, point),
@@ -61,7 +66,7 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
         return state
     _, where = location()
     threats = live_threats(state, where, driver)
-    near = [m for m in threats if m.position.distance_to(where.position) < REST_CLEARANCE]
+    near = [m for m in threats if floor_distance(m.position, where.position) < REST_CLEARANCE]
     if not near:
         return state
     names = ', '.join(f'{m.entry} at {m.position.distance_to(where.position):.0f}y' for m in near)
@@ -113,7 +118,7 @@ def hostiles_within(driver, state, yards):
             raise
         return ()
     return tuple(m for m in live_threats(state, where, driver)
-                 if m.position.distance_to(where.position) <= yards)
+                 if floor_distance(m.position, where.position) <= yards)
 
 
 def camp_ready(driver, state, log):

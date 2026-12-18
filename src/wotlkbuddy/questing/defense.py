@@ -199,6 +199,41 @@ def confirm_fight_state(state, *, driver, log, target_guid, target_entry):
     return state, False, False
 
 
+def back_on_wounded(state, *, driver, fresh, log, guid, entry):
+    """Lost the target mid-fight while it still lives: get it back, not a fresh one.
+
+    Live 20261218-205950: a Rotting Ancestor was at 106 of 222 when the
+    target frame dropped; reacquisition took the fresh Cracked Skull Soldier
+    beside it, the Ancestor's damage was wasted and he died with it at 100.
+    /targetlasttarget returns to the one he was hurting. A killed target, a
+    polymorphed escort, or anything else he did not have before is left to
+    the ordinary reacquisition.
+    """
+    target = state.combat_target
+    if (guid is None or not state.player.in_combat
+            or (state.player.target_guid == guid and target is not None and target.dead)):
+        return state
+    driver.chat('/targetlasttarget')
+    state = fresh(state)
+    target = state.combat_target
+    if (state.player.target_guid == guid and target is not None and target.entry_id == entry
+            and not target.dead and target.health > 0
+            and not protected_control_target(state, driver)):
+        log(f'Defensive focus: back on {entry} {guid} (HP {target.health}), the attacker he was '
+            'already hurting; not switching to a fresh one')
+        return state
+    return state
+
+
+def regain_or_release(state, driver, fresh, log, guid, entry):
+    """(state, guid to keep fighting): the wounded target back, or None to reacquire."""
+    state = back_on_wounded(state, driver=driver, fresh=fresh, log=log, guid=guid, entry=entry)
+    if state.player.target_guid == guid:
+        return state, guid
+    log('Attacker defeated or target changed; combat persists, reacquiring')
+    return state, None
+
+
 def bolt_in_flight(flying, state, target_guid):
     """Least damage of the last bolt if it has not landed yet, else 0."""
     from wotlkbuddy.combat.runtime import SPELL_MIN_DAMAGE
@@ -464,8 +499,7 @@ def defend_against_aggro(
         if ended:
             return finish(state)
         if gone:
-            log('Attacker defeated or target changed; combat persists, reacquiring')
-            target_guid = None
+            state, target_guid = regain_or_release(state, driver, fresh, log, target_guid, target_entry)
             continue
         # The projectile is not waited on: `settle_previous_cast` confirms it on
         # the next decision (no idle wait, no too-early 'no damage' readings).

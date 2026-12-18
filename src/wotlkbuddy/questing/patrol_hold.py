@@ -40,10 +40,10 @@ def route_ahead(origin, path, limit=AHEAD_YARDS):
 
 
 def reach_to_route(driver, map_id, mob, spots):
-    from wotlkbuddy.questing.isolation import route_legs, _segment_gap
-    gap = min(mob.position.distance_to(p) for p in spots)
+    from wotlkbuddy.questing.isolation import route_legs, floor_distance, floor_segment_gap
+    gap = min(floor_distance(mob.position, p) for p in spots)
     for a, b in route_legs(driver, map_id, mob.entry):
-        gap = min(gap, *(_segment_gap(p, a, b) for p in spots))
+        gap = min(gap, *(floor_segment_gap(p, a, b) for p in spots))
     return gap
 
 
@@ -166,7 +166,10 @@ def camp_plan(driver, state, enemies, origin, map_id):
     """The camp in words: guards, patrols, and the order he will take them."""
     from wotlkbuddy.questing.isolation import describe, forecast, is_patrol, isolated_choice
     from wotlkbuddy.questing.encounter import gray_to
+    from wotlkbuddy.questing.isolation import apart
     live = [e for e in enemies if not gray_to(state.player, e)]
+    below = [e for e in live if apart(e.position, origin)]
+    live = [e for e in live if not apart(e.position, origin)]
     guards = [e for e in live if not is_patrol(driver, map_id, e)]
     patrols = [e for e in live if is_patrol(driver, map_id, e)]
     near = lambda m: m.position.distance_to(origin)
@@ -190,6 +193,7 @@ def camp_plan(driver, state, enemies, origin, map_id):
             f'[{"; ".join(describe(m, driver, map_id, origin) for m in sorted(guards, key=near)) or "none"}], '
             f'{len(patrols)} patrol(s) '
             f'[{"; ".join(describe(m, driver, map_id, origin) for m in sorted(patrols, key=near)) or "none"}]; '
+            f'{len(below)} on another floor (no line of sight; not counted); '
             f'order: {" -> ".join(order) or "none from here"}{rest}; rest to '
             f'{CAMP_HEALTH:.0%} health / {CAMP_MANA:.0%} mana out of reach between pulls')
 
@@ -197,6 +201,7 @@ def camp_plan(driver, state, enemies, origin, map_id):
 def blockers(driver, state, enemies, origin, spots):
     """Live enemies that walking the next stretch would pull, outside the target group."""
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.questing.isolation import floor_distance
     quest = set(getattr(driver, 'active_quest_entries', ()) or ())
     targets = [e for e in enemies if e.entry in quest]
     out = []
@@ -205,9 +210,37 @@ def blockers(driver, state, enemies, origin, spots):
             continue
         if any(t.position.distance_to(m.position) <= ASSIST_YARDS for t in targets):
             continue   # the objective's own guard: its pull plan (with a sheep) handles it
-        if min(m.position.distance_to(p) for p in (origin, *spots)) < SAFE_GAP:
+        if min(floor_distance(m.position, p) for p in (origin, *spots)) < SAFE_GAP:
             out.append(m)
     return out
+
+
+PULL_REACH = 33.
+
+
+def not_yet_in_reach(driver, blocking, origin, spots, log):
+    """Walk on when nothing in the way can be pulled from here, but the next step is safe.
+
+    Live 20261218-205950: a Neophyte 34 yards off (one past the pull range)
+    stopped the walk for two minutes, and at the crypt the Ancestors on the
+    floor below stopped it for twenty: none could be pulled from where he
+    stood, so 'no pull of two or fewer from here' repeated until the route
+    gave up. If every enemy in the way is out of Fireball range or on another
+    floor, and the next waypoint is outside everyone's aggro reach, the step
+    is taken and the next scan, closer or on their floor, picks the pull.
+    """
+    from wotlkbuddy.questing.isolation import AGGRO_YARDS, apart, floor_distance
+    if any(not apart(m.position, origin) and m.position.distance_to(origin) <= PULL_REACH
+           for m in blocking):
+        return False
+    step = spots[0] if spots else origin
+    if any(floor_distance(m.position, step) <= AGGRO_YARDS for m in blocking):
+        return False
+    log('Camp ahead: ' + ', '.join(
+        f'{getattr(m, "name", None) or m.entry} {m.position.distance_to(origin):.0f}y'
+        + (' (another floor)' if apart(m.position, origin) else '') for m in blocking)
+        + ' cannot be pulled from here; taking the next step, outside their reach, to where they can')
+    return True
 
 
 def weak(player, mobs):
@@ -225,7 +258,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
     or in a pair from here and the scan pulls it; patrols are waited for; only
     a weak group (four or more levels below him) is walked past as before.
     """
-    from wotlkbuddy.questing.isolation import (isolated_choice, note_positions,
+    from wotlkbuddy.questing.isolation import (isolated_choice, note_positions, floor_distance,
                                                remember_choice, is_patrol)
     from wotlkbuddy.live.control import LiveControlError
     awareness = getattr(driver, 'awareness', None)
@@ -252,7 +285,8 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             return state
         failed = {g for g, (n, t) in (getattr(driver, 'camp_pull_failures', None) or {}).items()
                   if n >= 3 and now() - t < 120}
-        reachable = [e for e in enemies if e.position.distance_to(origin) <= 33 and e.guid not in failed]
+        reachable = [e for e in enemies if floor_distance(e.position, origin) <= 33
+                     and e.guid not in failed]
         pick = isolated_choice(reachable, origin, player=state.player, driver=driver, map_id=map_id,
                                exclude=()) if reachable else None
         if pick is not None:
@@ -270,6 +304,8 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
                 f'reach to {CAMP_HEALTH:.0%}/{CAMP_MANA:.0%} before the next pull')
             raise LiveControlError('Unsafe encounter: resource-gated corridor pack; '
                                    'recover and re-approach same objective')
+        if (pick is None or pick.count > 2) and not_yet_in_reach(driver, blocking, origin, spots, log):
+            return state
         if pick is not None and pick.count <= 2:
             remember_choice(driver, pick.chosen)
             driver.camp_pull_pending = pick.chosen.guid
