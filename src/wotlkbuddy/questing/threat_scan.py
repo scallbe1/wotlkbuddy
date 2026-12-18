@@ -44,6 +44,11 @@ def entrance_scan_scope(driver, path_ahead, detection_yards, corridor_yards):
     return path_ahead,detection_yards,corridor_yards
 
 
+def camp_pull_made(driver,state,log):
+    from wotlkbuddy.questing.patrol_hold import require_camp_pull
+    return require_camp_pull(driver,state,log)
+
+
 def isolation_order(driver,candidates,enemies):
     from wotlkbuddy.questing.isolation import isolation_order as order, note_positions
     note_positions(driver,enemies)
@@ -1026,8 +1031,10 @@ def verified_corridor_position(state,driver,guid,entry,where,path,detection,corr
     origin=where.position
     measured=origin.distance_to(actual)
     height_limit=8 if isinstance(getattr(driver,'entrance_approach_guid',None),str) else 6
-    if (measured>detection or abs(actual.z-origin.z)>height_limit or
-            beyond_corridor(entry,actual,origin,path,corridor)):
+    from wotlkbuddy.questing.isolation import current_choice
+    named=guid==current_choice(driver) and measured<=35
+    if (abs(actual.z-origin.z)>height_limit or (not named and (measured>detection or
+            beyond_corridor(entry,actual,origin,path,corridor)))):
         log(f'Scanned hostile {guid} moved outside the verified '
             'travel corridor; deferring pull and continuing Detour')
         return None
@@ -1120,7 +1127,7 @@ def scan_and_clear_hostiles(
 
     def finish(state):
         guard(state)
-        return defend(state) if state.player.in_combat else state
+        return defend(state) if state.player.in_combat else camp_pull_made(driver,state,log)
 
     state=initial; guard(state)
     from wotlkbuddy.questing.patrol_hold import before_advance
