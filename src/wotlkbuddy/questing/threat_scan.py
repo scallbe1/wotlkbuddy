@@ -837,17 +837,22 @@ def validate_scan_budgets(detection_yards,corridor_yards,max_targets,crowd_limit
 
 
 def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
-                                detection_yards,corridor_yards,direct_path_clear,log):
-    """Collect route-relevant pull candidates and blocked geometry hints."""
+                                detection_yards,corridor_yards,direct_path_clear,log,choice=None):
+    """Collect route-relevant pull candidates and blocked geometry hints.
+
+    `choice` is the isolated pull the patrol hold or isolation gate named: it
+    is pulled from where he stands even off the route (patrol_hold).
+    """
     candidates,blocked_nearby,pack_positions=[],[],[]
     for enemy in enemies:
         distance=enemy.position.distance_to(origin)
         corridor=distance_to_corridor(enemy.position,origin,path_ahead)
-        if distance>detection_yards or beyond_corridor(enemy.entry,enemy.position,origin,path_ahead,corridor_yards):
+        named=enemy.guid==choice and distance<=35
+        if not named and (distance>detection_yards or beyond_corridor(enemy.entry,enemy.position,origin,path_ahead,corridor_yards)):
             continue
         # A verified detour that moves away from the hostile is not a
         # reason to turn back and pull it. Reactive defense stays armed.
-        if (corridor>=hypot(enemy.position.x-origin.x,enemy.position.y-origin.y)-1
+        if (not named and corridor>=hypot(enemy.position.x-origin.x,enemy.position.y-origin.y)-1
                 and path_ahead[0].distance_to(enemy.position)>distance+1):
             continue
         pack_positions.append(enemy.position)
@@ -914,7 +919,9 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
     from wotlkbuddy.questing.encounter import weak_approach_strength
     from wotlkbuddy.combat.crowd_control import is_caster
     origin=position.position
-    relevant=lambda mob:corridor_relevant(mob,origin,path_ahead) or patrol_relevant(state.player,mob,origin)
+    from wotlkbuddy.questing.isolation import current_choice
+    choice=current_choice(driver)
+    relevant=lambda mob:corridor_relevant(mob,origin,path_ahead) or patrol_relevant(state.player,mob,origin) or mob.guid==choice
     previous={}
     rested=False
     watching=False
@@ -939,7 +946,7 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
                         (e.guid!=goal or abs(e.position.z-origin.z)<=4)))
         candidates,behind,points=spatial_corridor_candidates(pullable,origin,path_ahead,
             blocked=blocked,detection_yards=detection_yards,corridor_yards=corridor_yards,
-            direct_path_clear=direct_path_clear,log=log)
+            direct_path_clear=direct_path_clear,log=log,choice=choice)
         if watch and not unknown and (candidates or behind):
             if watch.observe(enemies,candidates,behind,sample):
                 if sample==59:
@@ -1116,8 +1123,8 @@ def scan_and_clear_hostiles(
         return defend(state) if state.player.in_combat else state
 
     state=initial; guard(state)
-    from wotlkbuddy.questing.elite_avoidance import gate_realm_route
-    gate_realm_route(driver,state,player_position,path_ahead)
+    from wotlkbuddy.questing.patrol_hold import before_advance
+    state=before_advance(driver,state,player_position,path_ahead,fresh,log)
     if state.player.health/max(1,state.player.max_health)<.30:
         raise LiveControlError('Mage below 30% health out of combat; rest before advancing')
     blocked = getattr(driver, 'blocked_combat_guids', None)
