@@ -68,10 +68,15 @@ def controlled_pack_order(enemies,chosen,quest_entries=()):
         return ordered
     if len(enemies)!=3:
         return None
-    control=max(enemies,key=lambda e:(e.entry in quest_entries,e.health,
-                                    e.level or 0,e.guid==chosen.guid,e.guid))
+    # Operator rule for a melee trio around a quest target (Captain Melrache
+    # and two Scarlet Bodyguards): sheep a bodyguard, Nova the other two when
+    # they arrive, kill the quest target first, then the rest. Caging the
+    # target itself only delayed the kill that is the whole point of the pull.
+    control=max(enemies,key=lambda e:(e.entry not in quest_entries and e.guid!=chosen.guid,
+                                    e.health,e.level or 0,e.guid))
     active=sorted((e for e in enemies if e.guid!=control.guid),
-                  key=lambda e:(e.health,e.level or 0,e.guid))
+                  key=lambda e:(e.entry not in quest_entries,e.guid!=chosen.guid,
+                                e.health,e.level or 0,e.guid))
     return active[0],control,tuple(active[1:])
 
 
@@ -260,14 +265,16 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
     pack=linked_pack(chosen,plan.enemies)
     linked=PullPlan(False,pack,plan.reason)
     names=', '.join(f'{e.name or e.entry} (level {e.level})' for e in pack)
-    if not required_pair_bearable(state,linked,chosen,driver,quest_entries):
+    if not (required_pair_bearable(state,linked,chosen,driver,quest_entries)
+            or required_trio_bearable(state,linked,chosen,driver,quest_entries)):
         log(f'Healer pack at {chosen.name or chosen.entry}: {names} (of {len(plan.enemies)} seen) '
             'is not a fight he can take without control here; not opening')
         return state,result
     # A named creature he has walked up to is not left for a second visit:
     # the first refusal is remembered as a rejected encounter and the next
     # approach is deferred on sight, so 'twice' never comes.
-    if not named_objective(driver,chosen,quest_entries) and not repeated_pack_refusal(driver,pack):
+    if (not named_objective(driver,chosen,quest_entries) and chosen.entry not in quest_entries
+            and not repeated_pack_refusal(driver,pack)):
         return state,result
     # Live 20261217-212543 (second run): Captain Vachon and the Friar beside
     # him in clear sight at 28 yards, full health and mana, and the pull was
@@ -285,7 +292,7 @@ def prepare_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,log):
         state=select_exact(state,chosen,driver=driver,fresh=awareness._fresh,max_tabs=4)
         if state.player.in_combat:
             return state,None
-    return state,PullPlan(True,pack,'required healer pair; reactive control')
+    return state,PullPlan(True,pack,'required pack; reactive control')
 
 
 def required_pair_bearable(state,plan,chosen,driver,quest_entries):
@@ -298,6 +305,31 @@ def required_pair_bearable(state,plan,chosen,driver,quest_entries):
         and all(e.classification in ('normal','unknown') and e.level is not None
                 and 0<e.level<=player.level+1 and e.health>0 for e in plan.enemies)
         and sum(e.health for e in plan.enemies)<=2.5*player.max_health)
+
+
+def required_trio_bearable(state,plan,chosen,driver,quest_entries):
+    """The quest target and two weaker guards, with a Polymorph to cage one.
+
+    Live 20261218-202500: the camp was cleared, then Captain Melrache and his
+    two level-8 Scarlet Bodyguards were refused as 'three-enemy pack requires
+    verified control' because the opening sheep had no line of sight, and the
+    quest was parked. Opening on Melrache lets the bodyguards come to him;
+    reactive control sheeps one as it arrives and Frost Nova holds the other.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    player,resources=state.player,state.resources
+    escorts=[e for e in plan.enemies if e.guid!=chosen.guid]
+    rules=control_rules(state,driver)
+    polymorph=bool(rules) and (any(a.name==r.spell for a in state.action_spells for r in rules)
+                               or type(getattr(driver,'verified_polymorph_id',None)) is int)
+    return bool(chosen.entry in quest_entries and len(plan.enemies)==3 and polymorph
+        and resources is not None and player.health>=.95*player.max_health
+        and resources.mana>=.90*resources.max_mana
+        and not any(is_healer(e) for e in escorts)
+        and all(e.classification in ('normal','unknown') and e.level is not None
+                and 0<e.level<=player.level+1 and e.health>0 for e in plan.enemies)
+        and all(gray_to(player,e) or e.level<=player.level-3 for e in escorts)
+        and sum(e.health for e in plan.enemies)<=3.0*player.max_health)
 
 
 def control_gate_reason(state,plan,ordered,required,awareness):
