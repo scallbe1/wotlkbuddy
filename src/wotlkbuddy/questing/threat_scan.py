@@ -998,6 +998,27 @@ def verified_corridor_position(state,driver,guid,entry,where,path,detection,corr
     return measured
 
 
+FIRING_STEP_YARDS = 14.  # a reposition for line of sight, not a walk into a camp
+
+
+def short_firing_step(driver, origin, path_ahead, state, log=lambda _: None):
+    """True while a few-yard step toward a named objective's line of sight runs.
+
+    Live 20261218-000304: 'Target not in line of sight' on Captain Vachon, and
+    each perimeter step of 4-12 yards that would have cleared the tower wall
+    was stopped by this scan ('possible pack behind cave bend', 'route closes
+    into unverified caster aggro range') -- the pack being Vachon and his
+    Friar, the very fight the step was for. Four minutes, no shot.
+    """
+    step = getattr(driver, 'firing_step_objective', None)
+    short = (isinstance(step, tuple) and not state.player.in_combat
+             and all(origin.distance_to(p) <= FIRING_STEP_YARDS for p in path_ahead))
+    if short:
+        log('Stepping a few yards for line of sight on the objective; '
+            'its guards are the fight, not a reason to hold')
+    return short
+
+
 def scan_and_clear_hostiles(
     *, initial: ClientTelemetry, player_position: WorldPosition,
     path_ahead: Sequence[Vec3],
@@ -1016,7 +1037,7 @@ def scan_and_clear_hostiles(
     handled by the separate reactive-defense logic with strict GUID checks.
     """
     validate_scan_budgets(detection_yards,corridor_yards,max_targets,crowd_limit)
-    if not path_ahead:
+    if not path_ahead or short_firing_step(driver,player_position.position,path_ahead,initial,log):
         return initial
     path_ahead,detection_yards,corridor_yards=entrance_scan_scope(driver,path_ahead,detection_yards,corridor_yards)
     guid=initial.player.guid

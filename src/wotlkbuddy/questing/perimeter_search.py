@@ -164,6 +164,11 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
         f'target {guid}; next XYZ ({point.x:.2f},{point.y:.2f},{point.z:.2f}); '
         f'current range {where.position.distance_to(target):.1f}y; clearing corridor guards')
     from wotlkbuddy.questing.hunt_routes import recoverable_hunt_failure
+    named=getattr(driver,'named_objective',None)
+    if isinstance(named,tuple) and len(named)==2 and named[0]==entry:
+        # Stepping a few yards for line of sight on the named creature: its
+        # own guards are the fight he came for, not a reason to stand still.
+        driver.firing_step_objective=(guid,target)
     try:
         result=(navigate(state,point,approach_path=path,preserve_approach=True)
                 if static_route else navigate(state,point,approach_path=path))
@@ -174,6 +179,8 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
         result=capture()
         guard(result)
         log('Perimeter sector interrupted: '+str(exc))
+    finally:
+        driver.firing_step_objective=None
     guard(result)
     if result.player.in_combat:
         return result,False
