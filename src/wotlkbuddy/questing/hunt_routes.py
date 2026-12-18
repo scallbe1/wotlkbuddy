@@ -20,6 +20,8 @@ def transient_pull_interruption(reason):
     return any(marker in message for marker in (
         'could not acquire exact discovered hostile guid',
         'independent pull window changed; reobserve',
+        # A guard walking past is weather, not a fight he cannot win.
+        'guard or patrol changed, reobserve',
     ))
 
 

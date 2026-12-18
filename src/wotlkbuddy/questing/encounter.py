@@ -688,6 +688,26 @@ def guard_pull(state,chosen,enemies,unknown,driver,where,log,*,departed=()):
     return PullPlan(True,group,'bounded route guard pull')
 
 
+def patient_guard_pull(state,chosen,enemies,driver,log):
+    """The enemies to pull once a moving guard has spoiled the watch twice.
+
+    Live 20261218-001901: a Wandering Spirit kept walking past a Bleeding
+    Horror; each watch said 'guard or patrol changed', the refusal was
+    remembered as a fight he could not win, and Rear Guard Patrol (6/8) was
+    set aside. Twice is patience enough when everything there is winnable.
+    """
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    from wotlkbuddy.questing.pull_windows import patience_spent
+    if any(unwinnable_enemy(state.player,e) for e in enemies):
+        return None
+    memory=getattr(driver,'patrol_window_memory',None)
+    if not isinstance(memory,dict):
+        memory={}
+        driver.patrol_window_memory=memory
+    taken,take=patience_spent(state,chosen,tuple(enemies),memory,log)
+    return taken if take else None
+
+
 def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                         player_position,target_position,quest_entries,log,sleep):
     """Assess exact spatial targets and independent pull windows."""
@@ -724,6 +744,8 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
             patrol_pair=getattr(driver,'patrol_pair',None) if getattr(driver,'forward_object_route',False) is True else None)
         if state.player.in_combat:
             return state,None
+        if current is None:
+            current=patient_guard_pull(state,chosen,enemies,driver,log)
         if current is None:
             return state,PullPlan(False,tuple(enemies),'guard or patrol changed, reobserve')
         enemies=current
