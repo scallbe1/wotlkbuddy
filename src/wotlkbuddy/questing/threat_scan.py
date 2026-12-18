@@ -564,14 +564,31 @@ def takeable_guard(mob, player):
     # A guard fatter than he is is still one guard: at level 11 the Scarlet
     # casters carry ~260 hit points against his 192, which a full-mana mage
     # opens with a Frostbolt and a root.
+    pool = getattr(player, 'max_health', None) or getattr(player, 'health', None)
     return (mob.classification in ('normal', 'unknown') and mob.level is not None
-            and mob.level <= player.level + 2 and mob.health <= 2 * player.max_health)
+            and pool is not None and mob.health is not None
+            and mob.level <= player.level + 2 and mob.health <= 2 * pool)
 
 
 def guards_stand_apart(casters, enemies):
     return all(not any(other.guid != m.guid and other.position.distance_to(m.position) <= GUARD_APART_YARDS
                        for other in enemies)
                for m in casters)
+
+
+def separate_takeable_guards(driver, casters, enemies, player):
+    """Ordinary guards standing apart are single fights, not a pack.
+
+    Live 20261218-001901: walking to the spider spawn for A New Plague, the
+    route stopped three times on 'route closes into unverified caster aggro
+    range' at full health and mana, and the quest was retried forever.
+    """
+    return (bool(casters) and player is not None
+            and getattr(driver, 'hunt_travel_kind', None) != 'retreat'
+            and len(casters) <= 2
+            and all(not any(o is not m and o.position.distance_to(m.position) <= GUARD_APART_YARDS
+                            for o in enemies) for m in casters)
+            and all(takeable_guard(m, player) for m in casters))
 
 
 def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead,*,player=None,log=lambda _:None):
@@ -620,7 +637,15 @@ def reject_blocked_caster_route(driver,enemies,blocked_nearby,origin,path_ahead,
         log(f'Named objective ahead: taking {names} on the firing line one at a time '
             'rather than waiting for an approach with no guard in it')
         return
+    if separate_takeable_guards(driver, casters, enemies, player):
+        names = ', '.join(f'{m.name or m.entry} (level {m.level})' for m in casters)
+        log(f'Out of sight ahead: {names}; each stands alone and is a fight he wins, '
+            'so he walks on and takes them one at a time')
+        return
     if hazards:
+        names = ', '.join(f'{getattr(m, "name", None) or m.entry} (level {m.level}, '
+                          f'{m.classification})' for m in casters) or 'unseen caster'
+        log(f'Out-of-sight casters stop this route: {names}')
         remember_pack(driver,hazards,monotonic())
         raise LiveControlError('Unsafe encounter: route closes into unverified caster aggro range; seek a verified firing approach')
 

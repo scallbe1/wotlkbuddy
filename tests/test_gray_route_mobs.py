@@ -73,9 +73,15 @@ def test_one_guard_on_the_way_to_a_named_objective_is_taken_not_waited_for():
     reject_blocked_caster_route(named, [guard()], [(18, 'g')], origin, ahead,
                                 player=player, log=logs.append)
     assert 'Named objective ahead: taking Dalaran Apprentice (level 12)' in logs[0]
+    # Live 20261218-001901: one ordinary guard standing alone is a fight he
+    # wins on any quest route, named objective or not.
+    reject_blocked_caster_route(NS(), [guard()], [(18, 'g')], origin, ahead,
+                                player=player, log=logs.append)
+    assert 'each stands alone' in logs[-1]
     with pytest.raises(LiveControlError):
-        reject_blocked_caster_route(NS(), [guard()], [(18, 'g')], origin, ahead,
+        reject_blocked_caster_route(NS(), [guard(14)], [(18, 'g')], origin, ahead,
                                     player=player, log=logs.append)
+    assert 'Out-of-sight casters stop this route: Dalaran Apprentice (level 14' in logs[-1]
     with pytest.raises(LiveControlError):
         reject_blocked_caster_route(named, [guard(), guard()], [(18, 'g')], origin,
                                     ahead, player=player, log=logs.append)
