@@ -61,7 +61,10 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             selected=False
             attempts=0
             for mob in sorted(possible,key=rank)[:6]:
-                if not target_height_reachable(nav,where,mob.position):
+                offer=getattr(driver,'entrance_firing_offer',None)
+                offered=(isinstance(offer,tuple) and len(offer)==4 and offer[1]==mob.guid
+                         and offer[2].distance_to(where.position)<=1)
+                if not offered and not target_height_reachable(nav,where,mob.position):
                     log(f'Target approach blocked: {mob.entry} {mob.guid}; '
                         f'height {mob.position.z-where.z:+.1f}y, no verified connected route')
                     continue
