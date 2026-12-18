@@ -39,6 +39,7 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             from wotlkbuddy.questing.live_hunt_density import (nearest_ally_yards,
                                                                 nearby_threat_count)
             from wotlkbuddy.questing.death_summons import summoners_of
+            from wotlkbuddy.questing.isolation import current_choice
             def rank(m):
                 distance=m.position.distance_to(where.position)
                 # A creature that only appears when another dies (Nightlash,
@@ -53,7 +54,7 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                 # a climb into the camp, then a second drudger arriving. Take the
                 # mob standing farthest from its own kind, and one on this floor
                 # over one that has to be climbed to.
-                return (not summoners_of(m.entry),recent_rejection(driver,where,m),
+                return (not summoners_of(m.entry),m.guid!=current_choice(driver),recent_rejection(driver,where,m),
                         nearby_threat_count(m,rows,s), -nearest_ally_yards(m,rows,s),
                         abs(m.position.z-where.position.z)>FLOOR_APPROACH_HEIGHT,
                         distance > 35,

@@ -125,11 +125,13 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     driver.fast_travel_observe=remember_travel_observer(driver,lambda state,radius:fast_travel_observation(
         state,pid=pid,radius=radius,patrol_observer=lambda where,mobs:
         observe_dangerous_patrols(driver,state,where,mobs)))
-    driver.assess_pull = lambda snapshot, entries=(): survey_pull(
+    from wotlkbuddy.questing.isolation import gate_pull
+    driver.assess_pull = lambda snapshot, entries=(): gate_pull(*survey_pull(
         initial=snapshot,capture=cap,driver=driver,
         player_position=lambda s: verified_live_position(s,pid=pid)[1],
         target_position=lambda s: verified_target_position(s,pid=pid),
-        quest_entries=entries,log=log)
+        quest_entries=entries,log=log), driver=driver, awareness=getattr(driver,'awareness',None),
+        player_position=lambda s: verified_live_position(s,pid=pid)[1], log=log)
     driver.scan_hostiles = lambda snapshot, where, ahead: scan_with_tactical_status(driver,lambda:scan_and_clear_hostiles(
         initial=snapshot, player_position=where, path_ahead=ahead,
         capture=cap, driver=driver,
