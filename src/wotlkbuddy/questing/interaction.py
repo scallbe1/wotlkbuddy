@@ -209,7 +209,7 @@ class KeyboardQuestInput:
             r'/wbtwork (?:routes|patrol|reclaim|reclaimwait|ghostroute|clear) (?:0|[1-9][0-9]{0,3}) (?:0|[1-9][0-9]{0,3})', command) is not None or _PRIORITY_COMMAND.fullmatch(command) is not None
         allowed_combat = command in (
             '/targetenemy', '/targetlasttarget', '/targetlastenemy', '/cleartarget',
-            '/wbthud show', '/wbthud hide', '/wbtbuythread',
+            '/wbthud show', '/wbthud hide',
             "/run SetTrainerServiceTypeFilter('available',1)", "/run ExpandTrainerSkillLine(0)",
             '/wbtphase idle', '/wbtphase hunt', '/wbtphase turnin',
             '/wbtphase quests', '/wbtphase train', '/wbtphase gear',
@@ -235,7 +235,8 @@ class KeyboardQuestInput:
         allowed_bandage = re.fullmatch(
             r'/wbtcraft (?:open|close|[1-9]|1[0-4])', command) is not None
         allowed_item_track = re.fullmatch(
-            r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None
+            r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None or re.fullmatch(
+            r'/wbtbuythread [1-9][0-9]{0,5} [1-9][0-9]{0,5} [1-9][0-9]{0,9}', command) is not None
         # Escort restart only: the addon abandons the journal entry whose
         # quest ID matches exactly, nothing else.
         allowed_item_track = allowed_item_track or re.fullmatch(

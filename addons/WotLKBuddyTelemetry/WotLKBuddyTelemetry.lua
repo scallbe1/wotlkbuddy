@@ -217,10 +217,13 @@ SlashCmdList['WOTLKBUDDYABANDON'] = function(message)
 end
 
 -- BEGIN VERIFIED QUEST VENDOR PURCHASE
--- Only this exact server-validated, single-unit purchase is authorized.
+-- One unit of the tracked quest item from the targeted merchant, at or below
+-- the stated price: '/wbtbuythread <item> <npc entry> <max copper>'.
 SLASH_WOTLKBUDDYBUYTHREAD1 = '/wbtbuythread'
 SlashCmdList['WOTLKBUDDYBUYTHREAD'] = function(message)
-    if message ~= '' or trackedQuestItemId ~= 2320 or
+    local item, npc, limit = string.match(message or '', '^(%d+) (%d+) (%d+)$')
+    item, npc, limit = tonumber(item), tonumber(npc), tonumber(limit)
+    if not (item and npc and limit) or item ~= trackedQuestItemId or item <= 0 or
             UnitAffectingCombat('player') or UnitIsDeadOrGhost('player') or
             (InCombatLockdown and InCombatLockdown()) or
             not (MerchantFrame and MerchantFrame:IsShown()) or
@@ -229,15 +232,14 @@ SlashCmdList['WOTLKBUDDYBUYTHREAD'] = function(message)
     if MerchantFrame.selectedTab and MerchantFrame.selectedTab ~= 1 then return end
     local guid = UnitGUID('target') or ''
     if not string.match(guid, '^0x[Ff]130%x%x%x%x%x%x%x%x%x%x%x%x$') or
-            tonumber(string.sub(guid,7,12),16) ~= 2118 or
-            GetItemCount(2320,false) ~= 0 then return end
+            tonumber(string.sub(guid,7,12),16) ~= npc then return end
     local chosen, count = nil, 0
     for i=1,math.min(120,GetMerchantNumItems() or 0) do
         local link=GetMerchantItemLink(i)
-        if type(link)=='string' and tonumber(string.match(link,'item:(%d+)'))==2320 then
+        if type(link)=='string' and tonumber(string.match(link,'item:(%d+)'))==item then
             count=count+1
             local name, _, price, quantity, stock, _, extended=GetMerchantItemInfo(i)
-            if name=='Coarse Thread' and type(price)=='number' and price>0 and price<=10
+            if name and type(price)=='number' and price>0 and price<=limit
                     and quantity==1 and (stock==-1 or (type(stock)=='number' and stock>=1))
                     and not extended and GetMoney()>=price then chosen=i end
         end

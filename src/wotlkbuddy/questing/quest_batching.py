@@ -24,6 +24,30 @@ def nearest_ready(profile,state,current,*,excluded=()):
         else receiver_distance(profile,q.quest_id,current.position))
 
 
+def vendor_objective_distance(profile,candidate,origin):
+    """Distance to the merchant that sells a CollectItem objective, or None.
+
+    Live 20261218-041916: The Chill of Death needs a Coarse Thread bought
+    from Abigail Shiel in Brill. That objective has no hotspots, so its
+    location read as unknown and the quest ranked behind everything else
+    for the whole run, standing 50 yards from the vendor.
+    """
+    steps=getattr(profile,'steps',())
+    index=getattr(candidate,'profile_step',0)
+    step=steps[index-1] if 0<index<=len(steps) else None
+    if (origin is None or step is None or getattr(step,'kind',None)!='objective'
+            or getattr(step,'objective_type',None)!='CollectItem'):
+        return None
+    spec=next((o for q in getattr(profile,'quests',()) if q.quest_id==candidate.quest_id
+               for o in q.objectives if o.kind=='CollectItem' and o.entry==step.entry),None)
+    sellers={s.entry for s in getattr(spec,'sources',()) if s.kind=='vendor'}
+    places=[v.world_position for v in getattr(profile,'vendors',())
+            if v.entry in sellers and v.world_position is not None]
+    if not places:
+        return None
+    return min(origin.distance_to(p) for p in places)
+
+
 def objective_distance(profile,candidate,current,state):
     """Estimate locality, never bind an item to a journal row by position.
 
@@ -37,7 +61,8 @@ def objective_distance(profile,candidate,current,state):
     if definition is None:
         return inf
     if hasattr(candidate,'sources') and not candidate.sources:
-        return inf
+        bought=vendor_objective_distance(profile,candidate,getattr(current,'position',None))
+        return inf if bought is None else bought
     entries={step.entry}
     if hasattr(candidate,'sources') and step.objective_type=='CollectItem':
         from wotlkbuddy.questing.combat import objective_progress

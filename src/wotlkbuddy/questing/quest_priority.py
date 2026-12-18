@@ -95,6 +95,10 @@ def objective_travel_distance(profile,state,current,candidate):
     origin=getattr(current,'position',None)
     if origin is None:
         return inf
+    from wotlkbuddy.questing.quest_batching import vendor_objective_distance
+    bought=vendor_objective_distance(profile,candidate,origin)
+    if bought is not None:
+        return bought
     steps=getattr(profile,'steps',())
     index=candidate.profile_step
     step=steps[index-1] if 0<index<=len(steps) else None
