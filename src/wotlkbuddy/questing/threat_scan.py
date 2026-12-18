@@ -1217,8 +1217,7 @@ def scan_and_clear_hostiles(
     if state.resources.mana < 20:
         # Only require combat mana if there is a detected red mob ahead.
         raise LiveControlError('Mage lacks minimum mana to clear hostile travel path')
-    candidates=entrance_guard_order(driver,candidates,enemies,player_position.position,path_ahead) if awareness is not None else candidates
-    candidates=isolation_order(driver,candidates,enemies if awareness is not None else ())
+    candidates=isolation_order(driver,entrance_guard_order(driver,candidates,enemies,player_position.position,path_ahead) if awareness is not None else candidates,enemies if awareness is not None else ())
     if awareness is not None:
         log(f'Corridor pull assessment: closer acquisition allowed={weak}; '
             f'hostiles {[(e.entry,e.level,e.health,e.classification) for e in enemies]}; '
