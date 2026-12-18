@@ -31,6 +31,9 @@ TURN_RATE = pi           # keyboard turn speed, radians per second
 RIDE_TRIES = 2
 MAX_RIDES = 4            # elevators chained on one route
 KEY_FORWARD, KEY_LEFT, KEY_RIGHT = 0x11, 0x1E, 0x20
+KEY_BACK, KEY_STRAFE_LEFT, KEY_STRAFE_RIGHT = 0x1F, 0x10, 0x12
+SNAG_YARDS = .25         # less than this over three forward pulses is a snag
+SNAG_TRIES = 4
 
 
 class ElevatorFailed(LiveControlError):
@@ -64,8 +67,15 @@ def _pulse(io, key, seconds):
         io.keyboard.key_up(key)
 
 
-def step_to(io, target, *, arrive, deadline, stop_when=lambda pose, on: False):
-    """Turn and run toward a world point; True on arrival, False if stopped."""
+def step_to(io, target, *, arrive, deadline, stop_when=lambda pose, on: False, log=lambda _: None):
+    """Turn and run toward a world point; True on arrival, False if stopped.
+
+    A forward run that makes no ground is a snag on the door frame, not a
+    reason to keep pressing W: live 20261218-174923 stood against the right
+    frame of the Undercity lift for both boarding windows. Back off a step,
+    side-step (left first, then right) and try again.
+    """
+    pushes, last_gap, snags = 0, None, 0
     while io.now() < deadline:
         io.guard()
         pose = io.pose()
@@ -79,8 +89,20 @@ def step_to(io, target, *, arrive, deadline, stop_when=lambda pose, on: False):
         error = atan2(sin(atan2(dy, dx)-facing), cos(atan2(dy, dx)-facing))
         if abs(error) > .3:
             _pulse(io, KEY_LEFT if error > 0 else KEY_RIGHT, min(.25, abs(error)/TURN_RATE))
-        else:
-            _pulse(io, KEY_FORWARD, min(.3, gap/RUN_YARDS))
+            continue
+        if last_gap is None or last_gap-gap >= SNAG_YARDS:
+            pushes, last_gap = 0, gap
+        elif pushes >= 3 and snags < SNAG_TRIES:
+            snags += 1
+            side = KEY_STRAFE_LEFT if snags % 2 else KEY_STRAFE_RIGHT
+            log(f'Snagged {gap:.1f}y short (door frame?); backing off a step and side-stepping '
+                f'{"left" if side == KEY_STRAFE_LEFT else "right"} ({snags}/{SNAG_TRIES})')
+            _pulse(io, KEY_BACK, .3)
+            _pulse(io, side, .25)
+            pushes, last_gap = 0, None
+            continue
+        pushes += 1
+        _pulse(io, KEY_FORWARD, min(.3, gap/RUN_YARDS))
     return False
 
 
@@ -112,6 +134,10 @@ def wait_for_stop(io, stop, *, deadline, need_ms=0):
 
 def _board(io, crossing, deadline, log):
     elevator, start = crossing.elevator, crossing.start
+    # Square up on the doorway axis first: the walk to the stop ends within
+    # a yard or two of it, and a diagonal run from there clips the frame.
+    wait_at = elevator.landing(crossing.approach, start.z, WAIT_MARGIN)
+    step_to(io, wait_at, arrive=.5, deadline=min(deadline, io.now()+8), log=log)
     here, _, _ = _world(io, None)
     centre = Vec3(elevator.x, elevator.y, start.z)
     need = (hypot(here.x-centre.x, here.y-centre.y)/RUN_YARDS+1.)*1000
@@ -122,7 +148,7 @@ def _board(io, crossing, deadline, log):
     # did not carry him (live 20261213-231616: 'Not on the elevator when it
     # reached the far stop'). Stop early only when the car leaves.
     gone = lambda p, on: p is None or abs(p.z-start.z) > 1
-    step_to(io, Vec3(pose.x, pose.y, start.z), arrive=1.0, deadline=deadline, stop_when=gone)
+    step_to(io, Vec3(pose.x, pose.y, start.z), arrive=1.0, deadline=deadline, stop_when=gone, log=log)
     pose = io.pose()
     point, _, on = _world(io, pose)
     if on:
