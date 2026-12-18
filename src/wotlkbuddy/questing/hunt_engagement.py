@@ -306,7 +306,7 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                 offered=valid_firing_offer(driver,s,where,latest)
                 if offered:
                     driver.entrance_firing_offer=None
-                if abs(latest.z-where.position.z)>FLOOR_APPROACH_HEIGHT or (not offered and not target_height_reachable(nav,where,latest)):
+                if not offered and (abs(latest.z-where.position.z)>FLOOR_APPROACH_HEIGHT or not target_height_reachable(nav,where,latest)):
                     log(f'Target approach blocked before cast: height {latest.z-where.z:+.1f}y, firing floor not verified')
                     driver.chat('/cleartarget')
                     return fresh(s), expected, corpse_xyz, 'search'

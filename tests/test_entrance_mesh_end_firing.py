@@ -44,3 +44,12 @@ def test_too_far_never_targets():
     awareness = Awareness()
     assert not select_for_firing(state, where, memory, awareness, lambda _: None)
     assert not awareness.calls
+
+
+def test_platform_above_the_old_height_rule_still_tries():
+    """Live 20261218-171326: 35.1y away and 6.4y up; he never tried."""
+    state, where, memory = setup()
+    memory.target = Vec3(3083.5, -555.0, 128.5)
+    awareness = Awareness()
+    assert select_for_firing(state, where, memory, awareness, lambda _: None)
+    assert awareness.calls
