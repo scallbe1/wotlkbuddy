@@ -235,5 +235,6 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
     from wotlkbuddy.live.world_position import verified_nearby_creature_details
     driver.rest_threats = lambda state, center, radius: verified_nearby_creature_details(
         state, pid=pid, center=center, radius=radius)
+    driver.rest_location = location
     driver.withdraw_before_rest = lambda state: withdraw_to_rest(
         state, location=location, driver=driver, nav=nav, log=log)

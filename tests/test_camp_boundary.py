@@ -42,10 +42,11 @@ def driver(enemies, moving=('pa', 'pb')):
     return d
 
 
-def run(enemies, **kw):
+def run(enemies, mana=591, **kw):
     d, logs = driver(enemies, **kw), []
     clock = iter(range(0, 10000, 5))
-    state = NS(player=NS(in_combat=False, level=13, health=222, max_health=222))
+    state = NS(player=NS(in_combat=False, level=13, health=222, max_health=222),
+               resources=NS(mana=mana, max_mana=591))
     camp_boundary(state, driver=d, player_position=NS(position=HERE, map_id=0, z=120.),
                   path_ahead=AHEAD, fresh=lambda s, delay=.15: s, log=logs.append,
                   now=lambda: next(clock))
@@ -54,7 +55,8 @@ def run(enemies, **kw):
 
 def test_first_guard_in_the_way_is_pulled_alone_from_here():
     d, logs = run(CAMP)
-    assert logs[0].startswith('Camp ahead: ')
+    assert logs[0].startswith('Camp plan: 4 standing guard(s)') or logs[0].startswith('Camp plan: ')
+    assert '2 patrol(s)' in logs[0] and 'order: Scarlet Vanguard' in logs[0]
     assert 'pulling Scarlet Vanguard from here (1 in that fight)' in logs[-1]
     assert isolation.current_choice(d) == 'ga' and d.camp_pull_pending == 'ga'
 
@@ -118,3 +120,9 @@ def test_the_camp_pick_up_a_slope_is_not_refused_as_off_the_corridor():
     assert verified_corridor_position(None, d, 'neo', 1539, where, [Vec3(2990., -515., 107.)],
                                       35, 18, lambda s: target, None, logs.append) is None
     assert '+12y height' in logs[-1]
+
+
+def test_low_mana_rests_out_of_reach_before_the_next_camp_pull():
+    """Live 20261218-204542: walked on at 54% mana and was face-pulled by a Friar."""
+    with pytest.raises(LiveControlError, match='resource-gated'):
+        run(CAMP, mana=318)

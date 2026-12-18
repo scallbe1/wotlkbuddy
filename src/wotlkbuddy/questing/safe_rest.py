@@ -99,3 +99,39 @@ def before_meal(state, driver, health_goal, mana_goal, capture):
     finally:
         driver._withdrawing_to_rest = False
     return capture()
+
+
+def hostiles_within(driver, state, yards):
+    """Live hostile creatures within `yards` of him (empty when unreadable)."""
+    locate = getattr(driver, 'rest_location', None)
+    if not callable(locate):
+        return ()
+    try:
+        _, where = locate()
+    except Exception as exc:
+        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            raise
+        return ()
+    return tuple(m for m in live_threats(state, where, driver)
+                 if m.position.distance_to(where.position) <= yards)
+
+
+def camp_ready(driver, state, log):
+    """Near live hostiles, 'enough for the next fight' means rested for a camp pull.
+
+    Live 20261218-204542: after a Friar he had 171 of 591 mana, called it
+    enough, walked on and was face-pulled by her partner. Within REST_SCAN of
+    a live hostile he rests to the camp-pull level before moving on.
+    """
+    from wotlkbuddy.questing.patrol_hold import CAMP_HEALTH, CAMP_MANA
+    near = hostiles_within(driver, state, REST_SCAN)
+    res = state.resources
+    if not near or res is None:
+        return True
+    if (state.player.health >= CAMP_HEALTH * state.player.max_health
+            and res.mana >= CAMP_MANA * res.max_mana):
+        return True
+    log(f'{len(near)} live hostile(s) within {REST_SCAN:.0f}y; resting to '
+        f'{CAMP_HEALTH:.0%} health / {CAMP_MANA:.0%} mana before moving on '
+        f'(now {state.player.health}/{state.player.max_health}, {res.mana}/{res.max_mana})')
+    return False
