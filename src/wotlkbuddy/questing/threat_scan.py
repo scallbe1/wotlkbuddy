@@ -44,6 +44,12 @@ def entrance_scan_scope(driver, path_ahead, detection_yards, corridor_yards):
     return path_ahead,detection_yards,corridor_yards
 
 
+def isolation_order(driver,candidates,enemies):
+    from wotlkbuddy.questing.isolation import isolation_order as order, note_positions
+    note_positions(driver,enemies)
+    return order(driver,candidates)
+
+
 def entrance_guard_order(driver,candidates,enemies,origin,path):
     """Prefer exterior defenders in route order over the required enemy."""
     goal=getattr(driver,'entrance_approach_guid',None)
@@ -1212,10 +1218,7 @@ def scan_and_clear_hostiles(
         # Only require combat mana if there is a detected red mob ahead.
         raise LiveControlError('Mage lacks minimum mana to clear hostile travel path')
     candidates=entrance_guard_order(driver,candidates,enemies,player_position.position,path_ahead) if awareness is not None else candidates
-    from wotlkbuddy.questing.isolation import isolation_order, note_positions
-    if awareness is not None:
-        note_positions(driver,enemies)
-    candidates=isolation_order(driver,candidates)
+    candidates=isolation_order(driver,candidates,enemies if awareness is not None else ())
     if awareness is not None:
         log(f'Corridor pull assessment: closer acquisition allowed={weak}; '
             f'hostiles {[(e.entry,e.level,e.health,e.classification) for e in enemies]}; '

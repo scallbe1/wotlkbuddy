@@ -219,3 +219,14 @@ def gate_pull(state, plan, *, driver, awareness, player_position, log):
         f'{f.count} on him (max {MAX_ENGAGED}): {", ".join(f.reasons)}; {nxt}')
     return state, PullPlan(False, (chosen, *f.joiners),
                            f'isolation: {f.count} would fight, max {MAX_ENGAGED}')
+
+
+def gated_assess(survey_pull, *, driver, capture, log, player_position, target_position):
+    """driver.assess_pull: the ordinary pull survey, then the isolation gate."""
+    def assess(snapshot, entries=()):
+        state, plan = survey_pull(initial=snapshot, capture=capture, driver=driver,
+                                  player_position=player_position, target_position=target_position,
+                                  quest_entries=entries, log=log)
+        return gate_pull(state, plan, driver=driver, awareness=getattr(driver, 'awareness', None),
+                         player_position=player_position, log=log)
+    return assess
