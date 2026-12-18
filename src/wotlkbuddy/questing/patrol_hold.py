@@ -206,7 +206,9 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         blocking = blockers(driver, state, enemies, origin, spots)
         if not blocking or weak(state.player, blocking):
             return state
-        reachable = [e for e in enemies if e.position.distance_to(origin) <= 33]
+        failed = {g for g, (n, t) in (getattr(driver, 'camp_pull_failures', None) or {}).items()
+                  if n >= 3 and now() - t < 120}
+        reachable = [e for e in enemies if e.position.distance_to(origin) <= 33 and e.guid not in failed]
         pick = isolated_choice(reachable, origin, player=state.player, driver=driver, map_id=map_id,
                                exclude=()) if reachable else None
         if pick is not None:
@@ -261,5 +263,11 @@ def require_camp_pull(driver, state, log):
     if guid in killed or getattr(driver, 'engaged_target_guid', None) == guid:
         return state
     driver.isolation_choice = None
+    failures = getattr(driver, 'camp_pull_failures', None)
+    if not isinstance(failures, dict):
+        failures = {}
+        driver.camp_pull_failures = failures
+    count, _ = failures.get(guid, (0, 0.))
+    failures[guid] = (count + 1, monotonic())
     log(f'Camp ahead: could not open on {guid} from here; not walking into the camp')
     raise LiveControlError('Unsafe encounter: camp pull not made from this position; not advancing into the camp')

@@ -102,3 +102,19 @@ def test_the_inventory_pick_overrides_the_thirty_yard_scarlet_rule():
                                   driver=d, awareness=d.awareness, log=logs.append,
                                   player_position=lambda s: NS(position=HERE, map_id=0, z=120.))
     assert plan.allowed and 'inventory pick' in logs[0]
+
+
+def test_the_camp_pick_up_a_slope_is_not_refused_as_off_the_corridor():
+    """Live 20261218-200723: Neophyte 26y away and ~12y up, refused 80 times."""
+    from wotlkbuddy.questing.threat_scan import verified_corridor_position
+    d = NS(isolation_choice=('neo', 1539, monotonic()))
+    where = NS(position=Vec3(2985., -513., 106.), z=106.)
+    target = Vec3(3008., -525., 118.)
+    logs = []
+    measured = verified_corridor_position(None, d, 'neo', 1539, where, [Vec3(2990., -515., 107.)],
+                                          35, 18, lambda s: target, None, logs.append)
+    assert measured is not None and round(measured) == 29
+    d.isolation_choice = None
+    assert verified_corridor_position(None, d, 'neo', 1539, where, [Vec3(2990., -515., 107.)],
+                                      35, 18, lambda s: target, None, logs.append) is None
+    assert '+12y height' in logs[-1]

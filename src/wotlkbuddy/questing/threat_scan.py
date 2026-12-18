@@ -1033,10 +1033,13 @@ def verified_corridor_position(state,driver,guid,entry,where,path,detection,corr
     height_limit=8 if isinstance(getattr(driver,'entrance_approach_guid',None),str) else 6
     from wotlkbuddy.questing.isolation import current_choice
     named=guid==current_choice(driver) and measured<=35
+    # A camp sits up a slope: live 20261218-200723 refused a Neophyte 26y away
+    # and 12y up eighty times. The client's range check and the cast decide.
+    height_limit=max(height_limit,18) if named else height_limit
     if (abs(actual.z-origin.z)>height_limit or (not named and (measured>detection or
             beyond_corridor(entry,actual,origin,path,corridor)))):
-        log(f'Scanned hostile {guid} moved outside the verified '
-            'travel corridor; deferring pull and continuing Detour')
+        log(f'Scanned hostile {guid} moved outside the verified travel corridor '
+            f'({measured:.0f}y, {actual.z-origin.z:+.0f}y height); deferring pull and continuing Detour')
         return None
     if not corridor_geometry_clear(clear,origin,actual,guid,log):
         return None
