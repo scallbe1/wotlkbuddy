@@ -33,11 +33,12 @@ def test_closing_patrol_and_close_bodyguards_do_not_authorize_single_pull():
     assert not isolated_window(origin,guard,bodyguards,bodyguards,())
 
 
-def test_non_caster_trio_controls_required_enemy_and_finishes_guards():
+def test_non_caster_trio_sheeps_a_guard_and_kills_the_required_enemy_first():
+    """Operator: sheep one bodyguard, Nova the others, kill Melrache first."""
     boss=enemy('required',1665,25,hp=280)
     first=enemy('guard1',1540,25,2,hp=100)
     second=enemy('guard2',1540,26,-2,hp=120)
-    assert controlled_pack_order((boss,first,second),boss,(1665,))==(first,boss,(second,))
+    assert controlled_pack_order((boss,first,second),boss,(1665,))==(boss,second,(first,))
 
 
 def test_healer_priority_preserved_for_three_enemy_pack():
