@@ -328,8 +328,7 @@ def local_firing_target(state,where,memory):
     return (t is not None and state.player.target_guid==memory.guid and
             t.entry_id==memory.entry and t.attackable and not t.dead and
             getattr(t,'reaction',None) in (1,2,3) and t.fireball_in_range is True and
-            where.position.distance_to(memory.target)<=35 and
-            abs(where.z-memory.target.z)<=6 and
+            where.position.distance_to(memory.target)<=36 and
             not any(where.position.distance_to(p)<4 for p in memory.offered))
 
 
@@ -341,8 +340,12 @@ def select_for_firing(state,where,memory,awareness,log):
     targeted him (the height check refused it), and 58 quest cycles went to
     'no further verified ramp/doorway route'. A mage shoots from here.
     """
-    if (state.player.in_combat or where.position.distance_to(memory.target)>35
-            or abs(where.z-memory.target.z)>6):
+    # The client's own range check decides, not a height rule: live
+    # 20261218-171326 stood 35.1y away and 6.4y below him and never tried.
+    gap=where.position.distance_to(memory.target)
+    if state.player.in_combat or gap>40:
+        log(f'Entrance model: mesh ends {gap:.1f}y from entry {memory.entry}; '
+            + ('in combat' if state.player.in_combat else 'too far to try a spell'))
         return False
     current=awareness.acquire(state,memory.guid,memory.entry)
     ok=local_firing_target(current,where,memory)
@@ -385,7 +388,7 @@ def offer_local_firing_position(state,where,memory,driver,awareness,world_positi
 def local_firing_step(nav,where,memory,hazards,check):
     """Try a short verified approach toward the target, not a blind W pulse."""
     start,target=where.position,memory.target
-    if not 6<start.distance_to(target)<=40 or abs(start.z-target.z)>6:
+    if not 6<start.distance_to(target)<=40:
         return ()
     nearest=getattr(nav,'nearest_point',None)
     if not callable(nearest):
@@ -415,7 +418,7 @@ def valid_firing_offer(driver,state,where,target):
     return (isinstance(offer,tuple) and len(offer)==4 and
             offer[0]==where.map_id and offer[1]==state.player.target_guid and
             offer[2].distance_to(where.position)<=1 and offer[3].distance_to(target)<=2 and
-            where.position.distance_to(target)<=35 and abs(where.z-target.z)<=6 and
+            where.position.distance_to(target)<=36 and
             state.combat_target is not None and state.combat_target.attackable and
             not state.combat_target.dead and getattr(state.combat_target,'reaction',None) in (1,2,3)
             and state.combat_target.fireball_in_range is True)
