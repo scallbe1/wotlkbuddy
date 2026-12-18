@@ -334,6 +334,9 @@ class QuestSession:
             self.steps.append({'cycle':cycle,'action':'deferred_turnin',
                                **report['deferred_turnin']})
             return False
+        if report.get('elevator_ride'):
+            self.steps.append({'cycle':cycle,'action':'elevator_ride',**report['elevator_ride']})
+            return False
         if report.get('quest_vendor_purchase'):
             self.steps.append({'cycle':cycle,'action':'quest_vendor_purchase',
                                **report['quest_vendor_purchase']})
