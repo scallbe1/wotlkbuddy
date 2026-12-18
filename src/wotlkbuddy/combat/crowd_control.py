@@ -117,6 +117,13 @@ def control_worthy(target):
         maximum = int(getattr(target, 'max_health', 0) or 0)
     except (TypeError, ValueError):
         return False
+    # A healer is caged to stop the heals, not to bank damage: whatever it
+    # regains is cheaper than every heal it would cast on the others. Live
+    # 20261218-183533: a wounded Scarlet Friar could not be sheeped and kept
+    # healing the Neophyte until Arlan died.
+    entry = getattr(target, 'entry_id', None) or getattr(target, 'entry', None)
+    if maximum > 0 and health > 0 and isinstance(entry, int) and mob_roles.is_healer(entry):
+        return True
     return maximum > 0 and health >= maximum
 
 
@@ -721,8 +728,49 @@ def fleeing_target(state,guid,entry):
                 0<t.health<=.25*max(1,t.max_health))
 
 
+def sheep_the_healer(state,primary,candidates,rules,*,driver,fresh,log):
+    """Two or more enemies and one heals: sheep the healer, kill the rest.
+
+    Operator rule. Live 20261218-175956 controlled the Scarlet Neophyte and
+    tried to kill the Friar while the Friar healed; 20261218-183533 could not
+    sheep the wounded Friar at all and flipped between the two until dead.
+    Returns None when there is no healer plus a non-healer attacker.
+    """
+    everyone=(primary,*candidates)
+    healers=[e for e in everyone if is_healer(e)]
+    others=[e for e in everyone if not is_healer(e)]
+    if not healers or not others:
+        return None
+    healer=primary if is_healer(primary) else healers[0]
+    # Keep the current target when it is the one to kill: switching costs a cast.
+    order=sorted(others,key=lambda e:(e.guid!=primary.guid,is_caster(e)))
+    for damage in order:
+        if damage.guid!=state.player.target_guid:
+            state=select_exact(state,damage,driver=driver,fresh=fresh,max_tabs=3)
+            if not state.player.in_combat:
+                return state
+        if not exact_hostile(state,damage):
+            continue
+        state=select_exact(state,healer,driver=driver,fresh=fresh,max_tabs=3)
+        if not state.player.in_combat:
+            return state
+        for rule in rules:
+            if control_action(state,healer,rule,driver) is not None:
+                log(f'Healer in the fight: sheeping {getattr(healer,"name",None) or healer.entry} '
+                    f'{healer.guid}; killing {getattr(damage,"name",None) or damage.entry} {damage.guid} first')
+                return reactive_cast(state,damage,healer,rule,driver=driver,fresh=fresh,log=log,
+                    remaining=tuple(e for e in others if e.guid!=damage.guid))
+        log(f'Healer in the fight but Polymorph is not usable on it now '
+            f'({control_rejection(state,healer,rules,driver)}); killing {damage.guid} and retrying the sheep')
+        return select_exact(state,damage,driver=driver,fresh=fresh,max_tabs=3)
+    return None
+
+
 def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
     """Do not sheep DPS while a verified healer or caster sustains the fight."""
+    handled=sheep_the_healer(state,primary,candidates,rules,driver=driver,fresh=fresh,log=log)
+    if handled is not None:
+        return handled
     if is_caster(primary):
         # Verify an actual second attacker before controlling the current target.
         for damage in sorted(candidates,key=lambda e:(is_caster(e),is_healer(e)))[:2]:
@@ -764,7 +812,8 @@ def reactive_control(state, *, driver, fresh, log):
     locate=getattr(driver,'combat_position',None)
     t=state.combat_target
     if (not state.player.in_combat or not t or t.dead or
-            t.attacks_player is not True or (t.health<=.25*max(1,t.max_health) and not recovery_needed(state)) or
+            (t.attacks_player is not True and not mob_roles.is_healer(t.entry_id)) or
+            (t.health<=.25*max(1,t.max_health) and not recovery_needed(state)) or
             not callable(locate) or awareness is None or
             isinstance(getattr(driver,'linked_fight',None),LinkedFight)):
         return state
@@ -816,7 +865,7 @@ def reactive_cast(state,primary,escort,rule,*,driver,fresh,log,remaining=()):
     driver.chat('/stopattack')
     state=fresh(state)
     action=control_action(state,escort,rule,driver)
-    if action is not None and state.player.in_combat and state.combat_target.attacks_player is True:
+    if action is not None and state.player.in_combat and (state.combat_target.attacks_player is True or is_healer(escort)):
         log(f'Reactive crowd control: {rule.spell} on additional attacker {escort.guid}')
         if getattr(action,'named_fallback',False):
             driver.chat('/cast Polymorph')
