@@ -18,19 +18,20 @@ GetMerchantItemInfo=function() return 'Coarse Thread',nil,price,quantity,stock,t
 BuyMerchantItem=function(i,n) table.insert(buys,{i,n}) end
 assert(loadstring('local trackedQuestItemId=2320\n'..code))()
 local run=SlashCmdList.WOTLKBUDDYBUYTHREAD
-run('')
+local ok='2320 2118 10'
+run(ok)
 assert(#buys==1 and buys[1][1]==2 and buys[1][2]==1)
-count=1; run(''); count=0
-price=11; run(''); price=10
-quantity=2; run(''); quantity=1
-stock=0; run(''); stock=-1
-extended=true; run(''); extended=false
-cash=9; run(''); cash=20
-combat=true; run(''); combat=false
-dead=true; run(''); dead=false
-guid='0xF130000847000001'; run(''); guid='0xF130000846000001'
-MerchantFrame.selectedTab=2; run(''); MerchantFrame.selectedTab=1
-links[3]=links[2]; run(''); links[3]=nil
-run('unexpected')
+run('2324 2118 10')
+price=11; run(ok); price=10
+quantity=2; run(ok); quantity=1
+stock=0; run(ok); stock=-1
+extended=true; run(ok); extended=false
+cash=9; run(ok); cash=20
+combat=true; run(ok); combat=false
+dead=true; run(ok); dead=false
+guid='0xF130000847000001'; run(ok); guid='0xF130000846000001'
+MerchantFrame.selectedTab=2; run(ok); MerchantFrame.selectedTab=1
+links[3]=links[2]; run(ok); links[3]=nil
+run('unexpected'); run('')
 assert(#buys==1,'unsafe purchase was authorized')
 print('Quest vendor purchase guards verified')

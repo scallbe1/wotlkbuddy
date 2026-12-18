@@ -173,7 +173,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
         if vendor is not None:
             report['quest_vendor_purchase']=execute_thread_purchase(
                 vendor,pid=pid,cap=cap,driver=driver,nav=nav,db=db,hud=hud,
-                set_native_status=set_native_status,log=log)
+                set_native_status=set_native_status,log=log,quest_id=collection.quest_id,item_id=collection.item_id,title=getattr(target_quest,'title','quest item'))
             return
     if target_quest is None:
         active_unfinished = [

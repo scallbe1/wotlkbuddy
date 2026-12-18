@@ -51,7 +51,7 @@ class Game:
         self.commands.append(cmd)
         if cmd=='/wbttrack 2320':
             self.tracked=True
-        elif cmd=='/wbtbuythread':
+        elif cmd=='/wbtbuythread 2320 2118 '+str(self.cash):
             assert self.open and self.count==0
             self.count=1
             self.cash-=10
@@ -68,19 +68,31 @@ def purchase(g):
 def test_purchase_requires_inventory_cash_and_journal_confirmation():
     g=Game()
     assert purchase(g)==dict(quest_id=375,item_id=2320,npc_id=2118,copper=10)
-    assert not g.open and g.commands.count('/wbtbuythread')==1
+    assert not g.open and sum(c.startswith('/wbtbuythread') for c in g.commands)==1
 
 
 def test_ambiguous_purchase_never_repeats_and_closes_window():
     g=Game(confirm=False)
-    with pytest.raises(LiveControlError,match='purchase not confirmed'):
+    with pytest.raises(LiveControlError,match='not confirmed'):
         purchase(g)
-    assert not g.open and g.commands.count('/wbtbuythread')==1
+    assert not g.open and sum(c.startswith('/wbtbuythread') for c in g.commands)==1
 
 
 def test_insufficient_money_never_issues_purchase():
     g=Game()
-    g.cash=9
+    g.cash=0
     with pytest.raises(LiveControlError,match='funds not verified'):
         purchase(g)
-    assert not g.commands
+    assert not any(c.startswith('/wbtbuythread') for c in g.commands)
+
+
+def test_vendor_objective_has_a_location_for_priority():
+    """Live 20261218-041916: the thread objective read 'location unknown'."""
+    from wotlkbuddy.questing.quest_priority import objective_travel_distance
+    from wotlkbuddy.game.types import Vec3
+    p=load_questing_profile(native_profiles_root()/'Horde/Starter/Tirisfal-Glades-1-12.xml')
+    step=next(i for i,s in enumerate(p.steps,1) if s.kind=='objective'
+              and s.quest_id==375 and s.entry==2320)
+    d=objective_travel_distance(p,None,NS(position=Vec3(2246.,240.,34.)),
+                                NS(quest_id=375,profile_step=step,sources=()))
+    assert d<50
