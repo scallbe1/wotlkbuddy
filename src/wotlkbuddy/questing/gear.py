@@ -15,7 +15,8 @@ SLOT_NAMES = {1: 'head', 3: 'shoulders', 5: 'chest', 6: 'waist', 7: 'legs',
               8: 'feet', 9: 'wrists', 10: 'hands', 15: 'back', 16: 'main hand',
               18: 'ranged (wand)'}
 _STAT_WORDS = {'SPD': 'Spell Power', 'INT': 'Intellect', 'SPI': 'Spirit',
-               'STA': 'Stamina', 'HST': 'Haste', 'CRT': 'Crit', 'DPS': 'damage per second'}
+               'STA': 'Stamina', 'HST': 'Haste', 'CRT': 'Crit', 'DPS': 'damage per second',
+               'ARM': 'Armor'}
 
 
 def _stats_human(stats: str) -> str:

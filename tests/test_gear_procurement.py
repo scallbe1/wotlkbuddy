@@ -16,25 +16,28 @@ def andrea():
 
 
 def arlan(level=15, bags=()):
-    worn = (EquippedArmor(6, 1, 12, 0, 'Apprentice Sash'), EquippedArmor(9, 2, 12, 0, 'Calico Bracers'),
-            EquippedArmor(5, 3, 5, 0, "Apprentice's Robe"), EquippedArmor(7, 4, 20, 40, 'Silky Pants'))
+    # Worn scores as the addon reports them: armor plus weighted caster stats.
+    worn = (EquippedArmor(6, 1, 12, 9, 'Apprentice Sash'), EquippedArmor(9, 2, 12, 8, 'Calico Bracers'),
+            EquippedArmor(5, 3, 5, 6, "Apprentice's Robe"), EquippedArmor(7, 4, 20, 58, 'Silky Pants'))
     return NS(player=NS(level=level), equipped_armor=worn, bag_armor=bags)
 
 
 def test_the_sepulcher_clothier_sells_him_belt_robe_bracers_and_more():
     picks = shopping_list(andrea(), arlan(), spend_limit(10868))
     names = [p.item_name for p in picks]
-    assert names[0] == "Wise Man's Belt"                  # score 50 over 0: biggest gain first
-    assert 'Solstice Robe' in names                       # score 38 beats Whispering Vest's 30 for the chest
+    assert names[:2] == ['Solstice Robe', "Wise Man's Belt"]   # gains 64 and 60 first
+    assert 'Solstice Robe' in names                       # score 70 beats Whispering Vest's 64 for the chest
     assert 'Whispering Vest' not in names
     assert 'Heavy Weave Pants' not in names               # worn pants have intellect: no downgrade
+    richer = [p.item_name for p in shopping_list(andrea(), arlan(), 10**6)]
+    assert 'Heavy Weave Bracers' in richer                # plain cloth, 13 armor over 8: an upgrade
     assert sum(p.price for p in picks) <= spend_limit(10868)
 
 
 def test_level_money_and_bag_items_limit_what_he_buys():
     assert all(p.required_level <= 12 for p in shopping_list(andrea(), arlan(level=12), 10**6))
     assert shopping_list(andrea(), arlan(), spend_limit(2500)) == []   # the reserve is kept
-    belt = BagArmor(0, 3, 99, 6, 25, 15, 60, True, 'Better Belt')
+    belt = BagArmor(0, 3, 99, 6, 25, 15, 80, True, 'Better Belt')
     assert "Wise Man's Belt" not in [p.item_name for p in shopping_list(andrea(), arlan(bags=(belt,)), 10**6)]
 
 
