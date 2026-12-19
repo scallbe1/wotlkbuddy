@@ -275,4 +275,15 @@ def test_the_lowest_level_ready_hand_in_goes_first_not_the_nearest():
     finally:
         quest_batching.next_ready_profile_turnin=real
     far_low=NS(quest_id=361)
-    assert ranks[0](far_low)[0]==8                  # quest level is the first key
+    assert ranks[0](far_low)[:2]==(1,8)             # a safe road, then quest level
+
+
+def test_a_hand_in_across_stronger_country_does_not_jump_the_queue():
+    """The operator 20261219: a completed quest handed in at Tarren Mill once
+    walked him off the road into creatures he could not beat."""
+    from wotlkbuddy.questing.quest_batching import safe_road
+    me=NS(player=NS(level=15),resources=NS(race_token='Scourge'))
+    dead_fields=NS(map_id=0,position=Vec3(1019.8,1526.8,32.5))
+    assert safe_road(me,dead_fields,Vec3(1434.48,404.85,-85.2))      # the Undercity: Silverpine and Tirisfal
+    assert not safe_road(me,dead_fields,Vec3(-36.0,-920.0,55.0))     # Tarren Mill: Hillsbrad's level 20+ country
+    assert not safe_road(me,dead_fields,None)

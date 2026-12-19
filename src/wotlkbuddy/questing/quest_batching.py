@@ -16,13 +16,52 @@ def receiver_distance(profile,quest_id,origin):
     return origin.distance_to(steps[0].world_position)
 
 
-def nearest_ready(profile,state,current,*,excluded=()):
-    """The ready hand-in to make first: lowest quest level, then nearest.
+def receiver_position(profile,quest_id):
+    steps=[s for s in profile.steps if s.kind=='turnin' and s.supported
+           and s.quest_id==quest_id and s.entry>0 and s.npc_name]
+    return steps[0].world_position if len(steps)==1 else None
 
-    The operator (20261219): lower-level hand-ins first -- they lead back to
-    zones he has been through, which are safe for him. Live 20261219-192412:
-    Ride to the Undercity (10) and A Recipe For Death (12) waited in the log
-    all run while the nearest receiver, Lost Deathstalkers, was chosen.
+
+ROAD_STEP=15.
+
+
+def safe_road(state,current,destination):
+    """True when the way to a receiver crosses only country he outlevels.
+
+    The operator (20261219): lower-level hand-ins first because they lead back
+    to zones he has been through -- but a completed quest can hand in at
+    Tarren Mill, and that walk once left the road into creatures he could not
+    beat. Every hostile spawn whose aggro range the straight line passes
+    through (realm creature templates, faction-checked; elites are the elite
+    planner's) must be at or below his level, and no camp on it beyond his
+    budget. A line, not the walked path, so it is a test of the country.
+    """
+    from wotlkbuddy.navigation.crowd_model import Crowd
+    from wotlkbuddy.live.world_position import observed_race_token
+    from wotlkbuddy.game.types import Vec3
+    if destination is None or current is None:
+        return False
+    a,b=current.position,destination
+    steps=max(1,int(a.distance_to(b)//ROAD_STEP))
+    points=[Vec3(a.x+(b.x-a.x)*i/steps,a.y+(b.y-a.y)*i/steps,a.z+(b.z-a.z)*i/steps)
+            for i in range(steps+1)]
+    try:
+        crowd=Crowd(current.map_id,state.player.level,observed_race_token(state))
+        fights=crowd.fights(points)
+        return not any(crowd.templates[s[0]].maxlevel>state.player.level or crowd.unwinnable(s)
+                       for s in fights)
+    except (OSError,ValueError,KeyError):
+        return False
+
+
+def nearest_ready(profile,state,current,*,excluded=()):
+    """The ready hand-in to make first.
+
+    Lowest quest level first when the road there is safe for him (the operator,
+    20261219: lower-level hand-ins lead back to zones he has been through; live
+    20261219-192412, Ride to the Undercity (10) and A Recipe For Death (12)
+    waited all run while the nearest receiver was chosen). A hand-in whose road
+    crosses stronger country ranks after those, nearest first, as before.
     Unknown receiver locations preserve legacy XML precedence instead of
     assuming the NPC is distant or safe to skip.
     """
@@ -30,7 +69,11 @@ def nearest_ready(profile,state,current,*,excluded=()):
     levels={q.quest_id:(q.level if q.level>0 else player) for q in state.quests}
     def rank(q):
         distance=receiver_distance(profile,q.quest_id,current.position)
-        return (levels.get(q.quest_id,player),-1. if distance==inf else distance)
+        if distance==inf:
+            return (0,0,-1.)
+        if safe_road(state,current,receiver_position(profile,q.quest_id)):
+            return (1,levels.get(q.quest_id,player),distance)
+        return (2,0,distance)
     return next_ready_profile_turnin(profile,state,excluded=excluded,rank=rank)
 
 
@@ -147,7 +190,8 @@ def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
                      # hold up a lower-level hand-in (the operator, 20261219:
                      # lower-level quests first; their receivers are in zones
                      # safe for him). Work already under way is finished.
-                     and (level<=levels.get(ready.quest_id,level) or started(candidate))
+                     and (level<=levels.get(ready.quest_id,level) or started(candidate)
+                          or not safe_road(state,current,receiver_position(profile,ready.quest_id)))
                      # Lowest-level quests first: a lower quest's work comes
                      # before a higher quest's hand-in wherever either is
                      # (live 20261213: level 20 'Journey to Hillsbrad
