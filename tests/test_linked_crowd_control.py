@@ -529,3 +529,33 @@ def test_reactive_undead_melee_does_not_cycle_for_polymorph():
         awareness=NS(survey=lambda *a,**k:(opening,(primary,escort),())),
         combat_position=lambda _:NS(position=primary.position))
     assert reactive_control(opening,driver=driver,fresh=unexpected,log=lambda _:None) is opening
+
+
+def test_reactive_control_leaves_idle_neighbours_alone_and_says_why():
+    """An idle enemy 20 yards off in a single-target fight is not tab-selected
+    every few seconds; the log says why nothing was controlled, once."""
+    from wotlkbuddy.combat.crowd_control import reactive_control
+    from wotlkbuddy.game.types import Vec3
+    primary,escort=travel_pair()
+    escort.position=Vec3(40,0,0)
+    opening=state(primary,combat=True,attacks=True)
+    opening.resources=NS(class_token='MAGE',mana=400,max_mana=400)
+    opening.player.health=opening.player.max_health=200
+    def unexpected(*_):
+        raise AssertionError('No selection of an idle neighbour')
+    logs=[]
+    driver=NS(chat=unexpected,target_objective_name=unexpected,
+        awareness=NS(survey=lambda *a,**k:(opening,(primary,escort),())),
+        combat_position=lambda _:NS(position=primary.position))
+    assert reactive_control(opening,driver=driver,fresh=unexpected,log=logs.append) is opening
+    assert logs==['Reactive control: 1 other enemies seen, none at his side (or casting) that Polymorph can hold']
+    driver.last_reactive_control_scan=None
+    reactive_control(opening,driver=driver,fresh=unexpected,log=logs.append)
+    assert len(logs)==1
+
+
+def test_the_hunt_attack_loop_runs_reactive_control():
+    """Live 20261219-170129: 'Opening ... with reactive control', then no Polymorph at all."""
+    import inspect
+    from wotlkbuddy.questing import hunt_attack
+    assert 'apply_tactics(s,reactive=True' in inspect.getsource(hunt_attack)

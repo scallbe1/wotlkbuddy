@@ -495,3 +495,37 @@ def test_an_empty_shelf_does_not_start_a_2000_yard_walk_to_the_next(monkeypatch)
                             db=NS(), pid=7, log=notes.append, kinds=('health',),
                             policy=module.DEFAULT, profile=None)
     assert visited == ['Edwin Harly', 'Next Door']
+
+
+def test_at_run_start_one_potion_is_not_a_stock_and_the_trip_goes_on(monkeypatch):
+    """Live 20261219-170129: Edwin Harly had one Lesser Healing Potion left; he
+    left town with it, used it in the first hard fight and died twice."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import potion_procurement as module
+    from wotlkbuddy.live import world_position
+    here = Vec3(510.0, 1635.0, 126.0)
+    monkeypatch.setattr(world_position, 'verified_live_position',
+                        lambda state, pid: (pid, NS(map_id=0, position=here)))
+    visited, notes, held = [], [], {'health': 1}
+    monkeypatch.setattr(module, 'visit_potion_supplier',
+                        lambda target, **kw: visited.append(target[1]) or 0)
+    monkeypatch.setattr(module, 'inventory_counts', lambda state: dict(held))
+    edwin = (NS(entry=2140, position=Vec3(549.6, 1603.0, 128.6)), 'Edwin Harly', ())
+    wallace = (NS(entry=3534, position=Vec3(-700.0, 1500.0, 17.0)), 'Wallace the Blind', ())
+    module._visit_suppliers([edwin, wallace], 0, 1000, cap=lambda: None, driver=NS(), nav=NS(),
+                            db=NS(), pid=7, log=notes.append, kinds=('health',),
+                            policy=module.DEFAULT, profile=None, start=True)
+    assert visited == ['Edwin Harly', 'Wallace the Blind']
+    assert any('below 3, trying the next supplier' in n for n in notes)
+    visited.clear()
+    held['health'] = 3
+    module._visit_suppliers([edwin, wallace], 0, 1000, cap=lambda: None, driver=NS(), nav=NS(),
+                            db=NS(), pid=7, log=notes.append, kinds=('health',),
+                            policy=module.DEFAULT, profile=None, start=True)
+    assert visited == ['Edwin Harly']
+    visited.clear()
+    held['health'] = 1                                   # away from town: one potion is a stack
+    module._visit_suppliers([edwin, wallace], 0, 1000, cap=lambda: None, driver=NS(), nav=NS(),
+                            db=NS(), pid=7, log=notes.append, kinds=('health',),
+                            policy=module.DEFAULT, profile=None)
+    assert visited == ['Edwin Harly']

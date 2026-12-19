@@ -287,7 +287,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
         if s.combat_target.dead:
             continue
         from wotlkbuddy.combat.class_runtime import apply_tactics
-        s=apply_tactics(s,driver=driver,fresh=fresh,log=log)
+        s=apply_tactics(s,reactive=True,driver=driver,fresh=fresh,log=log)  # Polymorph adds too (live 20261219-170129)
         if s.player.target_guid!=target_guid or not s.combat_target or s.combat_target.dead:
             continue
         previous_health = s.combat_target.health
