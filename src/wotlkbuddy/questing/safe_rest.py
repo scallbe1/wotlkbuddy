@@ -128,15 +128,16 @@ def camp_ready(driver, state, log):
     enough, walked on and was face-pulled by her partner. Within REST_SCAN of
     a live hostile he rests to the camp-pull level before moving on.
     """
-    from wotlkbuddy.questing.patrol_hold import CAMP_HEALTH, CAMP_MANA
+    from wotlkbuddy.questing.patrol_hold import camp_levels
     near = hostiles_within(driver, state, REST_SCAN)
     res = state.resources
     if not near or res is None:
         return True
-    if (state.player.health >= CAMP_HEALTH * state.player.max_health
-            and res.mana >= CAMP_MANA * res.max_mana):
+    need_hp, need_mana = camp_levels(state.player, near)
+    if (state.player.health >= need_hp * state.player.max_health
+            and res.mana >= need_mana * res.max_mana):
         return True
     log(f'{len(near)} live hostile(s) within {REST_SCAN:.0f}y; resting to '
-        f'{CAMP_HEALTH:.0%} health / {CAMP_MANA:.0%} mana before moving on '
+        f'{need_hp:.0%} health / {need_mana:.0%} mana before moving on '
         f'(now {state.player.health}/{state.player.max_health}, {res.mana}/{res.max_mana})')
     return False
