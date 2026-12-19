@@ -157,6 +157,24 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
 SAFE_GAP = 22.        # never walk this close to a live hostile he is not fighting
 CAMP_HEALTH = .85     # every camp pull starts rested: a patrol may join mid-fight
 CAMP_MANA = .75
+WEAK_HEALTH = .60     # ...unless everything around is three or more levels below him
+WEAK_MANA = .50
+
+
+def camp_levels(player, mobs):
+    """(health, mana) fractions to start the next pull with.
+
+    Live 20261219-013549: after each one-Ancestor fight (levels 9-11, he is
+    14) he had about 80% health and 70% mana, and walked 30-40 yards back to
+    drink to 85/75 every time, then walked back. Against enemies three or more
+    levels below him, 60/50 is plenty; anything closer to his level keeps 85/75.
+    """
+    from wotlkbuddy.combat.mob_roles import is_healer
+    levels = [getattr(m, 'level', None) for m in mobs]
+    if (mobs and all(isinstance(lv, int) and lv <= player.level - 3 for lv in levels)
+            and not any(is_healer(getattr(m, 'entry', 0)) for m in mobs)):
+        return WEAK_HEALTH, WEAK_MANA
+    return CAMP_HEALTH, CAMP_MANA
 STEP_AHEAD = 15.      # scans come every few yards; judge only the next stretch
 BOUNDARY_WAIT = 30.
 
@@ -204,7 +222,8 @@ def camp_plan(driver, state, enemies, origin, map_id):
             f'[{"; ".join(describe(m, driver, map_id, origin) for m in sorted(patrols, key=near)) or "none"}]; '
             f'{len(below)} on another floor (no line of sight; not counted); '
             f'order: {" -> ".join(order) or "none from here"}{rest}; rest to '
-            f'{CAMP_HEALTH:.0%} health / {CAMP_MANA:.0%} mana out of reach between pulls')
+            f'{camp_levels(state.player, live)[0]:.0%} health / {camp_levels(state.player, live)[1]:.0%} '
+            'mana out of reach between pulls')
 
 
 def blockers(driver, state, enemies, origin, spots):
@@ -306,11 +325,12 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             announce_plan(driver, state, enemies, origin, map_id, log, now)
             announced = True
         res = state.resources
-        if (res is None or state.player.health < CAMP_HEALTH * state.player.max_health
-                or res.mana < CAMP_MANA * res.max_mana):
+        need_hp, need_mana = camp_levels(state.player, enemies)
+        if (res is None or state.player.health < need_hp * state.player.max_health
+                or res.mana < need_mana * res.max_mana):
             log(f'Camp ahead: {state.player.health}/{state.player.max_health} health, '
                 f'{getattr(res, "mana", 0)}/{getattr(res, "max_mana", 0)} mana; resting out of '
-                f'reach to {CAMP_HEALTH:.0%}/{CAMP_MANA:.0%} before the next pull')
+                f'reach to {need_hp:.0%}/{need_mana:.0%} before the next pull')
             raise LiveControlError('Unsafe encounter: resource-gated corridor pack; '
                                    'recover and re-approach same objective')
         if (pick is None or pick.count > 2) and not_yet_in_reach(driver, blocking, origin, spots, log):
@@ -318,6 +338,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         if pick is not None and pick.count <= 2:
             remember_choice(driver, pick.chosen)
             driver.camp_pull_pending = pick.chosen.guid
+            driver.camp_pull_step = (spots[0] if spots else origin, tuple(blocking))
             log(f'Camp ahead: not walking on with {len(blocking)} in the way; pulling '
                 f'{getattr(pick.chosen, "name", None) or pick.chosen.entry} from here '
                 f'({pick.count} in that fight)')
@@ -365,5 +386,14 @@ def require_camp_pull(driver, state, log):
         driver.camp_pull_failures = failures
     count, _ = failures.get(guid, (0, 0.))
     failures[guid] = (count + 1, monotonic())
+    step, blocking = getattr(driver, 'camp_pull_step', None) or (None, ())
+    from wotlkbuddy.questing.isolation import AGGRO_YARDS, floor_distance
+    if step is not None and all(floor_distance(m.position, step) > AGGRO_YARDS for m in blocking):
+        # Live 20261219-013549: the pick on the ramp below had no line of
+        # sight, and 'could not open, not walking' repeated while the next
+        # step down was outside everyone's reach and would have shown it.
+        log(f'Camp ahead: could not open on {guid} from here (no line of sight?); the next step is '
+            'outside every enemy\'s reach, taking it to see them')
+        return state
     log(f'Camp ahead: could not open on {guid} from here; not walking into the camp')
     raise LiveControlError('Unsafe encounter: camp pull not made from this position; not advancing into the camp')

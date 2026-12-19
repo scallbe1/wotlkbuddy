@@ -89,6 +89,8 @@ class ObjectAwareness:
                 return state
             self.log(f'Exact-name acquisition not verified: selected {state.player.target_guid or "<none>"}; expected {guid}')
         stamp=self.now()
+        if not retry_due(self,guid,stamp):
+            return state
         if (isinstance(getattr(self.driver,'entrance_approach_guid',None),str)
                 and stamp-getattr(self,'last_view_probe',float('-inf'))>=12):
             self.last_view_probe=stamp
@@ -112,6 +114,7 @@ class ObjectAwareness:
                 if cycle<3:
                     self.log(f'Tab cycle {cycle}: selected '
                              f'{state.player.target_guid or "<none>"}; expected {guid}, cycling')
+        note_miss(self,guid,stamp)
         return state
 
     def survey(self,state,position,relevant=lambda _:True,*,probe=True):
@@ -220,6 +223,38 @@ def attacking_entry(state):
             or t.dead or not t.attackable or not getattr(t,'entry_id',0)):
         return None
     return t.entry_id
+
+
+MISS_RETRY = 45.   # seconds before the camera views and Tab are tried again on one GUID
+
+
+def retry_due(awareness,guid,stamp):
+    """Camera views and Tab only once per GUID per MISS_RETRY seconds.
+
+    Live 20261219-013549: a Rotting Ancestor on the ramp below could not be
+    selected, and every scan step swung the camera through seven views with
+    the cursor over eight points, then Tabbed, about eleven seconds each time,
+    eight times in four minutes. The exact-name try (no camera, no cursor)
+    still runs every time.
+    """
+    missed=getattr(awareness,'missed',None)
+    if missed is None:
+        missed=awareness.missed={}
+    last=missed.get(guid)
+    if last is None or stamp-last>=MISS_RETRY:
+        return True
+    if not getattr(awareness,'_miss_said',{}).get(guid)==last:
+        awareness._miss_said={**getattr(awareness,'_miss_said',{}),guid:last}
+        awareness.log(f'{guid} could not be selected {stamp-last:.0f}s ago (another floor or no line of '
+                      f'sight); no camera sweep or Tab for it for {MISS_RETRY-(stamp-last):.0f}s')
+    return False
+
+
+def note_miss(awareness,guid,stamp):
+    missed=getattr(awareness,'missed',None)
+    if missed is None:
+        missed=awareness.missed={}
+    missed[guid]=stamp
 
 
 def hover_acquire_guard(awareness,state,guid,entry):
