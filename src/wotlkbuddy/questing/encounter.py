@@ -751,6 +751,14 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
             alone=alone_by_inventory(state,chosen,enemies,player_position(state),driver,log)
             if alone is not None:
                 return state,alone
+            from wotlkbuddy.questing.pull_windows import pair_after_waiting
+            memory=getattr(driver,'patrol_window_memory',None)
+            if not isinstance(memory,dict):
+                memory={}
+                driver.patrol_window_memory=memory
+            pair=pair_after_waiting(state,chosen,enemies,player_position(state),driver,memory,log)
+            if pair is not None:
+                return state,pair
             return state,PullPlan(False,tuple(enemies),'guard or patrol changed, reobserve')
         enemies=current
         t=state.combat_target

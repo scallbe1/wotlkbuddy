@@ -87,3 +87,16 @@ def test_a_reputation_discount_is_a_confirmed_purchase():
                bag_armor=(BagArmor(0, 4, belt.item, 6, 20, 15, 50, True, belt.item_name),))
     _, ok = buy_one(state, belt, driver=NS(chat=lambda c: None), fresh=lambda s: after, log=logs.append)
     assert ok and logs[-1] == "Armor bought: Wise Man's Belt for 1323c"
+
+
+def test_replaced_armor_is_sold_at_the_same_vendor(monkeypatch):
+    """Live 20261219-192412: five replaced pieces were carried off in the bags."""
+    from wotlkbuddy.questing import merchant
+    from wotlkbuddy.questing.gear_procurement import sell_replaced
+    calls, logs = [], []
+    report = NS(items_sold=((0, 1, 4, 1),) * 5, copper_received=120, before_free=21, after_free=26)
+    monkeypatch.setattr(merchant, 'sell_at_verified_merchant', lambda **kw: calls.append(kw) or report)
+    sell_replaced('Andrea Boynton', ANDREA, cap=None, driver=None, profile=object(),
+                  log=logs.append, sleep=None, now=None)
+    assert calls[0]['npc_id'] == ANDREA and calls[0]['protect_mage_gear'] is True
+    assert logs[-1] == 'Sold replaced armor and junk at Andrea Boynton: 5 item(s), 120c, free bag slots 21 -> 26'

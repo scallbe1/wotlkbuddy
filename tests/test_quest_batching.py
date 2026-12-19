@@ -247,3 +247,32 @@ def test_a_quest_object_receiver_is_a_local_hand_in():
     db=NS(path=str(root/'CreatureSpawns.db'),find=lambda *a:())
     step=local_relation_step(node,'turnin',db,NS(map_id=0,position=Vec3(1000,700,60)))
     assert step is not None and step.giver_type=='object' and step.npc_name=='Dusty Shelf'
+
+
+def test_a_lower_level_hand_in_comes_before_higher_work_not_yet_started():
+    """The operator 20261219: lower-level hand-ins first (Ride to the Undercity
+    and A Recipe For Death waited all run behind The Dead Fields at 0%)."""
+    profile,state,current,args=fixture()
+    untouched=QuestRecord(354,11,False,'Deaths in the Family',(
+        QuestObjective(1,False,'item',"Nissa's Remains: 0/1"),QuestObjective(2,False,'item',"Gregor's Remains: 0/1"),
+        QuestObjective(3,False,'item',"Thurman's Remains: 0/1")))
+    state=replace(state,quests=(untouched,state.quests[1]))
+    assert choose_ready_turnin(args,profile,state,current,log=lambda _:None).quest_id==361
+
+
+def test_the_lowest_level_ready_hand_in_goes_first_not_the_nearest():
+    from wotlkbuddy.questing.quest_batching import nearest_ready
+    profile,state,current,args=fixture()
+    letter=state.quests[1]
+    state=replace(state,quests=(letter,))
+    assert nearest_ready(profile,state,current).quest_id==361
+    from wotlkbuddy.questing import quest_batching
+    ranks=[]
+    real=quest_batching.next_ready_profile_turnin
+    quest_batching.next_ready_profile_turnin=lambda p,s,excluded=(),rank=None: ranks.append(rank) or None
+    try:
+        nearest_ready(profile,state,current)
+    finally:
+        quest_batching.next_ready_profile_turnin=real
+    far_low=NS(quest_id=361)
+    assert ranks[0](far_low)[0]==8                  # quest level is the first key

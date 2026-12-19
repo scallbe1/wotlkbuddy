@@ -113,7 +113,8 @@ class SessionInventory:
                 force_sale=True,local_only=not start,log=log)
         self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,town=True,
                              profile=profile,start=start)
-        self.replenish_armor(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,start=armor_trip)
+        self.replenish_armor(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,start=armor_trip,
+                             profile=profile)
         return self.record_sale(sale)
 
     def replenish_potions(self,**kwargs):
@@ -209,7 +210,7 @@ class SessionInventory:
             self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,
                                   town=bool(result and result.get('status')!='deferred'),
                                   profile=quest_profile)
-            self.replenish_armor(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log)
+            self.replenish_armor(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,profile=quest_profile)
 
 
 def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
