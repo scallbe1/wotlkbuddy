@@ -48,12 +48,15 @@ def reach_to_route(driver, map_id, mob, spots):
 
 
 def patrols_in_the_way(driver, map_id, enemies, origin, spots, player=None):
-    from wotlkbuddy.questing.isolation import is_patrol
+    from wotlkbuddy.questing.isolation import apart, is_patrol
     from wotlkbuddy.questing.encounter import gray_to
     recent = getattr(driver, 'patrol_hold_released', None) or {}
     out = []
     for m in enemies:
-        if (m.position.distance_to(origin) > LOOK_YARDS or not is_patrol(driver, map_id, m)
+        # A patrol on another floor cannot see him or come to him from there;
+        # when he reaches its floor the scan there decides.
+        if (m.position.distance_to(origin) > LOOK_YARDS or apart(m.position, origin)
+                or not is_patrol(driver, map_id, m)
                 or (player is not None and gray_to(player, m))
                 or monotonic() - recent.get(m.guid, -1e9) < REHOLD_SECONDS):
             continue
@@ -123,7 +126,13 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
             log(f'Patrol {name} {gap:.0f}y away and would fight '
                 f'{"alone" if fight.count == 1 else "with one other"}; pulling it from here')
             return state
-        if gap <= PULL_RANGE + 8 and fight.count > MAX_ENGAGED:
+        approaching = last_gap is not None and gap < last_gap - .3
+        # Live 20261219-010719: the crypt's Rotting Ancestor patrol walks its
+        # loop among wandering Ancestors on the floors below. Seen 37-40 yards
+        # off with company around it, he stepped back 40-50 yards each time,
+        # four times, though it never came up to him. Step back only from a
+        # patrol that is actually walking toward him.
+        if gap <= PULL_RANGE + 8 and fight.count > MAX_ENGAGED and approaching:
             withdraw = getattr(driver, 'withdraw_before_rest', None)
             log(f'Patrol {name} would bring company here ({", ".join(fight.reasons)}); '
                 'stepping back before it arrives')

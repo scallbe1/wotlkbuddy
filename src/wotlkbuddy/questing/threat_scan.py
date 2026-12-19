@@ -1339,6 +1339,19 @@ def assessed_damage_target(state,driver,plan,guid,entry,log):
     return guid,entry
 
 
+def client_said(state, before):
+    """The game's own red error text for a cast, when a fresh one appeared.
+
+    Live 20261219-010719: openers into the crypt 'did not verify damage' with
+    no reason given; the client knows (out of line of sight, out of range).
+    """
+    error=getattr(state,'ui_error',None)
+    if (isinstance(error,tuple) and len(error)==3 and error[2]
+            and not (isinstance(before,tuple) and before[0]==error[0])):
+        return f'; client error: "{error[2]}"'
+    return ''
+
+
 def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend,finish,blocked,log,isolate=False,guard_pair=False):
     """Shared verified opener and combat handoff for a selected damage target."""
     target=state.combat_target
@@ -1346,6 +1359,7 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
         raise TargetInterrupted('Preemptive opener: exact damage target or range no longer verified')
     before_hp=target.health
     before_quests = state.quests
+    error_before=getattr(state,'ui_error',None)
     from wotlkbuddy.combat.runtime import selected_action
     ability=selected_action(state, opening=True)
     cast_action=getattr(driver,'cast_action_spell',None)
@@ -1428,6 +1442,7 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
     blocked.add(chosen_guid)
     log(f'Preemptive attack on {chosen_guid} did not verify damage or credit'
         + (' (target changed)' if lost_target else '')
+        + client_said(state, error_before)
         + '; excluding GUID from proactive/quest pulls this phase')
     if state.player.target_guid:
         driver.chat('/cleartarget')

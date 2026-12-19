@@ -48,8 +48,23 @@ def test_holds_then_names_the_patrol_as_the_pull_when_it_comes_alone():
 def test_steps_back_when_the_patrol_would_bring_company():
     guard = Enemy('guard', 1540, 'Scarlet Vanguard', Vec3(3006., -560., 120.), 10, 'normal', 198)
     other = Enemy('guard2', 1539, 'Scarlet Neophyte', Vec3(3004., -552., 120.), 10, 'normal', 186)
-    d, logs = run([[friar(3040., -575.)], [friar(3030., -566.)]], extra=(guard, other))
+    d, logs = run([[friar(3040., -575.)], [friar(3034., -569.)], [friar(3030., -566.)]],
+                  extra=(guard, other))
     assert 'stepping back' in logs[-2] and logs[-1] == 'WITHDREW'
+
+
+def test_company_around_a_patrol_that_is_not_coming_is_no_reason_to_step_back():
+    """Live 20261219-010719: the crypt patrol, 37-40y off with company, never came up."""
+    guard = Enemy('guard', 1540, 'Scarlet Vanguard', Vec3(3038., -570., 120.), 10, 'normal', 198)
+    other = Enemy('guard2', 1539, 'Scarlet Neophyte', Vec3(3036., -578., 120.), 10, 'normal', 186)
+    d, logs = run([[friar(3034., -575.)], [friar(3034., -575.)]], extra=(guard, other))
+    assert 'WITHDREW' not in logs and 'no clean pull' in logs[-1]
+
+
+def test_a_patrol_on_the_floor_below_is_not_held_for():
+    below = Enemy('friar', 1538, 'Scarlet Friar', Vec3(3020., -560., 100.), 10, 'normal', 186)
+    d, logs = run([[below]])
+    assert not logs
 
 
 def test_carries_on_when_the_patrol_walks_away():

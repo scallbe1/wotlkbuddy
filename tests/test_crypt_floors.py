@@ -98,3 +98,11 @@ def test_a_killed_target_is_not_brought_back():
     back_on_wounded(frame('ancestor', 1530, 0, dead=True), driver=d, log=print,
                     fresh=lambda s: s, guid='ancestor', entry=1530)
     assert sent == []
+
+
+def test_a_failed_opener_names_the_clients_own_error():
+    from wotlkbuddy.questing.threat_scan import client_said
+    after = NS(ui_error=(12, 'g', 'Target not in line of sight'))
+    assert client_said(after, (11, 'g', 'Out of range')) == '; client error: "Target not in line of sight"'
+    assert client_said(after, (12, 'g', 'Target not in line of sight')) == ''
+    assert client_said(NS(ui_error=None), None) == ''
