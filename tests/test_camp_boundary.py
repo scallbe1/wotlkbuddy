@@ -76,7 +76,7 @@ def test_melrache_and_his_bodyguard_do_not_block_the_walk_to_them():
 
 def test_a_pack_with_no_small_pull_and_nothing_moving_stops_the_walk():
     pack = (foe('a', 3020., -540.), foe('b', 3022., -536.), foe('c', 3018., -544.))
-    with pytest.raises(LiveControlError, match='no pull of two or fewer'):
+    with pytest.raises(LiveControlError, match='no pull of 2 or fewer'):
         run(pack, moving=())
 
 

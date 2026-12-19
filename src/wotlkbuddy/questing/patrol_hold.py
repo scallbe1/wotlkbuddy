@@ -75,7 +75,7 @@ def release(driver, guid):
 
 def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):
     """Stop and let a nearby patrol come to a clean pull. Returns the newest state."""
-    from wotlkbuddy.questing.isolation import (MAX_ENGAGED, forecast, note_positions,
+    from wotlkbuddy.questing.isolation import (engage_limit, forecast, note_positions,
                                                remember_choice)
     awareness = getattr(driver, 'awareness', None)
     if (awareness is None or state.player.in_combat or not path_ahead
@@ -121,10 +121,11 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         driver._patrol_missing = 0
         gap = current.position.distance_to(origin)
         fight = forecast(current, enemies, origin, player=state.player, driver=driver, map_id=map_id)
-        if gap <= PULL_RANGE and fight.count <= MAX_ENGAGED:
+        most = engage_limit(state.player, (current, *fight.joiners))
+        if gap <= PULL_RANGE and fight.count <= most:
             remember_choice(driver, current)
             log(f'Patrol {name} {gap:.0f}y away and would fight '
-                f'{"alone" if fight.count == 1 else "with one other"}; pulling it from here')
+                f'{"alone" if fight.count == 1 else f"with {fight.count - 1} other(s)"}; pulling it from here')
             return state
         approaching = last_gap is not None and gap < last_gap - .3
         # Live 20261219-010719: the crypt's Rotting Ancestor patrol walks its
@@ -132,7 +133,7 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         # off with company around it, he stepped back 40-50 yards each time,
         # four times, though it never came up to him. Step back only from a
         # patrol that is actually walking toward him.
-        if gap <= PULL_RANGE + 8 and fight.count > MAX_ENGAGED and approaching:
+        if gap <= PULL_RANGE + 8 and fight.count > most and approaching:
             withdraw = getattr(driver, 'withdraw_before_rest', None)
             log(f'Patrol {name} would bring company here ({", ".join(fight.reasons)}); '
                 'stepping back before it arrives')
@@ -169,10 +170,8 @@ def camp_levels(player, mobs):
     drink to 85/75 every time, then walked back. Against enemies three or more
     levels below him, 60/50 is plenty; anything closer to his level keeps 85/75.
     """
-    from wotlkbuddy.combat.mob_roles import is_healer
-    levels = [getattr(m, 'level', None) for m in mobs]
-    if (mobs and all(isinstance(lv, int) and lv <= player.level - 3 for lv in levels)
-            and not any(is_healer(getattr(m, 'entry', 0)) for m in mobs)):
+    from wotlkbuddy.questing.isolation import outclassed
+    if outclassed(player, mobs):
         return WEAK_HEALTH, WEAK_MANA
     return CAMP_HEALTH, CAMP_MANA
 STEP_AHEAD = 15.      # scans come every few yards; judge only the next stretch
@@ -191,7 +190,7 @@ def announce_plan(driver, state, enemies, origin, map_id, log, now):
 
 def camp_plan(driver, state, enemies, origin, map_id):
     """The camp in words: guards, patrols, and the order he will take them."""
-    from wotlkbuddy.questing.isolation import describe, forecast, is_patrol, isolated_choice
+    from wotlkbuddy.questing.isolation import describe, engage_limit, forecast, is_patrol, isolated_choice
     from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.isolation import apart
     live = [e for e in enemies if not gray_to(state.player, e)]
@@ -206,7 +205,8 @@ def camp_plan(driver, state, enemies, origin, map_id):
         pick = next((p for p in (isolated_choice([m], origin, player=state.player, driver=driver,
                                                  map_id=map_id) and forecast(m, left, origin,
                                  player=state.player, driver=driver, map_id=map_id)
-                                 for m in sorted(left, key=near)) if p and p.count <= 2), None)
+                                 for m in sorted(left, key=near))
+                     if p and p.count <= engage_limit(state.player, (p.chosen, *p.joiners))), None)
         if pick is None:
             break
         order.append(f'{getattr(pick.chosen, "name", None) or pick.chosen.entry}'
@@ -287,7 +287,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
     a weak group (four or more levels below him) is walked past as before.
     """
     from wotlkbuddy.questing.isolation import (isolated_choice, note_positions, floor_distance,
-                                               remember_choice, is_patrol)
+                                               remember_choice, is_patrol, engage_limit)
     from wotlkbuddy.live.control import LiveControlError
     awareness = getattr(driver, 'awareness', None)
     if (awareness is None or state.player.in_combat or not path_ahead
@@ -325,7 +325,10 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             announce_plan(driver, state, enemies, origin, map_id, log, now)
             announced = True
         res = state.resources
-        need_hp, need_mana = camp_levels(state.player, enemies)
+        # Rest for the fight he is about to take, not for everyone in the crypt.
+        fight = (pick.chosen, *pick.joiners) if pick is not None else blocking
+        need_hp, need_mana = camp_levels(state.player, fight)
+        most = engage_limit(state.player, fight)
         if (res is None or state.player.health < need_hp * state.player.max_health
                 or res.mana < need_mana * res.max_mana):
             log(f'Camp ahead: {state.player.health}/{state.player.max_health} health, '
@@ -333,9 +336,9 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
                 f'reach to {need_hp:.0%}/{need_mana:.0%} before the next pull')
             raise LiveControlError('Unsafe encounter: resource-gated corridor pack; '
                                    'recover and re-approach same objective')
-        if (pick is None or pick.count > 2) and not_yet_in_reach(driver, blocking, origin, spots, log):
+        if (pick is None or pick.count > most) and not_yet_in_reach(driver, blocking, origin, spots, log):
             return state
-        if pick is not None and pick.count <= 2:
+        if pick is not None and pick.count <= most:
             remember_choice(driver, pick.chosen)
             driver.camp_pull_pending = pick.chosen.guid
             driver.camp_pull_step = (spots[0] if spots else origin, tuple(blocking))
@@ -346,7 +349,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         moving = any(is_patrol(driver, map_id, m) for m in enemies)
         if now() >= deadline or not moving:
             raise LiveControlError(
-                'Unsafe encounter: camp ahead has no pull of two or fewer from here ('
+                f'Unsafe encounter: camp ahead has no pull of {most} or fewer from here ('
                 + ', '.join(getattr(m, 'name', None) or str(m.entry) for m in blocking) + ')')
         state = fresh(state, .5)
         if state.player.in_combat:

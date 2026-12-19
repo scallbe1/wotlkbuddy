@@ -99,4 +99,7 @@ def test_realm_route_through_the_fight_counts_a_far_patrol():
 def test_weak_pack_with_no_smaller_option_is_still_taken():
     a, b, c = foe('a', 3018., -540., level=9), foe('b', 3020., -542., level=9), foe('c', 3016., -538., level=9)
     plan, _, logs = gate('a', plan_reason='bounded direct weak corridor exposure', census=(a, b, c))
+    assert plan.allowed            # three melee four levels below: within the weak-trio limit
+    d = foe('d', 3019., -539., level=9)
+    plan, _, logs = gate('a', plan_reason='bounded direct weak corridor exposure', census=(a, b, c, d))
     assert plan.allowed and 'taking it' in logs[-1]

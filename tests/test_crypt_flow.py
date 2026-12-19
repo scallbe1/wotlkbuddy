@@ -45,3 +45,15 @@ def test_unopened_pick_takes_the_next_step_only_when_it_is_outside_every_reach()
     d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (enemy(10.),)))
     with pytest.raises(LiveControlError, match='camp pull not made'):
         require_camp_pull(d, state, logs.append)
+
+
+def test_three_clearly_weaker_melee_are_one_fight_but_scarlets_at_melrache_stay_two():
+    from wotlkbuddy.questing.isolation import engage_limit
+    me14, me13 = NS(level=14), NS(level=13)
+    crypt = [NS(level=9, entry=1534, classification='normal'), NS(level=10, entry=1534, classification='normal'),
+             NS(level=11, entry=1530, classification='normal')]
+    assert engage_limit(me14, crypt) == 3
+    scarlets = [NS(level=10, entry=1540, classification='normal')] * 3
+    assert engage_limit(me13, scarlets) == 2                      # on average only 3 below
+    with_caster = crypt[:2] + [NS(level=9, entry=1539, classification='normal')]
+    assert engage_limit(me14, with_caster) == 2
