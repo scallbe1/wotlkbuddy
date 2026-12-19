@@ -742,17 +742,21 @@ def object_probe_range(obj,world):
 
 
 def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture,guard,log):
+    from wotlkbuddy.questing.object_view import staging_points
     distance=obj.position.distance_to(world.position)
-    dx=(world.x-obj.position.x)/distance
-    dy=(world.y-obj.position.y)/distance
-    staging=Vec3(obj.position.x+dx*2.5,obj.position.y+dy*2.5,obj.position.z)
     log(f'Approaching {obj.entry} GUID 0x{obj.guid:016X}: {distance:.1f}y away')
-    try:
-        state=navigate(state,staging)
-    except EncounterRouteUnavailable as exc:
-        log(f'Object approach blocked: {exc}; selecting another verified object')
-        state=capture()
-        guard(state)
+    for side,staging in enumerate(staging_points(obj.position,world.position)):
+        try:
+            state=navigate(state,staging)
+            break
+        except EncounterRouteUnavailable as exc:
+            # A small object on a table: the near side may be inside the
+            # furniture; try the other sides before giving it up.
+            log(f'Object approach side {side+1}/8 blocked: {exc}')
+            state=capture()
+            guard(state)
+    else:
+        log('Object approach blocked from every side; selecting another verified object')
         return state,False
     who,at=world_position(state)
     if who!=pid or at.map_id!=world.map_id:
@@ -761,6 +765,21 @@ def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture
         return state,True
     log(f'Object approach ended outside probe range ({obj.position.distance_to(at.position):.1f}y, '
         f'height {abs(obj.position.z-at.z):.1f}y); selecting another exact object')
+    return state,False
+
+
+def hover_object(state,name,*,mouse,fresh,guard):
+    """Sweep the probe points; True only after two consecutive exact tooltips."""
+    for x,y in world_mouse_probe_points():
+        guard(state)
+        mouse.move(x,y)
+        first_hover=fresh(state,.15)
+        if (first_hover.mouse_world_name or '').casefold()!=name.casefold():
+            state=first_hover
+            continue
+        state=fresh(first_hover,.15)
+        if (state.mouse_world_name or '').casefold()==name.casefold():
+            return state,True
     return state,False
 
 
@@ -838,6 +857,7 @@ def execute_gameobject_quest(
     # selected for at most two shorter, measured local approaches before
     # abandoning that instance. Do not walk to another box immediately.
     local_approaches: dict[int,int] = {}
+    stepped_back: set[int] = set()
     preferred_guid: int | None = None
     no_progress=0
 
@@ -1102,22 +1122,15 @@ def execute_gameobject_quest(
             continue
         state=face_object(state,obj,capture=capture,driver=driver,world_position=world_position,guard=guard,log=log)
         log(f'Probing on-screen {goal.object_name} (GO {goal.object_id}, GUID 0x{obj.guid:016X})')
-        verified_hover=False
-        for x,y in world_mouse_probe_points():
-            guard(state)
-            mouse.move(x,y)
-            first_hover=fresh(state,.15)
-            if (first_hover.mouse_world_name or '').casefold()!=(
-                    goal.object_name.casefold()):
-                state=first_hover
+        state,verified_hover=hover_object(state,goal.object_name,mouse=mouse,fresh=fresh,guard=guard)
+        if not verified_hover and obj.guid not in stepped_back:
+            from wotlkbuddy.questing.object_view import step_back_for_view
+            stepped_back.add(obj.guid)
+            state,moved=step_back_for_view(state,obj.position,driver=driver,nav=nav,
+                map_id=world.map_id,world_position=world_position,fresh=fresh,sleep=sleep,log=log)
+            if moved:
+                preferred_guid=obj.guid
                 continue
-            again=fresh(first_hover,.15)
-            if (again.mouse_world_name or '').casefold()==(
-                    goal.object_name.casefold()):
-                state=again
-                verified_hover=True
-                break
-            state=again
         if not verified_hover:
             state,moved=local_approach(state,obj)
             if moved:
@@ -1179,8 +1192,9 @@ def execute_gameobject_quest(
         else:
             require_activity_space(state, 'ground-object work')
             no_progress+=1
+            from wotlkbuddy.questing.hunt_attack import last_error
             log(f'Interaction with GO {goal.object_id} GUID '
-                f'0x{obj.guid:016X} yielded no verified quest credit; '
+                f'0x{obj.guid:016X} yielded no verified quest credit{last_error(state)}; '
                 'checking short approach before abandoning this box')
             if no_progress>=5:
                 raise LiveControlError(
