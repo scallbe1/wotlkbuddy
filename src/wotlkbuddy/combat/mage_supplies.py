@@ -13,6 +13,7 @@ from wotlkbuddy.questing.first_aid import bandage_if_hurt, craft_all_cloth
 
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
+from wotlkbuddy.live.frame_stall import TelemetryStalled
 
 
 class SupplyCombatInterrupted(LiveControlError):
@@ -39,6 +40,10 @@ def _post_recovery_satisfied(state: ClientTelemetry, mana_goal=MANA_AFTER_COMBAT
             state.player.health / max(1, state.player.max_health) >= .70 and
             state.resources.mana / max(1, state.resources.max_mana)
             >= mana_goal)
+
+
+class SupplyFrameStalled(TelemetryStalled, SupplyInterrupted):
+    """The frame stopped advancing during a supply action: wait it out or stop the run."""
 
 
 class SupplySession:
@@ -75,7 +80,11 @@ class SupplySession:
             if state.sequence != previous.sequence:
                 return state
             self.sleep(.2)
-        raise SupplyInterrupted('Mage supply telemetry did not advance')
+        # Live 20261219-200007: the frame stopped advancing (HP 301/317,
+        # mana 731/885 for eight minutes) and every cycle restarted, drank,
+        # and failed here again -- 62 cycles until the run's limit. A stalled
+        # frame is the supervisor's to wait out, and to stop the run on.
+        raise SupplyFrameStalled('Mage supply telemetry did not advance')
 
     def restore_naturally(self, state: ClientTelemetry, *, threshold: float) -> ClientTelemetry:
         # Regeneration can be sufficient at very low levels even without water.

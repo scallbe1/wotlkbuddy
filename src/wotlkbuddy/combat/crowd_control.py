@@ -897,7 +897,7 @@ def reactive_control(state, *, driver, fresh, log):
             return state
         if exact_hostile(state,escort) and state.combat_target.attacks_player is True:
             for rule in rules:
-                action=control_action(state,escort,rule,driver)
+                state,action=control_when_ready(state,escort,rule,driver,fresh)
                 if action is not None:
                     return reactive_cast(state,primary,escort,rule,driver=driver,fresh=fresh,log=log)
             say_once(driver,f'refused-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
@@ -906,6 +906,36 @@ def reactive_control(state, *, driver, fresh, log):
             say_once(driver,f'unattached-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
                      'nearby is not attacking him (or could not be selected); not controlling it')
     return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
+
+
+# Live 20261219-200007: three Moonrage melee on a level 16 mage. Polymorph
+# was "not castable now" because he was always mid-cast or inside the global
+# cooldown when the five-second scan looked, so it never went off and he died.
+# A short wait for the cast or global cooldown to end is cheaper than a free
+# attacker for the rest of the fight.
+CONTROL_WAIT_SECONDS=3.5
+GCD_MS=1600
+
+
+def busy_only(state,escort,rule):
+    """True when Polymorph is blocked only by his own cast or the global cooldown."""
+    if not exact_hostile(state,escort) or rule.aura in state.target_auras:
+        return False
+    if getattr(state,'current_cast_remaining_ms',0):
+        return True
+    bound=[a for a in state.action_spells if a.name==rule.spell]
+    return any(a.usable and a.in_range is True and 0<a.cooldown_ms<=GCD_MS for a in bound)
+
+
+def control_when_ready(state,escort,rule,driver,fresh):
+    """Control action for the escort, waiting out a cast or global cooldown first."""
+    action=control_action(state,escort,rule,driver)
+    deadline=monotonic()+CONTROL_WAIT_SECONDS
+    while (action is None and busy_only(state,escort,rule) and monotonic()<deadline
+           and state.player.in_combat and not state.player.dead):
+        state=fresh(state,.12)
+        action=control_action(state,escort,rule,driver)
+    return state,action
 
 
 def say_once(driver,key,log,text):

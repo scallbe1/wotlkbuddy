@@ -559,3 +559,32 @@ def test_the_hunt_attack_loop_runs_reactive_control():
     import inspect
     from wotlkbuddy.questing import hunt_attack
     assert 'apply_tactics(s,reactive=True' in inspect.getsource(hunt_attack)
+
+
+def test_reactive_control_waits_out_a_cast_or_global_cooldown():
+    """Live 20261219-200007: every scan found him mid-cast or in the global
+    cooldown, so Polymorph never went off against three Moonrage melee."""
+    from wotlkbuddy.combat.crowd_control import control_when_ready
+    busy=state(combat=True)
+    busy.player.dead=False
+    busy.action_spells=(NS(name='Polymorph',spell_id=118,usable=True,in_range=True,cooldown_ms=1200),)
+    ready=state(combat=True)
+    frames=iter([busy,ready])
+    result,action=control_when_ready(busy,ESCORT,RULE,None,lambda s,_=None:next(frames))
+    assert result is ready and action.spell_id==118
+    casting=state(combat=True)
+    casting.current_cast_remaining_ms=900
+    result,action=control_when_ready(casting,ESCORT,RULE,None,lambda s,_=None:ready)
+    assert action.spell_id==118
+
+
+def test_reactive_control_does_not_wait_for_a_real_blocker():
+    from wotlkbuddy.combat.crowd_control import control_when_ready
+    far=state(combat=True)
+    far.action_spells=(NS(name='Polymorph',spell_id=118,usable=True,in_range=False,cooldown_ms=0),)
+    def unexpected(*_):
+        raise AssertionError('Out of range is not worth waiting for')
+    assert control_when_ready(far,ESCORT,RULE,None,unexpected)==(far,None)
+    long=state(combat=True)
+    long.action_spells=(NS(name='Polymorph',spell_id=118,usable=True,in_range=True,cooldown_ms=8000),)
+    assert control_when_ready(long,ESCORT,RULE,None,unexpected)==(long,None)
