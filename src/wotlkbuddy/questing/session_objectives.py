@@ -11,6 +11,7 @@ from wotlkbuddy.questing.object_prerequisites import collect_prerequisite_item, 
 from wotlkbuddy.questing.return_turnin import return_and_turnin
 from wotlkbuddy.questing.quest_batching import deliver_with_deferral
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.quest_strikes import strikes_for
 
 
 def prefer_lower_first(args,state,rank,rank_override):
@@ -218,7 +219,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
         from wotlkbuddy.questing.quest_priority import defer_blocked_quest
         from wotlkbuddy.questing.bag_pressure import recover_hunt_bag_space
         from wotlkbuddy.questing.elevator_exit import ride_out_transport
-        with recover_hunt_bag_space(ensure_space=ensure_reward_bag_space, cap=cap, report=report, log=log), ride_out_transport(location=location, cap=cap, driver=driver, nav=nav, pid=pid, report=report, log=log), defer_blocked_quest(
+        with strikes_for(state,target_quest.quest_id,getattr(args,'_quest_deferrals',None),capture=cap,log=log), recover_hunt_bag_space(ensure_space=ensure_reward_bag_space, cap=cap, report=report, log=log), ride_out_transport(location=location, cap=cap, driver=driver, nav=nav, pid=pid, report=report, log=log), defer_blocked_quest(
                 state,target_quest.quest_id,getattr(args,'_quest_deferrals',None),log=log,capture=cap):
             complete_objective(
                 args, quest_profile=quest_profile, target_mode=target_mode,

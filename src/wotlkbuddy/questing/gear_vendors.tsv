@@ -1,0 +1,820 @@
+entry	name	faction	item	item_name	slot	required_level	item_level	price	armor	score
+74	Kurran Steele	12	792	Knitted Sandals	8	5	10	207	13	0
+74	Kurran Steele	12	793	Knitted Gloves	10	5	10	139	11	0
+74	Kurran Steele	12	794	Knitted Pants	7	5	10	279	16	0
+74	Kurran Steele	12	795	Knitted Tunic	5	5	10	280	18	0
+74	Kurran Steele	12	3602	Knitted Belt	6	5	10	145	10	0
+74	Kurran Steele	12	3603	Knitted Bracers	9	5	10	145	8	0
+190	Dermot Johns	12	2117	Thin Cloth Shoes	8	1	5	36	7	0
+190	Dermot Johns	12	2119	Thin Cloth Gloves	10	1	5	24	6	0
+190	Dermot Johns	12	2120	Thin Cloth Pants	7	1	5	50	9	0
+190	Dermot Johns	12	2121	Thin Cloth Armor	5	1	5	50	10	0
+190	Dermot Johns	12	3599	Thin Cloth Belt	6	1	5	24	6	0
+190	Dermot Johns	12	3600	Thin Cloth Bracers	9	1	5	24	4	0
+226	Morg Gnarltree	12	4797	Fiery Cloak	15	20	25	4262	19	0
+226	Morg Gnarltree	12	4798	Heavy Runed Cloak	15	20	25	5832	19	24
+226	Morg Gnarltree	12	4799	Antiquated Cloak	15	18	23	3042	18	20
+836	Durnan Furcutter	55	2117	Thin Cloth Shoes	8	1	5	36	7	0
+836	Durnan Furcutter	55	2119	Thin Cloth Gloves	10	1	5	24	6	0
+836	Durnan Furcutter	55	2120	Thin Cloth Pants	7	1	5	50	9	0
+836	Durnan Furcutter	55	2121	Thin Cloth Armor	5	1	5	50	10	0
+836	Durnan Furcutter	55	3599	Thin Cloth Belt	6	1	5	24	6	0
+836	Durnan Furcutter	55	3600	Thin Cloth Bracers	9	1	5	24	4	0
+959	Morley Eberlein	12	792	Knitted Sandals	8	5	10	207	13	0
+959	Morley Eberlein	12	793	Knitted Gloves	10	5	10	139	11	0
+959	Morley Eberlein	12	794	Knitted Pants	7	5	10	279	16	0
+959	Morley Eberlein	12	795	Knitted Tunic	5	5	10	280	18	0
+959	Morley Eberlein	12	3602	Knitted Belt	6	5	10	145	10	0
+959	Morley Eberlein	12	3603	Knitted Bracers	9	5	10	145	8	0
+984	Thralosh	29	2435	Embroidered Armor	5	45	50	27683	62	0
+984	Thralosh	29	2437	Embroidered Pants	7	45	50	27890	54	0
+984	Thralosh	29	2438	Embroidered Boots	8	45	50	20996	43	0
+984	Thralosh	29	2440	Embroidered Gloves	10	45	50	14099	39	0
+984	Thralosh	29	3587	Embroidered Belt	6	45	50	14314	35	0
+984	Thralosh	29	3588	Embroidered Bracers	9	45	50	14365	27	0
+984	Thralosh	29	3892	Embroidered Hat	1	45	50	21940	50	0
+984	Thralosh	29	12255	Pale Leggings	7	41	46	34987	53	190
+984	Thralosh	29	12256	Cindercloth Leggings	7	44	49	43828	56	75
+1147	Hragran	29	2429	Russet Vest	5	32	37	10138	46	0
+1147	Hragran	29	2431	Russet Pants	7	32	37	10215	41	0
+1147	Hragran	29	2432	Russet Boots	8	32	37	7690	32	0
+1147	Hragran	29	2434	Russet Gloves	10	32	37	5165	29	0
+1147	Hragran	29	3593	Russet Belt	6	32	37	5477	26	0
+1147	Hragran	29	3594	Russet Bracers	9	32	37	5497	20	0
+1147	Hragran	29	3889	Russet Hat	1	32	37	7922	38	0
+1214	Aldren Cordon	55	837	Heavy Weave Armor	5	12	17	1124	29	0
+1214	Aldren Cordon	55	838	Heavy Weave Pants	7	12	17	1128	25	0
+1214	Aldren Cordon	55	839	Heavy Weave Gloves	10	12	17	566	18	0
+1214	Aldren Cordon	55	840	Heavy Weave Shoes	8	12	17	853	20	0
+1214	Aldren Cordon	55	3589	Heavy Weave Belt	6	12	17	576	16	0
+1214	Aldren Cordon	55	3590	Heavy Weave Bracers	9	12	17	578	13	0
+1214	Aldren Cordon	55	4781	Whispering Vest	5	15	20	2735	34	30
+1214	Aldren Cordon	55	4782	Solstice Robe	5	13	18	2076	32	38
+1214	Aldren Cordon	55	4786	Wise Man's Belt	6	15	20	1393	19	50
+1238	Gamili Frosthide	55	792	Knitted Sandals	8	5	10	207	13	0
+1238	Gamili Frosthide	55	793	Knitted Gloves	10	5	10	139	11	0
+1238	Gamili Frosthide	55	794	Knitted Pants	7	5	10	279	16	0
+1238	Gamili Frosthide	55	795	Knitted Tunic	5	5	10	280	18	0
+1238	Gamili Frosthide	55	2117	Thin Cloth Shoes	8	1	5	36	7	0
+1238	Gamili Frosthide	55	2119	Thin Cloth Gloves	10	1	5	24	6	0
+1238	Gamili Frosthide	55	2120	Thin Cloth Pants	7	1	5	50	9	0
+1238	Gamili Frosthide	55	2121	Thin Cloth Armor	5	1	5	50	10	0
+1238	Gamili Frosthide	55	3599	Thin Cloth Belt	6	1	5	24	6	0
+1238	Gamili Frosthide	55	3600	Thin Cloth Bracers	9	1	5	24	4	0
+1238	Gamili Frosthide	55	3602	Knitted Belt	6	5	10	145	10	0
+1238	Gamili Frosthide	55	3603	Knitted Bracers	9	5	10	145	8	0
+1291	Carla Granger	12	200	Thick Cloth Vest	5	17	22	2270	34	0
+1291	Carla Granger	12	201	Thick Cloth Pants	7	17	22	2278	30	0
+1291	Carla Granger	12	202	Thick Cloth Shoes	8	17	22	1714	24	0
+1291	Carla Granger	12	203	Thick Cloth Gloves	10	17	22	1147	21	0
+1291	Carla Granger	12	792	Knitted Sandals	8	5	10	207	13	0
+1291	Carla Granger	12	793	Knitted Gloves	10	5	10	139	11	0
+1291	Carla Granger	12	794	Knitted Pants	7	5	10	279	16	0
+1291	Carla Granger	12	795	Knitted Tunic	5	5	10	280	18	0
+1291	Carla Granger	12	837	Heavy Weave Armor	5	12	17	1124	29	0
+1291	Carla Granger	12	838	Heavy Weave Pants	7	12	17	1128	25	0
+1291	Carla Granger	12	839	Heavy Weave Gloves	10	12	17	566	18	0
+1291	Carla Granger	12	840	Heavy Weave Shoes	8	12	17	853	20	0
+1291	Carla Granger	12	3589	Heavy Weave Belt	6	12	17	576	16	0
+1291	Carla Granger	12	3590	Heavy Weave Bracers	9	12	17	578	13	0
+1291	Carla Granger	12	3597	Thick Cloth Belt	6	17	22	1081	19	0
+1291	Carla Granger	12	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+1291	Carla Granger	12	3602	Knitted Belt	6	5	10	145	10	0
+1291	Carla Granger	12	3603	Knitted Bracers	9	5	10	145	8	0
+1307	Charys Yserian	12	4827	Wizard's Belt	6	23	28	3748	23	80
+1307	Charys Yserian	12	4828	Nightwind Belt	6	22	27	3420	23	69
+1307	Charys Yserian	12	4829	Dreamer's Belt	6	24	29	4153	24	80
+1309	Wynne Larson	12	2612	Plain Robe	5	3	8	163	15	0
+1309	Wynne Larson	12	2613	Double-stitched Robes	5	8	13	607	23	0
+1309	Wynne Larson	12	2614	Robe of Apprenticeship	5	12	17	1161	29	0
+1309	Wynne Larson	12	2615	Chromatic Robe	5	24	29	5091	40	0
+1309	Wynne Larson	12	2616	Shimmering Silk Robes	5	18	23	2659	35	0
+1309	Wynne Larson	12	2617	Burning Robes	5	32	37	10991	46	0
+1309	Wynne Larson	12	2618	Silver Dress Robes	5	45	50	26639	62	0
+1310	Evan Larson	12	3889	Russet Hat	1	32	37	7922	38	0
+1310	Evan Larson	12	3892	Embroidered Hat	1	45	50	21940	50	0
+1314	Duncan Cullen	12	2156	Padded Boots	8	22	27	3077	27	0
+1314	Duncan Cullen	12	2158	Padded Gloves	10	22	27	2066	24	0
+1314	Duncan Cullen	12	2159	Padded Pants	7	22	27	4148	34	0
+1314	Duncan Cullen	12	2160	Padded Armor	5	22	27	4163	39	0
+1314	Duncan Cullen	12	2429	Russet Vest	5	32	37	10138	46	0
+1314	Duncan Cullen	12	2431	Russet Pants	7	32	37	10215	41	0
+1314	Duncan Cullen	12	2432	Russet Boots	8	32	37	7690	32	0
+1314	Duncan Cullen	12	2434	Russet Gloves	10	32	37	5165	29	0
+1314	Duncan Cullen	12	2435	Embroidered Armor	5	45	50	27683	62	0
+1314	Duncan Cullen	12	2437	Embroidered Pants	7	45	50	27890	54	0
+1314	Duncan Cullen	12	2438	Embroidered Boots	8	45	50	20996	43	0
+1314	Duncan Cullen	12	2440	Embroidered Gloves	10	45	50	14099	39	0
+1314	Duncan Cullen	12	3587	Embroidered Belt	6	45	50	14314	35	0
+1314	Duncan Cullen	12	3588	Embroidered Bracers	9	45	50	14365	27	0
+1314	Duncan Cullen	12	3591	Padded Belt	6	22	27	2097	22	0
+1314	Duncan Cullen	12	3592	Padded Bracers	9	22	27	2104	17	0
+1314	Duncan Cullen	12	3593	Russet Belt	6	32	37	5477	26	0
+1314	Duncan Cullen	12	3594	Russet Bracers	9	32	37	5497	20	0
+1314	Duncan Cullen	12	3889	Russet Hat	1	32	37	7922	38	0
+1314	Duncan Cullen	12	3892	Embroidered Hat	1	45	50	21940	50	0
+1339	Mayda Thane	12	2432	Russet Boots	8	32	37	7690	32	0
+1339	Mayda Thane	12	2438	Embroidered Boots	8	45	50	20996	43	0
+1350	Theresa Moulaine	12	2612	Plain Robe	5	3	8	163	15	0
+1350	Theresa Moulaine	12	2613	Double-stitched Robes	5	8	13	607	23	0
+1350	Theresa Moulaine	12	2614	Robe of Apprenticeship	5	12	17	1161	29	0
+1350	Theresa Moulaine	12	2615	Chromatic Robe	5	24	29	5091	40	0
+1350	Theresa Moulaine	12	2616	Shimmering Silk Robes	5	18	23	2659	35	0
+1350	Theresa Moulaine	12	2617	Burning Robes	5	32	37	10991	46	0
+1350	Theresa Moulaine	12	2618	Silver Dress Robes	5	45	50	26639	62	0
+1407	Sranda	29	2429	Russet Vest	5	32	37	10138	46	0
+1407	Sranda	29	2431	Russet Pants	7	32	37	10215	41	0
+1407	Sranda	29	2432	Russet Boots	8	32	37	7690	32	0
+1407	Sranda	29	2434	Russet Gloves	10	32	37	5165	29	0
+1407	Sranda	29	3593	Russet Belt	6	32	37	5477	26	0
+1407	Sranda	29	3594	Russet Bracers	9	32	37	5497	20	0
+1407	Sranda	29	3889	Russet Hat	1	32	37	7922	38	0
+1454	Jennabink Powerseam	875	4790	Inferno Cloak	15	20	25	4158	19	0
+1454	Jennabink Powerseam	875	4792	Spirit Cloak	15	18	23	3279	18	20
+1454	Jennabink Powerseam	875	4793	Sylvan Cloak	15	19	24	3720	19	26
+1454	Jennabink Powerseam	875	4827	Wizard's Belt	6	23	28	3748	23	80
+1454	Jennabink Powerseam	875	4828	Nightwind Belt	6	22	27	3420	23	69
+1454	Jennabink Powerseam	875	4829	Dreamer's Belt	6	24	29	4153	24	80
+2113	Archibald Kava	68	193	Tattered Cloth Vest	5	1	5	48	10	0
+2113	Archibald Kava	68	194	Tattered Cloth Pants	7	1	5	49	9	0
+2113	Archibald Kava	68	195	Tattered Cloth Boots	8	1	5	36	7	0
+2113	Archibald Kava	68	711	Tattered Cloth Gloves	10	1	5	25	6	0
+2113	Archibald Kava	68	3595	Tattered Cloth Belt	6	1	5	23	6	0
+2113	Archibald Kava	68	3596	Tattered Cloth Bracers	9	1	5	23	4	0
+2264	Hillsbrad Tailor	123	792	Knitted Sandals	8	5	10	207	13	0
+2264	Hillsbrad Tailor	123	793	Knitted Gloves	10	5	10	139	11	0
+2264	Hillsbrad Tailor	123	794	Knitted Pants	7	5	10	279	16	0
+2264	Hillsbrad Tailor	123	795	Knitted Tunic	5	5	10	280	18	0
+2264	Hillsbrad Tailor	123	3602	Knitted Belt	6	5	10	145	10	0
+2264	Hillsbrad Tailor	123	3603	Knitted Bracers	9	5	10	145	8	0
+2679	Wenna Silkbeard	55	4827	Wizard's Belt	6	23	28	3748	23	80
+2679	Wenna Silkbeard	55	4828	Nightwind Belt	6	22	27	3420	23	69
+2679	Wenna Silkbeard	55	4829	Dreamer's Belt	6	24	29	4153	24	80
+2849	Qixdi Goodstitch	120	200	Thick Cloth Vest	5	17	22	2270	34	0
+2849	Qixdi Goodstitch	120	201	Thick Cloth Pants	7	17	22	2278	30	0
+2849	Qixdi Goodstitch	120	202	Thick Cloth Shoes	8	17	22	1714	24	0
+2849	Qixdi Goodstitch	120	203	Thick Cloth Gloves	10	17	22	1147	21	0
+2849	Qixdi Goodstitch	120	2156	Padded Boots	8	22	27	3077	27	0
+2849	Qixdi Goodstitch	120	2158	Padded Gloves	10	22	27	2066	24	0
+2849	Qixdi Goodstitch	120	2159	Padded Pants	7	22	27	4148	34	0
+2849	Qixdi Goodstitch	120	2160	Padded Armor	5	22	27	4163	39	0
+2849	Qixdi Goodstitch	120	2429	Russet Vest	5	32	37	10138	46	0
+2849	Qixdi Goodstitch	120	2431	Russet Pants	7	32	37	10215	41	0
+2849	Qixdi Goodstitch	120	2432	Russet Boots	8	32	37	7690	32	0
+2849	Qixdi Goodstitch	120	2434	Russet Gloves	10	32	37	5165	29	0
+2849	Qixdi Goodstitch	120	2435	Embroidered Armor	5	45	50	27683	62	0
+2849	Qixdi Goodstitch	120	2437	Embroidered Pants	7	45	50	27890	54	0
+2849	Qixdi Goodstitch	120	2438	Embroidered Boots	8	45	50	20996	43	0
+2849	Qixdi Goodstitch	120	2440	Embroidered Gloves	10	45	50	14099	39	0
+2849	Qixdi Goodstitch	120	3587	Embroidered Belt	6	45	50	14314	35	0
+2849	Qixdi Goodstitch	120	3588	Embroidered Bracers	9	45	50	14365	27	0
+2849	Qixdi Goodstitch	120	3591	Padded Belt	6	22	27	2097	22	0
+2849	Qixdi Goodstitch	120	3592	Padded Bracers	9	22	27	2104	17	0
+2849	Qixdi Goodstitch	120	3593	Russet Belt	6	32	37	5477	26	0
+2849	Qixdi Goodstitch	120	3594	Russet Bracers	9	32	37	5497	20	0
+2849	Qixdi Goodstitch	120	3597	Thick Cloth Belt	6	17	22	1081	19	0
+2849	Qixdi Goodstitch	120	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+2849	Qixdi Goodstitch	120	3889	Russet Hat	1	32	37	7922	38	0
+2849	Qixdi Goodstitch	120	3892	Embroidered Hat	1	45	50	21940	50	0
+3091	Franklin Hamar	12	4781	Whispering Vest	5	15	20	2735	34	30
+3091	Franklin Hamar	12	4782	Solstice Robe	5	13	18	2076	32	38
+3091	Franklin Hamar	12	4786	Wise Man's Belt	6	15	20	1393	19	50
+3092	Tagain	104	200	Thick Cloth Vest	5	17	22	2270	34	0
+3092	Tagain	104	201	Thick Cloth Pants	7	17	22	2278	30	0
+3092	Tagain	104	202	Thick Cloth Shoes	8	17	22	1714	24	0
+3092	Tagain	104	203	Thick Cloth Gloves	10	17	22	1147	21	0
+3092	Tagain	104	792	Knitted Sandals	8	5	10	207	13	0
+3092	Tagain	104	793	Knitted Gloves	10	5	10	139	11	0
+3092	Tagain	104	794	Knitted Pants	7	5	10	279	16	0
+3092	Tagain	104	795	Knitted Tunic	5	5	10	280	18	0
+3092	Tagain	104	837	Heavy Weave Armor	5	12	17	1124	29	0
+3092	Tagain	104	838	Heavy Weave Pants	7	12	17	1128	25	0
+3092	Tagain	104	839	Heavy Weave Gloves	10	12	17	566	18	0
+3092	Tagain	104	840	Heavy Weave Shoes	8	12	17	853	20	0
+3092	Tagain	104	2156	Padded Boots	8	22	27	3077	27	0
+3092	Tagain	104	2158	Padded Gloves	10	22	27	2066	24	0
+3092	Tagain	104	2159	Padded Pants	7	22	27	4148	34	0
+3092	Tagain	104	2160	Padded Armor	5	22	27	4163	39	0
+3092	Tagain	104	2429	Russet Vest	5	32	37	10138	46	0
+3092	Tagain	104	2431	Russet Pants	7	32	37	10215	41	0
+3092	Tagain	104	2432	Russet Boots	8	32	37	7690	32	0
+3092	Tagain	104	2434	Russet Gloves	10	32	37	5165	29	0
+3092	Tagain	104	2435	Embroidered Armor	5	45	50	27683	62	0
+3092	Tagain	104	2437	Embroidered Pants	7	45	50	27890	54	0
+3092	Tagain	104	2438	Embroidered Boots	8	45	50	20996	43	0
+3092	Tagain	104	2440	Embroidered Gloves	10	45	50	14099	39	0
+3092	Tagain	104	2612	Plain Robe	5	3	8	163	15	0
+3092	Tagain	104	2613	Double-stitched Robes	5	8	13	607	23	0
+3092	Tagain	104	2614	Robe of Apprenticeship	5	12	17	1161	29	0
+3092	Tagain	104	2615	Chromatic Robe	5	24	29	5091	40	0
+3092	Tagain	104	2616	Shimmering Silk Robes	5	18	23	2659	35	0
+3092	Tagain	104	2617	Burning Robes	5	32	37	10991	46	0
+3092	Tagain	104	2618	Silver Dress Robes	5	45	50	26639	62	0
+3092	Tagain	104	3587	Embroidered Belt	6	45	50	14314	35	0
+3092	Tagain	104	3588	Embroidered Bracers	9	45	50	14365	27	0
+3092	Tagain	104	3589	Heavy Weave Belt	6	12	17	576	16	0
+3092	Tagain	104	3590	Heavy Weave Bracers	9	12	17	578	13	0
+3092	Tagain	104	3591	Padded Belt	6	22	27	2097	22	0
+3092	Tagain	104	3592	Padded Bracers	9	22	27	2104	17	0
+3092	Tagain	104	3593	Russet Belt	6	32	37	5477	26	0
+3092	Tagain	104	3594	Russet Bracers	9	32	37	5497	20	0
+3092	Tagain	104	3597	Thick Cloth Belt	6	17	22	1081	19	0
+3092	Tagain	104	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+3092	Tagain	104	3602	Knitted Belt	6	5	10	145	10	0
+3092	Tagain	104	3603	Knitted Bracers	9	5	10	145	8	0
+3092	Tagain	104	3889	Russet Hat	1	32	37	7922	38	0
+3092	Tagain	104	3892	Embroidered Hat	1	45	50	21940	50	0
+3096	Captured Servant of Azora	35	4790	Inferno Cloak	15	20	25	4158	19	0
+3096	Captured Servant of Azora	35	4792	Spirit Cloak	15	18	23	3279	18	20
+3096	Captured Servant of Azora	35	4793	Sylvan Cloak	15	19	24	3720	19	26
+3134	Kzixx	120	4827	Wizard's Belt	6	23	28	3748	23	80
+3134	Kzixx	120	4828	Nightwind Belt	6	22	27	3420	23	69
+3134	Kzixx	120	4829	Dreamer's Belt	6	24	29	4153	24	80
+3160	Huklah	29	193	Tattered Cloth Vest	5	1	5	48	10	0
+3160	Huklah	29	194	Tattered Cloth Pants	7	1	5	49	9	0
+3160	Huklah	29	195	Tattered Cloth Boots	8	1	5	36	7	0
+3160	Huklah	29	711	Tattered Cloth Gloves	10	1	5	25	6	0
+3160	Huklah	29	3595	Tattered Cloth Belt	6	1	5	23	6	0
+3160	Huklah	29	3596	Tattered Cloth Bracers	9	1	5	23	4	0
+3166	Cutac	29	2364	Woven Vest	5	5	10	296	18	0
+3166	Cutac	29	2366	Woven Pants	7	5	10	298	16	0
+3166	Cutac	29	2367	Woven Boots	8	5	10	223	13	0
+3166	Cutac	29	2369	Woven Gloves	10	5	10	150	11	0
+3166	Cutac	29	3606	Woven Belt	6	5	10	147	10	0
+3166	Cutac	29	3607	Woven Bracers	9	5	10	148	8	0
+3315	Tor'phan	29	2156	Padded Boots	8	22	27	3077	27	0
+3315	Tor'phan	29	2158	Padded Gloves	10	22	27	2066	24	0
+3315	Tor'phan	29	2159	Padded Pants	7	22	27	4148	34	0
+3315	Tor'phan	29	2160	Padded Armor	5	22	27	4163	39	0
+3315	Tor'phan	29	2429	Russet Vest	5	32	37	10138	46	0
+3315	Tor'phan	29	2431	Russet Pants	7	32	37	10215	41	0
+3315	Tor'phan	29	2432	Russet Boots	8	32	37	7690	32	0
+3315	Tor'phan	29	2434	Russet Gloves	10	32	37	5165	29	0
+3315	Tor'phan	29	2435	Embroidered Armor	5	45	50	27683	62	0
+3315	Tor'phan	29	2437	Embroidered Pants	7	45	50	27890	54	0
+3315	Tor'phan	29	2438	Embroidered Boots	8	45	50	20996	43	0
+3315	Tor'phan	29	2440	Embroidered Gloves	10	45	50	14099	39	0
+3315	Tor'phan	29	2612	Plain Robe	5	3	8	163	15	0
+3315	Tor'phan	29	2613	Double-stitched Robes	5	8	13	607	23	0
+3315	Tor'phan	29	2614	Robe of Apprenticeship	5	12	17	1161	29	0
+3315	Tor'phan	29	2615	Chromatic Robe	5	24	29	5091	40	0
+3315	Tor'phan	29	2616	Shimmering Silk Robes	5	18	23	2659	35	0
+3315	Tor'phan	29	2617	Burning Robes	5	32	37	10991	46	0
+3315	Tor'phan	29	2618	Silver Dress Robes	5	45	50	26639	62	0
+3315	Tor'phan	29	3587	Embroidered Belt	6	45	50	14314	35	0
+3315	Tor'phan	29	3588	Embroidered Bracers	9	45	50	14365	27	0
+3315	Tor'phan	29	3591	Padded Belt	6	22	27	2097	22	0
+3315	Tor'phan	29	3592	Padded Bracers	9	22	27	2104	17	0
+3315	Tor'phan	29	3593	Russet Belt	6	32	37	5477	26	0
+3315	Tor'phan	29	3594	Russet Bracers	9	32	37	5497	20	0
+3315	Tor'phan	29	3889	Russet Hat	1	32	37	7922	38	0
+3315	Tor'phan	29	3892	Embroidered Hat	1	45	50	21940	50	0
+3315	Tor'phan	29	12255	Pale Leggings	7	41	46	34987	53	190
+3316	Handor	29	2156	Padded Boots	8	22	27	3077	27	0
+3316	Handor	29	2158	Padded Gloves	10	22	27	2066	24	0
+3316	Handor	29	2159	Padded Pants	7	22	27	4148	34	0
+3316	Handor	29	2160	Padded Armor	5	22	27	4163	39	0
+3316	Handor	29	2429	Russet Vest	5	32	37	10138	46	0
+3316	Handor	29	2431	Russet Pants	7	32	37	10215	41	0
+3316	Handor	29	2432	Russet Boots	8	32	37	7690	32	0
+3316	Handor	29	2434	Russet Gloves	10	32	37	5165	29	0
+3316	Handor	29	2435	Embroidered Armor	5	45	50	27683	62	0
+3316	Handor	29	2437	Embroidered Pants	7	45	50	27890	54	0
+3316	Handor	29	2438	Embroidered Boots	8	45	50	20996	43	0
+3316	Handor	29	2440	Embroidered Gloves	10	45	50	14099	39	0
+3316	Handor	29	3587	Embroidered Belt	6	45	50	14314	35	0
+3316	Handor	29	3588	Embroidered Bracers	9	45	50	14365	27	0
+3316	Handor	29	3591	Padded Belt	6	22	27	2097	22	0
+3316	Handor	29	3592	Padded Bracers	9	22	27	2104	17	0
+3316	Handor	29	3593	Russet Belt	6	32	37	5477	26	0
+3316	Handor	29	3594	Russet Bracers	9	32	37	5497	20	0
+3316	Handor	29	3889	Russet Hat	1	32	37	7922	38	0
+3316	Handor	29	3892	Embroidered Hat	1	45	50	21940	50	0
+3316	Handor	29	12256	Cindercloth Leggings	7	44	49	43828	56	75
+3317	Ollanus	29	200	Thick Cloth Vest	5	17	22	2270	34	0
+3317	Ollanus	29	201	Thick Cloth Pants	7	17	22	2278	30	0
+3317	Ollanus	29	202	Thick Cloth Shoes	8	17	22	1714	24	0
+3317	Ollanus	29	203	Thick Cloth Gloves	10	17	22	1147	21	0
+3317	Ollanus	29	837	Heavy Weave Armor	5	12	17	1124	29	0
+3317	Ollanus	29	838	Heavy Weave Pants	7	12	17	1128	25	0
+3317	Ollanus	29	839	Heavy Weave Gloves	10	12	17	566	18	0
+3317	Ollanus	29	840	Heavy Weave Shoes	8	12	17	853	20	0
+3317	Ollanus	29	2364	Woven Vest	5	5	10	296	18	0
+3317	Ollanus	29	2366	Woven Pants	7	5	10	298	16	0
+3317	Ollanus	29	2367	Woven Boots	8	5	10	223	13	0
+3317	Ollanus	29	2369	Woven Gloves	10	5	10	150	11	0
+3317	Ollanus	29	3589	Heavy Weave Belt	6	12	17	576	16	0
+3317	Ollanus	29	3590	Heavy Weave Bracers	9	12	17	578	13	0
+3317	Ollanus	29	3597	Thick Cloth Belt	6	17	22	1081	19	0
+3317	Ollanus	29	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+3317	Ollanus	29	3606	Woven Belt	6	5	10	147	10	0
+3317	Ollanus	29	3607	Woven Bracers	9	5	10	148	8	0
+3486	Halija Whitestrider	29	837	Heavy Weave Armor	5	12	17	1124	29	0
+3486	Halija Whitestrider	29	838	Heavy Weave Pants	7	12	17	1128	25	0
+3486	Halija Whitestrider	29	839	Heavy Weave Gloves	10	12	17	566	18	0
+3486	Halija Whitestrider	29	840	Heavy Weave Shoes	8	12	17	853	20	0
+3486	Halija Whitestrider	29	3589	Heavy Weave Belt	6	12	17	576	16	0
+3486	Halija Whitestrider	29	3590	Heavy Weave Bracers	9	12	17	578	13	0
+3486	Halija Whitestrider	29	4781	Whispering Vest	5	15	20	2735	34	30
+3486	Halija Whitestrider	29	4782	Solstice Robe	5	13	18	2076	32	38
+3486	Halija Whitestrider	29	4786	Wise Man's Belt	6	15	20	1393	19	50
+3486	Halija Whitestrider	29	4790	Inferno Cloak	15	20	25	4158	19	0
+3486	Halija Whitestrider	29	4792	Spirit Cloak	15	18	23	3279	18	20
+3486	Halija Whitestrider	29	4793	Sylvan Cloak	15	19	24	3720	19	26
+3492	Vexspindle	69	200	Thick Cloth Vest	5	17	22	2270	34	0
+3492	Vexspindle	69	201	Thick Cloth Pants	7	17	22	2278	30	0
+3492	Vexspindle	69	202	Thick Cloth Shoes	8	17	22	1714	24	0
+3492	Vexspindle	69	203	Thick Cloth Gloves	10	17	22	1147	21	0
+3492	Vexspindle	69	3597	Thick Cloth Belt	6	17	22	1081	19	0
+3492	Vexspindle	69	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+3493	Grazlix	69	4797	Fiery Cloak	15	20	25	4262	19	0
+3493	Grazlix	69	4798	Heavy Runed Cloak	15	20	25	5832	19	24
+3493	Grazlix	69	4799	Antiquated Cloak	15	18	23	3042	18	20
+3522	Constance Brisboise	68	2364	Woven Vest	5	5	10	296	18	0
+3522	Constance Brisboise	68	2366	Woven Pants	7	5	10	298	16	0
+3522	Constance Brisboise	68	2367	Woven Boots	8	5	10	223	13	0
+3522	Constance Brisboise	68	2369	Woven Gloves	10	5	10	150	11	0
+3522	Constance Brisboise	68	3606	Woven Belt	6	5	10	147	10	0
+3522	Constance Brisboise	68	3607	Woven Bracers	9	5	10	148	8	0
+3530	Pyrewood Tailor	123	792	Knitted Sandals	8	5	10	207	13	0
+3530	Pyrewood Tailor	123	793	Knitted Gloves	10	5	10	139	11	0
+3530	Pyrewood Tailor	123	794	Knitted Pants	7	5	10	279	16	0
+3530	Pyrewood Tailor	123	795	Knitted Tunic	5	5	10	280	18	0
+3530	Pyrewood Tailor	123	3602	Knitted Belt	6	5	10	145	10	0
+3530	Pyrewood Tailor	123	3603	Knitted Bracers	9	5	10	145	8	0
+3537	Zixil	120	4827	Wizard's Belt	6	23	28	3748	23	80
+3537	Zixil	120	4828	Nightwind Belt	6	22	27	3420	23	69
+3537	Zixil	120	4829	Dreamer's Belt	6	24	29	4153	24	80
+3543	Robert Aebischer	12	4797	Fiery Cloak	15	20	25	4262	19	0
+3543	Robert Aebischer	12	4798	Heavy Runed Cloak	15	20	25	5832	19	24
+3543	Robert Aebischer	12	4799	Antiquated Cloak	15	18	23	3042	18	20
+3554	Andrea Boynton	68	837	Heavy Weave Armor	5	12	17	1124	29	0
+3554	Andrea Boynton	68	838	Heavy Weave Pants	7	12	17	1128	25	0
+3554	Andrea Boynton	68	839	Heavy Weave Gloves	10	12	17	566	18	0
+3554	Andrea Boynton	68	840	Heavy Weave Shoes	8	12	17	853	20	0
+3554	Andrea Boynton	68	3589	Heavy Weave Belt	6	12	17	576	16	0
+3554	Andrea Boynton	68	3590	Heavy Weave Bracers	9	12	17	578	13	0
+3554	Andrea Boynton	68	4781	Whispering Vest	5	15	20	2735	34	30
+3554	Andrea Boynton	68	4782	Solstice Robe	5	13	18	2076	32	38
+3554	Andrea Boynton	68	4786	Wise Man's Belt	6	15	20	1393	19	50
+3590	Janna Brightmoon	80	2117	Thin Cloth Shoes	8	1	5	36	7	0
+3590	Janna Brightmoon	80	2119	Thin Cloth Gloves	10	1	5	24	6	0
+3590	Janna Brightmoon	80	2120	Thin Cloth Pants	7	1	5	50	9	0
+3590	Janna Brightmoon	80	2121	Thin Cloth Armor	5	1	5	50	10	0
+3590	Janna Brightmoon	80	3599	Thin Cloth Belt	6	1	5	24	6	0
+3590	Janna Brightmoon	80	3600	Thin Cloth Bracers	9	1	5	24	4	0
+3611	Brannol Eaglemoon	80	792	Knitted Sandals	8	5	10	207	13	0
+3611	Brannol Eaglemoon	80	793	Knitted Gloves	10	5	10	139	11	0
+3611	Brannol Eaglemoon	80	794	Knitted Pants	7	5	10	279	16	0
+3611	Brannol Eaglemoon	80	795	Knitted Tunic	5	5	10	280	18	0
+3611	Brannol Eaglemoon	80	3602	Knitted Belt	6	5	10	145	10	0
+3611	Brannol Eaglemoon	80	3603	Knitted Bracers	9	5	10	145	8	0
+3682	Vrang Wildgore	29	4797	Fiery Cloak	15	20	25	4262	19	0
+3682	Vrang Wildgore	29	4798	Heavy Runed Cloak	15	20	25	5832	19	24
+3682	Vrang Wildgore	29	4799	Antiquated Cloak	15	18	23	3042	18	20
+3683	Kiknikle	69	837	Heavy Weave Armor	5	12	17	1124	29	0
+3683	Kiknikle	69	838	Heavy Weave Pants	7	12	17	1128	25	0
+3683	Kiknikle	69	839	Heavy Weave Gloves	10	12	17	566	18	0
+3683	Kiknikle	69	840	Heavy Weave Shoes	8	12	17	853	20	0
+3683	Kiknikle	69	3589	Heavy Weave Belt	6	12	17	576	16	0
+3683	Kiknikle	69	3590	Heavy Weave Bracers	9	12	17	578	13	0
+3683	Kiknikle	69	4781	Whispering Vest	5	15	20	2735	34	30
+3683	Kiknikle	69	4782	Solstice Robe	5	13	18	2076	32	38
+3683	Kiknikle	69	4786	Wise Man's Belt	6	15	20	1393	19	50
+3952	Aeolynn	80	200	Thick Cloth Vest	5	17	22	2270	34	0
+3952	Aeolynn	80	201	Thick Cloth Pants	7	17	22	2278	30	0
+3952	Aeolynn	80	202	Thick Cloth Shoes	8	17	22	1714	24	0
+3952	Aeolynn	80	203	Thick Cloth Gloves	10	17	22	1147	21	0
+3952	Aeolynn	80	792	Knitted Sandals	8	5	10	207	13	0
+3952	Aeolynn	80	793	Knitted Gloves	10	5	10	139	11	0
+3952	Aeolynn	80	794	Knitted Pants	7	5	10	279	16	0
+3952	Aeolynn	80	795	Knitted Tunic	5	5	10	280	18	0
+3952	Aeolynn	80	837	Heavy Weave Armor	5	12	17	1124	29	0
+3952	Aeolynn	80	838	Heavy Weave Pants	7	12	17	1128	25	0
+3952	Aeolynn	80	839	Heavy Weave Gloves	10	12	17	566	18	0
+3952	Aeolynn	80	840	Heavy Weave Shoes	8	12	17	853	20	0
+3952	Aeolynn	80	2156	Padded Boots	8	22	27	3077	27	0
+3952	Aeolynn	80	2158	Padded Gloves	10	22	27	2066	24	0
+3952	Aeolynn	80	2159	Padded Pants	7	22	27	4148	34	0
+3952	Aeolynn	80	2160	Padded Armor	5	22	27	4163	39	0
+3952	Aeolynn	80	3589	Heavy Weave Belt	6	12	17	576	16	0
+3952	Aeolynn	80	3590	Heavy Weave Bracers	9	12	17	578	13	0
+3952	Aeolynn	80	3591	Padded Belt	6	22	27	2097	22	0
+3952	Aeolynn	80	3592	Padded Bracers	9	22	27	2104	17	0
+3952	Aeolynn	80	3597	Thick Cloth Belt	6	17	22	1081	19	0
+3952	Aeolynn	80	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+3952	Aeolynn	80	3602	Knitted Belt	6	5	10	145	10	0
+3952	Aeolynn	80	3603	Knitted Bracers	9	5	10	145	8	0
+4085	Nizzik	35	4827	Wizard's Belt	6	23	28	3748	23	80
+4085	Nizzik	35	4828	Nightwind Belt	6	22	27	3420	23	69
+4085	Nizzik	35	4829	Dreamer's Belt	6	24	29	4153	24	80
+4164	Cylania	80	792	Knitted Sandals	8	5	10	207	13	0
+4164	Cylania	80	793	Knitted Gloves	10	5	10	139	11	0
+4164	Cylania	80	794	Knitted Pants	7	5	10	279	16	0
+4164	Cylania	80	795	Knitted Tunic	5	5	10	280	18	0
+4164	Cylania	80	837	Heavy Weave Armor	5	12	17	1124	29	0
+4164	Cylania	80	838	Heavy Weave Pants	7	12	17	1128	25	0
+4164	Cylania	80	839	Heavy Weave Gloves	10	12	17	566	18	0
+4164	Cylania	80	840	Heavy Weave Shoes	8	12	17	853	20	0
+4164	Cylania	80	3589	Heavy Weave Belt	6	12	17	576	16	0
+4164	Cylania	80	3590	Heavy Weave Bracers	9	12	17	578	13	0
+4164	Cylania	80	3602	Knitted Belt	6	5	10	145	10	0
+4164	Cylania	80	3603	Knitted Bracers	9	5	10	145	8	0
+4172	Anadyia	80	2612	Plain Robe	5	3	8	163	15	0
+4172	Anadyia	80	2613	Double-stitched Robes	5	8	13	607	23	0
+4172	Anadyia	80	2614	Robe of Apprenticeship	5	12	17	1161	29	0
+4172	Anadyia	80	2615	Chromatic Robe	5	24	29	5091	40	0
+4172	Anadyia	80	2616	Shimmering Silk Robes	5	18	23	2659	35	0
+4172	Anadyia	80	2617	Burning Robes	5	32	37	10991	46	0
+4172	Anadyia	80	2618	Silver Dress Robes	5	45	50	26639	62	0
+4175	Vinasia	80	200	Thick Cloth Vest	5	17	22	2270	34	0
+4175	Vinasia	80	201	Thick Cloth Pants	7	17	22	2278	30	0
+4175	Vinasia	80	202	Thick Cloth Shoes	8	17	22	1714	24	0
+4175	Vinasia	80	203	Thick Cloth Gloves	10	17	22	1147	21	0
+4175	Vinasia	80	792	Knitted Sandals	8	5	10	207	13	0
+4175	Vinasia	80	793	Knitted Gloves	10	5	10	139	11	0
+4175	Vinasia	80	794	Knitted Pants	7	5	10	279	16	0
+4175	Vinasia	80	795	Knitted Tunic	5	5	10	280	18	0
+4175	Vinasia	80	837	Heavy Weave Armor	5	12	17	1124	29	0
+4175	Vinasia	80	838	Heavy Weave Pants	7	12	17	1128	25	0
+4175	Vinasia	80	839	Heavy Weave Gloves	10	12	17	566	18	0
+4175	Vinasia	80	840	Heavy Weave Shoes	8	12	17	853	20	0
+4175	Vinasia	80	2117	Thin Cloth Shoes	8	1	5	36	7	0
+4175	Vinasia	80	2119	Thin Cloth Gloves	10	1	5	24	6	0
+4175	Vinasia	80	2120	Thin Cloth Pants	7	1	5	50	9	0
+4175	Vinasia	80	2121	Thin Cloth Armor	5	1	5	50	10	0
+4175	Vinasia	80	2156	Padded Boots	8	22	27	3077	27	0
+4175	Vinasia	80	2158	Padded Gloves	10	22	27	2066	24	0
+4175	Vinasia	80	2159	Padded Pants	7	22	27	4148	34	0
+4175	Vinasia	80	2160	Padded Armor	5	22	27	4163	39	0
+4175	Vinasia	80	2429	Russet Vest	5	32	37	10138	46	0
+4175	Vinasia	80	2431	Russet Pants	7	32	37	10215	41	0
+4175	Vinasia	80	2432	Russet Boots	8	32	37	7690	32	0
+4175	Vinasia	80	2434	Russet Gloves	10	32	37	5165	29	0
+4175	Vinasia	80	2435	Embroidered Armor	5	45	50	27683	62	0
+4175	Vinasia	80	2437	Embroidered Pants	7	45	50	27890	54	0
+4175	Vinasia	80	2438	Embroidered Boots	8	45	50	20996	43	0
+4175	Vinasia	80	2440	Embroidered Gloves	10	45	50	14099	39	0
+4175	Vinasia	80	3587	Embroidered Belt	6	45	50	14314	35	0
+4175	Vinasia	80	3588	Embroidered Bracers	9	45	50	14365	27	0
+4175	Vinasia	80	3589	Heavy Weave Belt	6	12	17	576	16	0
+4175	Vinasia	80	3590	Heavy Weave Bracers	9	12	17	578	13	0
+4175	Vinasia	80	3591	Padded Belt	6	22	27	2097	22	0
+4175	Vinasia	80	3592	Padded Bracers	9	22	27	2104	17	0
+4175	Vinasia	80	3593	Russet Belt	6	32	37	5477	26	0
+4175	Vinasia	80	3594	Russet Bracers	9	32	37	5497	20	0
+4175	Vinasia	80	3597	Thick Cloth Belt	6	17	22	1081	19	0
+4175	Vinasia	80	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+4175	Vinasia	80	3599	Thin Cloth Belt	6	1	5	24	6	0
+4175	Vinasia	80	3600	Thin Cloth Bracers	9	1	5	24	4	0
+4175	Vinasia	80	3602	Knitted Belt	6	5	10	145	10	0
+4175	Vinasia	80	3603	Knitted Bracers	9	5	10	145	8	0
+4175	Vinasia	80	3889	Russet Hat	1	32	37	7922	38	0
+4175	Vinasia	80	3892	Embroidered Hat	1	45	50	21940	50	0
+4175	Vinasia	80	12256	Cindercloth Leggings	7	44	49	43828	56	75
+4185	Shaldyn	80	837	Heavy Weave Armor	5	12	17	1124	29	0
+4185	Shaldyn	80	838	Heavy Weave Pants	7	12	17	1128	25	0
+4185	Shaldyn	80	839	Heavy Weave Gloves	10	12	17	566	18	0
+4185	Shaldyn	80	840	Heavy Weave Shoes	8	12	17	853	20	0
+4185	Shaldyn	80	3589	Heavy Weave Belt	6	12	17	576	16	0
+4185	Shaldyn	80	3590	Heavy Weave Bracers	9	12	17	578	13	0
+4188	Illyanie	80	200	Thick Cloth Vest	5	17	22	2270	34	0
+4188	Illyanie	80	201	Thick Cloth Pants	7	17	22	2278	30	0
+4188	Illyanie	80	202	Thick Cloth Shoes	8	17	22	1714	24	0
+4188	Illyanie	80	203	Thick Cloth Gloves	10	17	22	1147	21	0
+4188	Illyanie	80	2156	Padded Boots	8	22	27	3077	27	0
+4188	Illyanie	80	2158	Padded Gloves	10	22	27	2066	24	0
+4188	Illyanie	80	2159	Padded Pants	7	22	27	4148	34	0
+4188	Illyanie	80	2160	Padded Armor	5	22	27	4163	39	0
+4188	Illyanie	80	3591	Padded Belt	6	22	27	2097	22	0
+4188	Illyanie	80	3592	Padded Bracers	9	22	27	2104	17	0
+4188	Illyanie	80	3597	Thick Cloth Belt	6	17	22	1081	19	0
+4188	Illyanie	80	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+4558	Lauren Newcomb	68	193	Tattered Cloth Vest	5	1	5	48	10	0
+4558	Lauren Newcomb	68	194	Tattered Cloth Pants	7	1	5	49	9	0
+4558	Lauren Newcomb	68	195	Tattered Cloth Boots	8	1	5	36	7	0
+4558	Lauren Newcomb	68	711	Tattered Cloth Gloves	10	1	5	25	6	0
+4558	Lauren Newcomb	68	837	Heavy Weave Armor	5	12	17	1124	29	0
+4558	Lauren Newcomb	68	838	Heavy Weave Pants	7	12	17	1128	25	0
+4558	Lauren Newcomb	68	839	Heavy Weave Gloves	10	12	17	566	18	0
+4558	Lauren Newcomb	68	840	Heavy Weave Shoes	8	12	17	853	20	0
+4558	Lauren Newcomb	68	2364	Woven Vest	5	5	10	296	18	0
+4558	Lauren Newcomb	68	2366	Woven Pants	7	5	10	298	16	0
+4558	Lauren Newcomb	68	2367	Woven Boots	8	5	10	223	13	0
+4558	Lauren Newcomb	68	2369	Woven Gloves	10	5	10	150	11	0
+4558	Lauren Newcomb	68	3589	Heavy Weave Belt	6	12	17	576	16	0
+4558	Lauren Newcomb	68	3590	Heavy Weave Bracers	9	12	17	578	13	0
+4558	Lauren Newcomb	68	3595	Tattered Cloth Belt	6	1	5	23	6	0
+4558	Lauren Newcomb	68	3596	Tattered Cloth Bracers	9	1	5	23	4	0
+4558	Lauren Newcomb	68	3606	Woven Belt	6	5	10	147	10	0
+4558	Lauren Newcomb	68	3607	Woven Bracers	9	5	10	148	8	0
+4580	Lucille Castleton	68	2612	Plain Robe	5	3	8	163	15	0
+4580	Lucille Castleton	68	2613	Double-stitched Robes	5	8	13	607	23	0
+4580	Lucille Castleton	68	2614	Robe of Apprenticeship	5	12	17	1161	29	0
+4580	Lucille Castleton	68	2615	Chromatic Robe	5	24	29	5091	40	0
+4580	Lucille Castleton	68	2616	Shimmering Silk Robes	5	18	23	2659	35	0
+4580	Lucille Castleton	68	2617	Burning Robes	5	32	37	10991	46	0
+4580	Lucille Castleton	68	2618	Silver Dress Robes	5	45	50	26639	62	0
+4890	Piter Verance	894	2432	Russet Boots	8	32	37	7690	32	0
+4890	Piter Verance	894	2438	Embroidered Boots	8	45	50	20996	43	0
+5108	Raena Flinthammer	55	837	Heavy Weave Armor	5	12	17	1124	29	0
+5108	Raena Flinthammer	55	838	Heavy Weave Pants	7	12	17	1128	25	0
+5108	Raena Flinthammer	55	839	Heavy Weave Gloves	10	12	17	566	18	0
+5108	Raena Flinthammer	55	840	Heavy Weave Shoes	8	12	17	853	20	0
+5108	Raena Flinthammer	55	3589	Heavy Weave Belt	6	12	17	576	16	0
+5108	Raena Flinthammer	55	3590	Heavy Weave Bracers	9	12	17	578	13	0
+5129	Lissyphus Finespindle	55	2435	Embroidered Armor	5	45	50	27683	62	0
+5129	Lissyphus Finespindle	55	2437	Embroidered Pants	7	45	50	27890	54	0
+5129	Lissyphus Finespindle	55	2438	Embroidered Boots	8	45	50	20996	43	0
+5129	Lissyphus Finespindle	55	2440	Embroidered Gloves	10	45	50	14099	39	0
+5129	Lissyphus Finespindle	55	3587	Embroidered Belt	6	45	50	14314	35	0
+5129	Lissyphus Finespindle	55	3588	Embroidered Bracers	9	45	50	14365	27	0
+5129	Lissyphus Finespindle	55	3892	Embroidered Hat	1	45	50	21940	50	0
+5155	Ingrys Stonebrow	55	200	Thick Cloth Vest	5	17	22	2270	34	0
+5155	Ingrys Stonebrow	55	201	Thick Cloth Pants	7	17	22	2278	30	0
+5155	Ingrys Stonebrow	55	202	Thick Cloth Shoes	8	17	22	1714	24	0
+5155	Ingrys Stonebrow	55	203	Thick Cloth Gloves	10	17	22	1147	21	0
+5155	Ingrys Stonebrow	55	2429	Russet Vest	5	32	37	10138	46	0
+5155	Ingrys Stonebrow	55	2431	Russet Pants	7	32	37	10215	41	0
+5155	Ingrys Stonebrow	55	2432	Russet Boots	8	32	37	7690	32	0
+5155	Ingrys Stonebrow	55	2434	Russet Gloves	10	32	37	5165	29	0
+5155	Ingrys Stonebrow	55	2435	Embroidered Armor	5	45	50	27683	62	0
+5155	Ingrys Stonebrow	55	2437	Embroidered Pants	7	45	50	27890	54	0
+5155	Ingrys Stonebrow	55	2438	Embroidered Boots	8	45	50	20996	43	0
+5155	Ingrys Stonebrow	55	2440	Embroidered Gloves	10	45	50	14099	39	0
+5155	Ingrys Stonebrow	55	3587	Embroidered Belt	6	45	50	14314	35	0
+5155	Ingrys Stonebrow	55	3588	Embroidered Bracers	9	45	50	14365	27	0
+5155	Ingrys Stonebrow	55	3593	Russet Belt	6	32	37	5477	26	0
+5155	Ingrys Stonebrow	55	3594	Russet Bracers	9	32	37	5497	20	0
+5155	Ingrys Stonebrow	55	3597	Thick Cloth Belt	6	17	22	1081	19	0
+5155	Ingrys Stonebrow	55	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+5155	Ingrys Stonebrow	55	3889	Russet Hat	1	32	37	7922	38	0
+5155	Ingrys Stonebrow	55	3892	Embroidered Hat	1	45	50	21940	50	0
+5156	Maeva Snowbraid	55	2612	Plain Robe	5	3	8	163	15	0
+5156	Maeva Snowbraid	55	2613	Double-stitched Robes	5	8	13	607	23	0
+5156	Maeva Snowbraid	55	2614	Robe of Apprenticeship	5	12	17	1161	29	0
+5156	Maeva Snowbraid	55	2615	Chromatic Robe	5	24	29	5091	40	0
+5156	Maeva Snowbraid	55	2616	Shimmering Silk Robes	5	18	23	2659	35	0
+5156	Maeva Snowbraid	55	2617	Burning Robes	5	32	37	10991	46	0
+5156	Maeva Snowbraid	55	2618	Silver Dress Robes	5	45	50	26639	62	0
+5821	Sheldon Von Croy	68	200	Thick Cloth Vest	5	17	22	2270	34	0
+5821	Sheldon Von Croy	68	201	Thick Cloth Pants	7	17	22	2278	30	0
+5821	Sheldon Von Croy	68	202	Thick Cloth Shoes	8	17	22	1714	24	0
+5821	Sheldon Von Croy	68	203	Thick Cloth Gloves	10	17	22	1147	21	0
+5821	Sheldon Von Croy	68	792	Knitted Sandals	8	5	10	207	13	0
+5821	Sheldon Von Croy	68	793	Knitted Gloves	10	5	10	139	11	0
+5821	Sheldon Von Croy	68	794	Knitted Pants	7	5	10	279	16	0
+5821	Sheldon Von Croy	68	795	Knitted Tunic	5	5	10	280	18	0
+5821	Sheldon Von Croy	68	837	Heavy Weave Armor	5	12	17	1124	29	0
+5821	Sheldon Von Croy	68	838	Heavy Weave Pants	7	12	17	1128	25	0
+5821	Sheldon Von Croy	68	839	Heavy Weave Gloves	10	12	17	566	18	0
+5821	Sheldon Von Croy	68	840	Heavy Weave Shoes	8	12	17	853	20	0
+5821	Sheldon Von Croy	68	2156	Padded Boots	8	22	27	3077	27	0
+5821	Sheldon Von Croy	68	2158	Padded Gloves	10	22	27	2066	24	0
+5821	Sheldon Von Croy	68	2159	Padded Pants	7	22	27	4148	34	0
+5821	Sheldon Von Croy	68	2160	Padded Armor	5	22	27	4163	39	0
+5821	Sheldon Von Croy	68	2429	Russet Vest	5	32	37	10138	46	0
+5821	Sheldon Von Croy	68	2431	Russet Pants	7	32	37	10215	41	0
+5821	Sheldon Von Croy	68	2432	Russet Boots	8	32	37	7690	32	0
+5821	Sheldon Von Croy	68	2434	Russet Gloves	10	32	37	5165	29	0
+5821	Sheldon Von Croy	68	2435	Embroidered Armor	5	45	50	27683	62	0
+5821	Sheldon Von Croy	68	2437	Embroidered Pants	7	45	50	27890	54	0
+5821	Sheldon Von Croy	68	2438	Embroidered Boots	8	45	50	20996	43	0
+5821	Sheldon Von Croy	68	2440	Embroidered Gloves	10	45	50	14099	39	0
+5821	Sheldon Von Croy	68	3587	Embroidered Belt	6	45	50	14314	35	0
+5821	Sheldon Von Croy	68	3588	Embroidered Bracers	9	45	50	14365	27	0
+5821	Sheldon Von Croy	68	3589	Heavy Weave Belt	6	12	17	576	16	0
+5821	Sheldon Von Croy	68	3590	Heavy Weave Bracers	9	12	17	578	13	0
+5821	Sheldon Von Croy	68	3591	Padded Belt	6	22	27	2097	22	0
+5821	Sheldon Von Croy	68	3592	Padded Bracers	9	22	27	2104	17	0
+5821	Sheldon Von Croy	68	3593	Russet Belt	6	32	37	5477	26	0
+5821	Sheldon Von Croy	68	3594	Russet Bracers	9	32	37	5497	20	0
+5821	Sheldon Von Croy	68	3597	Thick Cloth Belt	6	17	22	1081	19	0
+5821	Sheldon Von Croy	68	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+5821	Sheldon Von Croy	68	3602	Knitted Belt	6	5	10	145	10	0
+5821	Sheldon Von Croy	68	3603	Knitted Bracers	9	5	10	145	8	0
+5821	Sheldon Von Croy	68	3889	Russet Hat	1	32	37	7922	38	0
+5821	Sheldon Von Croy	68	3892	Embroidered Hat	1	45	50	21940	50	0
+8159	Worb Strongstitch	104	2429	Russet Vest	5	32	37	10138	46	0
+8159	Worb Strongstitch	104	2431	Russet Pants	7	32	37	10215	41	0
+8159	Worb Strongstitch	104	2432	Russet Boots	8	32	37	7690	32	0
+8159	Worb Strongstitch	104	2434	Russet Gloves	10	32	37	5165	29	0
+8159	Worb Strongstitch	104	3593	Russet Belt	6	32	37	5477	26	0
+8159	Worb Strongstitch	104	3594	Russet Bracers	9	32	37	5497	20	0
+8159	Worb Strongstitch	104	3889	Russet Hat	1	32	37	7922	38	0
+8159	Worb Strongstitch	104	12253	Brilliant Red Cloak	15	36	41	17728	27	27
+8159	Worb Strongstitch	104	12254	Well Oiled Cloak	15	39	44	22416	29	30
+8358	Hewa	104	200	Thick Cloth Vest	5	17	22	2270	34	0
+8358	Hewa	104	201	Thick Cloth Pants	7	17	22	2278	30	0
+8358	Hewa	104	202	Thick Cloth Shoes	8	17	22	1714	24	0
+8358	Hewa	104	203	Thick Cloth Gloves	10	17	22	1147	21	0
+8358	Hewa	104	837	Heavy Weave Armor	5	12	17	1124	29	0
+8358	Hewa	104	838	Heavy Weave Pants	7	12	17	1128	25	0
+8358	Hewa	104	839	Heavy Weave Gloves	10	12	17	566	18	0
+8358	Hewa	104	840	Heavy Weave Shoes	8	12	17	853	20	0
+8358	Hewa	104	3589	Heavy Weave Belt	6	12	17	576	16	0
+8358	Hewa	104	3590	Heavy Weave Bracers	9	12	17	578	13	0
+8358	Hewa	104	3597	Thick Cloth Belt	6	17	22	1081	19	0
+8358	Hewa	104	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+10293	Dulciea Frostmoon	80	2429	Russet Vest	5	32	37	10138	46	0
+10293	Dulciea Frostmoon	80	2431	Russet Pants	7	32	37	10215	41	0
+10293	Dulciea Frostmoon	80	2432	Russet Boots	8	32	37	7690	32	0
+10293	Dulciea Frostmoon	80	2434	Russet Gloves	10	32	37	5165	29	0
+10293	Dulciea Frostmoon	80	2435	Embroidered Armor	5	45	50	27683	62	0
+10293	Dulciea Frostmoon	80	2437	Embroidered Pants	7	45	50	27890	54	0
+10293	Dulciea Frostmoon	80	2438	Embroidered Boots	8	45	50	20996	43	0
+10293	Dulciea Frostmoon	80	2440	Embroidered Gloves	10	45	50	14099	39	0
+10293	Dulciea Frostmoon	80	3587	Embroidered Belt	6	45	50	14314	35	0
+10293	Dulciea Frostmoon	80	3588	Embroidered Bracers	9	45	50	14365	27	0
+10293	Dulciea Frostmoon	80	3593	Russet Belt	6	32	37	5477	26	0
+10293	Dulciea Frostmoon	80	3594	Russet Bracers	9	32	37	5497	20	0
+10293	Dulciea Frostmoon	80	3889	Russet Hat	1	32	37	7922	38	0
+10293	Dulciea Frostmoon	80	3892	Embroidered Hat	1	45	50	21940	50	0
+11183	Blixxrak	855	2435	Embroidered Armor	5	45	50	27683	62	0
+11183	Blixxrak	855	2437	Embroidered Pants	7	45	50	27890	54	0
+11183	Blixxrak	855	2438	Embroidered Boots	8	45	50	20996	43	0
+11183	Blixxrak	855	2440	Embroidered Gloves	10	45	50	14099	39	0
+11183	Blixxrak	855	3587	Embroidered Belt	6	45	50	14314	35	0
+11183	Blixxrak	855	3588	Embroidered Bracers	9	45	50	14365	27	0
+11183	Blixxrak	855	3892	Embroidered Hat	1	45	50	21940	50	0
+11874	Masat T'andr	35	12253	Brilliant Red Cloak	15	36	41	17728	27	27
+11874	Masat T'andr	35	12254	Well Oiled Cloak	15	39	44	22416	29	30
+12023	Kharedon	994	2435	Embroidered Armor	5	45	50	27683	62	0
+12023	Kharedon	994	2437	Embroidered Pants	7	45	50	27890	54	0
+12023	Kharedon	994	2438	Embroidered Boots	8	45	50	20996	43	0
+12023	Kharedon	994	2440	Embroidered Gloves	10	45	50	14099	39	0
+12023	Kharedon	994	3587	Embroidered Belt	6	45	50	14314	35	0
+12023	Kharedon	994	3588	Embroidered Bracers	9	45	50	14365	27	0
+12023	Kharedon	994	3892	Embroidered Hat	1	45	50	21940	50	0
+12023	Kharedon	994	12254	Well Oiled Cloak	15	39	44	22416	29	30
+12777	Captain Dirgehammer	1078	16369	Knight-Lieutenant's Silk Boots	8	58	63	42081	61	198
+12777	Captain Dirgehammer	1078	16391	Knight-Lieutenant's Silk Gloves	10	58	63	28261	56	33
+12777	Captain Dirgehammer	1078	16413	Knight-Captain's Silk Raiment	5	58	63	58463	89	260
+12777	Captain Dirgehammer	1078	16414	Knight-Captain's Silk Leggings	7	58	63	58676	78	258
+12777	Captain Dirgehammer	1078	16415	Lieutenant Commander's Silk Spaulders	3	58	63	44167	67	198
+12777	Captain Dirgehammer	1078	16416	Lieutenant Commander's Crown	1	58	63	44322	73	288
+12777	Captain Dirgehammer	1078	16437	Marshal's Silk Footwraps	8	60	71	87619	115	239
+12777	Captain Dirgehammer	1078	16440	Marshal's Silk Gloves	10	60	71	59036	108	211
+12777	Captain Dirgehammer	1078	16441	Field Marshal's Coronet	1	60	74	102878	162	284
+12777	Captain Dirgehammer	1078	16442	Marshal's Silk Leggings	7	60	71	118901	155	328
+12777	Captain Dirgehammer	1078	16443	Field Marshal's Silk Vestments	5	60	74	128464	183	284
+12777	Captain Dirgehammer	1078	16444	Field Marshal's Silk Spaulders	3	60	74	96713	135	238
+12777	Captain Dirgehammer	1078	23290	Knight-Lieutenant's Silk Handwraps	10	60	66	32762	98	136
+12777	Captain Dirgehammer	1078	23291	Knight-Lieutenant's Silk Walkers	8	60	66	49329	104	145
+12777	Captain Dirgehammer	1078	23304	Knight-Captain's Silk Legguards	7	60	68	76019	144	249
+12777	Captain Dirgehammer	1078	23305	Knight-Captain's Silk Tunic	5	60	68	76291	156	249
+12777	Captain Dirgehammer	1078	23318	Lieutenant Commander's Silk Cowl	1	60	71	64585	141	267
+12777	Captain Dirgehammer	1078	23319	Lieutenant Commander's Silk Mantle	3	60	71	64821	135	172
+12792	Lady Palanseer	1074	16485	Blood Guard's Silk Footwraps	8	58	63	42556	61	198
+12792	Lady Palanseer	1074	16487	Blood Guard's Silk Gloves	10	58	63	28584	56	33
+12792	Lady Palanseer	1074	16489	Champion's Silk Hood	1	58	63	43191	73	288
+12792	Lady Palanseer	1074	16490	Legionnaire's Silk Pants	7	58	63	57801	78	258
+12792	Lady Palanseer	1074	16491	Legionnaire's Silk Robes	5	58	63	59534	89	260
+12792	Lady Palanseer	1074	16492	Champion's Silk Shoulderpads	3	58	63	44810	67	198
+12792	Lady Palanseer	1074	16533	Warlord's Silk Cowl	1	60	74	102523	162	284
+12792	Lady Palanseer	1074	16534	General's Silk Trousers	7	60	71	118504	155	328
+12792	Lady Palanseer	1074	16535	Warlord's Silk Raiment	5	60	74	137669	183	284
+12792	Lady Palanseer	1074	16536	Warlord's Silk Amice	3	60	74	93758	135	238
+12792	Lady Palanseer	1074	16539	General's Silk Boots	8	60	71	84182	115	239
+12792	Lady Palanseer	1074	16540	General's Silk Handguards	10	60	71	56325	108	211
+12792	Lady Palanseer	1074	22860	Blood Guard's Silk Walkers	8	60	66	49504	104	145
+12792	Lady Palanseer	1074	22870	Blood Guard's Silk Handwraps	10	60	66	34226	98	136
+12792	Lady Palanseer	1074	22883	Legionnaire's Silk Legguards	7	60	68	73572	144	249
+12792	Lady Palanseer	1074	22886	Legionnaire's Silk Tunic	5	60	68	74380	156	249
+12792	Lady Palanseer	1074	23263	Champion's Silk Cowl	1	60	71	65784	141	267
+12792	Lady Palanseer	1074	23264	Champion's Silk Mantle	3	60	71	66020	135	172
+12799	Sergeant Ba'sha	29	16341	Sergeant's Cloak	15	45	50	21425	96	42
+12799	Sergeant Ba'sha	29	16486	First Sergeant's Silk Cuffs	9	58	63	28477	39	121
+12799	Sergeant Ba'sha	29	18427	Sergeant's Cloak	15	30	35	6611	66	27
+12799	Sergeant Ba'sha	29	18437	First Sergeant's Silk Cuffs	9	45	50	13721	31	102
+12799	Sergeant Ba'sha	29	18461	Sergeant's Cloak	15	58	63	42888	115	51
+12805	Officer Areyn	12	16342	Sergeant's Cape	15	58	63	44154	115	51
+12805	Officer Areyn	12	18440	Sergeant's Cape	15	30	35	6443	66	27
+12805	Officer Areyn	12	18441	Sergeant's Cape	15	45	50	20891	96	42
+12805	Officer Areyn	12	18456	Sergeant Major's Silk Cuffs	9	58	63	28065	39	121
+12805	Officer Areyn	12	18457	Sergeant Major's Silk Cuffs	9	45	50	13373	31	102
+15291	Jainthess Thelryn	1604	20985	Light Cloth Shoes	8	1	5	38	7	0
+15291	Jainthess Thelryn	1604	20986	Light Cloth Pants	7	1	5	51	9	0
+15291	Jainthess Thelryn	1604	20987	Light Cloth Gloves	10	1	5	25	6	0
+15291	Jainthess Thelryn	1604	20988	Light Cloth Bracers	9	1	5	25	4	0
+15291	Jainthess Thelryn	1604	20989	Light Cloth Belt	6	1	5	25	6	0
+15291	Jainthess Thelryn	1604	20990	Light Cloth Armor	5	1	5	52	10	0
+16186	Vara	1604	2364	Woven Vest	5	5	10	296	18	0
+16186	Vara	1604	2366	Woven Pants	7	5	10	298	16	0
+16186	Vara	1604	2367	Woven Boots	8	5	10	223	13	0
+16186	Vara	1604	2369	Woven Gloves	10	5	10	150	11	0
+16186	Vara	1604	3606	Woven Belt	6	5	10	147	10	0
+16186	Vara	1604	3607	Woven Bracers	9	5	10	148	8	0
+16528	Provisioner Vredigar	1623	22986	Apothecary's Robe	5	10	15	1364	28	40
+16528	Provisioner Vredigar	1623	22990	Tranquillien Champion's Cloak	15	16	21	2883	19	21
+16528	Provisioner Vredigar	1623	22991	Apprentice Boots	8	10	15	1042	19	23
+16528	Provisioner Vredigar	1623	28155	Apothecary's Waistband	6	12	17	965	17	30
+16623	Zyandrel	1604	200	Thick Cloth Vest	5	17	22	2270	34	0
+16623	Zyandrel	1604	201	Thick Cloth Pants	7	17	22	2278	30	0
+16623	Zyandrel	1604	202	Thick Cloth Shoes	8	17	22	1714	24	0
+16623	Zyandrel	1604	203	Thick Cloth Gloves	10	17	22	1147	21	0
+16623	Zyandrel	1604	837	Heavy Weave Armor	5	12	17	1124	29	0
+16623	Zyandrel	1604	838	Heavy Weave Pants	7	12	17	1128	25	0
+16623	Zyandrel	1604	839	Heavy Weave Gloves	10	12	17	566	18	0
+16623	Zyandrel	1604	840	Heavy Weave Shoes	8	12	17	853	20	0
+16623	Zyandrel	1604	2364	Woven Vest	5	5	10	296	18	0
+16623	Zyandrel	1604	2366	Woven Pants	7	5	10	298	16	0
+16623	Zyandrel	1604	2367	Woven Boots	8	5	10	223	13	0
+16623	Zyandrel	1604	2369	Woven Gloves	10	5	10	150	11	0
+16623	Zyandrel	1604	3589	Heavy Weave Belt	6	12	17	576	16	0
+16623	Zyandrel	1604	3590	Heavy Weave Bracers	9	12	17	578	13	0
+16623	Zyandrel	1604	3597	Thick Cloth Belt	6	17	22	1081	19	0
+16623	Zyandrel	1604	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+16623	Zyandrel	1604	3606	Woven Belt	6	5	10	147	10	0
+16623	Zyandrel	1604	3607	Woven Bracers	9	5	10	148	8	0
+16631	Andra	1604	837	Heavy Weave Armor	5	12	17	1124	29	0
+16631	Andra	1604	838	Heavy Weave Pants	7	12	17	1128	25	0
+16631	Andra	1604	839	Heavy Weave Gloves	10	12	17	566	18	0
+16631	Andra	1604	840	Heavy Weave Shoes	8	12	17	853	20	0
+16631	Andra	1604	3589	Heavy Weave Belt	6	12	17	576	16	0
+16631	Andra	1604	3590	Heavy Weave Bracers	9	12	17	578	13	0
+16716	Gornii	1638	200	Thick Cloth Vest	5	17	22	2270	34	0
+16716	Gornii	1638	201	Thick Cloth Pants	7	17	22	2278	30	0
+16716	Gornii	1638	202	Thick Cloth Shoes	8	17	22	1714	24	0
+16716	Gornii	1638	203	Thick Cloth Gloves	10	17	22	1147	21	0
+16716	Gornii	1638	792	Knitted Sandals	8	5	10	207	13	0
+16716	Gornii	1638	793	Knitted Gloves	10	5	10	139	11	0
+16716	Gornii	1638	794	Knitted Pants	7	5	10	279	16	0
+16716	Gornii	1638	795	Knitted Tunic	5	5	10	280	18	0
+16716	Gornii	1638	837	Heavy Weave Armor	5	12	17	1124	29	0
+16716	Gornii	1638	838	Heavy Weave Pants	7	12	17	1128	25	0
+16716	Gornii	1638	839	Heavy Weave Gloves	10	12	17	566	18	0
+16716	Gornii	1638	840	Heavy Weave Shoes	8	12	17	853	20	0
+16716	Gornii	1638	3589	Heavy Weave Belt	6	12	17	576	16	0
+16716	Gornii	1638	3590	Heavy Weave Bracers	9	12	17	578	13	0
+16716	Gornii	1638	3597	Thick Cloth Belt	6	17	22	1081	19	0
+16716	Gornii	1638	3598	Thick Cloth Bracers	9	17	22	1085	15	0
+16716	Gornii	1638	3602	Knitted Belt	6	5	10	145	10	0
+16716	Gornii	1638	3603	Knitted Bracers	9	5	10	145	8	0
+16918	Jel	1638	2117	Thin Cloth Shoes	8	1	5	36	7	0
+16918	Jel	1638	2119	Thin Cloth Gloves	10	1	5	24	6	0
+16918	Jel	1638	2120	Thin Cloth Pants	7	1	5	50	9	0
+16918	Jel	1638	2121	Thin Cloth Armor	5	1	5	50	10	0
+16918	Jel	1638	3599	Thin Cloth Belt	6	1	5	24	6	0
+16918	Jel	1638	3600	Thin Cloth Bracers	9	1	5	24	4	0
+17585	Quartermaster Urgronn	1669	35343	Evoker's Silk Amice	3	70	115	137704	117	271
+17657	Logistics Officer Ulrike	1667	35465	Evoker's Silk Amice	3	70	115	132346	117	271
+17904	Fedryen Swiftspear	1710	29174	Watcher's Cowl	1	70	115	127371	127	493
+17904	Fedryen Swiftspear	1710	35347	Evoker's Silk Trousers	7	70	115	173242	136	478
+17929	Kioni	1638	792	Knitted Sandals	8	5	10	207	13	0
+17929	Kioni	1638	793	Knitted Gloves	10	5	10	139	11	0
+17929	Kioni	1638	794	Knitted Pants	7	5	10	279	16	0
+17929	Kioni	1638	795	Knitted Tunic	5	5	10	280	18	0
+17929	Kioni	1638	3602	Knitted Belt	6	5	10	145	10	0
+17929	Kioni	1638	3603	Knitted Bracers	9	5	10	145	8	0
+18672	Thomas Yance	35	39	Recruit's Pants	7	1	1	5	2	0
+18672	Thomas Yance	35	44	Squire's Pants	7	1	1	4	2	0
+18672	Thomas Yance	35	52	Neophyte's Pants	7	1	1	5	2	0
+18672	Thomas Yance	35	56	Apprentice's Robe	5	1	1	5	3	0
+18672	Thomas Yance	35	57	Acolyte's Robe	5	1	1	5	3	0
+18672	Thomas Yance	35	1395	Apprentice's Pants	7	1	1	5	2	0
+18672	Thomas Yance	35	1396	Acolyte's Pants	7	1	1	4	2	0
+18672	Thomas Yance	35	6098	Neophyte's Robe	5	1	1	4	3	0
+18672	Thomas Yance	35	23321	Recruit's Robe	5	1	1	5	3	0
+18756	Haris Pilton	35	38089	Ruby Shades	1	0	1	20000000	0	0
+19321	Quartermaster Endarin	1743	29129	Anchorite's Robes	5	70	115	179594	156	518
+20240	Trader Narasu	1723	29140	Cloak of the Ancient Spirits	15	70	115	130314	78	305
+20241	Provisioner Nasela	1653	29139	Ceremonial Cover	15	70	115	126329	78	305
+20242	Karaaz	1731	29117	Stormspire Vest	5	70	115	167172	156	147
+20242	Karaaz	1731	29122	Nether Runner's Cowl	1	70	105	627777	145	525
+21432	Almaador	1741	35345	Evoker's Silk Handguards	10	70	115	85970	97	321
+21643	Alurmi	1779	29183	Bindings of the Timewalker	9	70	105	431396	78	192
+21643	Alurmi	1779	35346	Evoker's Silk Raiment	5	70	115	172591	156	378
+21655	Nakodu	1818	30836	Leggings of the Skettis Exile	7	70	115	174403	136	495
+21655	Nakodu	1818	35344	Evoker's Silk Cowl	1	70	115	128467	127	379
+22099	Wyrmcult Provisioner	1827	31341	Wyrmcultist's Cloak	15	67	108	100261	67	42
+23007	Paulsta'ats	1731	29117	Stormspire Vest	5	70	115	167172	156	147
+23007	Paulsta'ats	1731	29122	Nether Runner's Cowl	1	70	105	627777	145	525
+23367	Grella	1856	32538	Skywitch's Drape	15	70	115	137691	78	150
+23367	Grella	1856	32539	Skyguard's Drape	15	70	115	138166	78	0
+23571	Razbo Rustgear	474	2432	Russet Boots	8	32	37	7690	32	0
+23571	Razbo Rustgear	474	2438	Embroidered Boots	8	45	50	20996	43	0
+24539	"""Silvermoon"" Harry"	1888	20986	Light Cloth Pants	7	1	5	51	9	0
+26707	Litoko Icetotem	1922	2435	Embroidered Armor	5	45	50	27683	62	0
+26707	Litoko Icetotem	1922	2437	Embroidered Pants	7	45	50	27890	54	0
+26707	Litoko Icetotem	1922	2438	Embroidered Boots	8	45	50	20996	43	0
+26707	Litoko Icetotem	1922	2440	Embroidered Gloves	10	45	50	14099	39	0
+26707	Litoko Icetotem	1922	3587	Embroidered Belt	6	45	50	14314	35	0
+26707	Litoko Icetotem	1922	3588	Embroidered Bracers	9	45	50	14365	27	0
+26707	Litoko Icetotem	1922	3892	Embroidered Hat	1	45	50	21940	50	0
+30431	Veteran Crusader Aliocha Segard	2131	44216	Cloak of Holy Extermination	15	78	187	210913	140	171
+31910	Geen	2063	44104	Fishy Cinch	6	78	187	144777	158	1951
+31911	Tanak	2060	44116	Muddied Crimson Gloves	10	78	187	137048	175	1966
+31916	Tanaika	1950	44061	Pigment-Stained Robes	5	76	166	249722	253	2156
+31916	Tanaika	1950	44062	Turtle-Minders Robe	5	76	166	250636	253	2045
+32287	Archmage Alvareaux	2007	44167	Shroud of Dedicated Research	15	78	187	198636	140	1294
+32287	Archmage Alvareaux	2007	44180	Robes of Crackling Flame	5	80	200	405390	300	928
+32533	Cielstrasza	2010	44188	Cloak of Peaceful Resolutions	15	78	187	204868	140	192
+32533	Cielstrasza	2010	44196	Sash of the Wizened Wyrm	6	78	187	140636	158	1821
+32533	Cielstrasza	2010	44200	Ancestral Sinew Wristguards	9	80	200	141182	127	1558
+32533	Cielstrasza	2010	44202	Sandals of Crimson Fury	8	80	200	284512	206	2187
+32538	Duchess Mynx	2050	44242	Dark Soldier Cape	15	78	187	200209	140	1384
+32538	Duchess Mynx	2050	44256	Sterile Flesh-Handling Gloves	10	80	200	153683	181	2292
+32538	Duchess Mynx	2050	44302	Belt of Dark Mending	6	80	200	187027	169	2232
+32763	Sairuk	1950	44061	Pigment-Stained Robes	5	76	166	249722	253	2156
+32763	Sairuk	1950	44062	Turtle-Minders Robe	5	76	166	250636	253	2045
