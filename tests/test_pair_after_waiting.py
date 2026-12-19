@@ -37,3 +37,42 @@ def test_not_three_and_not_above_his_level():
     big = (mob('a', 1, 16, 33., 'A'),)
     run(big, memory)
     assert run(big, memory)[0] is None
+
+
+def rested_run(observed, memory, level=16, mana=885):
+    logs = []
+    state = NS(player=NS(level=level, in_combat=False, health=317, max_health=317),
+               resources=NS(mana=mana, max_mana=885))
+    where = NS(position=Vec3(0., 0., 32.), map_id=0)
+    return pair_after_waiting(state, observed[0], observed, where, NS(), memory, logs.append), logs
+
+
+def test_ivar_and_two_slaves_three_levels_below_are_taken_when_rested():
+    """Live 20261219-234134: Ivar the Foul (13) and two Ravenclaw Slaves (11, 12)
+    at level 16; three watches, then he walked away from the cleared camp."""
+    group = (mob('i', 1971, 13, 30., 'Ivar the Foul'), mob('s1', 1866, 12, 33., 'Ravenclaw Slave'),
+             mob('s2', 1866, 11, 36., 'Ravenclaw Slave'))
+    memory = {}
+    assert rested_run(group, memory)[0] is None
+    plan, logs = rested_run(group, memory)
+    assert plan.allowed and len(plan.enemies) == 3
+
+
+def test_a_tired_mage_or_a_closer_level_trio_still_waits_and_says_why():
+    group = (mob('i', 1971, 13, 30., 'Ivar the Foul'), mob('s1', 1866, 12, 33., 'Ravenclaw Slave'),
+             mob('s2', 1866, 11, 36., 'Ravenclaw Slave'))
+    memory = {}
+    rested_run(group, memory, mana=500)
+    plan, logs = rested_run(group, memory, mana=500)
+    assert plan is None and '3 would come' in logs[-1]
+    close = (mob('a', 1, 14, 30., 'A'), mob('b', 1, 12, 33., 'B'), mob('c', 1, 12, 36., 'C'))
+    memory = {}
+    rested_run(close, memory)
+    assert rested_run(close, memory)[0] is None
+
+
+def test_patrol_waits_do_not_walk_him_away_from_the_objective():
+    import inspect
+    from wotlkbuddy.questing import session_controller
+    source = inspect.getsource(session_controller.QuestSession.handle_objectives)
+    assert "'pull window changed' not in reason" in source
