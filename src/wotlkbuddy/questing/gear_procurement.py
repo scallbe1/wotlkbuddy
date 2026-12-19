@@ -244,6 +244,10 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     from wotlkbuddy.questing.service_travel import visit_service_npc
     from wotlkbuddy.questing.activity_priority_hud import activity_priority
+    # Any visit that ends without every pick bought is not repeated soon:
+    # live 20261219-170129 walked to Andrea Boynton four times in a minute
+    # while each purchase was refused.
+    memory[(owner, spawn.entry, level)] = now() + RECHECK_SECONDS
     try:
         with activity_priority(driver, 'gear', where.position.distance_to(spawn.position), detail=name):
             visit_service_npc(npc_name=name, npc_id=spawn.entry, pid=pid, capture=cap, driver=driver,
@@ -251,11 +255,10 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
                               log=log, now=now, sleep=sleep, service=service)
     except (NpcTargetUnavailable, EncounterRouteUnavailable) as exc:
         log(f'Armor vendor {name} unavailable: {exc}')
-        memory[(owner, spawn.entry, level)] = now() + RECHECK_SECONDS
         return 0
     spent, bought = (result[0][1], result[0][2]) if result else (0, [])
-    if len(bought) < len(picks):
-        memory[(owner, spawn.entry, level)] = now() + RECHECK_SECONDS
+    if len(bought) == len(picks):
+        memory.pop((owner, spawn.entry, level), None)    # all bought: the next check may find more
     if bought:
         from wotlkbuddy.questing.gear import equip_mage_upgrades
         equip_mage_upgrades(capture=cap, driver=driver, log=log, sleep=sleep, now=now)

@@ -63,3 +63,14 @@ def test_a_purchase_is_confirmed_by_bag_and_copper_and_never_repeated():
     sent.clear()
     _, ok = buy_one(state, belt, driver=NS(chat=sent.append), fresh=lambda s: state, log=logs.append)
     assert not ok and len(sent) == 1 and 'not confirmed' in logs[-1]
+
+
+def test_the_purchase_command_passes_the_live_command_filter():
+    # Live 20261219-170129: 'Only verified quest-targeting and fixed quest API
+    # commands are allowed' refused every /wbtbuygear at Andrea Boynton.
+    import re
+    from pathlib import Path
+    source = Path('src/wotlkbuddy/questing/interaction.py').read_text()
+    pattern = re.search(r"r'(/wbtbuygear [^']+)'", source).group(1)
+    assert re.fullmatch(pattern, '/wbtbuygear 4786 1393 0xF130000DE2000ABC 2500')
+    assert not re.fullmatch(pattern, '/wbtbuygear 4786 1393 0xF130000DE2000ABC 2500; /run Logout()')
