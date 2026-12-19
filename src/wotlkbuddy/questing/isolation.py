@@ -40,18 +40,45 @@ def outclassed(player, mobs):
     wandered. Sean: 'we are higher level than the monsters'. Against such a
     group a third enemy is fine: openers from range, Frost Nova, Fire Blast.
     """
-    from wotlkbuddy.combat.mob_roles import role_of
-    if not isinstance(getattr(player, 'level', None), int):
-        return False
-    if not mobs or not all(
-            getattr(m, 'classification', 'normal') in ('normal', 'unknown')
-            and isinstance(getattr(m, 'level', None), int)
-            and m.level <= player.level - WEAK_GAP
-            and role_of(getattr(m, 'entry', 0)) not in ('healer', 'caster') for m in mobs):
+    if not fair_fight(player, mobs):
         return False
     # On average more than WEAK_GAP below: three level-10 Scarlets against a
     # level-13 mage (the Melrache camp) stay a pair-at-most fight.
     return sum(player.level - m.level for m in mobs) > WEAK_GAP * len(mobs)
+
+
+def fair_fight(player, mobs):
+    """Every enemy is ordinary melee at least WEAK_GAP levels below him.
+
+    A group like this, three at most, is a fight he wins at full health and
+    mana (live 20261219-031047: three level 11 Ancestors at level 14, won with
+    a potion to spare). Taken when no smaller pull is on offer.
+    """
+    from wotlkbuddy.combat.mob_roles import role_of
+    if not isinstance(getattr(player, 'level', None), int) or not mobs:
+        return False
+    return all(getattr(m, 'classification', 'normal') in ('normal', 'unknown')
+               and isinstance(getattr(m, 'level', None), int)
+               and m.level <= player.level - WEAK_GAP
+               and role_of(getattr(m, 'entry', 0)) not in ('healer', 'caster') for m in mobs)
+
+
+def step_fight_ok(player, mobs):
+    """Walking within reach of these is a fight he would also take as a pull.
+
+    Up to MAX_ENGAGED ordinary melee not above his level (the pair any pull
+    allows), or up to WEAK_ENGAGED that are all a fair fight.
+    """
+    from wotlkbuddy.combat.mob_roles import role_of
+    if not mobs:
+        return True
+    if len(mobs) <= WEAK_ENGAGED and fair_fight(player, mobs):
+        return True
+    level = getattr(player, 'level', None)
+    return (isinstance(level, int) and len(mobs) <= MAX_ENGAGED and all(
+        getattr(m, 'classification', 'normal') in ('normal', 'unknown')
+        and isinstance(getattr(m, 'level', None), int) and m.level <= level
+        and role_of(getattr(m, 'entry', 0)) not in ('healer', 'caster') for m in mobs))
 
 
 def engage_limit(player, mobs):
@@ -229,8 +256,11 @@ def describe(m, driver, map_id, origin):
             f'{kind} {m.position.distance_to(origin):.0f}y')
 
 
-def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=()):
-    """The enemy he can fight alone (or with one partner) from here, or None."""
+def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=(), fair=False):
+    """The enemy he can fight alone (or with one partner) from here, or None.
+
+    fair: instead the smallest pull of up to WEAK_ENGAGED that is a fair fight.
+    """
     from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     options = []
@@ -239,7 +269,9 @@ def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=()):
                 or apart(m.position, spot)):
             continue
         f = forecast(m, enemies, spot, player=player, driver=driver, map_id=map_id)
-        if f.count <= engage_limit(player, (m, *f.joiners)):
+        group = (m, *f.joiners)
+        if (f.count <= WEAK_ENGAGED and fair_fight(player, group) if fair
+                else f.count <= engage_limit(player, group)):
             options.append((f.count, not is_patrol(driver, map_id, m),
                             m.position.distance_to(spot), m.guid, f))
     return min(options)[-1] if options else None

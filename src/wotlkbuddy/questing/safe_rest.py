@@ -14,7 +14,7 @@ from wotlkbuddy.live.control import LiveControlError
 
 REST_SCAN = 60.
 REST_CLEARANCE = 32.   # detection (about 18y) plus a patrol's stride
-OUTCLASSED_CLEARANCE = 20.  # enemies 3+ levels below notice him only inside this
+OUTCLASSED_CLEARANCE = 18.  # realm detection of normal mobs 3+ levels below him
 
 
 def floor_distance(a, b):

@@ -75,9 +75,20 @@ def test_melrache_and_his_bodyguard_do_not_block_the_walk_to_them():
 
 
 def test_a_pack_with_no_small_pull_and_nothing_moving_stops_the_walk():
-    pack = (foe('a', 3020., -540.), foe('b', 3022., -536.), foe('c', 3018., -544.))
+    pack = (foe('a', 3020., -540.), foe('b', 3022., -536.),
+            foe('c', 3018., -544., 1539, name='Scarlet Neophyte'))       # a caster among them
     with pytest.raises(LiveControlError, match='no pull of 2 or fewer'):
         run(pack, moving=())
+
+
+def test_three_melee_each_three_levels_below_are_pulled_when_nothing_smaller_is_on_offer():
+    # Live 20261219-031047: 'no pull of 2 or fewer (Rotting Ancestor, Rotting
+    # Ancestor)' at full health one floor above Dargol.
+    pack = (foe('a', 3020., -540.), foe('b', 3022., -536.), foe('c', 3018., -544.))
+    d, logs = run(pack, moving=())
+    assert 'smallest pull here is 3 melee' in logs[-1] and d.camp_pull_pending in 'abc'
+    with pytest.raises(LiveControlError, match='resource-gated'):
+        run(pack, moving=(), mana=300)                                    # rested first
 
 
 def test_a_weak_group_is_walked_past_as_before():
