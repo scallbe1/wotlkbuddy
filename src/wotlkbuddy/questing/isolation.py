@@ -41,6 +41,8 @@ def outclassed(player, mobs):
     group a third enemy is fine: openers from range, Frost Nova, Fire Blast.
     """
     from wotlkbuddy.combat.mob_roles import role_of
+    if not isinstance(getattr(player, 'level', None), int):
+        return False
     if not mobs or not all(
             getattr(m, 'classification', 'normal') in ('normal', 'unknown')
             and isinstance(getattr(m, 'level', None), int)

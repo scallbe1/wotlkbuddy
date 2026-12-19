@@ -39,9 +39,9 @@ def enemy(x, z=84.):
 def test_unopened_pick_takes_the_next_step_only_when_it_is_outside_every_reach():
     logs = []
     d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (enemy(25.), enemy(30.))))
-    state = NS(recent_kills=())
+    state = NS(recent_kills=(), player=NS(level=14))
     assert require_camp_pull(d, state, logs.append) is state
-    assert 'taking it to see them' in logs[-1]
+    assert 'taking the next step to see them' in logs[-1]
     d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (enemy(10.),)))
     with pytest.raises(LiveControlError, match='camp pull not made'):
         require_camp_pull(d, state, logs.append)
@@ -74,3 +74,29 @@ def test_a_named_target_with_nobody_near_is_pulled_alone_despite_wanderers_far_o
     assert plan is not None and plan.allowed and plan.enemies == (dargol,)
     near = Enemy('r', 1530, 'Rotting Ancestor', Vec3(3047., 650., 59.), 11, 'normal', 222)
     assert alone_by_inventory(state, dargol, (dargol, near), where, d, logs.append) is None
+
+
+def test_an_unopened_pick_with_weaker_enemies_near_the_step_still_steps():
+    logs = []
+    weak = NS(position=Vec3(10., 0., 84.), level=10, entry=1534, classification='normal')
+    d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (weak,)))
+    state = NS(recent_kills=(), player=NS(level=14))
+    assert require_camp_pull(d, state, logs.append) is state
+    assert 'a fight he wins' in logs[-1]
+
+
+def test_resting_among_weaker_enemies_happens_where_he_stands():
+    from wotlkbuddy.questing.safe_rest import withdraw_to_rest
+    logs = []
+    mob = NS(position=Vec3(25., 0., 0.), level=10, entry=1534, classification='normal', health=198)
+    d = NS(rest_threats=lambda state, center, radius: [mob])
+    state = NS(player=NS(in_combat=False, dead=False, level=14, race_token='Scourge'), resources=None)
+    where = NS(position=Vec3(0., 0., 0.), map_id=0)
+    import wotlkbuddy.live.world_position as wp
+    old = wp.passive_creature, wp.observed_race_token
+    wp.passive_creature, wp.observed_race_token = (lambda m, race_token=None: False), (lambda s: 'Scourge')
+    try:
+        assert withdraw_to_rest(state, location=lambda: (state, where), driver=d, nav=object(), log=logs.append) is state
+    finally:
+        wp.passive_creature, wp.observed_race_token = old
+    assert 'resting here' in logs[-1]

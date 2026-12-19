@@ -14,6 +14,7 @@ from wotlkbuddy.live.control import LiveControlError
 
 REST_SCAN = 60.
 REST_CLEARANCE = 32.   # detection (about 18y) plus a patrol's stride
+OUTCLASSED_CLEARANCE = 20.  # enemies 3+ levels below notice him only inside this
 
 
 def floor_distance(a, b):
@@ -68,6 +69,16 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
     threats = live_threats(state, where, driver)
     near = [m for m in threats if floor_distance(m.position, where.position) < REST_CLEARANCE]
     if not near:
+        return state
+    from wotlkbuddy.questing.isolation import outclassed
+    if (outclassed(state.player, near)
+            and all(floor_distance(m.position, where.position) >= OUTCLASSED_CLEARANCE for m in near)):
+        # Live 20261219-024108: half way down the Agamand crypt, after each
+        # easy fight he walked 40-50 yards back up the stairs to drink because
+        # a level 10 Ancestor stood 30 yards off. Enemies this far below him
+        # notice him only up close; resting here costs nothing.
+        log(f'Rest: {len(near)} weaker enemies nearby, none within {OUTCLASSED_CLEARANCE:.0f}y; '
+            'resting here, defense armed')
         return state
     names = ', '.join(f'{m.entry} at {m.position.distance_to(where.position):.0f}y' for m in near)
     spot = rest_spot(state, where, threats, driver=driver, nav=nav, log=log)
