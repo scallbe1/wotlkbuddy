@@ -27,6 +27,33 @@ from math import hypot
 from time import monotonic
 
 MAX_ENGAGED = 2
+WEAK_ENGAGED = 3      # three at once when every one of them is clearly weaker
+WEAK_GAP = 3          # levels below him
+
+
+def outclassed(player, mobs):
+    """Every enemy here is ordinary melee, 3+ levels below him, on average more.
+
+    Live 20261219-015956, the Agamand crypt: Ancestors of level 9-11 against a
+    level 14 mage. He won every fight with health to spare, yet stood at the
+    stairs refusing a pull of three ('no pull of two or fewer') while they
+    wandered. Sean: 'we are higher level than the monsters'. Against such a
+    group a third enemy is fine: openers from range, Frost Nova, Fire Blast.
+    """
+    from wotlkbuddy.combat.mob_roles import role_of
+    if not mobs or not all(
+            getattr(m, 'classification', 'normal') in ('normal', 'unknown')
+            and isinstance(getattr(m, 'level', None), int)
+            and m.level <= player.level - WEAK_GAP
+            and role_of(getattr(m, 'entry', 0)) not in ('healer', 'caster') for m in mobs):
+        return False
+    # On average more than WEAK_GAP below: three level-10 Scarlets against a
+    # level-13 mage (the Melrache camp) stay a pair-at-most fight.
+    return sum(player.level - m.level for m in mobs) > WEAK_GAP * len(mobs)
+
+
+def engage_limit(player, mobs):
+    return WEAK_ENGAGED if outclassed(player, mobs) else MAX_ENGAGED
 AGGRO_YARDS = 15.
 PATROL_REACH = 30.
 ROUTE_REACH = 20.
@@ -210,7 +237,7 @@ def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=()):
                 or apart(m.position, spot)):
             continue
         f = forecast(m, enemies, spot, player=player, driver=driver, map_id=map_id)
-        if f.count <= MAX_ENGAGED:
+        if f.count <= engage_limit(player, (m, *f.joiners)):
             options.append((f.count, not is_patrol(driver, map_id, m),
                             m.position.distance_to(spot), m.guid, f))
     return min(options)[-1] if options else None
@@ -262,7 +289,8 @@ def gate_pull(state, plan, *, driver, awareness, player_position, log):
     player, map_id, spot = state.player, where.map_id, where.position
     f = forecast(chosen, enemies, spot, player=player, driver=driver, map_id=map_id)
     # A polymorphed enemy is out of the fight until the others are dead.
-    limit = MAX_ENGAGED + (1 if any(k in plan.reason for k in CONTROL_PLANS) else 0)
+    limit = (engage_limit(player, (chosen, *f.joiners))
+             + (1 if any(k in plan.reason for k in CONTROL_PLANS) else 0))
     if f.count <= limit:
         if current_choice(driver) == chosen.guid:
             driver.isolation_choice = None
@@ -282,9 +310,9 @@ def gate_pull(state, plan, *, driver, awareness, player_position, log):
             return state, plan
         nxt = 'nothing can be fought alone from here yet; waiting for patrols to move'
     log(f'Isolation: pulling {getattr(chosen, "name", None) or chosen.entry} would put '
-        f'{f.count} on him (max {MAX_ENGAGED}): {", ".join(f.reasons)}; {nxt}')
+        f'{f.count} on him (max {limit}): {", ".join(f.reasons)}; {nxt}')
     return state, PullPlan(False, (chosen, *f.joiners),
-                           f'isolation: {f.count} would fight, max {MAX_ENGAGED}')
+                           f'isolation: {f.count} would fight, max {limit}')
 
 
 def gated_assess(survey_pull, *, driver, capture, log, player_position, target_position):
@@ -325,7 +353,8 @@ def honour_choice(state, plan, *, driver, awareness, player_position, log):
     if chosen is None or unwinnable_enemy(player, chosen) or state.player.in_combat:
         return state, plan
     f = forecast(chosen, enemies, where.position, player=player, driver=driver, map_id=where.map_id)
-    if f.count > MAX_ENGAGED or any(m.level is None for m in (chosen, *f.joiners)):
+    if (f.count > engage_limit(player, (chosen, *f.joiners))
+            or any(m.level is None for m in (chosen, *f.joiners))):
         return state, plan
     log(f'Isolation: taking the inventory pick {getattr(chosen, "name", None) or chosen.entry} '
         f'({f.count} in that fight) although the older check said: {plan.reason}')

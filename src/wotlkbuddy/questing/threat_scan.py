@@ -815,7 +815,16 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
             f'{len(candidates)} verified hostile mobs within '
             f'{detection_yards:g}y of travel corridor; possible pack, '
             'stopping before pulling into group')
-    if (awareness is not None or not candidates) and sum(distance <= (24 if awareness is not None else 18) for distance, _ in blocked_nearby) >= 2:
+    close_behind=[guid for distance,guid in blocked_nearby if distance<=(24 if awareness is not None else 18)]
+    if player is not None and awareness is not None and close_behind:
+        from wotlkbuddy.questing.isolation import WEAK_ENGAGED, outclassed
+        by_guid={e.guid:e for e in enemies}
+        behind=[by_guid.get(g) for g in close_behind]
+        if None not in behind and len(behind)<=WEAK_ENGAGED and outclassed(player,behind):
+            # Live 20261219-015956: two or three Ancestors far below his level
+            # round the crypt stairs held him in place; they are a fight he wins.
+            close_behind=[]
+    if (awareness is not None or not candidates) and len(close_behind) >= 2:
         remember_pack(driver,pack_positions,monotonic())
         raise LiveControlError('Possible pack behind cave bend; holding position rather than walking into multiple hostiles')
     return candidates,corridor_count
