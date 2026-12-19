@@ -17,11 +17,21 @@ def receiver_distance(profile,quest_id,origin):
 
 
 def nearest_ready(profile,state,current,*,excluded=()):
-    # Unknown receiver locations preserve legacy XML precedence instead
-    # of assuming the NPC is distant or safe to skip.
-    return next_ready_profile_turnin(profile,state,excluded=excluded,rank=lambda q:
-        -1. if receiver_distance(profile,q.quest_id,current.position)==inf
-        else receiver_distance(profile,q.quest_id,current.position))
+    """The ready hand-in to make first: lowest quest level, then nearest.
+
+    The operator (20261219): lower-level hand-ins first -- they lead back to
+    zones he has been through, which are safe for him. Live 20261219-192412:
+    Ride to the Undercity (10) and A Recipe For Death (12) waited in the log
+    all run while the nearest receiver, Lost Deathstalkers, was chosen.
+    Unknown receiver locations preserve legacy XML precedence instead of
+    assuming the NPC is distant or safe to skip.
+    """
+    player=state.player.level
+    levels={q.quest_id:(q.level if q.level>0 else player) for q in state.quests}
+    def rank(q):
+        distance=receiver_distance(profile,q.quest_id,current.position)
+        return (levels.get(q.quest_id,player),-1. if distance==inf else distance)
+    return next_ready_profile_turnin(profile,state,excluded=excluded,rank=rank)
 
 
 def vendor_objective_distance(profile,candidate,origin):
@@ -133,12 +143,21 @@ def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
                 and 0<level<=state.player.level
                 and objective_distance(profile,candidate,current,state)<inf
                 and (objective_distance(profile,candidate,current,state)<local_radius
+                     # ...but higher-level work not yet started does not
+                     # hold up a lower-level hand-in (the operator, 20261219:
+                     # lower-level quests first; their receivers are in zones
+                     # safe for him). Work already under way is finished.
+                     and (level<=levels.get(ready.quest_id,level) or started(candidate))
                      # Lowest-level quests first: a lower quest's work comes
                      # before a higher quest's hand-in wherever either is
                      # (live 20261213: level 20 'Journey to Hillsbrad
                      # Foothills' took a level 19 Tras to Hillsbrad while
                      # level 14-18 Silverpine quests waited in his log).
                      or level<levels.get(ready.quest_id,0)))
+    def started(candidate):
+        from wotlkbuddy.questing.quest_priority import quest_progress
+        quest=next((q for q in state.quests if q.quest_id==candidate.quest_id),None)
+        return quest is not None and quest_progress(quest)>0
     def rank(candidate):
         return (not local(candidate),*base(candidate))
     messages=[]

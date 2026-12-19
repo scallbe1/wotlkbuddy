@@ -215,6 +215,9 @@ def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
         if group is not None:
             log(f'Taking the group as it stands instead of waiting for a window: {group.reason}')
             return current,group
+        pair=pair_after_waiting(current,chosen,observed,where,driver,memory,log)
+        if pair is not None:
+            return current,pair
         return current,denied
     where=player_position(current)
     from dataclasses import replace
@@ -337,3 +340,35 @@ def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep
         old,prior=new,current
     log('Patrol still overlaps the pull, reassessing from another position')
     return state,None
+
+
+def pair_after_waiting(state,chosen,observed,where,driver,memory,log):
+    """Two ordinary enemies he has waited on twice: fight them, control armed.
+
+    Live 20261219-192412: a Rot Hide Mystic (healer) with a Gladerunner
+    wandering eight yards from her. Every watch ended 'patrol still overlaps',
+    five quest attempts failed in a row and The Dead Fields was set aside,
+    though the same pair had been beaten a minute earlier. Up to two normal
+    enemies not above his level are a fight he takes after two waits; reactive
+    control sheeps the healer when both come.
+    """
+    from wotlkbuddy.questing.encounter import PullPlan
+    from wotlkbuddy.questing.isolation import MAX_ENGAGED, forecast
+    if not observed or state.player.in_combat or memory is None:
+        return None
+    key=f'{chosen.guid}:pair'
+    waits=memory.get(key,0)+1
+    if waits<PATROL_PATIENCE_GIVEUP:
+        memory[key]=waits
+        return None
+    f=forecast(chosen,tuple(observed),where.position,player=state.player,driver=driver,map_id=where.map_id)
+    group=(f.chosen,*f.joiners)
+    level=state.player.level
+    if not (f.count<=MAX_ENGAGED and all(getattr(m,'classification','normal') in ('normal','unknown')
+                                          and isinstance(m.level,int) and 0<m.level<=level for m in group)):
+        return None
+    memory.pop(key,None)
+    names=', '.join(f'{getattr(m,"name",None) or m.entry} (level {m.level})' for m in group)
+    log(f'Waited twice for {getattr(chosen,"name",None) or chosen.entry} to stand alone; '
+        f'taking {names} together, reactive control armed')
+    return PullPlan(True,tuple(group),'two ordinary enemies after two waits; reactive control')

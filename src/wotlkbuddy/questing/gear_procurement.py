@@ -198,7 +198,7 @@ def describe(picks, worn):
 
 
 def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic, sleep=real_sleep,
-                   offers=None):
+                   offers=None, profile=None):
     """Check vendors in reach for cloth upgrades and buy them. Returns copper spent."""
     state = cap()
     if (state.truncated or state.player.dead or state.player.in_combat or state.resources is None
@@ -243,7 +243,15 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
     def service(arrived):
         result.append(shop(arrived, picks, npc_name=name, npc_id=spawn.entry, cap=cap,
                            driver=driver, log=log, sleep=sleep, now=now))
-        return result[-1][0]
+        if result[-1][2]:
+            # Put the new pieces on here, then sell what they replaced to the
+            # same vendor: live 20261219-192412 walked off with five old
+            # pieces of cloth taking bag space.
+            from wotlkbuddy.questing.gear import equip_mage_upgrades
+            equip_mage_upgrades(capture=cap, driver=driver, log=log, sleep=sleep, now=now)
+            sell_replaced(name, spawn.entry, cap=cap, driver=driver, profile=profile,
+                          log=log, sleep=sleep, now=now)
+        return cap()
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable, visit_npc
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     from wotlkbuddy.questing.service_travel import visit_service_npc
@@ -263,10 +271,23 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
     spent, bought = (result[0][1], result[0][2]) if result else (0, [])
     if len(bought) == len(picks):
         memory.pop((owner, spawn.entry, level), None)    # all bought: the next check may find more
-    if bought:
-        from wotlkbuddy.questing.gear import equip_mage_upgrades
-        equip_mage_upgrades(capture=cap, driver=driver, log=log, sleep=sleep, now=now)
     return spent
+
+
+def sell_replaced(name, entry, *, cap, driver, profile, log, sleep, now):
+    """Sell the pieces the new armor replaced (and other junk) at the vendor he stands at."""
+    from wotlkbuddy.questing.merchant import MerchantUnavailable, sell_at_verified_merchant
+    if profile is None:
+        return
+    try:
+        sale = sell_at_verified_merchant(npc_name=name, npc_id=entry, profile=profile, capture=cap,
+                                         driver=driver, protect_mage_gear=True, sleep=sleep,
+                                         now=now, log=log)
+    except (MerchantUnavailable, LiveControlError) as exc:
+        log(f'Selling replaced armor skipped at {name}: {exc}')
+        return
+    log(f'Sold replaced armor and junk at {name}: {len(sale.items_sold)} item(s), '
+        f'{sale.copper_received}c, free bag slots {sale.before_free} -> {sale.after_free}')
 
 
 def hostile_filter(state):
