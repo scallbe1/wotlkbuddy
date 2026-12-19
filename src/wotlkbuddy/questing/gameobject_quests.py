@@ -768,6 +768,21 @@ def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture
     return state,False
 
 
+def hover_object(state,name,*,mouse,fresh,guard):
+    """Sweep the probe points; True only after two consecutive exact tooltips."""
+    for x,y in world_mouse_probe_points():
+        guard(state)
+        mouse.move(x,y)
+        first_hover=fresh(state,.15)
+        if (first_hover.mouse_world_name or '').casefold()!=name.casefold():
+            state=first_hover
+            continue
+        state=fresh(first_hover,.15)
+        if (state.mouse_world_name or '').casefold()==name.casefold():
+            return state,True
+    return state,False
+
+
 def face_object(state,obj,*,capture,driver,world_position,guard,log):
     """Turn to face the object before probing the screen for it (best effort)."""
     from wotlkbuddy.live.face_point import face_point
@@ -1107,22 +1122,7 @@ def execute_gameobject_quest(
             continue
         state=face_object(state,obj,capture=capture,driver=driver,world_position=world_position,guard=guard,log=log)
         log(f'Probing on-screen {goal.object_name} (GO {goal.object_id}, GUID 0x{obj.guid:016X})')
-        verified_hover=False
-        for x,y in world_mouse_probe_points():
-            guard(state)
-            mouse.move(x,y)
-            first_hover=fresh(state,.15)
-            if (first_hover.mouse_world_name or '').casefold()!=(
-                    goal.object_name.casefold()):
-                state=first_hover
-                continue
-            again=fresh(first_hover,.15)
-            if (again.mouse_world_name or '').casefold()==(
-                    goal.object_name.casefold()):
-                state=again
-                verified_hover=True
-                break
-            state=again
+        state,verified_hover=hover_object(state,goal.object_name,mouse=mouse,fresh=fresh,guard=guard)
         if not verified_hover and obj.guid not in stepped_back:
             from wotlkbuddy.questing.object_view import step_back_for_view
             stepped_back.add(obj.guid)
