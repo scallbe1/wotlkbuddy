@@ -70,8 +70,8 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
     near = [m for m in threats if floor_distance(m.position, where.position) < REST_CLEARANCE]
     if not near:
         return state
-    from wotlkbuddy.questing.isolation import outclassed
-    if (outclassed(state.player, near)
+    from wotlkbuddy.questing.isolation import fair_fight
+    if (fair_fight(state.player, near)
             and all(floor_distance(m.position, where.position) >= OUTCLASSED_CLEARANCE for m in near)):
         # Live 20261219-024108: half way down the Agamand crypt, after each
         # easy fight he walked 40-50 yards back up the stairs to drink because
