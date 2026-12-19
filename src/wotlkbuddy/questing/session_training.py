@@ -283,10 +283,33 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
         else:
             log('Trainer list empty while required combat ranks remain unresolved; training budget not marked complete')
     report['training_checked_level']=cap().player.level
+    accept_trainer_quests(quest_profile,trainer,cap=cap,driver=driver,db=db,log=log)
     maintain_mage_supplies(capture=cap,driver=driver,log=log)
     verify_trainer_quests(
         quest_profile=quest_profile, trainer=trainer, handed_in=handed_in,
         cap=cap, hud=hud, report=report)
+
+
+def accept_trainer_quests(quest_profile,trainer,*,cap,driver,db,log):
+    """Take the quests the trainer offers before walking away.
+
+    Live 20261219-200007: Cain Firesong offered Report to Anastasia (the level
+    15 Mage quest) and the bot trained and left. The same eligibility as any
+    follow-up offer: profile pickups at this NPC plus realm-catalog quests he
+    gives that this character may take (group quests never).
+    """
+    from wotlkbuddy.questing.npc_followup import accept_followup, followup_profile
+    from wotlkbuddy.questing.quest_metadata import metadata_for
+    try:
+        state=cap()
+        unlocked=followup_profile(quest_profile,metadata_for(db),state,trainer.entry,trainer.name,0)
+        accept_followup(unlocked,state,trainer.entry,trainer.name,0,capture=cap,driver=driver,
+                        sleep=time.sleep,now=time.monotonic,log=log)
+    except (LiveControlError,ValueError) as exc:
+        latest=cap()
+        if latest.player.in_combat or latest.player.dead or not driver.wow_is_foreground():
+            raise
+        log(f'{trainer.name}: quest offers not checked after training: {exc}')
 
 
 def verify_trainer_quests(*, quest_profile, trainer, handed_in, cap, hud, report):
