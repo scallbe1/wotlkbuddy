@@ -89,14 +89,11 @@ class ObjectAwareness:
                 return state
             self.log(f'Exact-name acquisition not verified: selected {state.player.target_guid or "<none>"}; expected {guid}')
         stamp=self.now()
+        # No camera views or cursor sweeps for a living enemy: they never found
+        # one in live play and made the screen flash every step (20261219-013549).
+        # Corpse looting keeps its own hover search.
         if not retry_due(self,guid,stamp):
             return state
-        if (isinstance(getattr(self.driver,'entrance_approach_guid',None),str)
-                and stamp-getattr(self,'last_view_probe',float('-inf'))>=12):
-            self.last_view_probe=stamp
-            state=hover_acquire_guard(self,state,guid,entry)
-            if state.player.in_combat or state.player.target_guid==guid:
-                return state
         nearby_guard=any(getattr(self.driver,flag,False) is True for flag in
                          ('objective_clearance_active','clearing_before_patrol','forward_object_route'))
         interval=3. if nearby_guard else 12.
@@ -225,17 +222,15 @@ def attacking_entry(state):
     return t.entry_id
 
 
-MISS_RETRY = 45.   # seconds before the camera views and Tab are tried again on one GUID
+MISS_RETRY = 45.   # seconds before Tab is tried again on one GUID
 
 
 def retry_due(awareness,guid,stamp):
-    """Camera views and Tab only once per GUID per MISS_RETRY seconds.
+    """Tab only once per GUID per MISS_RETRY seconds.
 
     Live 20261219-013549: a Rotting Ancestor on the ramp below could not be
-    selected, and every scan step swung the camera through seven views with
-    the cursor over eight points, then Tabbed, about eleven seconds each time,
-    eight times in four minutes. The exact-name try (no camera, no cursor)
-    still runs every time.
+    selected, and every scan step tried again, eight times in four minutes.
+    The exact-name try (one keypress) still runs every time.
     """
     missed=getattr(awareness,'missed',None)
     if missed is None:
@@ -246,7 +241,7 @@ def retry_due(awareness,guid,stamp):
     if not getattr(awareness,'_miss_said',{}).get(guid)==last:
         awareness._miss_said={**getattr(awareness,'_miss_said',{}),guid:last}
         awareness.log(f'{guid} could not be selected {stamp-last:.0f}s ago (another floor or no line of '
-                      f'sight); no camera sweep or Tab for it for {MISS_RETRY-(stamp-last):.0f}s')
+                      f'sight); no Tab cycle for it for {MISS_RETRY-(stamp-last):.0f}s')
     return False
 
 
@@ -257,65 +252,3 @@ def note_miss(awareness,guid,stamp):
     missed[guid]=stamp
 
 
-def hover_acquire_guard(awareness,state,guid,entry):
-    """Probe a few camera views for an exact living WorldFrame GUID.
-
-    No blind click, no character steering and no attack authorization.
-    Recheck measured player facing/location after every view change.
-    """
-    from math import pi
-    from wotlkbuddy.live.control import TargetInterrupted
-    driver=awareness.driver
-    factory=getattr(driver,'corpse_mouse',None)
-    locate=getattr(driver,'combat_position',None)
-    if (not callable(factory) or not callable(locate)
-            or getattr(state,'mouse_world_dead',None) is None
-            or getattr(state,'spell_targeting',False)):
-        return state
-    mouse=factory()
-    orbit=getattr(mouse,'orbit_view',None)
-    if not callable(orbit):
-        return state
-    first=locate(state)
-    tilt=getattr(mouse,'tilt_view',None)
-    views=[(orbit,0)]
-    if callable(tilt):
-        # Indoor ramps need vertical viewing angles as well as yaw.
-        # Try both pitches, restoring the starting pitch on total failure.
-        views.extend(((tilt,65),(tilt,-100),(tilt,35)))
-    views.extend(((orbit,80),(orbit,-160),(orbit,80)))
-    for adjust,delta in views:
-        awareness._guard(state,state.player.guid)
-        if state.player.in_combat or getattr(state,'spell_targeting',False):
-            return state
-        if delta:
-            adjust(delta)
-            state=awareness._fresh(state)
-            where=locate(state)
-            turn=abs((where.facing_rad-first.facing_rad+pi)%(2*pi)-pi)
-            if (where.map_id!=first.map_id or where.position.distance_to(first.position)>.5
-                    or turn>.10):
-                raise TargetInterrupted('Camera view change displaced character; fresh Detour replan required')
-            if state.player.in_combat:
-                return state
-        points=((.50,.56),(.43,.61),(.57,.61),(.34,.50),(.66,.50))
-        if callable(tilt):
-            points+=((.50,.35),(.50,.45),(.50,.72))
-        for x,y in points:
-            mouse.move(x,y)
-            state=awareness._fresh(state)
-            if state.player.in_combat or getattr(state,'spell_targeting',False):
-                return state
-            if state.mouse_world_guid!=guid or state.mouse_world_dead is not False:
-                continue
-            state=awareness._fresh(state)
-            if state.player.in_combat or getattr(state,'spell_targeting',False):
-                return state
-            if state.mouse_world_guid!=guid or state.mouse_world_dead is not False:
-                continue
-            mouse.left_click()
-            state=awareness._fresh(state)
-            if state.player.target_guid==guid and state.combat_target and state.combat_target.entry_id==entry:
-                awareness.log(f'Camera sweep: exact living guard {guid} selected through WorldFrame')
-                return state
-    return state

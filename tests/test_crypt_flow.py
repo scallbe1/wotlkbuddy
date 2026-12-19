@@ -9,13 +9,13 @@ from wotlkbuddy.questing.awareness import MISS_RETRY, note_miss, retry_due
 from wotlkbuddy.questing.patrol_hold import camp_levels, require_camp_pull
 
 
-def test_a_guid_that_could_not_be_selected_is_not_swept_again_for_a_while():
+def test_a_guid_that_could_not_be_selected_is_not_tabbed_for_again_for_a_while():
     logs = []
     aw = NS(log=logs.append)
     assert retry_due(aw, 'g', 0.)
     note_miss(aw, 'g', 0.)
     assert not retry_due(aw, 'g', 10.) and not retry_due(aw, 'g', 20.)
-    assert len(logs) == 1 and 'no camera sweep or Tab' in logs[0]
+    assert len(logs) == 1 and 'no Tab cycle' in logs[0]
     assert retry_due(aw, 'g', MISS_RETRY) and retry_due(aw, 'other', 10.)
 
 

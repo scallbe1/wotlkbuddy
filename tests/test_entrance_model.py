@@ -323,7 +323,7 @@ def test_measured_descent_xy_with_two_yard_mesh_offset_replans_not_collision(mon
     assert not memory.blocked_edges and not memory.pending_path
 
 
-def test_stalled_final_approach_offers_exact_ranged_target_and_tilts(monkeypatch):
+def test_stalled_final_approach_offers_exact_ranged_target_without_camera(monkeypatch):
     from wotlkbuddy.questing import entrance_model
     from unittest.mock import Mock
     origin=Vec3(0,0,64.24)
@@ -341,7 +341,7 @@ def test_stalled_final_approach_offers_exact_ranged_target_and_tilts(monkeypatch
         routes=NS(force_spawn_search=False),world_position=lambda s:(1,where),
         navigate=navigate,nav=NS(),driver=driver,
         awareness=NS(capture=lambda:state,_guard=lambda *_:None),log=lambda _:None) is False
-    mouse.tilt_view.assert_called_once_with(45)
+    mouse.tilt_view.assert_not_called()
     navigate.assert_not_called()
     assert entrance_model.valid_firing_offer(driver,state,where,target)
     state.player.target_guid='wrong'
