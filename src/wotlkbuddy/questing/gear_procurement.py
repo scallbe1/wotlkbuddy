@@ -5,7 +5,8 @@ a substantial number of armor upgrades that we should buy to help protect
 ourselves, and checking for them should be something we do.
 
 What every spawned vendor sells comes from the realm data (gear_vendors.tsv,
-tools/extract_gear_vendors.py), scored with the addon's own Mage weights. An
+tools/extract_gear_vendors.py), scored with the addon's own Mage weights
+(one point per armor, so plain cloth with more armor is an upgrade). An
 offer is an upgrade by the same rule the equipping code uses: a higher Mage
 score, or the same score at a higher item level (white cloth with more armor
 replaces lower white cloth). One vendor nearby is visited on any town errand;

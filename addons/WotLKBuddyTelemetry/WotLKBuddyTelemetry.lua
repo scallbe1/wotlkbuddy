@@ -2005,8 +2005,11 @@ local function tickData()
         if id < 1 then return nil, true end
         local stats = GetItemStats and GetItemStats(link) or {}
         if type(stats) ~= 'table' then stats = {} end
-        -- Weight Mage primary attributes. Item level is only a tie-breaker.
+        -- Weight Mage primary attributes; one point per point of armor, so
+        -- plain cloth with more armor replaces plain cloth with less (the
+        -- operator, 20261219). Item level is only a tie-breaker.
         local score = math.floor(
+            (stats.RESISTANCE0_NAME or 0) +
             20*(stats.ITEM_MOD_SPELL_POWER_SHORT or 0) +
             10*(stats.ITEM_MOD_INTELLECT_SHORT or 0) +
             5*(stats.ITEM_MOD_SPIRIT_SHORT or 0) +
@@ -2028,6 +2031,7 @@ local function tickData()
         pushStat('STA', stats.ITEM_MOD_STAMINA_SHORT)
         pushStat('HST', stats.ITEM_MOD_SPELL_HASTE_RATING_SHORT)
         pushStat('CRT', stats.ITEM_MOD_SPELL_CRIT_RATING_SHORT)
+        pushStat('ARM', stats.RESISTANCE0_NAME)
         if wand then pushStat('DPS', math.floor(stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT or 0)) end
         local canEquip = IsEquippableItem and IsEquippableItem(link) and 1 or 0
         if weapon and (not hasWeaponSkill(subtype) or offLink) then canEquip=0 end

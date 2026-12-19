@@ -3,7 +3,8 @@
 Usage: python tools/extract_gear_vendors.py acore_world.sql.gz out.tsv
 
 Score uses the same weights as the addon's armorInfo (bag and worn items):
-20 spell power, 10 intellect, 5 spirit, 3 stamina, 6 spell haste, 6 spell crit.
+1 per armor, 20 spell power, 10 intellect, 5 spirit, 3 stamina, 6 spell haste,
+6 spell crit.
 Only direct copper offers (no extended cost), one per purchase.
 """
 import csv
@@ -89,7 +90,7 @@ def main(source, target):
                 kind, value = int(it[f'stat_type{k}']), int(it[f'stat_value{k}'])
                 if value and kind in WEIGHTS:
                     stats[kind] = stats.get(kind, 0) + value
-            score = sum(WEIGHTS[k] * v for k, v in stats.items())
+            score = int(it['armor']) + sum(WEIGHTS[k] * v for k, v in stats.items())
             items[int(it['entry'])] = (it['name'], SLOTS[inv], int(it['RequiredLevel']),
                                        int(it['ItemLevel']), int(it['BuyPrice']), int(it['armor']), score)
     spawned = {int(c['id']) for c in data['creature']}
