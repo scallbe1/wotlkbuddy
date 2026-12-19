@@ -183,6 +183,7 @@ def camp_levels(player, mobs):
     return CAMP_HEALTH, CAMP_MANA
 STEP_AHEAD = 15.      # scans come every few yards; judge only the next stretch
 BOUNDARY_WAIT = 30.
+WEAK_GAP_TEXT = 'each 3+ levels below him'
 
 
 def announce_plan(driver, state, enemies, origin, map_id, log, now):
@@ -291,6 +292,19 @@ def weak(player, mobs):
     return len(mobs) <= WEAK_ENGAGED and outclassed(player, mobs)
 
 
+def fair_pull(driver, state, reachable, enemies, origin, map_id):
+    """The smallest pull of up to three melee, each 3+ levels below him, or None."""
+    from wotlkbuddy.questing.isolation import WEAK_ENGAGED, fair_fight, forecast, isolated_choice
+    if not reachable:
+        return None
+    pick = isolated_choice(reachable, origin, player=state.player, driver=driver, map_id=map_id, fair=True)
+    if pick is None:
+        return None
+    pick = forecast(pick.chosen, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+    group = (pick.chosen, *pick.joiners)
+    return pick if pick.count <= WEAK_ENGAGED and fair_fight(state.player, group) else None
+
+
 def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):
     """Do not walk into a camp: pull what stands in the way one fight at a time.
 
@@ -361,7 +375,23 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
                 f'{getattr(pick.chosen, "name", None) or pick.chosen.entry} from here '
                 f'({pick.count} in that fight)')
             return state
-        moving = any(is_patrol(driver, map_id, m) for m in enemies)
+        trio = fair_pull(driver, state, reachable, enemies, origin, map_id) if pick is None else None
+        if trio is not None:
+            # Live 20261219-031047: 'no pull of 2 or fewer (Rotting Ancestor,
+            # Rotting Ancestor)' at full health, one floor above Dargol, after
+            # winning three such fights. The best pull on offer is clearly
+            # weaker melee and he is rested for it (camp_levels): take it.
+            need_hp, need_mana = camp_levels(state.player, (trio.chosen, *trio.joiners))
+            if (state.player.health >= need_hp * state.player.max_health
+                    and res.mana >= need_mana * res.max_mana):
+                remember_choice(driver, trio.chosen)
+                driver.camp_pull_pending = trio.chosen.guid
+                driver.camp_pull_step = (spots[0] if spots else origin, tuple(blocking))
+                log(f'Camp ahead: smallest pull here is {trio.count} melee, {WEAK_GAP_TEXT}; rested, '
+                    f'pulling {getattr(trio.chosen, "name", None) or trio.chosen.entry} from here')
+                return state
+        from wotlkbuddy.questing.isolation import wanderer
+        moving = any(is_patrol(driver, map_id, m) or wanderer(driver, m) for m in enemies)
         if now() >= deadline or not moving:
             raise LiveControlError(
                 f'Unsafe encounter: camp ahead has no pull of {most} or fewer from here ('
@@ -406,16 +436,18 @@ def require_camp_pull(driver, state, log):
     failures[guid] = (count + 1, monotonic())
     step, blocking = getattr(driver, 'camp_pull_step', None) or (None, ())
     from wotlkbuddy.questing.isolation import AGGRO_YARDS, floor_distance
-    from wotlkbuddy.questing.isolation import WEAK_ENGAGED, outclassed
+    from wotlkbuddy.questing.isolation import step_fight_ok
     close = [m for m in blocking if step is not None and floor_distance(m.position, step) <= AGGRO_YARDS]
-    if step is not None and (not close or (len(close) <= WEAK_ENGAGED
-                                           and outclassed(state.player, close))):
+    # Live 20261219-031047: five times 'could not open ... not walking into
+    # the camp' beside level 11 Ancestors, two floors above Dargol. A step
+    # that brings a fight he would take as a pull anyway is taken.
+    if step is not None and step_fight_ok(state.player, close):
         # Live 20261219-013549: the pick on the ramp below had no line of
         # sight, and 'could not open, not walking' repeated while the next
         # step down was outside everyone's reach and would have shown it.
         log(f'Camp ahead: could not open on {guid} from here (no line of sight?); taking the next '
             'step to see them' + (' (outside every enemy\'s reach)' if not close
-                                  else f'; {len(close)} weaker enemies may come, a fight he wins'))
+                                  else f'; {len(close)} enemies may come, a fight he would take as a pull'))
         return state
     log(f'Camp ahead: could not open on {guid} from here; not walking into the camp')
     raise LiveControlError('Unsafe encounter: camp pull not made from this position; not advancing into the camp')

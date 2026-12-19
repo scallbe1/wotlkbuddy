@@ -817,10 +817,10 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
             'stopping before pulling into group')
     close_behind=[guid for distance,guid in blocked_nearby if distance<=(24 if awareness is not None else 18)]
     if player is not None and awareness is not None and close_behind:
-        from wotlkbuddy.questing.isolation import WEAK_ENGAGED, outclassed
+        from wotlkbuddy.questing.isolation import WEAK_ENGAGED, fair_fight
         by_guid={e.guid:e for e in enemies}
         behind=[by_guid.get(g) for g in close_behind]
-        if None not in behind and len(behind)<=WEAK_ENGAGED and outclassed(player,behind):
+        if None not in behind and len(behind)<=WEAK_ENGAGED and fair_fight(player,behind):
             # Live 20261219-015956: two or three Ancestors far below his level
             # round the crypt stairs held him in place; they are a fight he wins.
             close_behind=[]

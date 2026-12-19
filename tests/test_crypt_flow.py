@@ -82,7 +82,7 @@ def test_an_unopened_pick_with_weaker_enemies_near_the_step_still_steps():
     d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (weak,)))
     state = NS(recent_kills=(), player=NS(level=14))
     assert require_camp_pull(d, state, logs.append) is state
-    assert 'a fight he wins' in logs[-1]
+    assert 'a fight he would take as a pull' in logs[-1]
 
 
 def test_resting_among_weaker_enemies_happens_where_he_stands():
@@ -100,3 +100,15 @@ def test_resting_among_weaker_enemies_happens_where_he_stands():
     finally:
         wp.passive_creature, wp.observed_race_token = old
     assert 'resting here' in logs[-1]
+
+
+def test_a_step_is_taken_into_a_fight_he_would_take_as_a_pull():
+    from wotlkbuddy.questing.isolation import step_fight_ok
+    me = NS(level=14)
+    r = lambda lvl: NS(level=lvl, entry=1530, classification='normal')
+    assert step_fight_ok(me, [r(11), r(11), r(11)])        # three, each 3 below
+    assert step_fight_ok(me, [r(11), NS(level=13, entry=1658, classification='normal')])  # Dargol and one
+    assert not step_fight_ok(me, [r(11), r(11), r(13)])    # three with one near his level
+    assert not step_fight_ok(me, [r(11)] * 4)
+    assert not step_fight_ok(me, [NS(level=11, entry=1538, classification='normal')] * 3)  # healers
+    assert not step_fight_ok(me, [NS(level=12, entry=1530, classification='elite')])
