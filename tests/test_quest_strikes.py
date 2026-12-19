@@ -59,8 +59,9 @@ def test_progress_kills_success_and_fights_do_not_count_as_strikes():
 
 
 def test_a_set_aside_quest_ranks_last_not_out():
+    from time import monotonic
     memory = {}
     for _ in range(STRIKES):
-        fail(memory, arlan())
+        fail(memory, arlan(), now=monotonic())          # ranking reads the real clock
     rank = rank_with_deferrals(lambda c: (0, c.level, 0, c.quest_id), arlan(), memory)
     assert rank(NS(quest_id=422, level=11)) > rank(NS(quest_id=447, level=12))
