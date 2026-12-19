@@ -27,7 +27,7 @@ BuyMerchantItem=function(i,n) assert(n==1); bought[#bought+1]=shop[i].id; money=
 
 buy('3590 578 0xF130000DE2000ABC 2500')
 assert(#bought==1 and bought[1]==3590,'exact item at exact price')
-buy('3590 500 0xF130000DE2000ABC 2500')            -- price changed
+buy('3590 500 0xF130000DE2000ABC 2500')            -- dearer than the stated maximum
 buy('4781 2735 0xF130000DE2000ABC 2500')           -- sold out
 buy('4786 1393 0xF130000DE2000DEF 2500')           -- another merchant targeted
 buy('4786 1393 0xF130000DE2000ABC 9000')           -- would break the reserve
@@ -36,4 +36,7 @@ level=15; combat=true; buy('4786 1393 0xF130000DE2000ABC 2500')
 assert(#bought==1,'no purchase outside the verified conditions')
 combat=false; buy('4786 1393 0xF130000DE2000ABC 2500')
 assert(#bought==2 and bought[2]==4786)
+shop[1].price=549                                    -- Honored discount: 578c listed, 549c charged
+buy('3590 578 0xF130000DE2000ABC 2500')
+assert(#bought==3 and bought[3]==3590,'a discounted price is within the maximum')
 print('armor purchase ok')

@@ -137,13 +137,16 @@ def buy_one(state, offer, *, driver, fresh, log):
     for _ in range(12):
         state = fresh(state)
         spent = cash - state.resources.money_copper
-        if bag_copies(state, offer.item) == before + 1 and spent == offer.price:
-            log(f'Armor bought: {offer.item_name} for {offer.price}c')
+        # Reputation lowers merchant prices (live 20261219-175623: Honored
+        # with the Undercity, Edwin Harly sold a 100c potion for 95c), so the
+        # realm price is the most he pays, not the exact price.
+        if bag_copies(state, offer.item) == before + 1 and 0 < spent <= offer.price:
+            log(f'Armor bought: {offer.item_name} for {spent}c')
             return state, True
         if spent > offer.price:
             break
-    log(f'Armor purchase of {offer.item_name} not confirmed (sold out, price changed, or the addon '
-        'needs updating with install-addon and /reload); not repeating it')
+    log(f'Armor purchase of {offer.item_name} not confirmed (sold out, dearer than {offer.price}c, or '
+        'the addon needs updating with install-addon and /reload); not repeating it')
     return state, False
 
 
