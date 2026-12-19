@@ -96,6 +96,13 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
     if not waiting or state.player.in_combat:
         return state
     patrol = waiting[0]
+    from wotlkbuddy.questing.isolation import outclassed
+    if outclassed(state.player, (patrol,)):
+        # Live 20261219-024108: a level 10 Ancestor patrol 'would bring
+        # company', and stepping back walked him 42 yards up out of the crypt.
+        # A patrol this far below him is a fight he wins when it comes: no
+        # holding, no stepping back; the camp boundary picks the pulls.
+        return state
     name = getattr(patrol, 'name', None) or patrol.entry
     log(f'Patrol ahead: {name} {patrol.guid} {patrol.position.distance_to(origin):.0f}y away '
         f'crosses where he is walking; holding here to pull it as it comes, not walking into it')
@@ -272,8 +279,16 @@ def not_yet_in_reach(driver, blocking, origin, spots, log):
 
 
 def weak(player, mobs):
-    return all(m.classification in ('normal', 'unknown') and m.level is not None
-               and m.level <= player.level - 4 for m in mobs)
+    """Enemies he walks past and fights if they come.
+
+    Four or more levels below, or a group of up to three clearly outclassed
+    melee (live 20261219-024108: Sean, 'these monsters are not hard to kill').
+    """
+    from wotlkbuddy.questing.isolation import WEAK_ENGAGED, outclassed
+    if all(m.classification in ('normal', 'unknown') and m.level is not None
+           and m.level <= player.level - 4 for m in mobs):
+        return True
+    return len(mobs) <= WEAK_ENGAGED and outclassed(player, mobs)
 
 
 def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):
@@ -391,12 +406,16 @@ def require_camp_pull(driver, state, log):
     failures[guid] = (count + 1, monotonic())
     step, blocking = getattr(driver, 'camp_pull_step', None) or (None, ())
     from wotlkbuddy.questing.isolation import AGGRO_YARDS, floor_distance
-    if step is not None and all(floor_distance(m.position, step) > AGGRO_YARDS for m in blocking):
+    from wotlkbuddy.questing.isolation import WEAK_ENGAGED, outclassed
+    close = [m for m in blocking if step is not None and floor_distance(m.position, step) <= AGGRO_YARDS]
+    if step is not None and (not close or (len(close) <= WEAK_ENGAGED
+                                           and outclassed(state.player, close))):
         # Live 20261219-013549: the pick on the ramp below had no line of
         # sight, and 'could not open, not walking' repeated while the next
         # step down was outside everyone's reach and would have shown it.
-        log(f'Camp ahead: could not open on {guid} from here (no line of sight?); the next step is '
-            'outside every enemy\'s reach, taking it to see them')
+        log(f'Camp ahead: could not open on {guid} from here (no line of sight?); taking the next '
+            'step to see them' + (' (outside every enemy\'s reach)' if not close
+                                  else f'; {len(close)} weaker enemies may come, a fight he wins'))
         return state
     log(f'Camp ahead: could not open on {guid} from here; not walking into the camp')
     raise LiveControlError('Unsafe encounter: camp pull not made from this position; not advancing into the camp')
