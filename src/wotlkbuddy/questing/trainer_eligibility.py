@@ -78,8 +78,10 @@ def widening_trainers(*,profile,db,where,profiles_root,catalog,state,goal,driver
     from wotlkbuddy.questing.service_travel import LOCAL_RADIUS, SERVICE_RADIUS, TRAINER_RADIUS
     found=()
     for radius in (LOCAL_RADIUS,SERVICE_RADIUS,TRAINER_RADIUS):
+        from wotlkbuddy.live.world_position import observed_race_token
         found=tuple(catalog(profile=profile,spawns=db,origin=where.position,map_id=where.map_id,
-                            role='train',profiles_root=profiles_root,radius=radius))
+                            role='train',profiles_root=profiles_root,radius=radius,
+                            race=observed_race_token(state)))
         candidates=eligible_trainers(found,db,state,goal,driver)
         if candidates:
             return found,candidates

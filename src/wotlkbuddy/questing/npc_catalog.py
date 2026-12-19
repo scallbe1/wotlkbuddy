@@ -279,10 +279,33 @@ def seasonal_npc_entries() -> frozenset[int]:
     return frozenset(entries)
 
 
+def realm_mage_trainers(race=''):
+    """VendorSpecs for the realm's Mage trainers (tools/extract_mage_trainers.py).
+
+    Trainers hostile to this character's race (realm faction catalog) are left
+    out, and so is an entry spawned in many places (a generic event template),
+    as an ambiguous spawn would be anyway.
+    """
+    import csv
+    from collections import Counter
+    path = Path(__file__).with_name('mage_trainers.tsv')
+    if not path.is_file():
+        return ()
+    with path.open(encoding='utf-8', newline='') as stream:
+        rows = list(csv.DictReader(stream, delimiter='\t'))
+    spread = Counter(r['entry'] for r in rows)
+    from wotlkbuddy.live.faction_catalog import realm_factions
+    catalog = realm_factions() if race else None
+    return tuple(VendorSpec(r['name'], int(r['entry']), 'Train',
+                            Vec3(float(r['x']), float(r['y']), float(r['z'])), 'Mage')
+                 for r in rows if spread[r['entry']] <= 3 and (
+                     catalog is None or catalog.route_relation(int(r['faction']), None, race) != 'hostile'))
+
+
 def nearby_service_npcs(
     *, profile: QuestingProfile, spawns, origin: Vec3, map_id: int,
     role: str, profiles_root: str | None = None,
-    radius: float = 600,
+    radius: float = 600, race: str = '',
 ) -> tuple[NpcDestination, ...]:
     """Rank interchangeable merchants by distance across all known catalogs.
 
@@ -314,6 +337,20 @@ def nearby_service_npcs(
             v.distance, v.entry, v.name)))
 
     primary = candidates(profile.vendors, 'selected profile')
+    if role == 'train':
+        # Every Mage trainer the realm spawns, nearest first: the quest
+        # profiles list only some (live 20261219-200007: at level 16 in the
+        # Undercity, with four Mage trainers in its Magic Quarter, he walked
+        # to Cain Firesong in Brill because only Brill's trainer was in a
+        # profile). The profile entries still take part; distance decides.
+        other = (candidates(load_vendor_catalog(profiles_root, selected_profile_path=profile.source_path),
+                            'local profile XML vendor catalog') if profiles_root else ())
+        realm = candidates(realm_mage_trainers(race), 'realm trainer list + local spawn DB')
+        combined = {}
+        for candidate in (*primary, *other, *realm):
+            if candidate.entry not in combined or candidate.distance < combined[candidate.entry].distance:
+                combined[candidate.entry] = candidate
+        return tuple(sorted(combined.values(), key=lambda v: (v.distance, v.entry, v.name)))
     if primary and role != 'merchant':
         return primary
     other = ()
