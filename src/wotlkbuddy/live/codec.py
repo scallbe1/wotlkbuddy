@@ -334,7 +334,7 @@ class EquippedArmor:
     stats: str = ''
 
 
-_STAT_PREFIXES = frozenset(('SPD', 'INT', 'SPI', 'STA', 'HST', 'CRT', 'DPS'))
+_STAT_PREFIXES = frozenset(('SPD', 'INT', 'SPI', 'STA', 'HST', 'CRT', 'DPS', 'ARM'))
 
 
 def _stat_str_ok(text: str) -> bool:
