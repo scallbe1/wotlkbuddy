@@ -328,8 +328,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
                 continue
             unchanged+=1
             log(f'{action.name if action is not None else "Fireball"} caused no observable HP change against '
-                f'{target_guid} after projectile wait '
-                f'({unchanged} unchanged cast)')
+                f'{target_guid} after projectile wait ({unchanged} unchanged cast){last_error(s)}')
             if s.player.in_combat:
                 if unchanged>=2:
                     log(f'Combat recovery: {target_guid} stopped taking damage; possible evade, resist or blocked line of sight; reassessing active attackers')
@@ -353,3 +352,8 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
             landed_damage = landed_damage or new.health < previous_health
     raise CombatInterrupted('Exceeded bounded Fireball casts on one target')
 
+
+def last_error(state):
+    error=getattr(state,'ui_error',None)
+    return (f'; last client error: "{error[2]}"' if isinstance(error,tuple) and len(error)==3
+            and error[2] else '')
