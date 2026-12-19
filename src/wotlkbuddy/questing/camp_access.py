@@ -63,14 +63,20 @@ def reachable_prefix(nav,map_id,origin,destination,*,guard):
     return best
 
 
-def access_stage(path,center,origin,visited,hazards):
+STAGE_WALK=160.
+DETOUR_WALK=320.   # the way up a hill can first lead away from the camp
+STAGE_PROGRESS=20. # a stage this much closer is progress, not a retry
+MAX_STAGES=16      # hard cap per spawn however much progress is made
+
+
+def access_stage(path,center,origin,visited,hazards,walk=STAGE_WALK):
     """Choose the farthest useful bounded prefix before the camp aggro area."""
     remaining=hypot(origin.x-center.x,origin.y-center.y)
     best=None
     distance=0.
     for i,(a,p) in enumerate(zip(path,path[1:]),1):
         distance+=a.distance_to(p)
-        if distance>160 or p.distance_to(center)<19:
+        if distance>walk or p.distance_to(center)<19:
             break
         gap=hypot(p.x-center.x,p.y-center.y)
         if remaining-gap<8 or origin.distance_to(p)<8:
@@ -185,17 +191,39 @@ def plan_camp_access(nav,where,center,*,visited,hazards,guard):
     # A complete direct approach can use its actual connected standoff.
     if stage and stage[0]<=35:
         return stage[1]
-    ranked=[stage] if stage else []
+    paths=[direct]
     for i,point in enumerate(projected_relays(nav,where,center,guard=guard)):
         if i>=12:
             break
         if origin.distance_to(point)<8 or any(point.distance_to(p)<5 for p in visited):
             continue
-        path=reachable_prefix(nav,where.map_id,origin,point,guard=guard)
-        candidate=access_stage(path,center,origin,visited,hazards)
-        if candidate:
-            ranked.append(candidate)
-    return min(ranked,key=lambda row:row[0])[1] if ranked else ()
+        paths.append(reachable_prefix(nav,where.map_id,origin,point,guard=guard))
+    # Live 20261219-004041: below Agamand Mills, the only way up the hill
+    # first runs 60 yards back west along the road, so no point within 160
+    # yards of walking was any closer to the crypt and no stage was found.
+    # Tras had walked that very path (road 2878,490 to the mills 2857,574).
+    # When the short walk finds nothing, a longer one may.
+    for walk in (STAGE_WALK,DETOUR_WALK):
+        ranked=[c for c in (access_stage(path,center,origin,visited,hazards,walk=walk)
+                            for path in paths) if c]
+        if ranked:
+            return min(ranked,key=lambda row:row[0])[1]
+    return ()
+
+
+def closer_by(before,after,center):
+    return hypot(before.x-center.x,before.y-center.y)-hypot(after.x-center.x,after.y-center.y)
+
+
+def stage_budget(routes,key):
+    """Progress does not use up retries, but no spawn gets more than MAX_STAGES."""
+    total=getattr(routes,'access_total',None)
+    if total is None:
+        total=routes.access_total={}
+    if total.get(key,0)>=MAX_STAGES:
+        return False
+    total[key]=total.get(key,0)+1
+    return True
 
 
 def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pid,map_id,
@@ -212,7 +240,7 @@ def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pi
             raise RouteCombatInterrupted('Combat during camp access planning')
         return state,where
     try:
-        while routes.access_attempts.get(key,0)<6:
+        while routes.access_attempts.get(key,0)<6 and stage_budget(routes,key):
             state,where=observe()
             floor=local_floor_access(where.position,goal.position)
             hazards=[p for p,t in getattr(driver,'dangerous_hunt_positions',[]) if now()-t<90]
@@ -232,7 +260,9 @@ def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pi
             if floor:
                 log(f'Connected floor access: target z={goal.z:.2f}; short checked stage z={point.z:.2f}')
             log(f'Camp access recovery {routes.access_attempts[key]}/6: retaining objective '
-                f'entry {goal.entry}; verified alternate stage {point.distance_to(goal.position):.1f}y from spawn')
+                f'entry {goal.entry}; verified alternate stage {point.distance_to(goal.position):.1f}y from spawn '
+                f'(stage {routes.access_total.get(key,0)}/{MAX_STAGES}; stages that gain {STAGE_PROGRESS:.0f}y+ '
+                'do not use up a retry)')
             try:
                 result=navigate(current,point,approach_path=path,**({'preserve_approach':True} if floor else {}))
             except LiveControlError as exc:
@@ -254,6 +284,11 @@ def recover_camp_access(goal,*,routes,driver,nav,capture,guard,world_position,pi
                 raise LiveControlError('Map changed during camp approach')
             if floor and abs(actual.position.z-goal.z)<abs(where.position.z-goal.z)-2:
                 routes.access_attempts[key]=0  # confirmed descent, not an exhausted retry
+            if not floor and closer_by(where.position,actual.position,goal.position)>=STAGE_PROGRESS:
+                # Live 20261219-004041: from Brill each stage came ~150 yards
+                # closer, so the six retries were spent on progress and the
+                # last stage stopped at the foot of the hill, one short.
+                routes.access_attempts[key]-=1
             if actual.position.distance_to(where.position)>=(2.5 if floor else 5):
                 routes.recently_visited[key]=0
                 routes.force_spawn_search=False
