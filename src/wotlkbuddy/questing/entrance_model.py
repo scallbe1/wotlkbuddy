@@ -360,25 +360,6 @@ def offer_local_firing_position(state,where,memory,driver,awareness,world_positi
     """One bounded normal pull at a reachable-height target when staging stalls."""
     if routes.force_spawn_search or not local_firing_target(state,where,memory):
         return False
-    # Camera-only pitch change may expose a lower ramp. Never steer with it.
-    factory=getattr(driver,'corpse_mouse',None)
-    if callable(factory) and memory.target.z<where.z-2:
-        mouse=factory()
-        tilt=getattr(mouse,'tilt_view',None)
-        if callable(tilt):
-            awareness._guard(state,state.player.guid)
-            tilt(45)
-            current=awareness.capture()
-            awareness._guard(current,state.player.guid)
-            _,actual=world_position(current)
-            from math import pi
-            turn=abs((actual.facing_rad-where.facing_rad+pi)%(2*pi)-pi)
-            if (current.player.in_combat or actual.map_id!=where.map_id
-                    or actual.position.distance_to(where.position)>.5 or turn>.10
-                    or not local_firing_target(current,actual,memory)):
-                from wotlkbuddy.live.control import TargetInterrupted
-                raise TargetInterrupted('Camera observation changed; fresh Detour replan required')
-            log('Entrance model: changed camera pitch for lower target without character movement')
     memory.offered.append(where.position)
     driver.entrance_firing_offer=(where.map_id,memory.guid,where.position,memory.target)
     log('Entrance model: exact hostile within spell range; offering bounded pull from measured local ground')
