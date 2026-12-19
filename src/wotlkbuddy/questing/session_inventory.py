@@ -96,6 +96,9 @@ class SessionInventory:
                 or state.loot_open or (state.dialog and state.dialog.kind!='none')
                 or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
             return None
+        # Armor upgrades are worth the run-start walk on their own, even when
+        # the potion stack is not (the operator: buying them protects him).
+        armor_trip=start
         if start and enough_potions_to_start(state):
             # The operator: with three or more healing potions the run starts
             # where he stands; selling and topping up wait for the next time
@@ -110,6 +113,7 @@ class SessionInventory:
                 force_sale=True,local_only=not start,log=log)
         self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,town=True,
                              profile=profile,start=start)
+        self.replenish_armor(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,start=armor_trip)
         return self.record_sale(sale)
 
     def replenish_potions(self,**kwargs):
@@ -124,6 +128,18 @@ class SessionInventory:
             return
         if spent:
             self.report['potion_purchase_copper']=self.report.get('potion_purchase_copper',0)+spent
+
+    def replenish_armor(self,**kwargs):
+        """Buy cloth upgrades a vendor in reach sells. An optional errand never ends the run."""
+        from wotlkbuddy.questing.gear_procurement import replenish_gear
+        log=kwargs.get('log') or (lambda message: None)
+        try:
+            spent=replenish_gear(**kwargs)
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            log(f'Armor vendor check skipped: {exc}')
+            return
+        if spent:
+            self.report['armor_purchase_copper']=self.report.get('armor_purchase_copper',0)+spent
 
     def discover_item_quests(self, *, cap, driver, profile, log):
         from wotlkbuddy.questing.item_quests import accept_item_quests
@@ -193,6 +209,7 @@ class SessionInventory:
             self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,
                                   town=bool(result and result.get('status')!='deferred'),
                                   profile=quest_profile)
+            self.replenish_armor(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log)
 
 
 def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
