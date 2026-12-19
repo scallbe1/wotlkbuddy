@@ -74,3 +74,13 @@ def test_the_purchase_command_passes_the_live_command_filter():
     pattern = re.search(r"r'(/wbtbuygear [^']+)'", source).group(1)
     assert re.fullmatch(pattern, '/wbtbuygear 4786 1393 0xF130000DE2000ABC 2500')
     assert not re.fullmatch(pattern, '/wbtbuygear 4786 1393 0xF130000DE2000ABC 2500; /run Logout()')
+
+
+def test_a_reputation_discount_is_a_confirmed_purchase():
+    belt = next(o for o in andrea() if o.item_name == "Wise Man's Belt")
+    logs = []
+    state = NS(player=NS(target_guid='0xF130000DE2000ABC'), resources=NS(money_copper=10868), bag_armor=())
+    after = NS(player=state.player, resources=NS(money_copper=10868 - 1323),
+               bag_armor=(BagArmor(0, 4, belt.item, 6, 20, 15, 50, True, belt.item_name),))
+    _, ok = buy_one(state, belt, driver=NS(chat=lambda c: None), fresh=lambda s: after, log=logs.append)
+    assert ok and logs[-1] == "Armor bought: Wise Man's Belt for 1323c"

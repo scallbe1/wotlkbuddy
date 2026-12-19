@@ -280,8 +280,9 @@ end
 -- END VERIFIED POTION PURCHASE
 
 -- BEGIN VERIFIED ARMOR PURCHASE
--- One equippable item at exactly the stated price from the targeted merchant,
--- keeping the stated copper reserve: '/wbtbuygear <item> <price> <guid> <reserve>'.
+-- One equippable item at no more than the stated price (reputation discounts
+-- lower it: Undercity Honored sells 1393c at 1323c) from the targeted merchant,
+-- keeping the stated copper reserve: '/wbtbuygear <item> <maxprice> <guid> <reserve>'.
 SLASH_WOTLKBUDDYBUYGEAR1='/wbtbuygear'
 SlashCmdList['WOTLKBUDDYBUYGEAR']=function(message)
     local id,price,guid,reserve=string.match(message or '','^(%d+) (%d+) (0[xX]%x+) (%d+)$')
@@ -301,7 +302,7 @@ SlashCmdList['WOTLKBUDDYBUYGEAR']=function(message)
             count=count+1
             local name,_,cost,quantity,stock,usable,extended=GetMerchantItemInfo(i)
             local _,_,_,_,required=GetItemInfo(link)
-            if name and cost==price and quantity==1 and usable and not extended
+            if name and cost and cost>0 and cost<=price and quantity==1 and usable and not extended
                     and required and required<=UnitLevel('player') and IsEquippableItem(link)
                     and (stock==-1 or (stock and stock>=1)) and GetMoney()-cost>=reserve then
                 chosen=i
