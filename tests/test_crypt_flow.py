@@ -112,3 +112,23 @@ def test_a_step_is_taken_into_a_fight_he_would_take_as_a_pull():
     assert not step_fight_ok(me, [r(11)] * 4)
     assert not step_fight_ok(me, [NS(level=11, entry=1538, classification='normal')] * 3)  # healers
     assert not step_fight_ok(me, [NS(level=12, entry=1530, classification='elite')])
+
+
+def test_a_quest_corpse_is_looted_now_and_first_aid_does_not_hold_beside_it():
+    from wotlkbuddy.combat.controlled_recovery import wait_first_aid_ready
+    from wotlkbuddy.questing.encounter_loot import loot_candidates, quest_loot_pending
+    logs = []
+    corpse, here = Vec3(10., 0., 66.), Vec3(0., 0., 66.)
+    d = NS(defeated_corpses={'dargol': (1658, 'Captain Dargol'), 'rot': (1530, 'Rotting Ancestor')},
+           active_quest_entries=(1658,), loot_threats=lambda s, c, r: [Vec3(10., 15., 66.)])
+    state = NS(player=NS(health=142, max_health=247, in_combat=False),
+               resources=NS(mana=284, max_mana=703), recently_bandaged=True)
+    found = loot_candidates(state, NS(position=here, z=66.), driver=d,
+                            corpse_position=lambda s, g: corpse, retry_after={}, attempted=set(),
+                            deferred=set(), nearby_only=False, now=lambda: 0., log=logs.append)
+    assert [c[1] for c in found] == ['dargol']
+    assert any('Quest loot: Captain Dargol' in line for line in logs)
+    assert any('Loot deferred: Rotting Ancestor' in line for line in logs)
+    assert quest_loot_pending(d)
+    assert wait_first_aid_ready(state, fresh=None, log=logs.append, driver=d) is state
+    assert 'quest corpse is still to be looted' in logs[-1]

@@ -184,14 +184,25 @@ def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic):
     return observe_bandage(confirmed,None,driver,fresh,log,now=now,valid=valid,max_ticks=8)
 
 
-def wait_first_aid_ready(state,*,fresh,log):
+def wait_first_aid_ready(state,*,fresh,log,driver=None):
     """Use the live Recently Bandaged aura, not a guessed elapsed timer.
 
-    Only hold out of combat; fresh's existing identity/focus guards remain
-    active. An incoming attacker immediately takes precedence.
+    Only hold out of combat, and only before a pull: never while a quest
+    corpse waits to be looted or while walking back to rest (live
+    20261219-051805: he stood 25s beside Captain Dargol's unlooted corpse).
+    fresh's existing identity/focus guards remain active. An incoming
+    attacker immediately takes precedence.
     """
     if state.player.in_combat or getattr(state,'recently_bandaged',None) is not True:
         return state
+    if driver is not None:
+        from wotlkbuddy.questing.encounter_loot import quest_loot_pending
+        if quest_loot_pending(driver):
+            log('First Aid cooldown: not waiting; a quest corpse is still to be looted')
+            return state
+        if (getattr(driver,'_withdrawing_to_rest',False)
+                or getattr(driver,'hunt_travel_kind',None)=='retreat'):
+            return state
     log('First Aid cooldown: holding current position until Recently Bandaged expires')
     for _ in range(65):
         state=fresh(state,1.)

@@ -157,6 +157,7 @@ UNDERFOOT_YARDS=8.0
 LOOT_WALK_HEALTH=.50
 LOOT_WALK_MANA=.30
 LOOT_THREAT_CLEARANCE=25.0
+QUEST_LOOT_HEALTH=.25  # a quest corpse is looted now unless he is nearly dead
 
 
 def _segment_distance(point,start,end):
@@ -213,12 +214,29 @@ def loot_candidates(state,where,*,driver,corpse_position,retry_after,attempted,d
             continue
         risk=(loot_walk_risk(state,where,point,getattr(driver,'loot_threats',None))
               if distance>UNDERFOOT_YARDS else None)
+        if (risk is not None and entry in getattr(driver,'active_quest_entries',())
+                and state.player.health>=QUEST_LOOT_HEALTH*max(1,state.player.max_health)):
+            # Live 20261219-051805: Captain Dargol's corpse (the quest skull)
+            # was 'deferred' for a living Ancestor 19y off; he walked away to
+            # rest and the corpse could have despawned. A quest kill's corpse
+            # is the objective itself: loot it now, defense armed.
+            if cg not in deferred:
+                deferred.add(cg)
+                log(f'Quest loot: {name or entry} {distance:.1f}y away; looting it now although {risk}')
+            risk=None
         if risk is None:
             candidates.append((distance,cg,entry,name,point))
         elif cg not in deferred:
             deferred.add(cg)
             log(f'Loot deferred: {name or entry} {distance:.1f}y away; {risk}; recovering first')
     return candidates
+
+
+def quest_loot_pending(driver):
+    """A remembered corpse of a creature the active quest needs is still unlooted."""
+    wanted=getattr(driver,'active_quest_entries',()) or ()
+    corpses=getattr(driver,'defeated_corpses',None)
+    return isinstance(corpses,dict) and any(entry in wanted for entry,_ in corpses.values())
 
 
 def corpse_approach_limit(driver,entry,nearby_only):
