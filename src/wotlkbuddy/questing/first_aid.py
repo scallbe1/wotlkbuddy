@@ -167,10 +167,15 @@ def cloth_needed(supply):
     for tier in range((best-1)//2, -1, -1):
         rank = tier_rank(best, tier)
         deficit = max(0, BANDAGE_RESERVE - stocked(supply, rank) - planned)
-        crafts = cloth[tier] // recipe_cost(rank)
-        if not raises_skill(supply, rank):
-            crafts = min(crafts, deficit)
+        possible = cloth[tier] // recipe_cost(rank)
+        wanted_more = raises_skill(supply, rank) or deficit > possible
+        crafts = possible if raises_skill(supply, rank) else min(possible, deficit)
         need[tier] = crafts * recipe_cost(rank)
+        if wanted_more:
+            # Live 20261219-170129: the odd linen left after the last Heavy
+            # Linen Bandage was sold at skill 56 with 10 bandages; with the
+            # next linen drop it is one more bandage and one more skill point.
+            need[tier] = cloth[tier]
         planned += crafts
     return tuple(need)
 

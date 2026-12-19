@@ -397,3 +397,13 @@ def test_new_trainer_rank_overrides_the_distance_deferral(monkeypatch, tmp_path)
         pass
     assert visits
     assert any('passed a new trainer rank since the audit at 33' in line for line in logs)
+
+
+def test_the_odd_linen_is_kept_while_more_bandages_are_wanted():
+    # Live 20261219-170129: 1 linen left, skill 56/150, 10 Heavy Linen: it was sold.
+    odd = NS(bandage_rank=2, cloth_totals=(1, 0, 0, 0, 0, 0, 0),
+             bandage_totals=(0, 10) + (0,)*12, first_aid_skill=56, first_aid_cap=150)
+    assert first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=1), odd) is False
+    done = NS(bandage_rank=2, cloth_totals=(1, 0, 0, 0, 0, 0, 0),
+              bandage_totals=(0, 20) + (0,)*12, first_aid_skill=100, first_aid_cap=150)
+    assert first_aid.first_aid_sale_allowed(NS(item_id=2589, quantity=1), done) is True

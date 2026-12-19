@@ -236,7 +236,8 @@ class KeyboardQuestInput:
             r'/wbtcraft (?:open|close|[1-9]|1[0-4])', command) is not None
         allowed_item_track = re.fullmatch(
             r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None or re.fullmatch(
-            r'/wbtbuythread [1-9][0-9]{0,5} [1-9][0-9]{0,5} [1-9][0-9]{0,9}', command) is not None
+            r'/wbtbuythread [1-9][0-9]{0,5} [1-9][0-9]{0,5} [1-9][0-9]{0,9}', command) is not None or re.fullmatch(
+            r'/wbtbuygear [1-9][0-9]{0,5} [1-9][0-9]{0,7} 0x[Ff]130[0-9A-Fa-f]{12} (0|[1-9][0-9]{0,7})', command) is not None
         # Escort restart only: the addon abandons the journal entry whose
         # quest ID matches exactly, nothing else.
         allowed_item_track = allowed_item_track or re.fullmatch(
