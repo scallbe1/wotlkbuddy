@@ -149,6 +149,29 @@ def group_instead_of_waiting(player,resources,position,chosen,enemies,quest_entr
     return plan if plan.allowed else None
 
 
+def alone_by_inventory(state,chosen,observed,where,driver,log):
+    """The camp inventory says nobody else joins: pull him alone now.
+
+    Live 20261219-021955: with the crypt cleared, Captain Dargol stood alone in
+    his chamber 30 yards away, but Ancestors wandering 16-39 yards from him
+    (other rooms, other floors) kept 'changing the pull window', and every
+    cycle ended in 'independent pull window changed; reobserve'. The same
+    forecast that isolates every other pull (social reach, aggro reach,
+    wanderers, patrol routes, floors) decides here too.
+    """
+    from wotlkbuddy.questing.encounter import PullPlan
+    from wotlkbuddy.questing.isolation import forecast, note_positions
+    if not observed or state.player.in_combat:
+        return None
+    note_positions(driver,observed)
+    f=forecast(chosen,tuple(observed),where.position,player=state.player,driver=driver,map_id=where.map_id)
+    if f.count!=1:
+        return None
+    log(f'Pull window: nothing near {getattr(chosen,"name",None) or chosen.entry} would join '
+        f'(camp inventory of {len(observed)} seen); pulling it alone from here')
+    return PullPlan(True,(chosen,),'isolated by camp inventory: 1')
+
+
 def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
                           player_position,target_position,quest_entries,sleep,log):
     """Observe a single safe ranged opportunity before widening to an escort."""
@@ -182,6 +205,9 @@ def observe_isolated_pull(state,chosen,enemies,unknown,*,driver,awareness,
         if observed is not None and not initially_open:
             return current,None
         where=player_position(current)
+        alone=alone_by_inventory(current,chosen,observed,where,driver,log)
+        if alone is not None:
+            return current,alone
         # Only a group seen during these observations qualifies; the snapshot
         # this call started with may already be wrong.
         group=group_instead_of_waiting(current.player,current.resources,where.position,
