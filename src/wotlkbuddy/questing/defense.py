@@ -310,8 +310,11 @@ def settle_previous_cast(state, pending, no_damage, *, log):
         log(f'Defensive {spell_name}: no net damage on a healer ({hp_before}->{checked.health}); '
             'she healed it back, keeping the target')
     if no_damage >= limit:
+        error = getattr(state, 'ui_error', None)
+        said = (f'; last client error: "{error[2]}"' if isinstance(error, tuple) and len(error) == 3
+                and error[2] else '')
         raise CombatInterrupted(
-            f'Two casts without confirmed damage to verified attacker (last {spell_name}); '
+            f'Two casts without confirmed damage to verified attacker (last {spell_name}){said}; '
             'aborting rather than casting indefinitely')
     return no_damage
 
