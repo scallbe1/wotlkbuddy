@@ -131,6 +131,15 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
     def approach_unhittable_target(
         s: ClientTelemetry, target_guid: str, entry: int, attempt: int, *, prefer_close=False,
     ) -> tuple[ClientTelemetry, bool]:
+        if attempt == 0 and not prefer_close and perimeter_enabled:
+            # Live 20261219-021955: Captain Dargol 30 yards off and 4 yards
+            # down the crypt stairs; the Frostbolt had no line of sight and the
+            # sideways perimeter search found no new sector. The first try now
+            # walks down the actual path toward him, then searches sideways.
+            log('No damage from here; first stepping closer along the path to the target')
+            s, moved = approach_unhittable_target(s, target_guid, entry, attempt, prefer_close=True)
+            if moved or s.player.in_combat:
+                return s, moved
         if not prefer_close and perimeter_enabled:
             return perimeter_reposition(s,target_guid,entry,attempt,driver=driver,
                 nav=nav,navigate=navigate,world_position=world_position,target_xyz=target_xyz,
