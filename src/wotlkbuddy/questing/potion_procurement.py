@@ -381,7 +381,7 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     with activity_priority(driver,'potions',where.position.distance_to(options[0][0].position),
                            detail=', '.join(kinds)):
         spent=_visit_suppliers(options,spent,budget,cap=cap,driver=driver,nav=nav,db=db,
-                               pid=pid,log=log,kinds=kinds,policy=policy,profile=profile)
+                               pid=pid,log=log,kinds=kinds,policy=policy,profile=profile,start=start)
     # The long cooldown pays for a completed errand. It used to be stamped
     # before the walk started, so dying on the road or finding a shelf empty
     # silenced the next attempt for ten minutes -- and a mage with no healing
@@ -392,7 +392,7 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     return spent
 
 
-def onward_supplier_close(target,*,cap,pid,policy,log):
+def onward_supplier_close(target,*,cap,pid,policy,log,start=False):
     """A second supplier is a short walk from here, or not worth it.
 
     Live 20261212-042019: Edwin Harly's shelf was empty, so the errand walked
@@ -405,19 +405,21 @@ def onward_supplier_close(target,*,cap,pid,policy,log):
     except (LiveControlError,OSError,ValueError):
         return False
     distance=where.position.distance_to(target[0].position)
-    if who!=pid or distance>policy.local_radius:
+    # The run-start town visit carries no quest item yet: there the trip may
+    # go on to the next supplier, as far as the first one could have been.
+    if who!=pid or distance>(policy.trip_radius if start else policy.local_radius):
         log(f'Potion supplier {target[1]} is {distance:.0f} yards away; not walking on for potions')
         return False
     return True
 
 
-def _visit_suppliers(options,spent,budget,*,cap,driver,nav,db,pid,log,kinds,policy,profile):
+def _visit_suppliers(options,spent,budget,*,cap,driver,nav,db,pid,log,kinds,policy,profile,start=False):
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
     for index,target in enumerate(options[:3]):
         if spent>=budget:
             break
-        if index and not onward_supplier_close(target,cap=cap,pid=pid,policy=policy,log=log):
+        if index and not onward_supplier_close(target,cap=cap,pid=pid,policy=policy,log=log,start=start):
             break
         try:
             spent+=visit_potion_supplier(target,cap=cap,driver=driver,nav=nav,db=db,pid=pid,
@@ -429,7 +431,16 @@ def _visit_suppliers(options,spent,budget,*,cap,driver,nav,db,pid,log,kinds,poli
             log(f'Potion supplier unavailable, trying the next: {exc}')
             continue
         counts=inventory_counts(cap())
-        # Only an empty stack justifies walking on to a further supplier.
-        if counts is None or all(counts.get(k,policy.target)>0 for k in kinds):
+        # Away from town only an empty stack justifies walking on. At run
+        # start a stack below half the target does: live 20261219-170129,
+        # Edwin Harly had one Lesser Healing Potion left (vendors hold two or
+        # three, restocking every two hours), he left town with one, used it
+        # in the first hard fight and died twice with none.
+        enough=policy.target//2 if start else 1
+        if counts is None or all(counts.get(k,policy.target)>=enough for k in kinds):
             break
+        if start:
+            log(f'Potion stock after {target[1]}: '
+                + ', '.join(f'{k} {counts.get(k,0)}' for k in kinds)
+                + f'; below {enough}, trying the next supplier')
     return spent

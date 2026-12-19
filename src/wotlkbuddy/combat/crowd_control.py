@@ -230,6 +230,7 @@ def verified_uncontrolled_pair(state,plan,chosen,escort,escort_snapshot):
     return PullPlan(True,verified,'verified normal weaker pair; high resources')
 
 
+MELEE_ADD_YARDS = 8.  # a melee enemy this close during a fight is fighting him
 LINK_YARDS = 12.  # a guard farther than this from the objective is not his escort
 
 
@@ -850,12 +851,15 @@ def reactive_control(state, *, driver, fresh, log):
     if (not state.player.in_combat or not t or t.dead or
             (t.attacks_player is not True and not mob_roles.is_healer(t.entry_id)) or
             (t.health<=.25*max(1,t.max_health) and not recovery_needed(state)) or
-            not callable(locate) or awareness is None or
-            isinstance(getattr(driver,'linked_fight',None),LinkedFight)):
+            not callable(locate) or awareness is None):
         return state
+    if isinstance(getattr(driver,'linked_fight',None),LinkedFight):
+        return state  # one enemy is already caged; that fight runs its own plan
     rules=control_rules(state,driver)
     if not rules or not (any(a.name==r.spell for a in state.action_spells for r in rules)
                          or type(getattr(driver,'verified_polymorph_id',None)) is int):
+        say_once(driver,'no-rule',log,'Reactive control: no Polymorph rule or verified Polymorph button; '
+                 'extra attackers are fought, not controlled')
         return state
     now=monotonic()
     last=getattr(driver,'last_reactive_control_scan',None)
@@ -876,7 +880,14 @@ def reactive_control(state, *, driver, fresh, log):
     immune=not control_candidate(state,primary,rules)
     candidates=[e for e in candidates if control_candidate(state,e,rules)
                 and (not immune or getattr(e,'creature_type','') or is_caster(e))]
+    # Only an enemy at his side, or a caster, is checked: an attacking melee
+    # add stands in melee, and selecting idle neighbours every five seconds
+    # in a single-target fight would only cost casts.
+    candidates=[e for e in candidates if is_caster(e) or e.position.distance_to(origin)<=MELEE_ADD_YARDS]
     if not candidates:
+        if len(enemies)>1:
+            say_once(driver,'no-candidate',log,f'Reactive control: {len(enemies)-1} other enemies seen, '
+                     'none at his side (or casting) that Polymorph can hold')
         return state
     if is_caster(primary) or any(is_caster(e) for e in candidates):
         return reactive_healer_pull(state,primary,candidates,rules,driver=driver,fresh=fresh,log=log)
@@ -889,7 +900,23 @@ def reactive_control(state, *, driver, fresh, log):
                 action=control_action(state,escort,rule,driver)
                 if action is not None:
                     return reactive_cast(state,primary,escort,rule,driver=driver,fresh=fresh,log=log)
+            say_once(driver,f'refused-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
+                     'is attacking but Polymorph is not castable on it now (cooldown, range or mana)')
+        else:
+            say_once(driver,f'unattached-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
+                     'nearby is not attacking him (or could not be selected); not controlling it')
     return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
+
+
+def say_once(driver,key,log,text):
+    """Explain a control decision once per fight (the operator: logging must explain everything)."""
+    said=getattr(driver,'_reactive_said',None)
+    if not isinstance(said,set):
+        said=set()
+        driver._reactive_said=said
+    if key not in said:
+        said.add(key)
+        log(text)
 
 
 def reactive_cast(state,primary,escort,rule,*,driver,fresh,log,remaining=()):

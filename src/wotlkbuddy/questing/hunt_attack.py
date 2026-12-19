@@ -287,7 +287,10 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
         if s.combat_target.dead:
             continue
         from wotlkbuddy.combat.class_runtime import apply_tactics
-        s=apply_tactics(s,driver=driver,fresh=fresh,log=log)
+        # Live 20261219-170129: 'Opening on Moonrage Darksoul with reactive
+        # control', then two Darksouls and a Glutton on him and no Polymorph
+        # before he died: the hunt's own attack loop never ran reactive control.
+        s=apply_tactics(s,reactive=True,driver=driver,fresh=fresh,log=log)
         if s.player.target_guid!=target_guid or not s.combat_target or s.combat_target.dead:
             continue
         previous_health = s.combat_target.health
