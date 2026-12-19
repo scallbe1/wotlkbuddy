@@ -742,17 +742,21 @@ def object_probe_range(obj,world):
 
 
 def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture,guard,log):
+    from wotlkbuddy.questing.object_view import staging_points
     distance=obj.position.distance_to(world.position)
-    dx=(world.x-obj.position.x)/distance
-    dy=(world.y-obj.position.y)/distance
-    staging=Vec3(obj.position.x+dx*2.5,obj.position.y+dy*2.5,obj.position.z)
     log(f'Approaching {obj.entry} GUID 0x{obj.guid:016X}: {distance:.1f}y away')
-    try:
-        state=navigate(state,staging)
-    except EncounterRouteUnavailable as exc:
-        log(f'Object approach blocked: {exc}; selecting another verified object')
-        state=capture()
-        guard(state)
+    for side,staging in enumerate(staging_points(obj.position,world.position)):
+        try:
+            state=navigate(state,staging)
+            break
+        except EncounterRouteUnavailable as exc:
+            # A small object on a table: the near side may be inside the
+            # furniture; try the other sides before giving it up.
+            log(f'Object approach side {side+1}/8 blocked: {exc}')
+            state=capture()
+            guard(state)
+    else:
+        log('Object approach blocked from every side; selecting another verified object')
         return state,False
     who,at=world_position(state)
     if who!=pid or at.map_id!=world.map_id:
@@ -838,6 +842,7 @@ def execute_gameobject_quest(
     # selected for at most two shorter, measured local approaches before
     # abandoning that instance. Do not walk to another box immediately.
     local_approaches: dict[int,int] = {}
+    stepped_back: set[int] = set()
     preferred_guid: int | None = None
     no_progress=0
 
@@ -1118,6 +1123,14 @@ def execute_gameobject_quest(
                 verified_hover=True
                 break
             state=again
+        if not verified_hover and obj.guid not in stepped_back:
+            from wotlkbuddy.questing.object_view import step_back_for_view
+            stepped_back.add(obj.guid)
+            state,moved=step_back_for_view(state,obj.position,driver=driver,nav=nav,
+                map_id=world.map_id,world_position=world_position,fresh=fresh,sleep=sleep,log=log)
+            if moved:
+                preferred_guid=obj.guid
+                continue
         if not verified_hover:
             state,moved=local_approach(state,obj)
             if moved:
@@ -1179,8 +1192,9 @@ def execute_gameobject_quest(
         else:
             require_activity_space(state, 'ground-object work')
             no_progress+=1
+            from wotlkbuddy.questing.hunt_attack import last_error
             log(f'Interaction with GO {goal.object_id} GUID '
-                f'0x{obj.guid:016X} yielded no verified quest credit; '
+                f'0x{obj.guid:016X} yielded no verified quest credit{last_error(state)}; '
                 'checking short approach before abandoning this box')
             if no_progress>=5:
                 raise LiveControlError(
