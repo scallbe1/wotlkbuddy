@@ -208,17 +208,24 @@ def straight_view(nav, map_id, a, b):
     return length <= a.distance_to(b) * 1.03 + .5
 
 
-def isolated_read_points(nav, map_id, spawns, reach=100.):
-    """For each spawn spot, a nearby point from which it is the only spot in sight.
+MAX_REVEALED = 2   # Sean: two Rift Spawns are a fight he wins; more and he likely dies
+
+
+def isolated_read_points(nav, map_id, spawns, reach=100., most=MAX_REVEALED):
+    """For each spawn spot, a nearby point from which the fewest spots are in sight.
 
     One read of the Cantation reveals every Rift Spawn within 100 yards in
-    sight, and they all attack; four came at once (live 20261214-042432).
-    Players read it from the edge or back down the shop's hallway so one
-    shows. Sight is judged by the navmesh: a straight walkable line.
+    sight, and they all attack; four came at once (live 20261214-042432) and
+    six when read on a spawn spot (live 20261220-223658). Players read it
+    from the edge or back down the shop's hallway so one shows. Sight is
+    judged by the navmesh: a straight walkable line. A point that sees the
+    spot alone is taken first; one that sees it and one other (two to fight)
+    only when no such point exists; never more.
     """
     from math import cos, pi, sin
     found = {}
     for spot in spawns:
+        best = None
         for radius in READ_RADII:
             for i in range(READ_DIRECTIONS):
                 angle = 2 * pi * i / READ_DIRECTIONS
@@ -231,13 +238,17 @@ def isolated_read_points(nav, map_id, spawns, reach=100.):
                     continue
                 if not straight_view(nav, map_id, point, spot):
                     continue
-                if any(other != spot and point.distance_to(other) <= reach
-                       and straight_view(nav, map_id, point, other) for other in spawns):
-                    continue
-                found[spot] = point
+                seen = 1 + sum(1 for other in spawns if other != spot
+                               and point.distance_to(other) <= reach
+                               and straight_view(nav, map_id, point, other))
+                if seen <= most and (best is None or seen < best[0]):
+                    best = (seen, point)
+                if best and best[0] == 1:
+                    break
+            if best and best[0] == 1:
                 break
-            if spot in found:
-                break
+        if best is not None:
+            found[spot] = best[1]
     return found
 
 
@@ -245,9 +256,14 @@ def choose_spot(plan, where, reading, tried_spots, *, log, sleep):
     """The next spawn spot to try: readable-alone ones first, untried first."""
     rule = plan.rule
     local = nearby_spawns(plan, where.position)
-    # Only spots that can be read alone, when there are any: reading
-    # beside the others brings them all.
-    local = [p for p in local if p in reading] or local
+    # Only spots with a read point: reading beside the others brings them
+    # all (six at once, live 20261220-223658, and he died). Without a reveal
+    # item there is nothing to read; any spot will do.
+    if rule.reveal_item:
+        local = [p for p in local if p in reading]
+    if not local:
+        raise CaptureFailed(f'No point to read the reveal item from where at most {MAX_REVEALED} '
+                            f'{rule.target_name} spots are in sight; not reading it among them')
     choices = [p for p in local if p not in tried_spots]
     if not choices:
         log(f'Capture quest: no {rule.target_name} at any spot here yet; '
@@ -322,6 +338,13 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             target = min(strong, key=lambda m: m.position.distance_to(where.position), default=None)
             log(f'Capture quest: drawing the {rule.target_name} out, away from the others, before fighting')
             flee(state, plan.spawns, nova=False, opener=target, draw_entry=rule.target)
+            continue
+        if len(strong) > MAX_REVEALED and state.player.in_combat and flee is not None:
+            log(f'Capture quest: {len(strong)} {rule.target_name}s revealed at once, more than '
+                f'{MAX_REVEALED}; rooting them and getting away so they give up')
+            flee(state, plan.spawns)
+            tried_spots.add(spot)
+            spot = None
             continue
         if strong and state.player.in_combat:
             # They attack once revealed: the normal defensive fight (Frost

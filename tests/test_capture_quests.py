@@ -84,7 +84,8 @@ def test_reveal_wear_down_and_capture_three_times():
     count = run_capture(plan, cap=lambda: NS(player=NS(dead=False, in_combat=False)), log=lambda _: None,
                         position=lambda s: here, census=census, walk=lambda *a: None, strike=strike,
                         defend=lambda s: None, have=lambda item: world.items, use_item=use_item,
-                        click_object=click, sleep=sleep, now=lambda: clock[0])
+                        click_object=click, sleep=sleep, now=lambda: clock[0],
+                        read_points=lambda spawns: {p: p for p in spawns})
     assert count == 3
     assert world.log[:4] == [('use', 7308), ('use', 7247), ('click', 'Containment Coffer'),
                              ('click', 'Filled Containment Coffer')]
@@ -136,7 +137,8 @@ def test_a_stunned_creature_is_captured_while_still_in_combat():
                 log=lambda _: None, position=lambda s: NS(position=SHOP[0], map_id=0),
                 census=census, walk=lambda *a: None, strike=lambda *a: None, defend=defend,
                 have=lambda item: world.items, use_item=use_item, click_object=click,
-                sleep=sleep, now=lambda: clock[0])
+                sleep=sleep, now=lambda: clock[0],
+                read_points=lambda spawns: {p: p for p in spawns})
     assert world.items == 3 and ('use', 7247) in world.log
 
 
@@ -240,7 +242,10 @@ def test_a_read_point_sees_only_its_own_spawn_spot():
         return [s, e]
     nav = NS(nearest_point=lambda m, p: p, find_path=find_path)
     found = isolated_read_points(nav, 0, (a, b))
-    assert found[a].y > 5 and b not in found
+    # a alone from up past the wall; b has no such point, so its read point
+    # sees both: two to fight, still allowed.
+    assert found[a].y > 5 and b in found
+    assert isolated_read_points(nav, 0, (a, b), most=1) == {a: found[a]}
 
 
 def test_the_capture_walk_rides_the_elevator_the_route_needs(monkeypatch):
@@ -265,3 +270,54 @@ def test_the_capture_walk_rides_the_elevator_the_route_needs(monkeypatch):
     monkeypatch.setattr(er, 'elevator_source', lambda *a, **k: None)
     assert not ride_on_the_way([], where, SHOP[0], sample=None, cap=None, driver=driver, nav=nav,
                                pid=7, log=lambda _: None)
+
+
+def test_read_points_are_planned_for_the_town_he_is_headed_to_not_around_him(monkeypatch):
+    # Live 20261220-223658: planned from the Magic Quarter, 500 y from the
+    # shop: '0 of 0 spawn spots', so he read the Cantation on a spawn spot.
+    from wotlkbuddy.questing import capture_session, capture_quests
+    capture_session._READ_POINTS.clear()
+    seen = []
+    monkeypatch.setattr(capture_quests, 'isolated_read_points',
+                        lambda nav, m, spawns: seen.append(spawns) or {})
+    stormwind = Vec3(-9106.64, 838.22, 105.12)
+    plan = capture_session.reading_planner(
+        nav=None, cap=lambda: None, log=lambda _: None,
+        live={'position': lambda s: NS(map_id=0, position=Vec3(1813, 52, -46))})
+    plan(SHOP + (stormwind,))
+    assert seen == [SHOP]
+
+
+def test_without_a_safe_read_point_he_does_not_read_it_among_them():
+    import pytest
+    from wotlkbuddy.questing.capture_quests import choose_spot, CaptureFailed
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
+    with pytest.raises(CaptureFailed, match='not reading it among them'):
+        choose_spot(plan, NS(position=SHOP[0]), {}, set(), log=lambda _: None, sleep=lambda _: None)
+
+
+def test_more_than_two_revealed_at_once_are_escaped_not_fought():
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
+    three = [NS(entry=6492, health=380, position=SHOP[0], guid=i) for i in range(3)]
+    fled, fought, logs = [], [], []
+    calls = iter([three, []])
+
+    class Done(Exception):
+        pass
+
+    def census(state, where):
+        try:
+            return next(calls)
+        except StopIteration:
+            raise Done
+    try:
+        run_capture(plan, cap=lambda: NS(player=NS(dead=False, in_combat=True)), log=logs.append,
+                    position=lambda s: NS(position=SHOP[0], map_id=0), census=census,
+                    walk=lambda *a: None, strike=lambda *a: fought.append('strike'),
+                    defend=lambda s: fought.append('defend'), have=lambda item: 0, use_item=lambda i: None,
+                    click_object=lambda *a: None, flee=lambda s, spawns, **k: fled.append(list(fought)),
+                    sleep=lambda _: None, now=lambda: 0., read_points=lambda spawns: {p: p for p in spawns})
+    except Done:
+        pass
+    assert fled == [[]]          # escaped before any fighting
+    assert any('3 Rift Spawns revealed at once' in line for line in logs)
