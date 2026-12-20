@@ -87,7 +87,6 @@ def manageable_corridor_budget(player,resources,enemies,*,approach=False):
 # control arms only for a recognised linked fight, so every extra mob in a
 # 'trivial' census arrives as a free attacker. Live 20261215-160541 pulled
 # three, logged 23 escapes with an uncancellable caster, and died 14 times.
-TRIVIAL_MAX_PULL=2
 TRIVIAL_MIN_HEALTH=.60
 TRIVIAL_MIN_MANA=.40
 
@@ -210,39 +209,6 @@ def weaker_pack_budget(player,resources,enemies):
                 and 0<m.level<=player.level-(4 if m.classification=='unknown' else 3)
                 and m.health>0 for m in enemies)
         and sum(m.health for m in enemies)<=2.5*player.max_health)
-
-
-def decisive_weaker_pull(state, plan, chosen, driver, quest_entries):
-    """Control is optional for a required, independently approved weaker group."""
-    from wotlkbuddy.combat.crowd_control import exact_hostile
-    player, resources = state.player, state.resources
-    if not (pull_is_required(driver,chosen,quest_entries) and plan.allowed
-            and not player.dead and not player.in_combat and resources is not None
-            and exact_hostile(state,chosen)
-            and not getattr(state,'current_cast_remaining_ms',0)
-            and player.health>=.95*player.max_health
-            and resources.mana>=.90*resources.max_mana
-            and chosen.classification=='normal'
-            and state.combat_target.classification=='normal'):
-        return False
-    if len(plan.enemies)==2:
-        return weaker_pack_budget(player,resources,plan.enemies)
-    if len(plan.enemies)!=3:
-        return False
-    # Require realm-confirmed melee roles; a descriptor-only add must have
-    # a larger level disadvantage. Descriptors never authorize a spell cast.
-    from wotlkbuddy.combat import mob_roles
-    target=state.combat_target
-    return bool(any(e.guid==chosen.guid for e in plan.enemies)
-        and target.level is not None and 0<target.level<=player.level-2
-        and all(mob_roles.known_capabilities(m.entry) is not None
-                and mob_roles.role_of(m.entry)=='melee'
-                and m.classification in ('normal','unknown')
-                and m.level is not None
-                and 0<m.level<=player.level-(4 if m.classification=='unknown' else 2)
-                and m.health>0 for m in plan.enemies)
-        and sum(max(m.health,target.health) if m.guid==chosen.guid else m.health
-                for m in plan.enemies)<=3.0*player.max_health)
 
 
 SHEEP_FIRST_ESCORT_YARDS = 22.
@@ -402,209 +368,12 @@ def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
     return controlled, None
 
 
-def assess_linked_pull(state, plan, chosen, driver, awareness, quest_entries, log):
-    from wotlkbuddy.combat.crowd_control import prepare_linked_pull, exact_hostile, is_caster
-    from wotlkbuddy.questing.elite_avoidance import hard_pack_rejection
-    if hard_pack_rejection(plan,state.player):
-        return state,plan
-    if any(is_caster(e) for e in plan.enemies) or (len(plan.enemies)==3 and not plan.allowed):
-        return prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
-                                   quest_entries=quest_entries,log=log)
-    # Prefer crowd control, but do not discard an independently approved
-    # weaker pack solely because the escort cannot be sheeped.
-    if decisive_weaker_pull(state,plan,chosen,driver,quest_entries):
-        log(f'Linked encounter: PULL: clearly weaker group of {len(plan.enemies)} within combat budget; control optional, reactive defense armed')
-        return state,plan
-    if (getattr(driver,'assessing_travel_corridor',False) is True
-            and len(plan.enemies)==3 and plan.allowed
-            and weaker_pack_budget(state.player,state.resources,plan.enemies)
-            and chosen.classification=='normal' and exact_hostile(state,chosen)
-            and not state.player.in_combat and not getattr(state,'current_cast_remaining_ms',0)):
-        log('Linked encounter: PULL: three substantially weaker enemies; engage now, control verified adds reactively')
-        return state,plan
-    baseline=plan
-    state,plan=prepare_linked_pull(state,plan,chosen,driver=driver,
-        awareness=awareness,quest_entries=quest_entries,log=log)
-    if (plan is not None and not plan.allowed and baseline.allowed
-            and not state.player.in_combat and not state.player.dead
-            and exact_hostile(state,chosen)
-            and not getattr(state,'current_cast_remaining_ms',0)
-            and all(e.classification=='normal' for e in baseline.enemies)
-            and (manageable_pair(state.player,state.resources,baseline.enemies) or
-                 (state.player.health>=.95*state.player.max_health
-                  and state.resources.mana>=.90*state.resources.max_mana))):
-        plan=baseline
-        log('Linked pull: using approved weaker-enemy combat budget without crowd control')
-    if (plan is not None and not plan.allowed and not baseline.allowed
-            and plan.reason=='prefer isolated enemy; nearby linked group'):
-        plan=baseline
-    if plan is not None and not plan.allowed:
-        log(f'Linked encounter budget: {baseline.reason}; enemies '
-            f'{[(e.entry,e.level,e.classification,e.health) for e in baseline.enemies]}; '
-            'yards from target '
-            f'{[round(e.position.distance_to(chosen.position),1) for e in baseline.enemies]}; '
-            f'player L{state.player.level}, HP {state.player.health}/{state.player.max_health}, '
-            f'mana {state.resources.mana}/{state.resources.max_mana}')
-    if plan is not None:
-        log(f'Linked encounter: {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
-    return state,plan
-
-
 def neutral_quest_target(state,quest_entries):
     """A yellow creature may be pulled only as an exact authorized quest source."""
     target=state.combat_target
     return bool(target and target.entry_id in quest_entries and target.attackable
                 and not target.dead and target.health>0 and target.reaction==4
                 and creature_entry_from_guid(state.player.target_guid)==target.entry_id)
-
-
-def uncertain_near_pull(unknown,chosen_guid,position,plan):
-    """Unknown creatures near the player or any likely linked mob are risk,
-    not silent omissions. Mage prefers isolated pulls."""
-    return [m for m in unknown if m.guid != chosen_guid and
-            abs(m.position.z - position.z) <= 8 and
-            (m.position.distance_to(position.position) <= 18 or
-             any(m.position.distance_to(e.position) <= 16 for e in plan.enemies))]
-
-
-def approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log,position=None):
-    """Authorize a manageable full census without requiring isolation."""
-    from wotlkbuddy.combat.crowd_control import exact_hostile
-    objective=chosen.entry in quest_entries
-    if (len(enemies)<3 or (not objective and len(enemies)!=3) or unknown
-            or not any(e.guid==chosen.guid for e in enemies)
-            or not exact_hostile(state,chosen)
-            or not pull_is_required(driver,chosen,quest_entries)
-            or state.player.in_combat or state.player.dead
-            or chosen.classification!='normal'
-            or getattr(state,'current_cast_remaining_ms',0)):
-        return None
-    pack=tuple(chosen if e.guid==chosen.guid else e for e in enemies)
-    if objective and len(pack)>3:
-        from wotlkbuddy.questing.pull_windows import planar
-        from wotlkbuddy.combat import mob_roles
-        if position is None:
-            return None
-        # Count potential arrivals, not every creature in the observation radius.
-        pack=tuple(m for m in pack if m.guid==chosen.guid
-                   or planar(m.position,chosen.position)<=SHEEP_FIRST_ESCORT_YARDS
-                   or planar(m.position,position.position)<=max(20.,(mob_roles.detection_yards(m.entry)
-                          or mob_roles.default_detection_yards())+3.))
-    if not 1<=len(pack)<=3:
-        return None
-    plan=PullPlan(True,pack,'bounded weaker ordinary encounter')
-    from wotlkbuddy.combat.crowd_control import is_caster
-    if any(is_caster(m) for m in pack):
-        return None
-    if not (manageable_melee_trio(state.player,state.resources,pack)
-            or (objective and decisive_weaker_pull(state,plan,chosen,driver,quest_entries))
-            or (objective and len(pack)==1 and manageable_corridor_budget(state.player,state.resources,pack))):
-        return None
-    if one_at_a_time(state,pack,log):
-        return None
-    log(f'Encounter: PULL {len(pack)} weaker ordinary enemies '
-        f'{[(e.entry,e.level,e.health,e.classification) for e in pack]}; '
-        f'player L{state.player.level}, HP {state.player.health}/{state.player.max_health}, '
-        f'mana {state.resources.mana}/{state.resources.max_mana}; '
-        'whole-group combat budget approved; no isolated pull window required')
-    return plan
-
-
-def one_at_a_time(state,pack,log=lambda _:None):
-    """True (refuse) for two or more non-gray enemies with nothing to heal with.
-
-    Live 20261212-071509: 7 of 8 deaths were 2-3 Moonrage or Dalaran enemies
-    pulled together after the potions and bandages were gone.
-    """
-    from wotlkbuddy.questing.threat_scan import heal_reserve
-    fighting=[m for m in pack if not gray_to(state.player,m)]
-    if len(fighting)<2 or heal_reserve(state):
-        return False
-    log(f'Encounter: no potion or bandage left; {len(fighting)} enemies would fight at once, '
-        'so waiting for one to come alone')
-    return True
-
-
-def approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,log):
-    """When the entire census is trivial, do not demand a stationary patrol window."""
-    from wotlkbuddy.combat.crowd_control import exact_hostile, is_caster
-    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-    player,resources=state.player,state.resources
-    if (unknown or not 2<=len(enemies)<=TRIVIAL_MAX_PULL or resources is None
-            or player.dead or player.in_combat or getattr(state,'current_cast_remaining_ms',0)
-            or not pull_is_required(driver,chosen,quest_entries)
-            or not any(e.guid==chosen.guid for e in enemies)
-            or not exact_hostile(state,chosen) or chosen.classification!='normal'
-            or player.health<TRIVIAL_MIN_HEALTH*player.max_health
-            or resources.mana<TRIVIAL_MIN_MANA*resources.max_mana):
-        return None
-    pack=tuple(chosen if e.guid==chosen.guid else e for e in enemies)
-    if not all(m.classification in ('normal','unknown') and m.level is not None
-               and 0<m.level<=player.level-(7 if m.classification=='unknown' else 6)
-               and 0<m.health<=.80*player.max_health and not unwinnable_enemy(player,m)
-               # A caster breaks the premise of a trivial pack: the whole-group
-               # budget trades hits with things that walk at him, and a caster
-               # neither walks nor stops (live: 'attacker caster, so no root').
-               and not is_caster(m)
-               for m in pack):
-        return None
-    if sum(m.health for m in pack)>2.5*player.max_health:
-        return None
-    log(f'Encounter: PULL {len(pack)} trivial enemies within whole-group budget; '
-        f'level {player.level}, enemies {[(m.entry,m.level,m.health,m.classification) for m in pack]}; '
-        'no isolated patrol window required')
-    return PullPlan(True,pack,'trivial full-census combat budget')
-
-
-def direct_pull_neighbors(chosen,enemies,origin):
-    """Estimate direct arrivals, not recursively linked neighbors of neighbors."""
-    return (chosen,*(m for m in enemies if m.guid!=chosen.guid and
-        (m.position.distance_to(origin)<=15 or
-         (abs(m.position.z-chosen.position.z)<=6 and
-          hypot(m.position.x-chosen.position.x,m.position.y-chosen.position.y)<=13))))
-
-
-def approved_direct_weak_corridor(state,chosen,enemies,unknown,driver,position,log):
-    """Evaluate a required weak pull by immediate exposure, before patrol timing."""
-    from wotlkbuddy.combat.crowd_control import exact_hostile
-    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-    player,resources=state.player,state.resources
-    if (getattr(driver,'assessing_travel_corridor',False) is not True
-            or unknown or not enemies or resources is None
-            or player.dead or player.in_combat or getattr(state,'current_cast_remaining_ms',0)
-            or not exact_hostile(state,chosen) or chosen.classification!='normal'
-            or not any(e.guid==chosen.guid for e in enemies)):
-        return None
-    census=tuple(chosen if e.guid==chosen.guid else e for e in enemies)
-    if not all(weak_approach_strength(player,(m,)) and not unwinnable_enemy(player,m)
-               for m in census):
-        return None
-    pack=direct_pull_neighbors(chosen,census,position.position)
-    if not direct_weak_budget(player,resources,pack):
-        return None
-    if one_at_a_time(state,pack,log):
-        return None
-    log(f'Encounter: PULL exact weak corridor target {chosen.entry} {chosen.guid}; '
-        f'{len(pack)} direct potential attackers, {len(census)} observed hostiles; '
-        'whole-group combat budget approved; no isolated pull window required')
-    return PullPlan(True,pack,'bounded direct weak corridor exposure')
-
-
-def direct_weak_budget(player,resources,pack):
-    """Reuse ordinary combat budgets; retain the stronger trivial-pack allowance."""
-    from wotlkbuddy.combat.crowd_control import is_caster
-    if not pack or resources is None:
-        return False
-    if (player.health>=.95*player.max_health and resources.mana>=.80*resources.max_mana
-            and len(pack)<=4 and pack[0].level<=player.level-6
-            and all(m.level<=player.level-5 and m.health<=.85*player.max_health for m in pack)
-            and sum(m.health for m in pack)<=2.5*player.max_health):
-        return True
-    # Ordinary melee budgets already account for combined HP, level and
-    # resources. Do not require extra patrol timing for these approved pulls.
-    return (not any(is_caster(m) for m in pack)
-            and weak_approach_strength(player,pack)
-            and manageable_corridor_budget(player,resources,pack))
 
 
 def guard_group(player,chosen,enemies,origin,*,health_ratio=1.,departed=()):
@@ -656,58 +425,6 @@ def nova_guard_group(state,chosen,enemies,origin,*,departed=()):
     return group
 
 
-def guard_pull(state,chosen,enemies,unknown,driver,where,log,*,departed=()):
-    """A solo guard or a pair of weaker melee can be pulled even if another patrol moved."""
-    from wotlkbuddy.combat.crowd_control import exact_hostile
-    from wotlkbuddy.combat.mage_tactics import holds_nova_for_casts
-    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear,route_patrols
-    p,r=state.player,state.resources
-    patrol=(getattr(driver,'forward_object_route',False) is True and
-            getattr(driver,'patrol_choice',None)==(chosen.guid,chosen.entry))
-    if (getattr(driver,'assessing_travel_corridor',False) is not True or unknown
-            or p.dead or p.in_combat or r is None or p.health<.90*p.max_health
-            or r.mana<.80*r.max_mana or chosen.classification!='normal'
-            or not chosen.level or chosen.level<p.level-(5 if patrol else 4) or not exact_hostile(state,chosen)):
-        return None
-    group=guard_group(p,chosen,enemies,where.position,departed=departed)
-    if patrol and len(group)==2:
-        group=nova_guard_group(state,chosen,enemies,where.position,departed=departed)
-        if not group:
-            return None
-    elif not group or len(group)==2 and (
-            not manageable_pair(p,r,group) or any(m.level>p.level-3 or holds_nova_for_casts(m.entry)
-            for m in group) or one_at_a_time(state,group,log)):
-        group=nova_guard_group(state,chosen,enemies,where.position,departed=departed)
-        if not group:
-            return None
-    if getattr(where,'map_id',None) is not None:
-        zones=route_patrols(driver,where.map_id)
-        if any(not patrol_path_clear((where.position,m.position),zones,level=p.level) for m in group):
-            return None
-    log(f'Pulling {chosen.name} with {len(group)-1} nearby adds, {len(enemies)} hostiles in view')
-    return PullPlan(True,group,'bounded route guard pull')
-
-
-def patient_guard_pull(state,chosen,enemies,driver,log):
-    """The enemies to pull once a moving guard has spoiled the watch twice.
-
-    Live 20261218-001901: a Wandering Spirit kept walking past a Bleeding
-    Horror; each watch said 'guard or patrol changed', the refusal was
-    remembered as a fight he could not win, and Rear Guard Patrol (6/8) was
-    set aside. Twice is patience enough when everything there is winnable.
-    """
-    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-    from wotlkbuddy.questing.pull_windows import patience_spent
-    if any(unwinnable_enemy(state.player,e) for e in enemies):
-        return None
-    memory=getattr(driver,'patrol_window_memory',None)
-    if not isinstance(memory,dict):
-        memory={}
-        driver.patrol_window_memory=memory
-    taken,take=patience_spent(state,chosen,tuple(enemies),memory,log)
-    return taken if take else None
-
-
 def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
                         player_position,target_position,quest_entries,log,sleep):
     """Assess exact spatial targets and independent pull windows."""
@@ -734,89 +451,77 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
             not t.attackable or t.reaction is None or
             not (1<=t.reaction<=3 or neutral_quest_target(state,quest_entries))):
         return state,PullPlan(False,(),'could not verify exact hostile after spatial survey')
-    departed=set()
-    if (not unknown and any(m.guid==chosen_guid for m in enemies) and
-            (getattr(driver,'forward_object_route',False) is True or
-             getattr(driver,'clearing_before_patrol',False) is True or chosen.entry in quest_entries)):
-        from wotlkbuddy.questing.pull_windows import fair_group_now, time_guard_pull
-        fair=fair_group_now(state,chosen,enemies,player_position(state),driver,log)
-        if fair is not None:
-            return state,fair
-        state,current=time_guard_pull(state,chosen,enemies,position,awareness=awareness,
-            player_position=player_position,sleep=sleep,log=log,departed=departed,
-            patrol_pair=getattr(driver,'patrol_pair',None) if getattr(driver,'forward_object_route',False) is True else None)
-        if state.player.in_combat:
-            return state,None
-        if current is None:
-            current=patient_guard_pull(state,chosen,enemies,driver,log)
-        if current is None:
-            from wotlkbuddy.questing.pull_windows import alone_by_inventory
-            alone=alone_by_inventory(state,chosen,enemies,player_position(state),driver,log)
-            if alone is not None:
-                return state,alone
-            from wotlkbuddy.questing.pull_windows import pair_after_waiting
-            memory=getattr(driver,'patrol_window_memory',None)
-            if not isinstance(memory,dict):
-                memory={}
-                driver.patrol_window_memory=memory
-            pair=pair_after_waiting(state,chosen,enemies,player_position(state),driver,memory,log)
-            if pair is not None:
-                return state,pair
-            return state,PullPlan(False,tuple(enemies),'guard or patrol changed, reobserve')
-        enemies=current
-        t=state.combat_target
     try:
         chosen=Enemy(chosen.guid,chosen.entry,chosen.name,target_position(state),
                      t.level,t.classification,t.health)
     except (OSError,ValueError,RuntimeError):
         return state,PullPlan(False,(),'target position unavailable after spatial survey')
-    if (getattr(driver,'forward_object_route',False) is True or
-            getattr(driver,'clearing_before_patrol',False) is True):
-        guards=guard_pull(state,chosen,enemies,unknown,driver,position,log,departed=departed)
-        if guards is not None:
-            return state,guards
-    if getattr(driver,'clearing_before_patrol',False) is True:
-        return state,PullPlan(False,tuple(enemies),'no safe guard pull before elite patrol')
-    trivial=approved_trivial_corridor(state,chosen,enemies,unknown,driver,quest_entries,log)
-    if trivial is not None:
-        return state,trivial
-    direct=approved_direct_weak_corridor(state,chosen,enemies,unknown,driver,position,log)
-    if direct is not None:
-        return state,direct
-    # An actual quest target is worth engaging when even all nearby adds
-    # fit the combat budget. Keep patrol-first timing for corridor guards.
-    if chosen.entry in quest_entries:
-        trio=approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log,position)
-        if trio is not None:
-            return state,trio
-    from wotlkbuddy.questing.pull_windows import observe_isolated_pull
-    state,window=observe_isolated_pull(state,chosen,enemies,unknown,driver=driver,
-        awareness=awareness,player_position=player_position,target_position=target_position,
-        quest_entries=quest_entries,sleep=sleep,log=log)
-    if state.player.in_combat or window is not None:
-        return state,window
-    trio=approved_corridor_trio(state,chosen,enemies,unknown,driver,quest_entries,log,position)
-    if trio is not None:
-        return state,trio
-    plan=assess_encounter(state.player,state.resources,position.position,chosen,enemies,quest_entries)
-    uncertain=uncertain_near_pull(unknown,chosen_guid,position,plan)
-    if uncertain:
-        plan=PullPlan(False,plan.enemies,'unclassified creature near potential pull: '+
-                      ', '.join(str(m.entry) for m in uncertain))
-    elif len(plan.enemies)>1:
-        if neutral_quest_target(state,quest_entries):
-            # The exact neutral quest target is not a red escort. Use the
-            # ordinary strength budget; never authorize neutral adds.
-            log(f'Neutral quest encounter: {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
-            return state,plan
-        return assess_linked_pull(state,plan,chosen,driver,awareness,quest_entries,log)
-    elif plan.allowed and len(plan.enemies)==1 and not neutral_quest_target(
-            state,quest_entries) and pull_is_required(driver,plan.enemies[0],quest_entries):
-        return sheep_first_pull(state,plan,chosen,enemies,driver,awareness,
-                                quest_entries,log,unknown=unknown)
-    log(f'Object encounter: {len(enemies)} red, {len(unknown)} unknown, '
-        f'{len(plan.enemies)} linked; {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
-    return state,plan
+    if neutral_quest_target(state,quest_entries):
+        # The exact neutral quest target is not a red escort: the ordinary
+        # strength budget, never neutral adds.
+        plan=assess_encounter(state.player,state.resources,position.position,chosen,enemies,quest_entries)
+        log(f'Neutral quest encounter: {"PULL" if plan.allowed else "AVOID"}: {plan.reason}')
+        return state,plan
+    return decide_and_open(state,chosen,enemies,unknown,driver=driver,awareness=awareness,
+        position=position,player_position=player_position,quest_entries=quest_entries,
+        log=log,sleep=sleep)
+
+
+def decide_and_open(state,chosen,enemies,unknown,*,driver,awareness,position,player_position,
+                    quest_entries,log,sleep):
+    """The one fight verdict; a patrol gets one watch; a taken fight opens with control."""
+    from wotlkbuddy.questing.fight_verdict import decide, label, note_wait
+    verdict=decide(state,chosen,enemies,position,driver,unknown=unknown,log=log)
+    if verdict.kind=='wait' and not unknown:
+        from wotlkbuddy.questing.pull_windows import time_guard_pull
+        state,current=time_guard_pull(state,chosen,enemies,position,awareness=awareness,
+            player_position=player_position,sleep=sleep,log=log,departed=set())
+        if state.player.in_combat:
+            return state,None
+        if current is not None:
+            verdict=decide(state,chosen,current,player_position(state),driver,log=log)
+            enemies=current
+    if verdict.kind=='wait':
+        note_wait(driver,chosen,verdict)
+    log(f'Fight check for {label(chosen)}: {verdict.kind.upper().replace("_"," ")}: {verdict.reason}')
+    plan=verdict.plan()
+    if verdict.kind!='take':
+        return state,plan
+    return open_with_control(state,plan,chosen,enemies,driver=driver,awareness=awareness,
+                             quest_entries=quest_entries,log=log,unknown=unknown)
+
+
+def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries,log,unknown=()):
+    """Sheep a healer or caster first; a taken fight is never turned down here.
+
+    The one exception is a healer that must be sheeped (Sean: sheep the healer
+    among two or more) and could not be: that waits for another look.
+    """
+    from wotlkbuddy.combat.crowd_control import (is_caster, is_healer, prepare_linked_pull,
+                                                 select_exact, exact_hostile)
+    if len(plan.enemies)>=2 and not any(is_healer(m) or is_caster(m) for m in plan.enemies):
+        return state,plan   # melee: Frost Nova and reactive Polymorph handle the second one
+    if len(plan.enemies)>=2:
+        controlled,control=prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
+                                               quest_entries=quest_entries,log=log)
+    elif pull_is_required(driver,chosen,quest_entries):
+        controlled,control=sheep_first_pull(state,plan,chosen,enemies,driver,awareness,
+                                            quest_entries,log,unknown=unknown)
+    else:
+        return state,plan
+    if control is None or controlled.player.in_combat or controlled.player.dead:
+        return controlled,control
+    if control.allowed:
+        return controlled,control
+    if any(is_healer(m) for m in (*plan.enemies,*control.enemies)):
+        log('Fight check: the healer has to be sheeped first and control was not confirmed; looking again')
+        return controlled,PullPlan(False,control.enemies,'healer pack requires verified control')
+    if not exact_hostile(controlled,chosen):
+        controlled=select_exact(controlled,chosen,driver=driver,fresh=awareness._fresh,max_tabs=3)
+        if not exact_hostile(controlled,chosen):
+            return controlled,None
+    log('Fight check: no opening sheep; taking the fight with reactive control armed')
+    return controlled,plan
 
 
 def survey_pull(*,initial,capture,driver,player_position,target_position,quest_entries=(),

@@ -49,20 +49,18 @@ def test_single_quest_enemy_separate_from_other_pack():
 
 
 def test_level_eleven_approves_observed_five_seven_seven_pack():
-    from wotlkbuddy.questing.encounter import assess_linked_pull, weaker_pack_budget, Enemy
+    from wotlkbuddy.questing.encounter import weaker_pack_budget, Enemy
+    from wotlkbuddy.questing.fight_verdict import decide
     from types import SimpleNamespace as NS
     p=NS(level=11,health=192,max_health=192,dead=False,in_combat=False,target_guid='a')
     r=NS(mana=520,max_mana=520)
     a=Enemy('a',1935,'a',Vec3(20,0,0),5,'normal',102)
     b=Enemy('b',1934,'b',Vec3(24,0,0),7,'unknown',137)
     c=Enemy('c',1934,'c',Vec3(27,0,0),7,'unknown',137)
-    state=NS(player=p,resources=r,combat_target=NS(entry_id=a.entry,attackable=True,
-        dead=False,health=102,reaction=2,classification=a.classification,level=a.level))
-    plan=assess_encounter(p,r,Vec3(0,0,0),a,(a,b,c))
-    assert plan.allowed and weaker_pack_budget(p,r,(a,b,c))
-    result,approved=assess_linked_pull(state,plan,a,NS(assessing_travel_corridor=True),
-        None,(),lambda _:None)
-    assert result is state and approved is plan
+    state=NS(player=p,resources=r)
+    assert weaker_pack_budget(p,r,(a,b,c))
+    v=decide(state,a,(a,b,c),NS(position=Vec3(0,0,0),map_id=None),NS())
+    assert v.kind=='take' and len(v.group)==3
 
 
 def test_weak_corridor_budget_rejects_elites_unknown_levels_and_large_groups():

@@ -1,4 +1,4 @@
-"""Isolate every fight: never more than two enemies engaged at once.
+"""Who joins a fight: the camp inventory and forecast behind the one fight check.
 
 Live 20261218-175956: between Arlan and Captain Melrache stood two static
 guards and two patrols. The pull checks looked only at what stood next to
@@ -6,10 +6,11 @@ the chosen enemy at that moment, so a guard pull was approved while a patrol
 was a few seconds away; the patrol walked in, brought the second patrol and
 the other guard, and he died to three Scarlets.
 
-Every approved pull now passes one more check. An inventory of the live
-hostiles around him is taken (each classed as standing guard or patrol, from
-movement he has seen and the realm's waypoint data), and the enemies that
-would end up in the fight are forecast:
+This module answers who would end up in a fight; fight_verdict.py, the one
+fight check every pull passes, decides what to do about it. An inventory of
+the live hostiles around him is taken (each classed as standing guard or
+patrol, from movement he has seen and the realm's waypoint data), and the
+enemies that would join are forecast:
 
 * the chosen enemy;
 * anything standing close enough to answer its call for help;
@@ -17,10 +18,9 @@ would end up in the fight are forecast:
 * any patrol now within PATROL_REACH of him or the target, or whose realm
   route passes within ROUTE_REACH of either: it walks in mid-fight.
 
-Gray enemies (no proximity aggro) do not count. If more than MAX_ENGAGED
-would fight, the pull is refused and the enemy that can be fought alone (or
-with one partner) is named as the next pull; targeting takes it first.
-Patrols come first among equals: a standing guard waits, a patrol does not.
+Gray enemies do not notice him (the fight check adds the ones that answer a
+call for help). When too many would come, the enemy that can be fought alone
+(or with one partner) is named as the next pull; patrols first among equals.
 """
 from dataclasses import dataclass
 from math import hypot
@@ -93,9 +93,6 @@ WANDER_YARDS = 12.    # random movement around a spawn stays inside this...
 WANDER_SECONDS = 8.   # ...and a patrol walks farther than that in this long
 FLOOR_GAP = 8.        # a crypt or tower floor: this much higher or lower...
 FLOOR_SLOPE = .5      # ...and steeper than a walkable hillside between them
-CONTROL_PLANS = ('crowd-controlled', 'reactive control')
-WEAK_PLANS = ('gray enemies only', 'trivial full-census', 'clearly weaker enemies',
-              'bounded direct weak corridor', 'bounded weaker ordinary', 'three weaker normal')
 
 
 @dataclass(frozen=True)
@@ -296,100 +293,12 @@ def isolation_order(driver, candidates):
     return sorted(candidates, key=lambda c: c[1] != guid)
 
 
-def gate_pull(state, plan, *, driver, awareness, player_position, log):
-    """Refuse an approved pull that would put more than two enemies on him."""
-    from wotlkbuddy.questing.encounter import PullPlan
-    if plan is not None and not plan.allowed and awareness is not None and not state.player.in_combat:
-        state, plan = honour_choice(state, plan, driver=driver, awareness=awareness,
-                                    player_position=player_position, log=log)
-    if plan is None or not plan.allowed or awareness is None or state.player.in_combat:
-        return state, plan
-    chosen = next((m for m in plan.enemies if m.guid == state.player.target_guid), None)
-    if chosen is None:
-        return state, plan
-    try:
-        where = player_position(state)
-        state, enemies, _ = awareness.survey(state, where, probe=False)
-    except Exception as exc:  # the gate must never invent a refusal from a failed read
-        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
-            raise
-        return state, plan
-    if state.player.in_combat:
-        return state, None
-    enemies = tuple(e for e in enemies if e.position.distance_to(where.position) <= SCAN_YARDS)
-    if not any(e.guid == chosen.guid for e in enemies):
-        enemies = (*enemies, chosen)
-    note_positions(driver, enemies)
-    player, map_id, spot = state.player, where.map_id, where.position
-    f = forecast(chosen, enemies, spot, player=player, driver=driver, map_id=map_id)
-    # A polymorphed enemy is out of the fight until the others are dead.
-    limit = (engage_limit(player, (chosen, *f.joiners))
-             + (1 if any(k in plan.reason for k in CONTROL_PLANS) else 0))
-    if f.count <= limit:
-        if current_choice(driver) == chosen.guid:
-            driver.isolation_choice = None
-        return state, plan
-    log('Camp inventory: ' + '; '.join(describe(m, driver, map_id, spot) for m in
-                                     sorted(enemies, key=lambda m: m.position.distance_to(spot))))
-    alternative = isolated_choice(enemies, spot, player=player, driver=driver, map_id=map_id)
-    if alternative is not None:
-        remember_choice(driver, alternative.chosen)
-        nxt = (f'next pull {getattr(alternative.chosen, "name", None) or alternative.chosen.entry}'
-               f' ({alternative.count} in that fight)')
-    else:
-        driver.isolation_choice = None
-        if any(k in plan.reason for k in WEAK_PLANS):
-            log(f'Isolation: {f.count} would fight ({", ".join(f.reasons)}), but no smaller '
-                f'pull exists here and the group is weak ({plan.reason}); taking it')
-            return state, plan
-        nxt = 'nothing can be fought alone from here yet; waiting for patrols to move'
-    log(f'Isolation: pulling {getattr(chosen, "name", None) or chosen.entry} would put '
-        f'{f.count} on him (max {limit}): {", ".join(f.reasons)}; {nxt}')
-    return state, PullPlan(False, (chosen, *f.joiners),
-                           f'isolation: {f.count} would fight, max {limit}')
-
-
 def gated_assess(survey_pull, *, driver, capture, log, player_position, target_position):
-    """driver.assess_pull: the ordinary pull survey, then the isolation gate."""
+    """driver.assess_pull: the pull survey, which ends in the one fight check."""
     def assess(snapshot, entries=()):
-        state, plan = survey_pull(initial=snapshot, capture=capture, driver=driver,
-                                  player_position=player_position, target_position=target_position,
-                                  quest_entries=entries, log=log)
-        return gate_pull(state, plan, driver=driver, awareness=getattr(driver, 'awareness', None),
-                         player_position=player_position, log=log)
+        return survey_pull(initial=snapshot, capture=capture, driver=driver,
+                           player_position=player_position, target_position=target_position,
+                           quest_entries=entries, log=log)
     return assess
 
 
-def honour_choice(state, plan, *, driver, awareness, player_position, log):
-    """The pull the inventory picked is taken even if an older rule refused it.
-
-    The older survey counts every Scarlet within 30 yards (they run for help
-    at low health), so in a camp it refuses every pull and he walks on into
-    the camp instead. The inventory forecast already counted who really joins.
-    """
-    from wotlkbuddy.questing.encounter import PullPlan
-    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-    guid = state.player.target_guid
-    if guid is None or guid != current_choice(driver):
-        return state, plan
-    player, res = state.player, state.resources
-    if (res is None or player.health < .80 * player.max_health
-            or res.mana < .60 * max(1, res.max_mana)):
-        return state, plan
-    try:
-        where = player_position(state)
-        state, enemies, _ = awareness.survey(state, where, probe=False)
-    except Exception as exc:
-        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
-            raise
-        return state, plan
-    chosen = next((e for e in enemies if e.guid == guid), None)
-    if chosen is None or unwinnable_enemy(player, chosen) or state.player.in_combat:
-        return state, plan
-    f = forecast(chosen, enemies, where.position, player=player, driver=driver, map_id=where.map_id)
-    if (f.count > engage_limit(player, (chosen, *f.joiners))
-            or any(m.level is None for m in (chosen, *f.joiners))):
-        return state, plan
-    log(f'Isolation: taking the inventory pick {getattr(chosen, "name", None) or chosen.entry} '
-        f'({f.count} in that fight) although the older check said: {plan.reason}')
-    return state, PullPlan(True, (chosen, *f.joiners), f'isolated by camp inventory: {f.count}')

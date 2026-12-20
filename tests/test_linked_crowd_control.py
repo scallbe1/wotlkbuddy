@@ -195,28 +195,21 @@ def test_collection_objective_can_use_opening_control():
 
 
 def test_approved_weaker_undead_pair_can_be_fought_without_polymorph():
-    from wotlkbuddy.questing.encounter import assess_linked_pull
+    from wotlkbuddy.questing.encounter import open_with_control
     primary,escort=travel_pair()
     opening=state(primary,creature='Undead')
-    opening.player.level=9
-    opening.player.health=opening.player.max_health=162
-    opening.resources=NS(class_token='MAGE',mana=453,max_mana=453)
-    selected=state(escort,creature='Undead')
-    restored=state(primary,creature='Undead')
-    restored.player.level=9
-    restored.player.health=restored.player.max_health=162
-    restored.resources=opening.resources
-    frames=iter([selected,restored])
-    driver=NS(assessing_travel_corridor=True,target_objective_name=lambda _:True,
-              chat=lambda _:None)
-    plan=PullPlan(True,(primary,escort),'two weaker enemies including escorts; high resources')
-    result,allowed=assess_linked_pull(opening,plan,primary,driver,
-        NS(_fresh=lambda _:next(frames)),(),lambda _:None)
-    assert result is restored and allowed is plan
-
+    def unexpected(*_):
+        raise AssertionError('a melee pair opens without a sheep')
+    plan=PullPlan(True,(primary,escort),'fight check: two weaker enemies')
+    result,allowed=open_with_control(opening,plan,primary,(primary,escort),
+        driver=NS(chat=unexpected,target_objective_name=unexpected),
+        awareness=NS(_fresh=unexpected),quest_entries=(),log=lambda _:None)
+    assert result is opening and allowed is plan
 
 def test_level_ten_commits_to_two_level_six_undead_without_target_cycling():
-    from wotlkbuddy.questing.encounter import assess_encounter, assess_linked_pull
+    from wotlkbuddy.questing.encounter import open_with_control
+    from wotlkbuddy.questing.fight_verdict import decide
+    from wotlkbuddy.game.types import Vec3
     primary, escort = travel_pair()
     primary.entry = escort.entry = 1526
     primary.name = escort.name = 'Ravaged Corpse'
@@ -226,54 +219,20 @@ def test_level_ten_commits_to_two_level_six_undead_without_target_cycling():
     opening.player.level = 10
     opening.player.health = opening.player.max_health = 177
     opening.resources = NS(class_token='MAGE', mana=486, max_mana=486)
-    opening.combat_target.level = 6
-    opening.combat_target.max_health = 120
-    from wotlkbuddy.game.types import Vec3
-    plan = assess_encounter(opening.player, opening.resources, Vec3(0,0,0),
-                            primary, (primary, escort))
-    assert plan.allowed
+    verdict = decide(opening, primary, (primary, escort), NS(position=Vec3(0,0,0), map_id=None), NS())
+    assert verdict.kind == 'take'
     def unexpected(*_):
         raise AssertionError('Clearly weaker pair must not cycle targets')
-    driver = NS(assessing_travel_corridor=True, chat=unexpected,
-                target_objective_name=unexpected)
-    result, approved = assess_linked_pull(opening, plan, primary, driver,
-        NS(_fresh=unexpected), (), lambda _: None)
+    plan = verdict.plan()
+    result, approved = open_with_control(opening, plan, primary, (primary, escort),
+        driver=NS(chat=unexpected, target_objective_name=unexpected),
+        awareness=NS(_fresh=unexpected), quest_entries=(), log=lambda _: None)
     assert result is opening and approved is plan
 
 
-def test_decisive_weaker_pull_retains_resource_identity_and_encounter_guards():
-    from wotlkbuddy.questing.encounter import decisive_weaker_pull
-    primary, escort = travel_pair()
-    primary.level = escort.level = 6
-    opening = state(primary, creature='Undead')
-    opening.player.level = 10
-    opening.player.health = opening.player.max_health = 177
-    opening.resources = NS(class_token='MAGE', mana=486, max_mana=486)
-    plan = PullPlan(True, (primary, escort), 'approved weaker pair')
-    driver = NS(assessing_travel_corridor=True)
-    assert decisive_weaker_pull(opening, plan, primary, driver, ())
-    assert not decisive_weaker_pull(opening, plan, primary, NS(), ())
-    assert not decisive_weaker_pull(opening, PullPlan(False, plan.enemies, 'unknown risk'),
-                                     primary, driver, ())
-    opening.resources.mana = 300
-    assert not decisive_weaker_pull(opening, plan, primary, driver, ())
-    opening.resources.mana = 486
-    escort.classification = 'elite'
-    assert not decisive_weaker_pull(opening, plan, primary, driver, ())
-    escort.classification = 'normal'
-    opening.player.target_guid = escort.guid
-    assert not decisive_weaker_pull(opening, plan, primary, driver, ())
-
-
 def test_a_known_caster_is_controlled_instead_of_traded_blows_with():
-    """Darkeye Bonecaster 1522 casts Frostbolt on the player.
-
-    Before the roster covered Tirisfal that read as an unknown melee mob, this
-    pair counted as a clearly weaker pack, and the bot traded blows with a
-    caster at full mana.  Knowing the cast is what opens the control path.
-    """
-    from wotlkbuddy.questing.encounter import assess_encounter, assess_linked_pull
-    from wotlkbuddy.game.types import Vec3
+    """Darkeye Bonecaster 1522 casts Frostbolt on the player: sheep before damage."""
+    from wotlkbuddy.questing.encounter import open_with_control
     primary,escort=travel_pair()
     primary.entry,primary.level,primary.health=1522,8,143
     escort.entry,escort.level,escort.health,escort.classification=1531,7,137,'unknown'
@@ -281,39 +240,14 @@ def test_a_known_caster_is_controlled_instead_of_traded_blows_with():
     opening.player.level=11
     opening.player.health=opening.player.max_health=192
     opening.resources=NS(class_token='MAGE',mana=520,max_mana=520)
-    plan=assess_encounter(opening.player,opening.resources,Vec3(0,0,0),primary,(primary,escort))
-    assert plan.allowed
+    plan=PullPlan(True,(primary,escort),'fight check: caster pair')
     assert any(is_caster(enemy) for enemy in plan.enemies)
     def attempted(*_):
         raise AssertionError('control attempted')
-    driver=NS(assessing_travel_corridor=True,chat=attempted,target_objective_name=attempted)
     with pytest.raises(AssertionError, match='control attempted'):
-        assess_linked_pull(opening,plan,primary,driver,
-                           NS(_fresh=attempted),(),lambda _:None)
-
-
-def test_descriptor_only_escort_needs_extra_level_advantage_and_known_primary():
-    from wotlkbuddy.questing.encounter import decisive_weaker_pull
-    primary,escort=travel_pair()
-    primary.level,escort.level=8,7
-    primary.health,escort.health=143,137
-    escort.classification='unknown'
-    opening=state(primary,hp=143)
-    opening.player.level=11
-    opening.player.health=opening.player.max_health=192
-    opening.resources=NS(class_token='MAGE',mana=520,max_mana=520)
-    driver=NS(assessing_travel_corridor=True)
-    plan=PullPlan(True,(primary,escort),'approved weaker pair')
-    assert decisive_weaker_pull(opening,plan,primary,driver,())
-    escort.level=8
-    assert not decisive_weaker_pull(opening,plan,primary,driver,())
-    escort.level=7
-    opening.combat_target.classification='elite'
-    assert not decisive_weaker_pull(opening,plan,primary,driver,())
-    opening.combat_target.classification='normal'
-    escort.level=None
-    assert not decisive_weaker_pull(opening,plan,primary,driver,())
-
+        open_with_control(opening,plan,primary,(primary,escort),
+            driver=NS(assessing_travel_corridor=True,chat=attempted,target_objective_name=attempted),
+            awareness=NS(_fresh=attempted),quest_entries=(),log=lambda _:None)
 
 def full_state(enemy=ESCORT, **kw):
     s=state(enemy,**kw)
@@ -466,42 +400,15 @@ def melrache_strength_fixture():
 
 
 def test_required_weaker_melee_trio_engages_without_mandatory_sheep():
-    from wotlkbuddy.questing.encounter import assess_linked_pull
+    from wotlkbuddy.questing.encounter import open_with_control
     opening,primary,plan=melrache_strength_fixture()
     assert plan.allowed
     def unexpected(*_):
         raise AssertionError('Approved weaker melee trio must not require target cycling or sheep')
-    driver=NS(chat=unexpected,target_objective_name=unexpected)
-    logs=[]
-    result,approved=assess_linked_pull(opening,plan,primary,driver,
-        NS(_fresh=unexpected),(1665,),logs.append)
+    result,approved=open_with_control(opening,plan,primary,plan.enemies,
+        driver=NS(chat=unexpected,target_objective_name=unexpected),
+        awareness=NS(_fresh=unexpected),quest_entries=(1665,),log=lambda _:None)
     assert result is opening and approved is plan
-    assert any('control optional' in line for line in logs)
-
-
-def test_decisive_melee_trio_requires_strength_role_identity_and_resources():
-    from dataclasses import replace
-    from wotlkbuddy.questing.encounter import decisive_weaker_pull
-    opening,primary,plan=melrache_strength_fixture()
-    driver=NS()
-    def approved(candidate=plan,entries=(1665,)):
-        return decisive_weaker_pull(opening,candidate,primary,driver,entries)
-    assert approved()
-    assert not approved(entries=())
-    assert not approved(replace(plan,allowed=False))
-    for changes in ({'classification':'elite'}, {'level':11}, {'level':None},
-                    {'health':500}, {'entry':1538}, {'entry':999999}):
-        changed=replace(plan.enemies[2],**changes)
-        assert not approved(replace(plan,enemies=(*plan.enemies[:2],changed)))
-    opening.player.target_guid='guard1'
-    assert not approved()
-    opening.player.target_guid=primary.guid
-    opening.combat_target.classification='elite'
-    assert not approved()
-    opening.combat_target.classification='normal'
-    opening.resources.mana=300
-    assert not approved()
-
 
 def test_undead_same_template_escort_does_not_trigger_sheep_first():
     from wotlkbuddy.questing.encounter import sheep_first_pull
