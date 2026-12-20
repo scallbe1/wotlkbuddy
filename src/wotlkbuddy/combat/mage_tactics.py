@@ -645,14 +645,15 @@ def back_off_behind_control(state, *, driver, fresh, log, sleep=real_sleep,
 
 
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
+    from wotlkbuddy.questing.defense import timed   # named in 'Cast pace' lines
     before=getattr(driver,'last_frost_kite',None)
-    state=frost_kite(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
+    state=timed('Frost Nova check',frost_kite)(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
     if (getattr(driver,'last_frost_kite',None)!=before
             or 'Frost Nova' in state.target_auras):
         return state
-    state=reactive_control(state,driver=driver,fresh=fresh,log=log)
-    state=back_off_behind_control(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
-    return sheep_for_first_aid(state,driver=driver,fresh=fresh,log=log)
+    state=timed('sheep check',reactive_control)(state,driver=driver,fresh=fresh,log=log)
+    state=timed('backing off',back_off_behind_control)(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
+    return timed('bandage check',sheep_for_first_aid)(state,driver=driver,fresh=fresh,log=log)
 
 
 def healer_pair(enemies):
