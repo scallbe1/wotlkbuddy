@@ -114,9 +114,30 @@ class ObjectAwareness:
         note_miss(self,guid,stamp)
         return state
 
-    def survey(self,state,position,relevant=lambda _:True,*,probe=True):
-        """Map nearby creatures; no Tab input, even if classification is missing."""
+    def survey(self,state,position,relevant=None,*,probe=True):
+        """Map nearby creatures; no Tab input, even if classification is missing.
+
+        One telemetry frame is read once. Live 20261220-045740: the fight
+        loop's tactics each surveyed the same frame (focus, Frost Nova,
+        retreat, control, ground fire), and the gap from one Frostbolt ending
+        to the next was 0.8-1.5 s against the operator's 0.2-0.5 s. A second
+        ask about the same frame from the same spot gets the same answer.
+        """
         self._guard(state,state.player.guid)
+        key=None
+        sequence=getattr(state,'sequence',None)
+        if relevant is None and (not probe or state.player.in_combat) and isinstance(sequence,int):
+            p=position.position
+            key=(state.player.guid,sequence,position.map_id,round(p.x,1),round(p.y,1),round(p.z,1))
+            cached=getattr(self,'_survey_cache',None)
+            if cached is not None and cached[0]==key:
+                return cached[1]
+        result=self._survey(state,position,relevant or (lambda _:True),probe=probe)
+        if key is not None and result[0] is state:
+            self._survey_cache=(key,result)
+        return result
+
+    def _survey(self,state,position,relevant,*,probe):
         owner=(state.player.guid,position.map_id)
         if owner!=self.owner:
             self.owner=owner
