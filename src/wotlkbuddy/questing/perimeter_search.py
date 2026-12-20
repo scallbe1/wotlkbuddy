@@ -26,6 +26,7 @@ class PerimeterSearch:
     exhausted_origin: Vec3 | None = None
     static_attempt_origin: Vec3 | None = None
     static_attempt_target: Vec3 | None = None
+    doorway_tried: bool = False
 
     def route(self, nav, map_id, origin, target, *, check):
         if self.exhausted_origin is not None and origin.distance_to(self.exhausted_origin)<2.:
@@ -67,6 +68,52 @@ class PerimeterSearch:
                     return path
         self.exhausted_origin=origin
         return None
+
+
+DOORWAY_RANGE = 28.   # cast from no farther than this
+DOORWAY_STEP = 2.     # yards between points tried along the walk in
+
+
+def walk_points(path, step=DOORWAY_STEP):
+    """The path's points, with extra ones every `step` yards along each leg."""
+    out = [path[0]]
+    for a, b in zip(path, path[1:]):
+        n = max(1, int(a.distance_to(b) // step))
+        out += [Vec3(a.x+(b.x-a.x)*i/n, a.y+(b.y-a.y)*i/n, a.z+(b.z-a.z)*i/n) for i in range(1, n+1)]
+    return out
+
+
+def doorway_route(nav, map_id, origin, target, *, avoid=()):
+    """The walk in toward a target behind walls, up to the first spot that sees it.
+
+    Live 20261220-040351: Ivar the Foul stood inside his house. Every cast
+    failed 'Target not in line of sight' and the perimeter search took him
+    round the outside, closer each time, until he had circled the house at
+    seven yards from Ivar, the wall still between them. The walking route to
+    a creature indoors goes through the door; the first point on it from which
+    the ground runs straight and unbroken to the target (the native mesh is cut
+    by walls) is a spot with no wall in between. Returns the path to that spot.
+    """
+    try:
+        goal = nav.nearest_point(map_id, target)
+        if goal is None or goal.distance_to(target) > 3.:
+            return None
+        if short_path_clear(nav, map_id, [origin, goal]):
+            return None    # the ground already runs straight to it: not a wall
+        raw = nav.find_path(map_id, origin, goal)
+        path = validate_nav_path(raw, origin, goal, max_distance=90, max_step=5) if raw else None
+        if not path:
+            return None
+        walked = walk_points(path)
+        for i, point in enumerate(walked):
+            if (point.distance_to(origin) < 3. or point.distance_to(goal) > DOORWAY_RANGE
+                    or any(point.distance_to(p) < 3. for p in avoid)):
+                continue
+            if short_path_clear(nav, map_id, [point, goal]):
+                return walked[:i+1] if i else None
+    except (OSError, ValueError, RuntimeError, TimeoutError, TypeError, AttributeError, LiveControlError):
+        return None
+    return None
 
 
 def choose_perimeter_route(search,nav,where,target,*,check,log):
@@ -146,7 +193,13 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
         guard(observed)
         if observed.player.in_combat:
             raise LiveControlError('Combat began during perimeter planning')
-    path,static_route=choose_perimeter_route(search,nav,where,target,check=check,log=log)
+    path,static_route,doorway=None,False,False
+    if not search.doorway_tried:
+        search.doorway_tried=True
+        path=doorway_route(nav,where.map_id,where.position,target,avoid=(*search.visited[1:],*search.blocked))
+        doorway=path is not None
+    if not path:
+        path,static_route=choose_perimeter_route(search,nav,where,target,check=check,log=log)
     if not path:
         if attempt==0 or not search.exhausted_origin:
             log('Perimeter search: no new connected sector; retaining measured approach evidence')
@@ -159,7 +212,9 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
             return state,False
     point=path[-1]
     direction='counterclockwise' if search.direction>0 else 'clockwise'
-    mode='Static collision approach' if static_route else f'Perimeter search {attempt+1}/{MAX_PERIMETER_STEPS}: {direction}'
+    mode=('Walking in along the route toward it, to the first spot with no wall between'
+          if doorway else 'Static collision approach' if static_route
+          else f'Perimeter search {attempt+1}/{MAX_PERIMETER_STEPS}: {direction}')
     log(f'{mode}; '
         f'target {guid}; next XYZ ({point.x:.2f},{point.y:.2f},{point.z:.2f}); '
         f'current range {where.position.distance_to(target):.1f}y; clearing corridor guards')
