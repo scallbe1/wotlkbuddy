@@ -797,7 +797,7 @@ def hover_object(state,name,*,mouse,fresh,guard):
     for x,y in world_mouse_probe_points():
         guard(state)
         mouse.move(x,y)
-        first_hover=fresh(state,.15)
+        first_hover=fresh(fresh(state,.15),.15)  # the first new frame can predate the move
         if (first_hover.mouse_world_name or '').casefold()!=name.casefold():
             state=first_hover
             continue

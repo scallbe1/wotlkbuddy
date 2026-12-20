@@ -1223,14 +1223,16 @@ local function tickData()
     -- Python correlates this with a double-observed GO template/GUID and
     -- world distance before permitting any right-click.
     local hoveredWorldName, hoveredGuid, hoveredDead = '', '', '0'
-    if GetMouseFocus and GetMouseFocus() == WorldFrame and
-            GameTooltip and GameTooltip:IsShown() and
-            GameTooltipTextLeft1 then
+    local overWorld = GetMouseFocus and GetMouseFocus() == WorldFrame
+    if overWorld and GameTooltip and GameTooltip:IsShown() and GameTooltipTextLeft1 then
         hoveredWorldName = safe(GameTooltipTextLeft1:GetText(), 75)
-        if UnitExists('mouseover') and UnitIsDead('mouseover') then
-            hoveredGuid = UnitGUID('mouseover') or ''
-            hoveredDead = hoveredGuid ~= '' and '1' or '0'
-        end
+    end
+    -- The mouseover unit is set the moment the cursor is on it (the loot
+    -- cursor shows); the tooltip may come later or not at all. A corpse
+    -- under the cursor must not wait for a tooltip.
+    if overWorld and UnitExists('mouseover') and UnitIsDead('mouseover') then
+        hoveredGuid = UnitGUID('mouseover') or ''
+        hoveredDead = hoveredGuid ~= '' and '1' or '0'
     end
     local targeting = SpellIsTargeting and SpellIsTargeting() and '1' or '0'
     appendLine(table.concat({'G', hoveredWorldName, targeting, hoveredGuid, hoveredDead}, '\t'))

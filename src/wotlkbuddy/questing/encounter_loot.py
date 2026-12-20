@@ -101,6 +101,20 @@ def approach_corpse(state, where, point, distance, *, cg, retry_after, now, nav,
     return state,where,False
 
 
+def settled_frame(state,fresh):
+    """The second new frame after a mouse move.
+
+    Telemetry is written every 0.15 s, so the first new frame can still be
+    from before the move. Judging the spot by it, the probe moved on while
+    the loot cursor was showing on the corpse (Sean watched it happen; live
+    20261220-122215: 85 points tried twice, the corpse never seen).
+    """
+    state,where=fresh(state)
+    if state.player.in_combat:
+        return state,where
+    return fresh(state)
+
+
 def hover_select_corpse(state,where,cg,entry,*,driver,fresh,exact,log):
     """Select a dead exact GUID via the world cursor; never click a name match."""
     mouse_factory=getattr(driver,'corpse_mouse',None)
@@ -116,7 +130,7 @@ def hover_select_corpse(state,where,cg,entry,*,driver,fresh,exact,log):
     for x,y in world_mouse_probe_points():
         probes+=1
         mouse.move(x,y)
-        state,where=fresh(state)
+        state,where=settled_frame(state,fresh)
         if state.player.in_combat:
             return state,where
         if state.mouse_world_guid!=cg or not state.mouse_world_dead or state.spell_targeting:
