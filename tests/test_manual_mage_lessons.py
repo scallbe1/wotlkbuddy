@@ -37,6 +37,14 @@ class ManualMageLessons(TestCase):
         s.action_spells=s.action_spells[:1]
         self.assertEqual(selected_action(s).name,'Fireball')
 
+    def test_level_sixteen_chains_frostbolt_like_the_operator(self):
+        """Demo 20261219-222115: 23 Frostbolts, no Fireball, slow already on."""
+        s=self.state
+        s.player.level=16
+        s.action_spells=(ActionSpell(2,8400,'Fireball',True,True,0),
+                         ActionSpell(5,7322,'Frostbolt',True,True,0))
+        self.assertEqual(selected_action(s).name,'Frostbolt')
+
     def check_pair(self,known,unknown=()):
         driver=NS(combat_position=lambda s:NS(position=Vec3(0,0,0)),
                   awareness=NS(survey=lambda *a,**kw:(self.state,known,unknown)))
