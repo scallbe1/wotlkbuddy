@@ -129,8 +129,33 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
     return location()[0]
 
 
+def quest_corpse_first(state, driver, capture):
+    """Loot a quest kill's corpse before any meal, walk or rest.
+
+    Sean: 'you absolutely need to loot a named mob's body before doing
+    anything else.' Live 20261220-043231: Ivar the Foul died, the next cycle
+    ate and drank first, and the head despawned with the corpse.
+    """
+    from wotlkbuddy.questing.encounter_loot import QUEST_LOOT_HEALTH, quest_loot_pending
+    drain = getattr(driver, 'drain_encounter_loot', None)
+    sync = getattr(driver, 'sync_kills', None)
+    if callable(sync) and getattr(state, 'recent_kills', None) is not None:
+        sync(state)      # a kill seen only in the combat log is a corpse too
+    if (not callable(drain) or getattr(driver, '_draining_quest_corpse', False)
+            or state.player.in_combat or state.player.dead or not quest_loot_pending(driver)
+            or state.player.health < QUEST_LOOT_HEALTH * max(1, state.player.max_health)):
+        return state
+    driver._draining_quest_corpse = True
+    try:
+        drain(state)
+    finally:
+        driver._draining_quest_corpse = False
+    return capture()
+
+
 def before_meal(state, driver, health_goal, mana_goal, capture):
-    """Withdraw first when this meal will actually sit him down."""
+    """Loot a quest corpse first, then withdraw when this meal will sit him down."""
+    state = quest_corpse_first(state, driver, capture)
     withdraw = getattr(driver, 'withdraw_before_rest', None)
     if not callable(withdraw) or getattr(driver, '_withdrawing_to_rest', False):
         return state

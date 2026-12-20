@@ -214,7 +214,7 @@ def loot_candidates(state,where,*,driver,corpse_position,retry_after,attempted,d
             continue
         risk=(loot_walk_risk(state,where,point,getattr(driver,'loot_threats',None))
               if distance>UNDERFOOT_YARDS else None)
-        if (risk is not None and entry in getattr(driver,'active_quest_entries',())
+        if (risk is not None and quest_corpse(driver,cg,entry)
                 and state.player.health>=QUEST_LOOT_HEALTH*max(1,state.player.max_health)):
             # Live 20261219-051805: Captain Dargol's corpse (the quest skull)
             # was 'deferred' for a living Ancestor 19y off; he walked away to
@@ -232,11 +232,17 @@ def loot_candidates(state,where,*,driver,corpse_position,retry_after,attempted,d
     return candidates
 
 
+def quest_corpse(driver,cg,entry):
+    """This corpse is what a quest needs: marked at the kill, or the hunt's own source."""
+    return (cg in (getattr(driver,'quest_corpses',()) or ())
+            or entry in (getattr(driver,'active_quest_entries',()) or ()))
+
+
 def quest_loot_pending(driver):
-    """A remembered corpse of a creature the active quest needs is still unlooted."""
-    wanted=getattr(driver,'active_quest_entries',()) or ()
+    """A remembered corpse of a creature a quest needs is still unlooted."""
     corpses=getattr(driver,'defeated_corpses',None)
-    return isinstance(corpses,dict) and any(entry in wanted for entry,_ in corpses.values())
+    return isinstance(corpses,dict) and any(quest_corpse(driver,cg,entry)
+                                            for cg,(entry,_) in corpses.items())
 
 
 def corpse_approach_limit(driver,entry,nearby_only):
@@ -385,7 +391,7 @@ def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda 
                 nearby_only=nearby_only,now=now,log=log)
             if not candidates:
                 break
-            distance,cg,entry,name,point=min(candidates,key=lambda x:(x[2] not in getattr(driver,'active_quest_entries',()),x[1]!=state.player.target_guid,x[0]))
+            distance,cg,entry,name,point=min(candidates,key=lambda x:(not quest_corpse(driver,x[1],x[2]),x[1]!=state.player.target_guid,x[0]))
             attempted.add(cg)
             log(f'Encounter loot: {name or entry} {cg}, {distance:.1f}y')
             # A failed attempt should not drag the character repeatedly off
