@@ -6,6 +6,9 @@ from wotlkbuddy.live.console_log import log_console
 from wotlkbuddy.questing.activity_priority_hud import priority_text
 
 
+LOOT_MIN_HEALTH=.25
+
+
 def loot_after_settled_aggro(state,*,cap,driver,pid,log):
     """Loot in interaction range before another phase can change targets.
 
@@ -14,9 +17,11 @@ def loot_after_settled_aggro(state,*,cap,driver,pid,log):
     """
     from wotlkbuddy.questing.session_inventory import bind_encounter_loot
     from wotlkbuddy.live.world_position import verified_live_position
+    # Corpses in reach need no mana and no walk. Below 70% health or 45%
+    # mana they were left for 'the next phase', which rested and walked on
+    # (live 20261220-211022: no loot after four fights in a row).
     if (state.player.dead or state.player.in_combat or state.resources is None
-            or state.player.health<.70*state.player.max_health
-            or state.resources.mana<.45*state.resources.max_mana):
+            or state.player.health<LOOT_MIN_HEALTH*state.player.max_health):
         return state
     def location():
         snap=cap()

@@ -74,18 +74,29 @@ def test_a_long_wait_still_sleeps_the_cast_time():
     with pytest.raises(CombatInterrupted):
         fresh_defense(armed(1), 2.6, guard=lambda _: None, sleep=slept.append,
                       capture=lambda: armed(1), driver=NS(remember_defeated=None))
-    assert slept[0] == pytest.approx(2.45)
+    assert slept[0] == pytest.approx(2.55)
 
 
 def test_fresh_defense_uses_a_frame_that_already_arrived():
-    # The addon repaints every 0.15 s. Sleeping a whole interval before the
+    # The addon repaints every 0.05 s. Sleeping a whole interval before the
     # first capture pushed every cast one interval later than it needed to be.
     from wotlkbuddy.questing.defense import fresh_defense
     slept = []
-    state = fresh_defense(armed(1), .15, guard=lambda _: None, sleep=slept.append,
+    state = fresh_defense(armed(1), .05, guard=lambda _: None, sleep=slept.append,
                           capture=lambda: armed(2), driver=NS(remember_defeated=None))
     assert state.sequence == 2
     assert sum(slept) == 0.0
+
+
+def test_a_default_wait_keeps_its_time_at_the_faster_frame_rate():
+    # Live 20261220-211022: the fight loops count frames. At 20 frames a
+    # second a wait of '.15' that returned the next frame made eight attacker
+    # checks last 0.4 s instead of 1.2 s, too short for a mob to reach him.
+    from wotlkbuddy.questing.defense import fresh_defense
+    slept = []
+    fresh_defense(armed(1), .15, guard=lambda _: None, sleep=slept.append,
+                  capture=lambda: armed(2), driver=NS(remember_defeated=None))
+    assert sum(slept) == pytest.approx(.10)
 
 
 def test_fresh_defense_still_aborts_when_the_client_stops_reporting():

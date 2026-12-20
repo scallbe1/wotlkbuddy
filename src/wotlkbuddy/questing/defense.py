@@ -66,7 +66,12 @@ def guard_defense(s: ClientTelemetry,guid,driver):
     # Death, invalid telemetry, focus and bounded fight limits still stop.
 
 
-PUBLISH_INTERVAL_SECONDS = .15  # the addon writes a new frame this often
+# The addon writes a new frame this often (0.15 s before 20261220). The fight
+# loops count frames, so this must match: at 0.05 s with the old value every
+# loop ran three times faster, the attacker check gave up before the enemy
+# reached him, and every travel fight broke off into aggro recovery (live
+# 20261220-211022: 'Aggro persists but no exact living attacker').
+PUBLISH_INTERVAL_SECONDS = .05
 
 
 def fresh_defense(before: ClientTelemetry, delay: float=.15, *, guard, sleep, capture, driver) -> ClientTelemetry:
@@ -387,20 +392,28 @@ BLOCKING_ERRORS = ('while stunned', 'interrupted', 'while silenced', 'while flee
 MAX_BLOCKED_IN_A_ROW = 8      # then misses count again: something else is wrong
 _error_before = {}            # player GUID -> client error sequence when the cast was sent
 _blocked_run = {}             # target GUID -> blocked casts in a row
+_blocked_since = {}           # player GUID -> when the standing blocking error appeared
+STUN_SECONDS = 6.             # the longest stun or interrupt lockout an error stands for
 
 
-def blocked_cast(state, target_guid):
+def blocked_cast(state, target_guid, now=monotonic):
     """The client error naming why the last cast never landed, or None."""
     error = getattr(state, 'ui_error', None)
     owner = getattr(state.player, 'guid', None)
     before = _error_before.get(owner)
-    if not (isinstance(error, tuple) and len(error) == 3) or error[0] == before:
-        _blocked_run.pop(target_guid, None)
-        return None
-    message = str(error[2])
+    message = str(error[2]) if isinstance(error, tuple) and len(error) == 3 else ''
     if not any(text in message.lower() for text in BLOCKING_ERRORS):
         _blocked_run.pop(target_guid, None)
         return None
+    # The game does not repeat an identical error for every key press during
+    # one stun (live 20261220-211022: one 'while stunned' error, then two
+    # more Fire Blasts counted as misses). The same error still stands for
+    # the rest of a stun's few seconds.
+    if error[0] == before and now() - _blocked_since.get(owner, -99.) > STUN_SECONDS:
+        _blocked_run.pop(target_guid, None)
+        return None
+    if error[0] != before:
+        _blocked_since[owner] = now()
     _error_before[owner] = error[0]
     run = _blocked_run.get(target_guid, 0) + 1
     _blocked_run[target_guid] = run

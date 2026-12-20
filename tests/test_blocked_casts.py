@@ -11,6 +11,7 @@ from wotlkbuddy.questing.defense import CombatInterrupted, settle_previous_cast
 def fresh_memory():
     defense._error_before.clear()
     defense._blocked_run.clear()
+    defense._blocked_since.clear()
 
 
 def frame(error=None, health=75):
@@ -40,6 +41,7 @@ def test_an_interrupted_cast_is_not_a_miss_but_a_real_miss_still_counts():
     cast_sent(None)
     assert settle_previous_cast(frame((1, 'hand', 'Interrupted')), pending, 0, log=print) == 0
     cast_sent((1, 'hand', 'Interrupted'))
+    defense._blocked_since['me'] -= defense.STUN_SECONDS + 1     # that lockout is long over
     misses = settle_previous_cast(frame((1, 'hand', 'Interrupted')), pending, 0, log=print)  # old error
     assert misses == 1
     with pytest.raises(CombatInterrupted):
@@ -56,3 +58,31 @@ def test_an_unrelated_error_still_counts_and_endless_blocking_stops_being_excuse
         assert settle_previous_cast(frame((seq, 'hand', 'Interrupted')), pending, 0, log=print) == 0
     cast_sent((99, 'hand', 'Interrupted'))
     assert settle_previous_cast(frame((100, 'hand', 'Interrupted')), pending, 0, log=print) == 1
+
+
+def test_one_stun_error_covers_the_presses_that_follow_it():
+    # Live 20261220-211022: one "while stunned" error, then two more Fire
+    # Blasts with no new error, counted as misses; the fight broke off.
+    pending = ('hand', 1870, 47, 'Fire Blast')
+    stunned = (5, 'hand', "Can't do that while stunned")
+    cast_sent(None)
+    misses = settle_previous_cast(frame(stunned, health=47), pending, 0, log=print)
+    for _ in range(2):
+        cast_sent(stunned)
+        misses = settle_previous_cast(frame(stunned, health=47), pending, misses, log=print)
+    assert misses == 0
+
+
+def test_focus_loss_counts_down_fifteen_seconds_in_the_console():
+    from wotlkbuddy.live.control import wait_for_foreground, FOCUS_GRACE_SECONDS
+    assert FOCUS_GRACE_SECONDS == 15.
+    clock = [0.]
+    logs = []
+    back = wait_for_foreground(lambda: False, stop=lambda: False, release=lambda: None,
+                               restore=lambda: None, log=logs.append, now=lambda: clock[0],
+                               sleep=lambda dt: clock.__setitem__(0, clock[0] + dt))
+    assert back is False
+    countdown = [line for line in logs if 'stopping in' in line]
+    assert countdown[0].endswith('stopping in 14s unless it comes back to the front')
+    assert [int(line.split('stopping in ')[1].split('s')[0]) for line in countdown] == list(range(14, 0, -1))
+    assert logs[-1] == 'WoW stayed in the background for 15s; stopping'

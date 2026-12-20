@@ -68,7 +68,7 @@ class KeyboardDriver(Protocol):
 
 
 # How long a run waits for the user to click back into WoW before it gives up.
-FOCUS_GRACE_SECONDS = 5.0
+FOCUS_GRACE_SECONDS = 15.0  # Sean: 15 s, with a countdown in the console
 FOCUS_POLL_SECONDS = 0.25
 
 
@@ -97,6 +97,7 @@ def wait_for_foreground(foreground: Callable[[], bool], *, stop: Callable[[], bo
         return False
     log(f'WoW lost focus; waiting up to {grace:g}s for it to return (Escape stops the run)')
     deadline = now() + grace
+    announced = int(grace)
     while now() < deadline:
         sleep(FOCUS_POLL_SECONDS)
         if stop():
@@ -105,6 +106,10 @@ def wait_for_foreground(foreground: Callable[[], bool], *, stop: Callable[[], bo
             log('WoW is back in front; continuing')
             restore()
             return True
+        left = int(deadline - now() + .999)
+        if 0 < left < announced:
+            announced = left
+            log(f'WoW in the background: stopping in {left}s unless it comes back to the front')
     log(f'WoW stayed in the background for {grace:g}s; stopping')
     memory['expired'] = True
     return False

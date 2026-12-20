@@ -45,5 +45,7 @@ def test_deferred_intellect_is_revisited_after_drinking(monkeypatch):
     assert result.mage_buffs.intellect_active
     assert buffs.call_count==2
     assert buffs.call_args.kwargs['state'].resources.mana==412
-    assert supplies.call_count==3
+    # 339/423 (80%) after the second buff is above the one-fight floor (65%):
+    # no third drink before travel.
+    assert supplies.call_count==2
     assert supplies.call_args.kwargs['restock'] is False
