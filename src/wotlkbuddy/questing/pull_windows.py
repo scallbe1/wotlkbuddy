@@ -342,6 +342,14 @@ def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep
     return state,None
 
 
+def rested(state):
+    """Full enough to open on three: 90% health and 85% mana."""
+    r=state.resources
+    return bool(r is not None and r.max_mana and state.player.max_health
+                and state.player.health>=.90*state.player.max_health
+                and r.mana>=.85*r.max_mana)
+
+
 def pair_after_waiting(state,chosen,observed,where,driver,memory,log):
     """Two ordinary enemies he has waited on twice: fight them, control armed.
 
@@ -353,7 +361,7 @@ def pair_after_waiting(state,chosen,observed,where,driver,memory,log):
     control sheeps the healer when both come.
     """
     from wotlkbuddy.questing.encounter import PullPlan
-    from wotlkbuddy.questing.isolation import MAX_ENGAGED, forecast
+    from wotlkbuddy.questing.isolation import MAX_ENGAGED, WEAK_ENGAGED, fair_fight, forecast
     if not observed or state.player.in_combat or memory is None:
         return None
     key=f'{chosen.guid}:pair'
@@ -364,8 +372,19 @@ def pair_after_waiting(state,chosen,observed,where,driver,memory,log):
     f=forecast(chosen,tuple(observed),where.position,player=state.player,driver=driver,map_id=where.map_id)
     group=(f.chosen,*f.joiners)
     level=state.player.level
-    if not (f.count<=MAX_ENGAGED and all(getattr(m,'classification','normal') in ('normal','unknown')
-                                          and isinstance(m.level,int) and 0<m.level<=level for m in group)):
+    ordinary=all(getattr(m,'classification','normal') in ('normal','unknown')
+                 and isinstance(m.level,int) and 0<m.level<=level for m in group)
+    # Live 20261219-234134: Ivar the Foul (13) with two Ravenclaw Slaves (11,
+    # 12) wandering beside him, at level 16. The pair rule refused three in
+    # silence, every watch ended 'patrol still overlaps', and after three
+    # tries he walked away from the camp he had just cleared. Three melee all
+    # three levels below is the fight the rest of the code takes when rested.
+    fair=(f.count<=WEAK_ENGAGED and fair_fight(state.player,group) and rested(state))
+    if not ((f.count<=MAX_ENGAGED and ordinary) or fair):
+        say=f'{len(group)} would come' if f.count>MAX_ENGAGED else 'one of them is stronger than him'
+        who=', '.join(f'{getattr(m,"name",None) or m.entry} L{m.level}' for m in group)
+        log(f'Waited twice for {getattr(chosen,"name",None) or chosen.entry}; not taking the group '
+            f'({say}: {who})')
         return None
     memory.pop(key,None)
     names=', '.join(f'{getattr(m,"name",None) or m.entry} (level {m.level})' for m in group)

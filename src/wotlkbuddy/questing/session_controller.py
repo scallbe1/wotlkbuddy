@@ -358,7 +358,11 @@ class QuestSession:
             previous=getattr(self,'retry_reason','')
             streak=getattr(self,'retry_streak',0)+1 if reason and reason==previous else 1
             self.retry_reason, self.retry_streak = reason, streak
-            if streak>=LOCAL_RETRY_GIVEUP:
+            # Waiting on a patrol is not a geometry refusal: the window
+            # changes every time, and quest strikes set the quest aside after
+            # five failed tries. Three of these walked him away from Ivar the
+            # Foul 27 yards off for a pickup 227 yards away.
+            if streak>=LOCAL_RETRY_GIVEUP and 'pull window changed' not in reason:
                 # The same refusal means the same geometry: live
                 # Arlan 20261216-234838 retried one Undercity leg 154 times over
                 # 80 cycles ('Route requires unverified vertical transport at
