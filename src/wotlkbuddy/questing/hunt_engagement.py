@@ -96,6 +96,44 @@ def controlled_quest_escort(state,driver,plan,selected_guid,fresh,defend,blocked
         blocked=blocked,log=log)
 
 
+def clear_named_guard(state,plan,selected_guid,*,driver,fresh,defend,blocked,log):
+    """Pull the guard the camp check named, then come back to the quest target.
+
+    Live 20261220-022244: Ivar the Foul with Ravenclaw Slaves around him. Three
+    checks said take the fight; the camp check counted a fourth slave, named
+    the slave to pull first ('next pull Ravenclaw Slave (2 in that fight)'),
+    and then the quest pull was rejected, remembered as unwinnable, and he
+    walked to The Dead Fields. Clearing the named guard is the step that makes
+    the quest fight winnable; nothing is remembered as rejected.
+    """
+    from wotlkbuddy.questing.isolation import current_choice
+    from wotlkbuddy.questing.threat_scan import execute_preemptive_pull, verified_ranged_target
+    awareness=getattr(driver,'awareness',None)
+    choice=getattr(driver,'isolation_choice',None)
+    guid=current_choice(driver)
+    if (plan is None or not plan.reason.startswith('isolation:') or awareness is None
+            or guid is None or guid==selected_guid or state.player.in_combat):
+        return None
+    entry=choice[1]
+    state=awareness.acquire(state,guid,entry)
+    if state.player.in_combat:
+        return defend(state)
+    if state.player.target_guid!=guid or not verified_ranged_target(state.combat_target,entry):
+        log(f'Camp guard {guid}: not targetable in range from here; quest target kept for the next look')
+        return None
+    log(f'Clearing the camp first: pulling guard {guid} so the quest target can be fought; '
+        'coming straight back to it')
+    driver.isolation_choice=None
+    from wotlkbuddy.live.control import TargetInterrupted
+    try:
+        return execute_preemptive_pull(state,guid,entry,driver=driver,fresh=fresh,defend=defend,
+            finish=lambda s:defend(s) if s.player.in_combat else s,blocked=blocked,log=log)
+    except TargetInterrupted as exc:
+        log(f'Camp guard {guid}: {exc}; looking again')
+        state=fresh(state)
+        return defend(state) if state.player.in_combat else state
+
+
 def reject_quest_pull(s,plan,selected_guid,corpse_xyz,*,routes,allowed_sources,
                       unhittable_guids,unhittable_positions,world_position,driver,now,log,fresh):
     """Record actual encounter rejection only after local recovery is exhausted."""
@@ -286,6 +324,10 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     if plan is not None and (transient_pull_interruption(plan.reason)
                             or plan.reason=='prefer isolated enemy; nearby linked group'):
                         raise EncounterRouteUnavailable('independent pull window changed; reobserve')
+                    cleared=clear_named_guard(s,plan,selected_guid,driver=driver,fresh=fresh,
+                        defend=clear_remaining_aggro,blocked=unhittable_guids,log=log)
+                    if cleared is not None:
+                        return cleared, expected, corpse_xyz, 'retry'
                     s=reject_quest_pull(s,plan,selected_guid,corpse_xyz,routes=routes,
                         allowed_sources=allowed_sources,unhittable_guids=unhittable_guids,
                         unhittable_positions=unhittable_positions,world_position=world_position,
