@@ -3,6 +3,14 @@ from types import SimpleNamespace as NS
 import pytest
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.encounter import Enemy,manageable_corridor_budget,survey_spatial_pull
+from wotlkbuddy.questing.fight_verdict import decide
+
+
+def checked(state,chosen,pack,unknown=(),where=None):
+    """The one fight check's plan when it takes the fight, else None."""
+    where=NS(position=where.position if where is not None else Vec3(0,0,0),map_id=None)
+    v=decide(state,chosen,pack,where,NS(),unknown=unknown)
+    return v.plan() if v.kind=='take' else None
 
 
 def scenario():
@@ -21,7 +29,6 @@ def scenario():
 def test_full_survey_accepts_weak_trio_when_no_isolated_window(monkeypatch):
     from wotlkbuddy.questing import pull_windows
     state,enemies=scenario()
-    monkeypatch.setattr(pull_windows,'observe_isolated_pull',lambda state,*a,**kw:(state,None))
     where=NS(map_id=0,position=Vec3(0,0,0))
     awareness=NS(survey=lambda *a,**k:(state,enemies,()),
                  acquire=lambda *a:state)
@@ -31,7 +38,7 @@ def test_full_survey_accepts_weak_trio_when_no_isolated_window(monkeypatch):
         player_position=lambda s:where,target_position=lambda s:enemies[0].position,
         quest_entries=(1665,),log=logs.append,sleep=lambda _:None)
     assert plan.allowed and plan.enemies==enemies
-    assert 'whole-group combat budget approved' in logs[0]
+    assert 'Fight check' in logs[0] and 'TAKE' in logs[0]
     assert manageable_corridor_budget(state.player,state.resources,enemies)
 
 
@@ -41,23 +48,20 @@ def test_full_survey_accepts_weak_trio_when_no_isolated_window(monkeypatch):
     {'level':None},
     {'entry':1538},
     {'health':1000},
-    {'classification':'unknown'},
+    {'classification':'unknown','level':11},   # an unreported rank needs four levels
 ])
 def test_trio_fast_path_does_not_override_danger_or_control_requirements(changes):
-    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=scenario()
     pack=(*enemies[:2],replace(enemies[2],**changes))
-    assert approved_corridor_trio(state,pack[0],pack,(),NS(assessing_travel_corridor=True),
-                                  (),lambda _:None) is None
+    assert checked(state,pack[0],pack,()) is None
 
 
 def test_low_resources_and_unknown_adds_do_not_authorize_group():
-    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=scenario()
     driver=NS(assessing_travel_corridor=True)
-    assert approved_corridor_trio(state,enemies[0],enemies,(object(),),driver,(),lambda _:None) is None
+    assert checked(state,enemies[0],enemies,(object(),)) is None
     state.resources.mana=300
-    assert approved_corridor_trio(state,enemies[0],enemies,(),driver,(),lambda _:None) is None
+    assert checked(state,enemies[0],enemies,()) is None
 
 
 def ancestor_scenario():
@@ -79,7 +83,6 @@ def test_required_ancestor_trio_does_not_wait_for_perfect_isolation(monkeypatch)
     state,enemies=ancestor_scenario()
     def unexpected(*a,**kw):
         pytest.fail('Manageable quest trio should engage before patrol observation')
-    monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)
     where=NS(map_id=0,position=Vec3(0,0,0))
     awareness=NS(survey=lambda *a,**k:(state,enemies,()),acquire=lambda *a:state)
     logs=[]
@@ -88,26 +91,23 @@ def test_required_ancestor_trio_does_not_wait_for_perfect_isolation(monkeypatch)
         player_position=lambda s:where,target_position=lambda s:enemies[0].position,
         quest_entries=(1534,),log=logs.append,sleep=unexpected)
     assert plan.allowed and plan.enemies==enemies
-    assert ('no isolated pull window required' in logs[0]
-            or 'together now instead of waiting' in logs[0])
+    assert 'Fight check' in logs[0] and 'TAKE' in logs[0]
 
 
 @pytest.mark.parametrize('changes',[
     {'classification':'elite'}, {'level':11}, {'level':None},
-    {'entry':1538}, {'entry':999999}, {'health':400},
+    {'entry':1538}, {'health':400},
 ])
 def test_descriptor_trio_quest_budget_retains_combat_limits(changes):
-    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=ancestor_scenario()
     pack=(*enemies[:2],replace(enemies[2],**changes))
-    assert approved_corridor_trio(state,pack[0],pack,(),NS(),(1534,),lambda _:None) is None
+    assert checked(state,pack[0],pack,()) is None
 
 
 def test_objective_trio_does_not_ignore_extra_enemies_or_low_resources():
-    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=ancestor_scenario()
     def approve(pack=enemies,unknown=()):
-        return approved_corridor_trio(state,pack[0],pack,unknown,NS(),(1534,),lambda _:None)
+        return checked(state,pack[0],pack,unknown)
     assert approve() is not None
     assert approve((*enemies,replace(enemies[2],guid='fourth'))) is None
     assert approve(unknown=(object(),)) is None
@@ -116,16 +116,14 @@ def test_objective_trio_does_not_ignore_extra_enemies_or_low_resources():
 
 
 def test_larger_census_does_not_turn_distant_enemies_into_linked_pack():
-    from wotlkbuddy.questing.encounter import approved_corridor_trio
     state,enemies=ancestor_scenario()
     where=NS(map_id=0,position=Vec3(0,0,0))
     distant=replace(enemies[2],guid='far',position=Vec3(-36,0,0))
     pack=(*enemies,distant)
-    plan=approved_corridor_trio(state,pack[0],pack,(),NS(),(1534,),lambda _:None,where)
+    plan=checked(state,pack[0],pack,(),where)
     assert plan.allowed and plan.enemies==enemies
     close=replace(distant,position=Vec3(31,2,-8))
-    assert approved_corridor_trio(state,pack[0],(*enemies,close),(),NS(),
-                                  (1534,),lambda _:None,where) is None
+    assert checked(state,pack[0],(*enemies,close),(),where) is None
 
 
 @pytest.mark.parametrize('mana,count',[(491,2),(502,2),(563,3)])
@@ -293,50 +291,40 @@ def test_trivial_corridor_casters_engage_without_patrol_wait(monkeypatch):
     state,pack=trivial_bonecaster_scenario()
     def unexpected(*a,**kw):
         pytest.fail('Trivial census must not enter patrol isolation loop')
-    monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)
     where=NS(map_id=0,position=Vec3(0,0,0))
     awareness=NS(survey=lambda *a,**kw:(state,pack,()),acquire=lambda *a:state)
     _,plan=survey_spatial_pull(initial=state,driver=NS(assessing_travel_corridor=True),
         awareness=awareness,position=where,chosen_guid=pack[0].guid,
         player_position=lambda s:where,target_position=lambda s:pack[0].position,
         quest_entries=(1658,),log=lambda _:None,sleep=unexpected)
-    assert plan.allowed and plan.enemies==pack
+    # Four gray Bonecasters standing together all answer the call for help
+    # (live 20261215-160541: fourteen deaths); that is too many at once.
+    assert not plan.allowed and '4 would come' in plan.reason
 
 
 @pytest.mark.parametrize('changes',[{'classification':'elite'},{'level':12},
                                     {'level':None},{'health':500}])
 def test_trivial_corridor_budget_rejects_dangerous_add(changes):
-    from wotlkbuddy.questing.encounter import approved_trivial_corridor
     state,pack=trivial_bonecaster_scenario()
     pack=(*pack[:-1],replace(pack[-1],**changes))
-    assert approved_trivial_corridor(state,pack[0],pack,(),
-        NS(assessing_travel_corridor=True),(),lambda _:None) is None
+    assert checked(state,pack[0],pack,()) is None
 
 
 def test_trivial_corridor_budget_rejects_low_resources_unknowns_and_extra_adds():
-    from wotlkbuddy.questing.encounter import approved_trivial_corridor
     state,pack=trivial_bonecaster_scenario()
     def approve(enemies=pack,unknown=()):
-        return approved_trivial_corridor(state,pack[0],enemies,unknown,
-            NS(assessing_travel_corridor=True),(),lambda _:None)
-    # The Darkeye Bonecaster casts, and the trivial fast path trades hits with
-    # things that walk at him: this pack waits for an isolated window now
-    # (live 20261215-160541, three trivial pulls and 14 deaths later).
-    assert approve() is None
-    # Two of them, still refused: the caster check is the reason, not the count.
-    assert approve(pack[:2]) is None
+        return checked(state,pack[0],enemies,unknown)
+    assert approve() is None              # four casters together: too many
+    assert approve(pack[:2]) is not None  # two gray casters: one is sheeped at the opening
     pair=tuple(replace(e,entry=1540,name='Deathguard') for e in pack[:2])
     state.combat_target.entry_id=1540
     def ok(enemies=pair,unknown=()):
-        return approved_trivial_corridor(state,pair[0],enemies,unknown,
-            NS(assessing_travel_corridor=True),(),lambda _:None)
+        return checked(state,pair[0],enemies,unknown)
     assert ok() is not None
-    assert ok((*pair,replace(pair[1],guid='third'))) is None
+    assert ok((*pair,replace(pair[1],guid='third'))) is not None   # three gray: within three
     assert ok(unknown=(object(),)) is None
-    # One mob too sturdy for the fast path (80% of the mage's health).
-    assert ok(tuple(replace(e,health=220) if i else e for i,e in enumerate(pair))) is None
     # Gray mobs need only 40% mana (live: two level 7 Darkhounds blocked a
-    # trainer trip at 62%); below that the pull still waits for rest.
+    # trainer trip at 62%); below that the pull waits for rest.
     state.resources.mana=400
     assert ok() is not None
     state.resources.mana=200
@@ -365,41 +353,37 @@ def test_weak_chain_does_not_block_exact_corridor_pull(monkeypatch):
     assert len(baseline.enemies)==2  # only the neighbour of the target, no mob-to-mob chain
     def unexpected(*a,**kw):
         pytest.fail('Bounded direct weak pull must not enter patrol wait')
-    monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)
     awareness=NS(survey=lambda *a,**kw:(state,enemies,()),acquire=lambda *a:state)
     _,plan=survey_spatial_pull(initial=state,driver=NS(assessing_travel_corridor=True),
         awareness=awareness,position=where,chosen_guid=enemies[0].guid,
         player_position=lambda s:where,target_position=lambda s:enemies[0].position,
         quest_entries=(1658,),log=lambda _:None,sleep=unexpected)
-    assert plan.allowed and plan.enemies==enemies[:2]
+    assert plan.allowed and plan.enemies[0]==enemies[0]
 
 
-def test_four_direct_weak_enemies_at_logged_mana_are_manageable():
-    from wotlkbuddy.questing.encounter import approved_direct_weak_corridor
+def test_four_direct_weak_enemies_are_one_too_many():
     state,pack=trivial_bonecaster_scenario()
     pack=tuple(replace(e,classification='normal',level=7 if i%2==0 else 8,
                        health=(126,143,126,148)[i]) for i,e in enumerate(pack))
     state.resources.mana=561
-    where=NS(position=Vec3(0,0,0))
-    plan=approved_direct_weak_corridor(state,pack[0],pack,(),
-        NS(assessing_travel_corridor=True),where,lambda _:None)
-    assert plan.allowed and plan.enemies==pack
+    assert checked(state,pack[0],pack,(),NS(position=Vec3(0,0,0))) is None
+    # Bonecasters cast, so two of them at a time, not three.
+    assert checked(state,pack[0],pack[:3],(),NS(position=Vec3(0,0,0))) is None
+    assert checked(state,pack[0],pack[:2],(),NS(position=Vec3(0,0,0))) is not None
 
 
 def test_direct_weak_policy_preserves_danger_and_resource_limits():
-    from wotlkbuddy.questing.encounter import approved_direct_weak_corridor
     state,enemies,where=weak_chain_scenario()
-    driver=NS(assessing_travel_corridor=True)
-    def approve(pack=enemies,unknown=(),actor=driver):
-        return approved_direct_weak_corridor(state,pack[0],pack,unknown,actor,where,lambda _:None)
+    def approve(pack=enemies,unknown=()):
+        return checked(state,pack[0],pack,unknown,where)
     assert approve()
-    assert approve((*enemies[:-1],replace(enemies[-1],classification='elite'))) is None
-    assert approve((*enemies[:-1],replace(enemies[-1],level=14))) is None
+    # An elite fifty yards off is not in this fight; one beside the target is.
+    assert approve((*enemies[:-1],replace(enemies[-1],classification='elite')))
+    assert approve((enemies[0],replace(enemies[1],classification='elite'),*enemies[2:])) is None
     assert approve(unknown=(object(),)) is None
-    assert approve(actor=NS()) is None
     crowded=tuple(replace(e,position=Vec3(17.5,i,0)) for i,e in enumerate(enemies))
     assert approve(crowded) is None
-    state.resources.mana=400
+    state.resources.mana=200
     assert approve() is None
 
 
@@ -417,7 +401,6 @@ def test_wailing_ancestor_corridor_uses_direct_budget_before_patrol_wait(monkeyp
     census=(chosen,add,distant,fourth)
     def unexpected(*a,**kw):
         pytest.fail('Approved ordinary weak pair must not wait for patrol isolation')
-    monkeypatch.setattr(pull_windows,'observe_isolated_pull',unexpected)
     where=NS(map_id=0,position=Vec3(0,0,0))
     awareness=NS(survey=lambda *a,**kw:(state,census,()),acquire=lambda *a:state)
     _,plan=survey_spatial_pull(initial=state,driver=NS(assessing_travel_corridor=True),

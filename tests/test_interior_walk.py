@@ -6,7 +6,7 @@ from unittest.mock import Mock,patch
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.defense import settle_late_hit,settle_previous_cast
 from wotlkbuddy.questing.elite_threats import Zone
-from wotlkbuddy.questing.encounter import Enemy,guard_pull
+
 from wotlkbuddy.questing.gameobject_quests import object_route
 from wotlkbuddy.questing.interior_routes import KEEP,demonstrated_passage,interior_trace,recorded_section
 from wotlkbuddy.questing.recovery_rest import approaching_rest_threat
@@ -43,20 +43,6 @@ class InteriorWalk(TestCase):
         self.assertFalse(demonstrated_passage(self.zone,(KEEP[42],Vec3(1004,690,76))))
         self.assertFalse(demonstrated_passage(Zone(1003.79,690.01,76.38,26,'Patrol'),KEEP[42:48]))
 
-    @patch('wotlkbuddy.questing.elite_avoidance.route_patrols',return_value=())
-    def test_savage_pair_needs_nova_and_clear_patrol(self,_):
-        a=Enemy('a',1942,'Guard',Vec3(964.77,692.94,59.74),18,'normal',417,'Undead')
-        b=Enemy('b',1942,'Guard',Vec3(965.55,684.15,59.74),18,'normal',417,'Undead')
-        state=NS(player=NS(level=21,health=407,max_health=407,in_combat=False,dead=False,target_guid='a'),
-            resources=NS(class_token='MAGE',mana=1125,max_mana=1125),
-            combat_target=NS(entry_id=1942,attackable=True,dead=False,health=417,reaction=2),
-            mage_supplies=NS(bandage_totals=(20,)),action_spells=[NS(name='Frost Nova',usable=True,cooldown_ms=0)])
-        def approve(*others):
-            return guard_pull(state,a,(a,b,*others),(),NS(assessing_travel_corridor=True),self.world,Mock())
-        self.assertEqual(approve().enemies,(a,b))
-        self.assertIsNone(approve(Enemy('c',1939,'Patrol',Vec3(946,673,59.5),17,'normal',386)))
-        state.action_spells[0].cooldown_ms=23000
-        self.assertIsNone(approve())
 
     @patch('wotlkbuddy.questing.resurrection_site.water_check',return_value=lambda p:False)
     def test_short_recovery_only_for_closing_or_immediate_threats(self,_):

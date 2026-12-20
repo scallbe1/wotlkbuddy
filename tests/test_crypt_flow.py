@@ -63,17 +63,18 @@ def test_a_named_target_with_nobody_near_is_pulled_alone_despite_wanderers_far_o
     from time import monotonic
     from wotlkbuddy.game.types import Vec3
     from wotlkbuddy.questing.encounter import Enemy
-    from wotlkbuddy.questing.pull_windows import alone_by_inventory
+    from wotlkbuddy.questing.fight_verdict import decide
     dargol = Enemy('d', 1658, 'Captain Dargol', Vec3(3043.6, 646.9, 59.1), 13, 'normal', 300)
     far = Enemy('w', 1534, 'Wailing Ancestor', Vec3(3072., 692., 66.), 10, 'normal', 198)   # next room
     where = NS(position=Vec3(3045., 676., 63.), map_id=0)
     d = NS(guard_routes={}, stationary_guards=set(), camp_sightings={'w': (monotonic() - 30, far.position, True, 6.)})
-    state = NS(player=NS(in_combat=False, level=14, health=247, max_health=247))
-    logs = []
-    plan = alone_by_inventory(state, dargol, (dargol, far), where, d, logs.append)
-    assert plan is not None and plan.allowed and plan.enemies == (dargol,)
+    state = NS(player=NS(in_combat=False, level=14, health=247, max_health=247),
+               resources=NS(mana=600, max_mana=600))
+    v = decide(state, dargol, (dargol, far), where, d)
+    assert v.kind == 'take' and v.group == (dargol,)
     near = Enemy('r', 1530, 'Rotting Ancestor', Vec3(3047., 650., 59.), 11, 'normal', 222)
-    assert alone_by_inventory(state, dargol, (dargol, near), where, d, logs.append) is None
+    v = decide(state, dargol, (dargol, near), where, d)
+    assert v.kind == 'take' and len(v.group) == 2      # a pair at or below his level
 
 
 def test_an_unopened_pick_with_weaker_enemies_near_the_step_still_steps():

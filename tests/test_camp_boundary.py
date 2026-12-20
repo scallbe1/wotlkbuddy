@@ -105,17 +105,6 @@ def test_the_scan_must_actually_open_on_the_camp_pick():
     assert require_camp_pull(d, NS(recent_kills=((1, 'ga', 'x'),)), lambda _: None)
 
 
-def test_the_inventory_pick_overrides_the_thirty_yard_scarlet_rule():
-    d = driver((GUARD_A, GUARD_B))
-    isolation.remember_choice(d, GUARD_A)
-    state = NS(player=NS(in_combat=False, target_guid='ga', level=13, health=222, max_health=222),
-               resources=NS(mana=591, max_mana=591))
-    logs = []
-    _, plan = isolation.gate_pull(state, PullPlan(False, (GUARD_A, GUARD_B), 'linked group exceeds budget'),
-                                  driver=d, awareness=d.awareness, log=logs.append,
-                                  player_position=lambda s: NS(position=HERE, map_id=0, z=120.))
-    assert plan.allowed and 'inventory pick' in logs[0]
-
 
 def test_the_camp_pick_up_a_slope_is_not_refused_as_off_the_corridor():
     """Live 20261218-200723: Neophyte 26y away and ~12y up, refused 80 times."""

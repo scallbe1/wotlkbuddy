@@ -94,7 +94,9 @@ class GuardTiming(TestCase):
         s.action_spells=[ActionSpell(5,7322,'Frostbolt',True,True,0)]
         plan=self.assess(result[1],s)
         self.assertTrue(plan.allowed)
-        self.assertEqual([m.guid for m in plan.enemies],['D120'])
+        # The fight check counts the roaming brute walking in as well; both are
+        # five levels below a level 21 mage, so the pull is taken.
+        self.assertEqual([m.guid for m in plan.enemies][0],'D120')
         casts=[]
         self.driver.cast_action_spell=lambda state,spell:casts.append(spell)
         def fresh(state,delay):
@@ -141,7 +143,11 @@ class GuardTiming(TestCase):
         s.combat_target.level=16
         s.combat_target.classification='normal'
         awareness=NS(survey=lambda *a,**kw:(s,enemies,()),acquire=lambda *a:s,_fresh=lambda st:st)
-        with patch('wotlkbuddy.questing.elite_avoidance.route_patrols',return_value=()):
+        # Rot Hide Brutes heal: the fight check takes the pair and the opener
+        # sheeps the healer (crowd_control has its own tests).
+        with patch('wotlkbuddy.questing.elite_avoidance.route_patrols',return_value=()), \
+                patch('wotlkbuddy.combat.crowd_control.prepare_linked_pull',
+                      side_effect=lambda st,plan,*a,**kw:(st,plan)):
             _,plan=survey_spatial_pull(initial=s,driver=self.driver,awareness=awareness,position=self.world,
                 chosen_guid='D120',player_position=lambda _:self.world,target_position=lambda _:enemies[0].position,
                 quest_entries=(),log=self.logs.append,sleep=lambda _:None)

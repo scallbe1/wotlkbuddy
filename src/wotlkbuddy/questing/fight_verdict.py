@@ -1,0 +1,197 @@
+"""One decision for every pull: take it, clear a guard first, rest, wait or avoid.
+
+Sean: "Too much shitty code talking us out of doing our quests." Live
+20261220-022244 shows why. Around Ivar the Foul three separate checks said
+take the fight (a fair group, patience spent, a clearly weaker group of
+three) and a fourth, the camp check, counted one more Ravenclaw Slave and
+said no. The no won, Ivar was written off as a fight he could not win, and
+he walked to The Dead Fields. Every check had its own idea of who would join,
+how strong was too strong and how full his bars had to be.
+
+This module is now the only place those questions are answered:
+
+* who comes: `isolation.forecast` (the target, anything that answers its call
+  for help, anything in aggro reach of where he stands, patrols walking in);
+* too strong: an elite, rare or far-higher enemy, or an unknown level in a
+  group, is avoided; an unclassified creature close by means look again;
+* how many: two ordinary enemies at or below his level, three ordinary melee
+  on average more than three levels below (`isolation.outclassed`),
+  one when a member of a pair is above his level, never more than three;
+* how tough: their health together and each one's against his;
+* how full: one fixed table by group size and strength;
+* too many: the enemy that can be fought alone from here is pulled first
+  ('clear_first'), or, if a patrol is what spoils it, he waits for it;
+  after waiting twice the patrol stops counting.
+
+The verdict is logged once, in one line, with its reason.
+"""
+from dataclasses import dataclass
+
+from wotlkbuddy.questing.isolation import (MAX_ENGAGED, WEAK_ENGAGED, forecast, isolated_choice,
+                                           is_patrol, note_positions, outclassed, remember_choice)
+
+PREFIX = 'fight check: '
+PATIENCE = 2              # waits on one target before a walking patrol stops counting
+UNKNOWN_NEAR_YARDS = 16.  # an unclassified creature this close to the fight: look again
+
+
+@dataclass(frozen=True)
+class Verdict:
+    kind: str                 # take | clear_first | rest | wait | avoid
+    group: tuple
+    reason: str
+    first: object = None      # clear_first: the enemy to pull before the target
+
+    def plan(self):
+        from wotlkbuddy.questing.encounter import PullPlan
+        reason = PREFIX + self.reason
+        if self.kind == 'clear_first':
+            reason = 'isolation: ' + reason      # the hunt pulls the named guard
+        elif self.kind == 'rest':
+            reason += ' (health or mana too low for a fresh pull)'
+        elif self.kind == 'wait':
+            reason += ' (independent pull window changed; reobserve)'
+        return PullPlan(self.kind == 'take', tuple(self.group), reason)
+
+
+def label(m):
+    level = m.level if isinstance(getattr(m, 'level', None), int) else '?'
+    return f'{getattr(m, "name", None) or m.entry} L{level}'
+
+
+def with_gray_helpers(f, enemies, player):
+    """A gray enemy does not notice him, but it does answer its friend's call.
+
+    Live 20261215-160541: four gray Darkeye Bonecasters standing together were
+    pulled one 'at a time' and all four came, casting; fourteen deaths.
+    """
+    from math import hypot
+    from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.questing.isolation import Forecast
+    have = {f.chosen.guid, *(m.guid for m in f.joiners)}
+    c = f.chosen.position
+    extra = [m for m in enemies if m.guid not in have and gray_to(player, m)
+             and abs(m.position.z - c.z) <= 4
+             and hypot(m.position.x - c.x, m.position.y - c.y) <= ASSIST_YARDS]
+    if not extra:
+        return f
+    return Forecast(f.chosen, (*f.joiners, *extra),
+                    (*f.reasons, *(f'{getattr(m, "name", None) or m.entry} (answers the call for help)'
+                                   for m in extra)))
+
+
+def strong_advantage(player, group):
+    """Three at once: ordinary melee on average more than three levels below him.
+
+    A creature whose rank the client did not report needs four levels (the
+    Agamand crypt Ancestors report no rank and were taken at level 14).
+    """
+    return outclassed(player, group) and all(
+        m.classification == 'normal' or m.level <= player.level - 4 for m in group)
+
+
+def fight_limit(player, group):
+    """How many of these he fights at once."""
+    from wotlkbuddy.questing.encounter import gray_to
+    if any(not isinstance(m.level, int) or m.level <= 0 for m in group):
+        return 1
+    if strong_advantage(player, group):
+        return WEAK_ENGAGED
+    if all(gray_to(player, m) for m in group):
+        return MAX_ENGAGED
+    if any(m.level > player.level or m.classification not in ('normal', 'unknown') for m in group):
+        return 1
+    return MAX_ENGAGED
+
+
+def needs(player, group):
+    """(health, mana) fractions to open on this group."""
+    from wotlkbuddy.questing.encounter import gray_to
+    if all(gray_to(player, m) for m in group):
+        return .60, .40
+    if len(group) <= 2 and all(m.level <= player.level - 3 for m in group):
+        return .60, .45
+    return {1: (.80, .65), 2: (.90, .80)}.get(len(group), (.90, .85))
+
+
+def too_much_health(player, group):
+    """Too tough together: over 2.5x his health for a pair, or for three over
+    3.5x together or any one of them past 1.15x his own."""
+    if len(group) < 2:
+        return False
+    total = sum(max(0, m.health) for m in group)
+    if len(group) == 2:
+        return total > 2.5 * player.max_health
+    return total > 3.5 * player.max_health or any(m.health > 1.15 * player.max_health for m in group)
+
+
+def waits(driver, chosen):
+    memory = getattr(driver, 'patrol_window_memory', None)
+    if not isinstance(memory, dict):
+        memory = {}
+        driver.patrol_window_memory = memory
+    return memory, f'{chosen.guid}:verdict'
+
+
+def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: None):
+    """The verdict for pulling `chosen` from `where` with `enemies` in view."""
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    player, resources = state.player, state.resources
+    spot, map_id = where.position, getattr(where, 'map_id', None)
+    note_positions(driver, enemies)   # who wanders, who patrols
+    f = forecast(chosen, tuple(enemies), spot, player=player, driver=driver, map_id=map_id)
+    f = with_gray_helpers(f, enemies, player)
+    group = (f.chosen, *f.joiners)
+    strong = [m for m in group if unwinnable_enemy(player, m)]
+    if strong:
+        return Verdict('avoid', group, f'{", ".join(map(label, strong))} is elite, rare or too strong')
+    if map_id is not None:
+        from wotlkbuddy.questing.elite_avoidance import patrol_description, patrol_path_clear, route_patrols
+        zones = route_patrols(driver, map_id)
+        if zones and any(not patrol_path_clear((spot, m.position), zones, level=player.level) for m in group):
+            return Verdict('wait', group, 'an elite patrol walks through the line of fire'
+                           + (f' ({patrol_description(spot, zones)})' if patrol_description(spot, zones) else ''))
+    near = [u for u in unknown if getattr(u, 'position', None) is None
+            or any(u.position.distance_to(m.position) <= UNKNOWN_NEAR_YARDS for m in group)]
+    if near:
+        return Verdict('wait', group, 'an unclassified creature is close to the fight: '
+                       + ', '.join(str(getattr(u, 'entry', '?')) for u in near))
+    memory, key = waits(driver, chosen)
+    limit = fight_limit(player, group)
+    if len(group) > limit and memory.get(key, 0) >= PATIENCE:
+        settled = (f.chosen, *(m for m, why in zip(f.joiners, f.reasons) if 'patrol' not in why))
+        if len(settled) <= fight_limit(player, settled):
+            group, limit = settled, fight_limit(player, settled)
+            log(f'Fight check: waited {PATIENCE} times and the patrol has not moved off; '
+                'it no longer counts')
+    if len(group) <= limit and not too_much_health(player, group):
+        memory.pop(key, None)
+        hp_need, mana_need = needs(player, group)
+        hp = player.health / max(1, player.max_health)
+        mana = resources.mana / max(1, resources.max_mana) if resources is not None else 0.
+        who = ', '.join(map(label, group))
+        if hp < hp_need or mana < mana_need:
+            return Verdict('rest', group, f'{who}: needs {hp_need:.0%} health and {mana_need:.0%} '
+                           f'mana, has {hp:.0%} and {mana:.0%}')
+        return Verdict('take', group, f'{who} ({len(group)} of at most {limit}) at {hp:.0%} health, '
+                       f'{mana:.0%} mana')
+    why = (f'{len(group)} would come (at most {limit}): {", ".join(f.reasons)}'
+           if len(group) > limit else
+           f'{", ".join(map(label, group))} have more health together than he can burn through')
+    alternative = isolated_choice(tuple(enemies), spot, player=player, driver=driver, map_id=map_id,
+                                  exclude=(chosen.guid,))
+    if alternative is not None:
+        remember_choice(driver, alternative.chosen)
+        return Verdict('clear_first', group, f'{why}; clear {label(alternative.chosen)} first '
+                       f'({alternative.count} in that fight)', first=alternative.chosen)
+    if any(is_patrol(driver, map_id, m) for m in f.joiners):
+        return Verdict('wait', group, f'{why}; waiting for the patrol '
+                       f'({memory.get(key, 0) + 1}/{PATIENCE})')
+    return Verdict('avoid', group, f'{why}; nothing here can be pulled on its own')
+
+
+def note_wait(driver, chosen, verdict):
+    """Count one wait on a patrol; after PATIENCE of them it stops counting."""
+    if 'waiting for the patrol' in verdict.reason:
+        memory, key = waits(driver, chosen)
+        memory[key] = memory.get(key, 0) + 1

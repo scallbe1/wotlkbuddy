@@ -2,9 +2,9 @@ from types import SimpleNamespace as NS
 from unittest import TestCase
 from unittest.mock import Mock,patch
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.questing.elite_avoidance import patrol_description
+
 from wotlkbuddy.questing.elite_threats import Zone
-from wotlkbuddy.questing.encounter import Enemy,guard_pull
+from wotlkbuddy.questing.encounter import Enemy
 from wotlkbuddy.questing.gameobject_quests import clear_before_patrol
 from wotlkbuddy.questing.threat_scan import corridor_pack_gate
 
@@ -22,19 +22,6 @@ class GuardTests(TestCase):
             dead=False,health=386,reaction=2),mage_supplies=NS(bandage_totals=(1,)),recent_kills=())
         self.driver=NS(assessing_travel_corridor=True,assess_pull=Mock(),scan_hostiles=Mock())
 
-    def approve(self,*enemies):
-        with patch('wotlkbuddy.questing.elite_avoidance.route_patrols',return_value=(self.zone,)):
-            return guard_pull(self.state,enemies[0],enemies,(),self.driver,self.world,Mock())
-
-    def test_two_brutes_and_five_distant_guards(self):
-        pair=(brute('a',25),brute('b',27))
-        distant=[brute(str(i),25,18+i) for i in range(5)]
-        self.assertEqual(self.approve(*pair,*distant).enemies,pair)
-        self.assertEqual(len(self.approve(pair[0],*distant).enemies),1)
-        self.assertIsNone(self.approve(*pair,brute('third',24)))
-        self.assertIsNone(self.approve(pair[0],brute('weaver',27,entry=1940)))
-        self.state.mage_supplies=None
-        self.assertIsNone(self.approve(*pair))
 
     def test_route_gate_prefers_isolated_over_pair(self):
         self.driver.clearing_before_patrol=True
@@ -45,10 +32,6 @@ class GuardTests(TestCase):
             pack_positions=[],detection_yards=35,player=self.state.player)
         self.assertEqual((count,best[0][1]),(1,'c'))
 
-    def test_no_shot_into_elite_zone(self):
-        self.zone=Zone(40,0,0,20,'Thule Ravenclaw')
-        self.assertIsNone(self.approve(brute('a',25)))
-        self.assertIn('Thule Ravenclaw',patrol_description(self.world.position,[self.zone]))
 
     @patch('wotlkbuddy.questing.gameobject_quests.can_clear',return_value=True)
     def test_only_retry_after_verified_kill(self,_):
