@@ -88,7 +88,8 @@ def test_required_ancestor_trio_does_not_wait_for_perfect_isolation(monkeypatch)
         player_position=lambda s:where,target_position=lambda s:enemies[0].position,
         quest_entries=(1534,),log=logs.append,sleep=unexpected)
     assert plan.allowed and plan.enemies==enemies
-    assert 'no isolated pull window required' in logs[0]
+    assert ('no isolated pull window required' in logs[0]
+            or 'together now instead of waiting' in logs[0])
 
 
 @pytest.mark.parametrize('changes',[

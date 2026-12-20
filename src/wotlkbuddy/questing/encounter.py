@@ -738,7 +738,10 @@ def survey_spatial_pull(*,initial,driver,awareness,position,chosen_guid,
     if (not unknown and any(m.guid==chosen_guid for m in enemies) and
             (getattr(driver,'forward_object_route',False) is True or
              getattr(driver,'clearing_before_patrol',False) is True or chosen.entry in quest_entries)):
-        from wotlkbuddy.questing.pull_windows import time_guard_pull
+        from wotlkbuddy.questing.pull_windows import fair_group_now, time_guard_pull
+        fair=fair_group_now(state,chosen,enemies,player_position(state),driver,log)
+        if fair is not None:
+            return state,fair
         state,current=time_guard_pull(state,chosen,enemies,position,awareness=awareness,
             player_position=player_position,sleep=sleep,log=log,departed=departed,
             patrol_pair=getattr(driver,'patrol_pair',None) if getattr(driver,'forward_object_route',False) is True else None)
