@@ -2430,43 +2430,54 @@ end
 -- RGB telemetry canvas. Python sets only an integer journal quest ID and a
 -- bounded fixed phase using allowlisted slash commands. Live action text
 -- (combat, loot, walking, casting) comes from the game itself.
+-- Three lines, always shown: Goal (why), Action (what now), Destination
+-- (where, how far). Sean: show those consistently, in less screen space.
+local HUD_WIDTH = 300
 local statusFrame = CreateFrame('Frame', 'WotLKBuddyStatusHUD', UIParent)
-statusFrame:SetWidth(370)
-statusFrame:SetHeight(105)
+statusFrame:SetWidth(HUD_WIDTH)
+statusFrame:SetHeight(46)
 statusFrame:ClearAllPoints()
 -- Anchor below the RGB telemetry grid near the top center-right.
 -- Relative anchoring follows the grid across UI scales and resolutions,
 -- leaving the upper-left player/party portrait area unobstructed.
-statusFrame:SetPoint('TOP', canvas, 'BOTTOM', 0, -10)
+statusFrame:SetPoint('TOP', canvas, 'BOTTOM', 0, -6)
 statusFrame:SetFrameStrata('HIGH')
 statusFrame:EnableMouse(false)
 statusFrame:SetBackdrop({bgFile='Interface\\Buttons\\WHITE8X8'})
-statusFrame:SetBackdropColor(0.04, 0.06, 0.10, 0.88)
-local goalText = statusFrame:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
-goalText:SetPoint('TOPLEFT', statusFrame, 'TOPLEFT', 9, -9)
-goalText:SetWidth(352)
-goalText:SetJustifyH('LEFT')
-local actionText = statusFrame:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall')
-actionText:SetPoint('TOPLEFT', goalText, 'BOTTOMLEFT', 0, -7)
-actionText:SetWidth(352)
-actionText:SetJustifyH('LEFT')
+statusFrame:SetBackdropColor(0.04, 0.06, 0.10, 0.75)
+local function hudLine(anchor, font)
+    local line = statusFrame:CreateFontString(nil, 'OVERLAY', font)
+    if anchor then
+        line:SetPoint('TOPLEFT', anchor, 'BOTTOMLEFT', 0, -2)
+    else
+        line:SetPoint('TOPLEFT', statusFrame, 'TOPLEFT', 6, -5)
+    end
+    -- A fixed width and one line's height: longer text is cut off instead
+    -- of wrapping onto a second line.
+    line:SetWidth(HUD_WIDTH - 12)
+    line:SetHeight(12)
+    line:SetJustifyH('LEFT')
+    line:SetText('')
+    return line
+end
+local goalText = hudLine(nil, 'GameFontNormalSmall')
+local actionText = hudLine(goalText, 'GameFontHighlightSmall')
+local destinationText = hudLine(actionText, 'GameFontHighlightSmall')
+destinationText:SetTextColor(0.65, 0.85, 1)
 
-local destinationText = statusFrame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
-destinationText:SetPoint('TOPLEFT',actionText,'BOTTOMLEFT',0,-4)
-destinationText:SetWidth(352)
-destinationText:SetJustifyH('LEFT')
-destinationText:SetText('')
+-- The last destination Python reported, kept until the goal changes or the
+-- trip is cleared, so the line does not go blank during a fight or a rest.
+local hudDestination = nil
+local function clearDestination()
+    hudDestination = nil
+end
 SLASH_WOTLKBUDDYCOORDS1='/wbtcoords'
 SlashCmdList['WOTLKBUDDYCOORDS']=function(msg)
     local x,y,z,d=string.match(msg or '', '^(-?%d+) (-?%d+) (-?%d+) (%d+)$')
     if not x then x,y,z=string.match(msg or '', '^(-?%d+) (-?%d+) (-?%d+)$') end
     x,y,z,d=tonumber(x),tonumber(y),tonumber(z),tonumber(d)
     if x and y and z and math.abs(x)<=100000 and math.abs(y)<=100000 and math.abs(z)<=100000 and (not d or d<=999999) then
-        if d then
-            destinationText:SetText(string.format('Destination XYZ: %d, %d, %d (%d yd)',x,y,z,d))
-        else
-            destinationText:SetText(string.format('Destination XYZ: %d, %d, %d',x,y,z))
-        end
+        hudDestination = {x=x, y=y, z=z, yards=d}
     end
 end
 
@@ -2518,9 +2529,6 @@ local workLabels = {
     ghostroute='Searching alternate corpse routes'
 }
 local workText = statusFrame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
-workText:SetPoint('TOPLEFT',destinationText,'BOTTOMLEFT',0,-4)
-workText:SetWidth(352)
-workText:SetJustifyH('LEFT')
 workText:SetText('')
 SLASH_WOTLKBUDDYWORK1 = '/wbtwork'
 SlashCmdList['WOTLKBUDDYWORK'] = function(message)
@@ -2554,9 +2562,6 @@ end
 
 -- BEGIN HUD ACTIVITY PRIORITY
 local priorityText = statusFrame:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
-priorityText:SetPoint('TOPLEFT',workText,'BOTTOMLEFT',0,-4)
-priorityText:SetWidth(352)
-priorityText:SetJustifyH('LEFT')
 priorityText:SetText('')
 local priorityLabels = {
     resources='3 Recover: Restore health, mana and buffs',
@@ -2622,8 +2627,6 @@ SlashCmdList['WOTLKBUDDYPRIORITY']=function(message)
 end
 -- END HUD ACTIVITY PRIORITY
 
-local hudLastAction = ''
-local hudLastActive = 0
 local phaseLabels = {
     idle='Waiting for next goal',
     hunt='Complete quest objectives',
@@ -2669,7 +2672,7 @@ SlashCmdList['WOTLKBUDDYPHASE'] = function(message)
             clearActivityPriority()
             hudTravelKind, hudTravelName = '', ''
             hudActivity = ''
-            destinationText:SetText('')
+            clearDestination()
         end
         hudPhase = message
         statusFrame:Show()
@@ -2719,7 +2722,7 @@ SlashCmdList['WOTLKBUDDYTRAVEL'] = function(message)
     elseif message == 'clear' then
         hudTravelKind, hudTravelName = '', ''
         hudActivity = ''
-        destinationText:SetText('')
+        clearDestination()
     elseif message == 'enemies' or message == 'corpse' or
             message == 'firing' or message == 'deathrun' or
             message == 'planning' or message == 'retreat' or message == 'detour' then
@@ -2750,6 +2753,100 @@ SlashCmdList['WOTLKBUDDYACTIVITY'] = function(message)
 end
 -- END HUD NAVIGATION CONTEXT
 
+-- BEGIN HUD LINES
+-- Goal: the quest and what is being done for it, or the non-quest reason
+-- (recover, get ready) that came first.
+local goalLabels = {
+    idle='Choosing the next goal', hunt='Objectives', turnin='Turn in',
+    quests='Pick up quests', train='Train spells', gear='Equip upgrades',
+    vendor='Visit merchant'
+}
+local function hudGoal()
+    local chosen = string.match(selectedPriority, '^[34] ([^|]-)%s*$') or
+        string.match(selectedPriority, '^[34] ([^|]-) |')
+    if chosen then return chosen end
+    local goal = goalLabels[hudPhase] or goalLabels.idle
+    if hudQuestId > 0 then
+        goal = goal .. ': ' .. hudQuestName
+    end
+    return goal
+end
+
+-- Where he is headed, by name when Python said whom or what.
+local function destinationName()
+    if hudTravelKind == 'npc' and hudTravelName ~= '' then return hudTravelName
+    elseif hudTravelKind == 'enemies' then
+        return (hudQuestName ~= '' and hudQuestName or 'quest') .. ' enemies'
+    elseif hudTravelKind == 'deathrun' then return 'own corpse'
+    elseif hudTravelKind == 'corpse' then return 'quest corpse'
+    elseif hudTravelKind == 'firing' then return 'firing position'
+    elseif hudTravelKind == 'retreat' then return 'safer ground'
+    elseif hudTravelKind == 'detour' then return 'way around the group'
+    end
+    return nil
+end
+local function hudDestinationText()
+    local name, at = destinationName(), hudDestination
+    if not at then
+        return 'Destination: ' .. (name or 'none, staying here')
+    end
+    local parts = {}
+    if name then table.insert(parts, name) end
+    if at.yards then table.insert(parts, at.yards .. ' yd') end
+    table.insert(parts, string.format('(%d, %d, %d)', at.x, at.y, at.z))
+    return 'Destination: ' .. table.concat(parts, ' - ')
+end
+
+local function hudAction()
+    local action
+    if UnitIsDeadOrGhost('player') then
+        action = (UnitIsGhost('player') and (workLabels[hudWorkKind] or
+            travelActionLabel(hudTravelKind, hudTravelName, hudQuestName) or
+            'Ghost: recovering corpse')) or 'Dead: awaiting spirit release'
+    elseif LootFrame and LootFrame:IsShown() then
+        action = 'Looting'
+    elseif ClassTrainerFrame and ClassTrainerFrame:IsShown() then
+        action = 'Training Mage spells'
+    elseif UnitCastingInfo and UnitCastingInfo('player') then
+        action = 'Casting ' .. tostring(UnitCastingInfo('player'))
+    elseif UnitChannelInfo and UnitChannelInfo('player') then
+        action = 'Channeling ' .. tostring(UnitChannelInfo('player'))
+    elseif UnitAffectingCombat('player') then
+        local critical = UnitHealth('player') < 0.40 * math.max(1, UnitHealthMax('player') or 1)
+        action = critical and 'Fighting, escaping critical danger' or 'Fighting'
+    elseif hudWorkKind ~= '' then
+        action = workLabels[hudWorkKind]
+    elseif tacticalLabels[hudActivity] then
+        action = tacticalLabels[hudActivity]
+    elseif travelActionLabel(hudTravelKind, hudTravelName, hudQuestName) then
+        -- Keep the trip visible during paused Detour movement, steering
+        -- corrections and proactive hostile scans (speed drops to zero).
+        action = travelActionLabel(hudTravelKind, hudTravelName, hudQuestName)
+    elseif GetUnitSpeed and (GetUnitSpeed('player') or 0) > 0.2 then
+        action = 'Walking'
+    elseif string.match(selectedPriority, '^3 ') then
+        action = 'Eating and drinking'
+    elseif hudPhase == 'hunt' then
+        action = 'Searching for quest enemies'
+    elseif hudPhase == 'turnin' then
+        action = 'Talking to the quest giver'
+    else
+        action = 'Standing by'
+    end
+    if hudWorkKind ~= '' and action == workLabels[hudWorkKind] then
+        -- Stationary work: how far along, and whether the script still answers.
+        local age = math.max(0, math.floor(GetTime() - hudWorkAt))
+        local count = hudWorkTotal > 0 and string.format('%d/%d, ', hudWorkDone, hudWorkTotal) or ''
+        action = string.format('%s (%s%ds)', action, count, math.max(0, math.floor(GetTime() - hudWorkSince)))
+        if age >= 15 then
+            action = action .. ' - no script update for ' .. age .. 's'
+        end
+        return action, age >= 15
+    end
+    return action, false
+end
+-- END HUD LINES
+
 local statusElapsed = 0
 statusFrame:SetScript('OnUpdate', function(_, elapsed)
     statusElapsed = statusElapsed + elapsed
@@ -2758,56 +2855,16 @@ statusFrame:SetScript('OnUpdate', function(_, elapsed)
     if hudQuestId > 0 and hudQuestName == ('Quest '..hudQuestId) then
         setQuestGoal(hudQuestId)
     end
-    local goal = phaseLabels[hudPhase] or phaseLabels.idle
-    if hudQuestId > 0 then
-        goal = goal .. ': ' .. hudQuestName
-    end
-    goalText:SetText('Goal: ' .. string.sub(goal, 1, 65))
-    local action = phaseLabels[hudPhase] or 'Standing by'
-    if UnitIsDeadOrGhost('player') then
-        action = (UnitIsGhost('player') and (workLabels[hudWorkKind] or travelActionLabel(hudTravelKind, hudTravelName, hudQuestName) or 'Ghost: recovering corpse')) or 'Dead: awaiting spirit release'
-    elseif LootFrame and LootFrame:IsShown() then
-        action = 'Looting corpse'
-    elseif ClassTrainerFrame and ClassTrainerFrame:IsShown() then
-        action = 'Training Mage spells'
-    elseif UnitCastingInfo and UnitCastingInfo('player') then
-        local spell = UnitCastingInfo('player')
-        action = 'Casting ' .. tostring(spell)
-    elseif UnitChannelInfo and UnitChannelInfo('player') then
-        local spell = UnitChannelInfo('player')
-        action = 'Channeling ' .. tostring(spell)
-    elseif UnitAffectingCombat('player') then
-        action = 'Combat'
-    elseif hudWorkKind~='' then
-        action=workLabels[hudWorkKind]
-    elseif tacticalLabels[hudActivity] then
-        action = tacticalLabels[hudActivity]
-    elseif travelActionLabel(hudTravelKind, hudTravelName, hudQuestName) then
-        -- Keep the actual destination visible during paused Detour movement,
-        -- steering corrections, and proactive hostile scans. GetUnitSpeed
-        -- drops to zero during those pauses and must not hide the goal.
-        action = travelActionLabel(hudTravelKind, hudTravelName, hudQuestName)
-    elseif GetUnitSpeed and (GetUnitSpeed('player') or 0) > 0.2 then
-        action = travelActionLabel(
-            hudPhase == 'hunt' and 'enemies' or '', '', hudQuestName
-        ) or 'Navigating'
-    elseif hudPhase == 'hunt' then
-        action = 'Searching for quest enemies'
-    elseif hudPhase == 'turnin' then
-        action = 'Interacting with quest giver'
-    end
     updateWorkText()
-    -- Live life/combat takes precedence without sending any keyboard input.
-    -- 40% matches the bot's critical-health threshold (combat/survival.py).
     local critical = UnitHealth and UnitHealthMax and
         UnitHealth('player') < 0.40 * math.max(1, UnitHealthMax('player') or 1)
     updateActivityPriority(hudPhase, UnitIsDeadOrGhost('player'),
         UnitAffectingCombat('player'), LootFrame and LootFrame:IsShown(), critical)
-    if action ~= hudLastAction then
-        hudLastAction = action
-        hudLastActive = GetTime()
-        actionText:SetText('Action: ' .. string.sub(action, 1, 67))
-    end
+    goalText:SetText('Goal: ' .. hudGoal())
+    local action, stale = hudAction()
+    actionText:SetText('Action: ' .. action)
+    if stale then actionText:SetTextColor(1, 0.65, 0.25) else actionText:SetTextColor(1, 1, 1) end
+    destinationText:SetText(hudDestinationText())
 end)
 statusFrame:Hide()
 SLASH_WOTLKBUDDYHUD1 = '/wbthud'

@@ -10,7 +10,7 @@ class HudAnchorTests(unittest.TestCase):
                / 'WotLKBuddyTelemetry.lua').read_text(encoding='utf-8')
         self.assertIn("canvas:SetPoint('TOP', UIParent, 'TOP', 220, -20)", lua)
         self.assertIn(
-            "statusFrame:SetPoint('TOP', canvas, 'BOTTOM', 0, -10)", lua)
+            "statusFrame:SetPoint('TOP', canvas, 'BOTTOM', 0, -6)", lua)
         self.assertNotIn(
             "statusFrame:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 16, -155)",
             lua)
