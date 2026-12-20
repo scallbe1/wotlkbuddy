@@ -340,6 +340,18 @@ def seen_attackers(driver):
 
 PACE_NOTE_SECONDS = .7   # the operator restarts within 0.2-0.5 s of a cast ending
 _cast_ended = {}
+_beat_steps = {}         # seconds spent in each decision step since the last cast ended
+
+
+def timed(name, step):
+    """`step`, with the time it takes added to this beat's breakdown."""
+    def run(*args, **kwargs):
+        start = monotonic()
+        try:
+            return step(*args, **kwargs)
+        finally:
+            _beat_steps[name] = _beat_steps.get(name, 0.) + monotonic() - start
+    return run
 
 
 def note_cast_pace(state, ability, log, *, now):
@@ -354,8 +366,10 @@ def note_cast_pace(state, ability, log, *, now):
         return
     gap = now() - ended
     if PACE_NOTE_SECONDS <= gap <= 4.:
+        slow = sorted(((v, k) for k, v in _beat_steps.items() if v >= .05), reverse=True)[:4]
+        detail = (': ' + ', '.join(f'{k} {v:.1f}s' for v, k in slow)) if slow else ''
         log(f'Cast pace: {gap:.1f}s from the last cast ending to this {ability.name} '
-            f'(the operator takes 0.2-0.5s)')
+            f'(the operator takes 0.2-0.5s){detail}')
 
 
 def wait_for_defensive_cast(state, ability, target_guid, *, fresh, log=None, now=monotonic):
@@ -364,6 +378,7 @@ def wait_for_defensive_cast(state, ability, target_guid, *, fresh, log=None, now
         return _wait_for_defensive_cast(state, ability, target_guid, fresh=fresh)
     finally:
         _cast_ended[state.player.guid] = now()
+        _beat_steps.clear()
 
 
 def _wait_for_defensive_cast(state, ability, target_guid, *, fresh):
@@ -458,15 +473,15 @@ def defend_against_aggro(
     while casts_used < max_casts and beats < max_beats:
         beats += 1
         guard(state)
-        state, moved = dodge(state,driver=driver,fresh=fresh,log=log)
+        state, moved = timed('dodging',dodge)(state,driver=driver,fresh=fresh,log=log)
         if moved:
             pending = flying = None
             no_damage = 0
-        state=emergency_heal(state,driver=driver,fresh=fresh,log=log)
+        state=timed('healing check',emergency_heal)(state,driver=driver,fresh=fresh,log=log)
         if not state.player.in_combat:
             log('Incoming combat cleared; navigation may resume')
             return finish(state)
-        state,authorized=acquire_defensive_focus(state,driver=driver,fresh=fresh,log=log,
+        state,authorized=timed('target check',acquire_defensive_focus)(state,driver=driver,fresh=fresh,log=log,
             max_acquire=max_acquire,target_guid=target_guid,target_entry=target_entry)
         if not state.player.in_combat:
             return finish(state)
@@ -477,13 +492,13 @@ def defend_against_aggro(
             target_entry = state.combat_target.entry_id
             no_damage = 0
             log(f'Defending against verified attacker {target_entry}, GUID {target_guid}')
-        state, diverted = wards.respond(state, driver=driver, fresh=fresh, log=log)
+        state, diverted = timed('wards',wards.respond)(state, driver=driver, fresh=fresh, log=log)
         if diverted:
             pending = flying = None
             no_damage = 0
             continue
         if pending is not None:
-            state=settle_late_hit(state,pending,no_damage,fresh)
+            state=timed('late hit',settle_late_hit)(state,pending,no_damage,fresh)
             if not state.player.in_combat or not still_authorized(state,target_guid,target_entry,driver):
                 continue
             no_damage = settle_previous_cast(state, pending, no_damage, log=log)
@@ -493,7 +508,7 @@ def defend_against_aggro(
             continue
         face = getattr(driver, 'face_combat_target', None)
         if callable(face):
-            state = face(state)
+            state = timed('facing',face)(state)
             guard(state)
             if not state.player.in_combat:
                 return finish(state)
@@ -505,7 +520,7 @@ def defend_against_aggro(
             critical_logged = True
         before_hp = verified_defensive_health(state)
         from wotlkbuddy.combat.runtime import selected_action
-        ability=selected_action(state,log=log,incoming=bolt_in_flight(flying,state,target_guid),defending=True)
+        ability=timed('spell choice',selected_action)(state,log=log,incoming=bolt_in_flight(flying,state,target_guid),defending=True)
         cast_action=getattr(driver,'cast_action_spell',None)
         if callable(cast_action):
             if ability is None:
