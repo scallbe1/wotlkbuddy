@@ -190,6 +190,7 @@ class KeyboardQuestInput:
             entry=creature_entry_from_guid(guid)
             if entry:
                 self.defeated_corpses[guid]=(entry,name)
+                self.note_quest_corpse(guid,entry)
 
     def remember_defeated(self, state: ClientTelemetry) -> None:
         target = state.combat_target
@@ -198,8 +199,29 @@ class KeyboardQuestInput:
         if (guid and guid not in self.finished_corpses and guid not in getattr(self,'retired_corpses',())
                 and target and target.entry_id > 0 and target.dead):
             self.defeated_corpses[guid] = (target.entry_id, state.player.target_name)
-            if len(self.defeated_corpses) > 16:
-                self.defeated_corpses.pop(next(iter(self.defeated_corpses)))
+            self.note_quest_corpse(guid, target.entry_id)
+            while len(self.defeated_corpses) > 16:
+                oldest = next((g for g in self.defeated_corpses
+                               if g not in getattr(self, 'quest_corpses', ())),
+                              next(iter(self.defeated_corpses)))
+                self.defeated_corpses.pop(oldest)
+
+    def note_quest_corpse(self, guid, entry):
+        """Remember, at the kill, that this corpse is what a quest needs.
+
+        Live 20261220-043231: Ivar the Foul died, two slaves were fought, and
+        the next cycle ate and drank, looted the slaves and walked a corridor
+        before trying for the head; the corpse was gone. Which creature the
+        quest wanted was only known while that hunt ran, so the corpse lost
+        its priority the moment the fight ended.
+        """
+        named = getattr(self, 'named_objective', None)
+        if (entry in (getattr(self, 'active_quest_entries', ()) or ())
+                or (isinstance(named, tuple) and named and named[0] == entry)):
+            quest = getattr(self, 'quest_corpses', None)
+            if not isinstance(quest, set):
+                quest = self.quest_corpses = set()
+            quest.add(guid)
 
     def chat(self, command: str) -> None:
         if command == '/targetenemy':
