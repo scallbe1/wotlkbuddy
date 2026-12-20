@@ -9,6 +9,7 @@ return function()
     local hudQuestName='The Scarlet Crusade'
     local statusFrame={Show=function() end}
     local destinationText={SetText=function() end}
+    local function clearDestination() end
     SlashCmdList={}
 ]] .. code .. [[
     return function(questName)
