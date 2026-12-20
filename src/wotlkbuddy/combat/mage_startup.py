@@ -1,6 +1,9 @@
 """Mage-specific pre-quest readiness and travel resource preparation."""
 from wotlkbuddy.combat.mage_profile import MAGE
 
+TRAVEL_MANA_FLOOR=.65
+
+
 def prepare_travel_resources(*,cap,driver,log):
     """Revisit deferred learned buffs after drinking, before leaving."""
     from wotlkbuddy.combat.mage_supplies import maintain_mage_supplies
@@ -12,7 +15,10 @@ def prepare_travel_resources(*,cap,driver,log):
         state=maintain_travel_buffs(state=state,capture=cap,driver=driver,log=log)
         if state.player.in_combat:
             return driver.on_aggro(state)
-        if state.resources.mana/max(1,state.resources.max_mana)<.90:
+        # One fight table (fight_verdict.needs): one enemy needs 65% mana.
+        # At 90% he drank at the start of every phase, which after each
+        # interrupted fight meant after every fight (live 20261220-211022).
+        if state.resources.mana/max(1,state.resources.max_mana)<TRAVEL_MANA_FLOOR:
             log('Restoring mana after buff maintenance before travel')
             state=maintain_mage_supplies(capture=cap,driver=driver,log=log,
                 health_goal=.90,mana_goal=.95,restock=False)

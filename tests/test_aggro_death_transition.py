@@ -69,6 +69,8 @@ def test_recovery_passes_discovered_pid_to_both_facing_callbacks(monkeypatch):
     monkeypatch.setattr(interaction,'KeyboardQuestInput',lambda **kw:d)
     monkeypatch.setattr(ranged_pull,'face_target_in_place',face)
     monkeypatch.setattr(defense,'defend_against_aggro',defend)
+    monkeypatch.setattr('wotlkbuddy.questing.session_recovery.loot_after_settled_aggro',
+                        lambda state,**kw:state)   # looting has its own tests
     result=cli._recover_death(Namespace(monitor=0,pid=None,interact_key='f',no_hud=True),
         original_error=LiveControlError('Aggro persists but no exact living attacker could be verified'))
     assert result['status']=='combat_cleared'
