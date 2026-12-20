@@ -323,7 +323,7 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
         if state.dialog is None or state.dialog.kind!='none' or state.spell_targeting is not False:
             raise EncounterRouteUnavailable('Unexpected UI or targeting cursor before object receiver')
         mouse.move(x,y)
-        state=fresh(state,.15)
+        state=fresh(fresh(state,.15),.15)  # the first new frame can predate the move
         if (state.mouse_world_name or '').casefold()!=step.npc_name.casefold():
             continue
         state=fresh(state,.15)

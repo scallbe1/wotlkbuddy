@@ -94,7 +94,12 @@ def test_hover_select_requires_two_exact_dead_guid_frames():
             player=NS(in_combat=False,target_guid=guid if selected else ''))
     mouse=Mock()
     driver=NS(corpse_mouse=lambda:mouse)
-    frames=iter([frame('wrong'),frame(guid),frame('wrong'),frame(guid),frame(guid),frame(guid,selected=True)])
+    # The first new frame after each move may predate it and is not judged:
+    # a corpse seen only there must not count, and a miss there must not
+    # move the probe on.
+    frames=iter([frame(guid),frame('wrong'),           # point 1: stale hit, settled miss
+                 frame(''),frame(guid),frame('wrong'),  # point 2: one exact frame only
+                 frame('wrong'),frame(guid),frame(guid),frame(guid,selected=True)])
     result,_=hover_select_corpse(frame(''),None,guid,1506,driver=driver,
         fresh=lambda _: (next(frames),None),exact=lambda s,g,e:s.player.target_guid==g,log=Mock())
     assert result.player.target_guid==guid
