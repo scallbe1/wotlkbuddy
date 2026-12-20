@@ -160,3 +160,25 @@ def world_mouse_probe_points():
     grid=tuple((x,y) for y in (.38,.50,.62,.74,.82)
                for x in (.24,.34,.44,.54,.64,.74,.83))
     return tuple(dict.fromkeys((*initial,*grid)))
+
+
+# The game tooltip of the object hovered a moment ago fades out over about a
+# second after the cursor leaves it, still shown and still naming it. Two
+# frames right after a move can therefore name the object while the cursor
+# already rests past it. Live 20261220-045740 and -122215: the right click at
+# the Corpse Laden Boat opened nothing and he ended up 45 yards out in the
+# lake; the click had gone to the water behind the boat.
+HOVER_HOLD_SECONDS = 1.5
+
+
+def hovered(state, name):
+    return (getattr(state, 'mouse_world_name', '') or '').casefold() == name.casefold()
+
+
+def steady_hover(state, name, *, fresh, hold=HOVER_HOLD_SECONDS):
+    """Still naming the object after a pause longer than a tooltip fade-out."""
+    state = fresh(state, hold)
+    if not hovered(state, name):
+        return state, False
+    state = fresh(state, .15)
+    return state, hovered(state, name)

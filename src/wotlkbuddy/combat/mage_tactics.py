@@ -44,6 +44,12 @@ def nova_ready(state, driver):
 # for damage. Six yards is a conservative ordinary melee spacing hint,
 # not a guarantee about the combat reach of every creature.
 KITE_SPACING = 6.
+ROOTED_GROUP_SPACING = 8.   # out of melee reach of a rooted group
+BLIZZARD_SPACING = 12.      # room to aim Blizzard at the rooted group
+
+
+def knows_blizzard(state):
+    return any(a.name == 'Blizzard' for a in getattr(state, 'action_spells', ()) or ())
 RECOVERY_SPACING = 9.
 BACKPEDAL_SPEED = 4.5
 STRAFE_SPEED = 7.
@@ -450,8 +456,12 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     if (not getattr(driver,"linked_fight",None) and state.player.health>=.45*state.player.max_health
             and melee_hostile_in_nova(state,driver,radius=12.)):
         recovering=False
-        spacing=12.
-        log('Frost Nova on target with nearby melee, backing up to 12 yards while the root holds')
+        # Twelve yards is room for Blizzard. Without it (learned at 20), the
+        # second backward step from 8 to 12 yards only cost about 1.3 s of
+        # casting per Nova (live 20261220-122215: 'Frost Nova check' 2.7-3.7 s
+        # before the next Frostbolt); out of melee reach is enough.
+        spacing=BLIZZARD_SPACING if knows_blizzard(state) else ROOTED_GROUP_SPACING
+        log(f'Frost Nova on target with nearby melee, backing up to {spacing:.0f} yards while the root holds')
 
     def valid(s):
         if (not same_rooted_target(s,owner,target_guid,entry,driver)
@@ -512,7 +522,7 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
         log(f'Frost retreat: verified separation {distance:.1f}->{separation:.1f}y')
         if separation>=(7. if recovering else spacing) or successful>=(3 if spacing>KITE_SPACING and not recovering else 2):
             break
-    if spacing>KITE_SPACING and not recovering:
+    if spacing>=BLIZZARD_SPACING and not recovering:
         from wotlkbuddy.combat.blizzard import try_blizzard
         return try_blizzard(state,driver,fresh,log)
     if recovering:

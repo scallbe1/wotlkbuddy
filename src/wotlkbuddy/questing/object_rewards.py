@@ -214,6 +214,48 @@ def accept_object_followup(step,report,*,profile,capture,driver,log,wait=sleep,t
     return replace(report,followup_quest_ids=tuple(followup))
 
 
+CLICK_DRIFT_YARDS=2.5
+
+
+def failed_clicks(driver,guid):
+    """Screen points whose click on this object opened nothing."""
+    memory=getattr(driver,'failed_object_clicks',None)
+    if not isinstance(memory,dict):
+        memory={}
+        try:
+            driver.failed_object_clicks=memory
+        except AttributeError:
+            return set()
+    return memory.setdefault(guid,set())
+
+
+def click_drift_watch(capture,world_position,clicked_from,driver):
+    """Capture that stops him if the click walked him away from the object.
+
+    With Click-to-Move on, a right click that lands past the object is a
+    walk order to that spot (the Corpse Laden Boat: 45 yards into the lake).
+    One tap of the backward key cancels the walk.
+    """
+    def watched():
+        state=capture()
+        try:
+            _,where=world_position(state)
+        except (LiveControlError,KeyError,ValueError,OSError):
+            return state
+        moved=where.position.distance_to(clicked_from)
+        if moved>CLICK_DRIFT_YARDS:
+            keyboard=getattr(driver,'keyboard',None)
+            if keyboard is not None and hasattr(keyboard,'key_down'):
+                from wotlkbuddy.live.control import _MOVEMENT_SCANCODES as MOVEMENT_KEYS
+                keyboard.key_down(MOVEMENT_KEYS['backward'])
+                sleep(.05)
+                keyboard.key_up(MOVEMENT_KEYS['backward'])
+            raise EncounterRouteUnavailable(f'The click at the object walked him {moved:.1f}y away '
+                'instead of opening it (Click-to-Move; the click landed past the object); stopped')
+        return state
+    return watched
+
+
 def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
                             spawns,max_seconds=450,log=lambda _:None,
                             world_position=None,travel=None,turnin=None,
@@ -224,7 +266,7 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
         approach_loaded_object,object_probe_range)
     from wotlkbuddy.live.world_position import verified_live_position
     from wotlkbuddy.live.gameobjects import verified_visible_gameobjects
-    from wotlkbuddy.live.world_mouse import WorldObjectMouse,world_mouse_probe_points
+    from wotlkbuddy.live.world_mouse import WorldObjectMouse,world_mouse_probe_points,steady_hover
     from wotlkbuddy.live.world_travel import follow_world_path
     world_position=world_position or (lambda s:verified_live_position(s,pid=pid))
     observe_objects=observe_objects or (lambda s:verified_visible_gameobjects(s,pid=pid,entry=step.entry))
@@ -273,7 +315,10 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
     from wotlkbuddy.questing.gameobject_quests import face_object
     state=face_object(state,obj,capture=capture,driver=driver,world_position=world_position,
                       guard=guard,log=log)
+    missed=failed_clicks(driver,obj.guid)
     for x,y in world_mouse_probe_points():
+        if (x,y) in missed:
+            continue  # the click there opened nothing last time
         guard(state)
         if state.dialog is None or state.dialog.kind!='none' or state.spell_targeting is not False:
             raise EncounterRouteUnavailable('Unexpected UI or targeting cursor before object receiver')
@@ -284,6 +329,9 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
         state=fresh(state,.15)
         if (state.mouse_world_name or '').casefold()!=step.npc_name.casefold():
             continue
+        state,steady=steady_hover(state,step.npc_name,fresh=fresh)
+        if not steady:
+            continue  # a fading tooltip from the point before, not this one
         actual,at=world_position(state)
         confirmed=[o for o in observe_objects(state) if o.guid==obj.guid and o.entry==step.entry
                    and o.position.distance_to(obj.position)<=.5 and object_probe_range(o,at)]
@@ -291,8 +339,16 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
             raise EncounterRouteUnavailable('Object receiver identity changed before click')
         guard(state)
         mouse.right_click()
+        watched=click_drift_watch(capture,world_position,at.position,driver)
         if after_click is not None:
-            return after_click(step,initial=state,capture=capture,driver=driver,log=log)
-        report=reward_open_object(step,initial=state,capture=capture,driver=driver,log=log)
+            return after_click(step,initial=state,capture=watched,driver=driver,log=log)
+        try:
+            report=reward_open_object(step,initial=state,capture=watched,driver=driver,log=log)
+        except EncounterRouteUnavailable as exc:
+            if 'unavailable; last UI: none' in str(exc) or 'walked him' in str(exc):
+                missed.add((x,y))
+                log(f'Object click at screen point ({x:.2f},{y:.2f}) opened nothing; '
+                    'the next try clicks elsewhere on it')
+            raise
         return accept_object_followup(step,report,profile=profile,capture=capture,driver=driver,log=log)
     raise EncounterRouteUnavailable('Exact gameobject receiver tooltip not verified')

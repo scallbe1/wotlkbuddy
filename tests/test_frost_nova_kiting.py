@@ -321,6 +321,28 @@ def test_two_close_enemies_trigger_nova_at_full_health_without_target_switch(mon
     monkeypatch.setattr(mage_tactics,'reactive_control',no_sheep)
     mage_tactics.reactive_control_and_kite(state(),driver=a.driver,
         fresh=lambda s,*args:state(),log=lambda _:None,sleep=lambda _:None)
+    # Without Blizzard he backs out of melee reach (8 yards), not to 12:
+    # the step from 8 to 12 cost about 1.3 s of casting (live 20261220-122215).
+    assert a.commands==['nova']+['down','up']*2
+    assert a.x==-4
+
+
+def test_with_blizzard_he_backs_up_to_twelve_yards_for_room_to_aim(monkeypatch):
+    from wotlkbuddy.combat import mage_tactics
+    a=Arena()
+    original=a.state
+    def state():
+        s=original()
+        s.player.health=100
+        s.action_spells=(*s.action_spells,NS(name='Blizzard',usable=False,in_range=None,cooldown_ms=0,spell_id=10))
+        return s
+    a.state=state
+    primary=NS(guid='attacker',entry=1504,position=Vec3(4,0,0))
+    add=NS(guid='other',entry=1505,position=Vec3(5,1,0))
+    a.driver.awareness.survey=lambda s,w,probe=False:(s,(primary,add),())
+    monkeypatch.setattr(mage_tactics,'reactive_control',lambda s,**k:s)
+    mage_tactics.reactive_control_and_kite(state(),driver=a.driver,
+        fresh=lambda s,*args:state(),log=lambda _:None,sleep=lambda _:None)
     assert a.commands==['nova']+['down','up']*3
     assert a.x==-6
 
@@ -598,4 +620,4 @@ def test_add_above_stairs_beyond_nova_changes_retreat_and_blocks_bandage():
         assert a.commands[0]=='nova'
         assert not any(command.startswith('/use') for command in a.commands)
         if not hasattr(a,'used'):
-            assert a.x==-6
+            assert a.x==-4      # out of melee reach; no Blizzard to make room for

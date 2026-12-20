@@ -130,7 +130,14 @@ def control_worthy(target):
     entry = getattr(target, 'entry_id', None) or getattr(target, 'entry', None)
     if maximum > 0 and health > 0 and isinstance(entry, int) and mob_roles.is_healer(entry):
         return True
-    return maximum > 0 and health >= maximum
+    # A scratch is not banked damage. Live 20261220-122215: every add was
+    # first hit by the emergency Frost Nova (about 20 of 273), and from then
+    # on 'not castable' each time: not one Polymorph went off in 45 minutes
+    # while two Moonrage melee hit him.
+    return maximum > 0 and health >= CONTROL_MIN_HEALTH * maximum
+
+
+CONTROL_MIN_HEALTH = .75
 
 
 def control_action(state, enemy, rule, driver=None):
@@ -908,7 +915,8 @@ def reactive_control(state, *, driver, fresh, log):
                 if action is not None:
                     return reactive_cast(state,primary,escort,rule,driver=driver,fresh=fresh,log=log)
             say_once(driver,f'refused-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
-                     'is attacking but Polymorph is not castable on it now (cooldown, range or mana)')
+                     f'is attacking but Polymorph is not castable on it now: '
+                     f'{control_rejection(state,escort,rules,driver) or "not ready"}')
         else:
             idle[escort.guid]=now
             say_once(driver,f'unattached-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '

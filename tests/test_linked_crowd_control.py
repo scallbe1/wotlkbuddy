@@ -89,11 +89,12 @@ def test_a_wounded_player_does_not_clean_up_a_live_escort():
     def player(state, health):
         state.player.health, state.player.max_health = health, 332
         return state
-    # The cage had broken and the escort was swinging: 85 of 100 is too
-    # wounded to re-sheep, which is why no control was offered.  recovery_needed
-    # reads the live frame, so the refreshed frame carries the same health.
+    # The cage had broken and the escort was swinging: 70 of 100 is too
+    # wounded to re-sheep (under 75%), which is why no control was offered.
+    # recovery_needed reads the live frame, so the refreshed frame carries
+    # the same health.
     def escort(health):
-        return player(state(ESCORT, hp=85, combat=True, attacks=True), health)
+        return player(state(ESCORT, hp=70, combat=True, attacks=True), health)
     notes=[]
     result, authorized = linked_focus(
         player(state(PRIMARY, dead=True, hp=0, combat=True), 19),
