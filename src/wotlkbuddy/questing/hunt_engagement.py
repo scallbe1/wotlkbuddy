@@ -135,8 +135,13 @@ def clear_named_guard(state,plan,selected_guid,*,driver,fresh,defend,blocked,log
 
 
 def reject_quest_pull(s,plan,selected_guid,corpse_xyz,*,routes,allowed_sources,
-                      unhittable_guids,unhittable_positions,world_position,driver,now,log,fresh):
+                      unhittable_guids,unhittable_positions,world_position,driver,now,log,fresh,
+                      defend=lambda s:s):
     """Record actual encounter rejection only after local recovery is exhausted."""
+    cleared=clear_named_guard(s,plan,selected_guid,driver=driver,fresh=fresh,defend=defend,
+                              blocked=unhittable_guids,log=log)
+    if cleared is not None:
+        return cleared
     if len(allowed_sources)>1:
         unhittable_guids.add(selected_guid)
         if corpse_xyz is not None:
@@ -324,11 +329,7 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                     if plan is not None and (transient_pull_interruption(plan.reason)
                             or plan.reason=='prefer isolated enemy; nearby linked group'):
                         raise EncounterRouteUnavailable('independent pull window changed; reobserve')
-                    cleared=clear_named_guard(s,plan,selected_guid,driver=driver,fresh=fresh,
-                        defend=clear_remaining_aggro,blocked=unhittable_guids,log=log)
-                    if cleared is not None:
-                        return cleared, expected, corpse_xyz, 'retry'
-                    s=reject_quest_pull(s,plan,selected_guid,corpse_xyz,routes=routes,
+                    s=reject_quest_pull(s,plan,selected_guid,corpse_xyz,routes=routes,defend=clear_remaining_aggro,
                         allowed_sources=allowed_sources,unhittable_guids=unhittable_guids,
                         unhittable_positions=unhittable_positions,world_position=world_position,
                         driver=driver,now=now,log=log,fresh=fresh)
