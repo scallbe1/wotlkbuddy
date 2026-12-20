@@ -103,7 +103,8 @@ def test_a_short_straight_leg_the_ray_calls_blocked_is_walked_on_one_floor():
         return 'walked'
     assert travel_or_reach(book, here, print, segment) == 'walked' and calls == [False, True]
     assert walkable_short_leg(Vec3(0, 0, 0), Vec3(8, 0, 1.5))
-    assert not walkable_short_leg(Vec3(0, 0, 0), Vec3(13, 0, 0))     # too long to trust
+    assert walkable_short_leg(Vec3(-24.7, 1369.8, 61.5), Vec3(-22.5, 1354.5, 59.65))  # the crate
+    assert not walkable_short_leg(Vec3(0, 0, 0), Vec3(26, 0, 0))     # too long to trust
     assert not walkable_short_leg(Vec3(0, 0, 0), Vec3(5, 0, 3))      # another floor or a drop
     def other(trust=False):
         raise EncounterRouteUnavailable('GameObject navigation time budget exhausted')
