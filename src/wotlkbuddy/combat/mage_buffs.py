@@ -71,6 +71,9 @@ def maintain_travel_buffs(*,state,capture,driver,log=lambda _:None,sleep=real_sl
             if rule.required:
                 raise SupplyInterrupted('Cannot confirm Frost Armor buff; stop before pulling')
             log('Arcane Intellect not verified after both cast methods; continue with verified resources, retry next phase')
+    if not state.player.in_combat:
+        from wotlkbuddy.questing.scrolls import read_scrolls
+        state=read_scrolls(state,capture=capture,driver=driver,sleep=sleep,log=log)
     return state
 
 

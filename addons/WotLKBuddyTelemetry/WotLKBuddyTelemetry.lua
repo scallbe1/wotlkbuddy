@@ -1040,6 +1040,14 @@ end
 local function potionRows()
     local kinds={[118]=1,[858]=1,[929]=1,[1710]=1,[3928]=1,[13446]=1,[22829]=1,[33447]=1,
                  [2455]=2,[3385]=2,[3827]=2,[6149]=2,[13443]=2,[13444]=2,[22832]=2,[33448]=2}
+    -- Stat scrolls (Agility, Intellect, Protection, Spirit, Stamina, Strength),
+    -- observed so Python can read them when looted. Never Scroll of Recall.
+    for _,id in ipairs({954,955,1180,1181,1477,1478,1711,1712,2289,2290,3012,3013,
+            4419,4421,4422,4424,4425,4426,10305,10306,10307,10308,10309,10310,
+            27498,27499,27500,27501,27502,27503,33457,33458,33459,33460,33461,33462,
+            37091,37092,37093,37094,37097,37098,43463,43464,43465,43466,43467,43468}) do
+        kinds[id]=3
+    end
     if not (GetContainerItemCooldown and GetItemInfo and GetContainerItemQuestInfo
             and UnitPowerType and GetContainerItemLink and GetContainerItemInfo) then return {} end
     local rows,bagComplete,shopComplete={},1,0
