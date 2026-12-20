@@ -46,3 +46,24 @@ def test_a_bag_of_unknown_size_or_from_a_quest_stays():
 def test_gemstones_are_sold():
     malachite = row(774, bag=1, slot=3, quality=2, equip_loc='VENDOR_GEM', price=15)
     assert sold_ids(malachite) == {774}
+
+
+def test_pouches_are_sold_at_the_merchant_from_the_bags_seen_before_it_opened():
+    # Live 20261220-213718: the addon leaves its bag snapshot out while a
+    # merchant window is open, so two Small Blue Pouches and a Small Brown
+    # Pouch were kept as 'retained candidate rows'.
+    from wotlkbuddy.live import bag_memory
+    walking = NS(player=NS(guid='arlan'), bag_slots=((1, 804, 6, 0), (2, 828, 6, 0),
+                                                     (3, 4496, 6, 0), (4, 828, 6, 0)),
+                 bag_candidates=((0, 7, 828, 6), (0, 9, 4496, 6)))
+    bag_memory.remember_bags(walking)
+    at_merchant = shop(row(828, bag=0, slot=7), row(4496, bag=0, slot=9), row(828, bag=0, slot=12))
+    at_merchant.player = NS(guid='arlan')
+    at_merchant.bag_slots, at_merchant.bag_candidates = (), ()
+    sold = safe_sale_candidates(at_merchant, protected_item_ids=frozenset())
+    assert sorted((i.item_id, i.slot) for i in sold) == [(828, 7), (828, 12), (4496, 9)]
+    # Nothing remembered for another character: nothing sold.
+    stranger = shop(row(828, bag=0, slot=7))
+    stranger.player = NS(guid='someone')
+    stranger.bag_slots, stranger.bag_candidates = (), ()
+    assert safe_sale_candidates(stranger, protected_item_ids=frozenset()) == ()

@@ -348,7 +348,8 @@ def _capture_once(mss, monitor_index, sleep):
         key=_monitor_key(monitor_index,monitor)
         for attempt in range(3):
             try:
-                return _grab_verified(screen,monitor,key)
+                from wotlkbuddy.live.bag_memory import remember_bags
+                return remember_bags(_grab_verified(screen,monitor,key))
             except TelemetryError as exc:
                 missing=str(exc)=='Telemetry marker not visible; keep WoW unobstructed'
                 mixed=str(exc).startswith('Telemetry marker found but no valid checksum;')

@@ -142,11 +142,14 @@ def spare_bag(state, item):
     bags they were taking room from. A bag whose size is not reported (a
     special-purpose bag) or that would be an upgrade is kept.
     """
-    worn = [row for row in getattr(state, 'bag_slots', ()) if 1 <= row[0] <= 4]
+    from wotlkbuddy.live.bag_memory import bag_size, worn_bags
+    worn = [row for row in worn_bags(state) if 1 <= row[0] <= 4]
     if len(worn) != 4 or any(not row[1] or not row[2] for row in worn):
         return False
     size = next((row[3] for row in getattr(state, 'bag_candidates', ())
                  if (row[0], row[1], row[2]) == (item.bag, item.slot, item.item_id)), None)
+    if size is None:
+        size = bag_size(state, item.item_id)   # the merchant window hides the snapshot
     return size is not None and size <= min(row[2] for row in worn)
 
 
