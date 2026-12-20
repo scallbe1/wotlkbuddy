@@ -119,8 +119,14 @@ def clear_named_guard(state,plan,selected_guid,*,driver,fresh,defend,blocked,log
     if state.player.in_combat:
         return defend(state)
     if state.player.target_guid!=guid or not verified_ranged_target(state.combat_target,entry):
-        log(f'Camp guard {guid}: not targetable in range from here; quest target kept for the next look')
-        return None
+        state,guid=same_name_stand_in(state,entry,selected_guid,driver=driver,awareness=awareness,log=log)
+        if guid is None:
+            # Live 20261220-040351: the named slave could not be selected
+            # (another slave of the same name kept winning the Tab), the pull
+            # was rejected, and he walked off to plan another approach. Not
+            # being able to click one slave says nothing about the camp.
+            log('Camp guard: not targetable in range from here; looking again from here')
+            return state
     log(f'Clearing the camp first: pulling guard {guid} so the quest target can be fought; '
         'coming straight back to it')
     driver.isolation_choice=None
@@ -132,6 +138,35 @@ def clear_named_guard(state,plan,selected_guid,*,driver,fresh,defend,blocked,log
         log(f'Camp guard {guid}: {exc}; looking again')
         state=fresh(state)
         return defend(state) if state.player.in_combat else state
+
+
+def same_name_stand_in(state,entry,selected_guid,*,driver,awareness,log):
+    """(state, guid): the same-name enemy that did get selected, if the fight check takes it."""
+    from wotlkbuddy.questing.fight_verdict import decide
+    from wotlkbuddy.questing.threat_scan import verified_ranged_target
+    guid=state.player.target_guid
+    if (not guid or guid==selected_guid or state.player.in_combat
+            or not verified_ranged_target(state.combat_target,entry)):
+        return state,None
+    locate=getattr(driver,'rest_location',None)
+    if not callable(locate):
+        return state,None
+    try:
+        where=locate()[1]
+        state,enemies,unknown=awareness.survey(state,where,probe=False)
+    except Exception as exc:  # an unreadable survey is no reason to pull
+        if isinstance(exc,(KeyboardInterrupt,SystemExit)):
+            raise
+        return state,None
+    chosen=next((m for m in enemies if m.guid==guid),None)
+    if chosen is None or state.player.in_combat:
+        return state,None
+    verdict=decide(state,chosen,enemies,where,driver,unknown=unknown,log=log)
+    if verdict.kind!='take':
+        return state,None
+    log(f'Camp guard: the named one cannot be selected; {chosen.name or entry} {guid} '
+        f'beside it is selected and the fight check takes it ({verdict.reason})')
+    return state,guid
 
 
 def reject_quest_pull(s,plan,selected_guid,corpse_xyz,*,routes,allowed_sources,

@@ -11,7 +11,7 @@ def mob(x, y, entry=1540):
 
 
 def state(hp=100, mana=200):
-    return NS(player=NS(in_combat=False, dead=False, health=hp, max_health=222, guid='p'),
+    return NS(player=NS(in_combat=False, dead=False, health=hp, max_health=222, guid='p', level=13),
               resources=NS(mana=mana, max_mana=591, race_token='Scourge'))
 
 
@@ -52,3 +52,26 @@ def test_before_meal_only_when_he_will_sit_and_never_reenters():
     driver._withdrawing_to_rest = True
     safe_rest.before_meal(low, driver, .9, .9, lambda: low)
     assert len(calls) == 1
+
+
+def test_weaker_enemies_only_matter_inside_their_own_reach(monkeypatch):
+    """Live 20261220-040351: after each slave he walked 26-41 yards back to drink
+    with level 11-12 Ravenclaw Slaves 13-20 yards off a level 16 mage."""
+    here = NS(map_id=0, position=Vec3(0., 0., 0.))
+    monkeypatch.setattr('wotlkbuddy.live.world_position.passive_creature', lambda m, race_token='': False)
+    monkeypatch.setattr(safe_rest, 'rest_spot', lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    slaves = tuple(NS(guid=f's{d}', entry=1866, position=Vec3(d, 0., 0.), health=247, level=11,
+                      classification='normal') for d in (19, 20, 24))
+    s = NS(player=NS(in_combat=False, dead=False, health=317, max_health=317, level=16, guid='p'),
+           resources=NS(mana=500, max_mana=885))
+    logs = []
+    assert safe_rest.withdraw_to_rest(s, location=lambda: (s, here), driver=NS(rest_threats=lambda *a: slaves),
+                                      nav=object(), log=logs.append) is s
+    assert 'outside their own reach' in logs[-1]
+    assert safe_rest.aggro_radius(s.player, slaves[0]) < 19 - safe_rest.REACH_MARGIN + 1
+
+
+def test_a_stronger_enemy_still_gets_the_full_berth():
+    player = NS(level=16, health=317, max_health=317)
+    elite = NS(entry=1866, level=18, classification='elite', health=3000)
+    assert safe_rest.clearance(player, elite) == safe_rest.REST_CLEARANCE
