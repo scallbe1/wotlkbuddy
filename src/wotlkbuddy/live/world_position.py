@@ -10,6 +10,7 @@ HD/custom executables may have moved data. Fail closed on mismatched GUIDs.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
+from functools import lru_cache
 from math import dist, isfinite
 from time import sleep as real_sleep
 from typing import Callable, Protocol
@@ -253,8 +254,30 @@ PASSIVE_CRITTERS = frozenset({4075, 32820})  # Rat, Wild Turkey
 HORDE_FRIENDLY_TEMPLATES = frozenset({68, 71, 83, 714, 1215})
 
 
+@lru_cache(maxsize=1)
+def unattackable_entries() -> frozenset:
+    """Creatures a player can never attack (tools/extract_unattackable_creatures.py)."""
+    from importlib import resources
+    text = resources.files('wotlkbuddy.navigation').joinpath('unattackable_creatures.txt').read_text('utf-8')
+    return frozenset(int(line.split('\t', 1)[0]) for line in text.splitlines()
+                     if line and line[0] != '#')
+
+
 def creature_relation(mob: NearbyCreature, *, race_token: str = '') -> str:
-    """Shared route hint; an installed realm catalog supersedes legacy sets."""
+    """Shared route hint; an installed realm catalog supersedes legacy sets.
+
+    A creature players cannot attack is never hostile, whatever its faction.
+    Live 20261220-212121: a caged Captive Abomination in Undercity (hostile
+    faction, immune to players) blocked the armor vendor and the flight
+    master; he walked 2,490 yards instead of flying.
+    """
+    relation = faction_relation(mob, race_token=race_token)
+    if relation in ('hostile', 'unknown') and mob.entry in unattackable_entries():
+        return 'neutral'
+    return relation
+
+
+def faction_relation(mob: NearbyCreature, *, race_token: str = '') -> str:
     from wotlkbuddy.live.faction_catalog import faction_of, realm_factions
     if mob.entry in PASSIVE_CRITTERS and mob.faction in (None, 0):
         return 'neutral'
