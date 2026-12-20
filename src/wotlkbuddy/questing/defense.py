@@ -6,7 +6,7 @@ updated addon. Fail closed when none of those observations is available.
 """
 from __future__ import annotations
 
-from time import sleep as real_sleep
+from time import monotonic, sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.questing.combat import creature_entry_from_guid
@@ -338,7 +338,35 @@ def seen_attackers(driver):
     return record
 
 
-def wait_for_defensive_cast(state, ability, target_guid, *, fresh):
+PACE_NOTE_SECONDS = .7   # the operator restarts within 0.2-0.5 s of a cast ending
+_cast_ended = {}
+
+
+def note_cast_pace(state, ability, log, *, now):
+    """Say when the gap from the last cast ending to this one was long.
+
+    Sean: compare how fast I cast. Demo 20261219-222115 restarts Frostbolt
+    0.2-0.5 s after each one ends; the bot's gaps were 0.6-1.0 s. This names
+    the gap so a slow step between casts shows up in the log.
+    """
+    ended = _cast_ended.get(state.player.guid)
+    if ended is None or log is None or ability is None:
+        return
+    gap = now() - ended
+    if PACE_NOTE_SECONDS <= gap <= 4.:
+        log(f'Cast pace: {gap:.1f}s from the last cast ending to this {ability.name} '
+            f'(the operator takes 0.2-0.5s)')
+
+
+def wait_for_defensive_cast(state, ability, target_guid, *, fresh, log=None, now=monotonic):
+    note_cast_pace(state, ability, log, now=now)
+    try:
+        return _wait_for_defensive_cast(state, ability, target_guid, fresh=fresh)
+    finally:
+        _cast_ended[state.player.guid] = now()
+
+
+def _wait_for_defensive_cast(state, ability, target_guid, *, fresh):
     mid=observe_cast_bar(state,ability,fresh=fresh)
     cast_ms=(mid.current_cast_remaining_ms
              if ability is not None and mid.current_cast_name==ability.name
@@ -493,7 +521,7 @@ def defend_against_aggro(
             legacy_fireball(state,driver)
             casts_used+=1
         try:
-            state = wait_for_defensive_cast(state, ability, target_guid, fresh=watch_cast(fresh,driver))
+            state = wait_for_defensive_cast(state, ability, target_guid, fresh=watch_cast(fresh,driver), log=log)
         except FireHit as hit:
             state = hit.state
             continue
