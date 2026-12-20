@@ -344,10 +344,34 @@ def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep
 
 def rested(state):
     """Full enough to open on three: 90% health and 85% mana."""
-    r=state.resources
+    r=getattr(state,'resources',None)
     return bool(r is not None and r.max_mana and state.player.max_health
                 and state.player.health>=.90*state.player.max_health
                 and r.mana>=.85*r.max_mana)
+
+
+def fair_group_now(state,chosen,observed,where,driver,log):
+    """A target with fair-fight company that will not leave: take them together.
+
+    Live 20261219-234134: Ivar the Foul (13) with Ravenclaw Slaves (11, 12)
+    milling a few yards from him at level 16. They wander inside a 3-5 yard
+    radius, so no window ever opens: after he had cleared the slaves outside,
+    every watch ended 'patrol still overlaps' and he walked away. Up to three
+    melee all three levels below is a fight he takes at once when rested;
+    watching them only spends the rest he just drank for.
+    """
+    from wotlkbuddy.questing.encounter import PullPlan
+    from wotlkbuddy.questing.isolation import WEAK_ENGAGED, fair_fight, forecast
+    if not observed or state.player.in_combat or not rested(state):
+        return None
+    f=forecast(chosen,tuple(observed),where.position,player=state.player,driver=driver,map_id=where.map_id)
+    group=(f.chosen,*f.joiners)
+    if not (2<=len(group) and f.count<=WEAK_ENGAGED and fair_fight(state.player,group)):
+        return None
+    who=', '.join(f'{getattr(m,"name",None) or m.entry} (level {m.level})' for m in group)
+    log(f'{getattr(chosen,"name",None) or chosen.entry}: the enemies beside him are all well below '
+        f'his level; taking {who} together now instead of waiting, reactive control armed')
+    return PullPlan(True,tuple(group),'fair group beside the target; no window to wait for')
 
 
 def pair_after_waiting(state,chosen,observed,where,driver,memory,log):
@@ -364,30 +388,25 @@ def pair_after_waiting(state,chosen,observed,where,driver,memory,log):
     from wotlkbuddy.questing.isolation import MAX_ENGAGED, WEAK_ENGAGED, fair_fight, forecast
     if not observed or state.player.in_combat or memory is None:
         return None
+    fair=fair_group_now(state,chosen,observed,where,driver,log)
+    if fair is not None:
+        memory.pop(f'{chosen.guid}:pair',None)
+        return fair
+    f=forecast(chosen,tuple(observed),where.position,player=state.player,driver=driver,map_id=where.map_id)
+    group=(f.chosen,*f.joiners)
+    name=getattr(chosen,'name',None) or chosen.entry
+    who=', '.join(f'{getattr(m,"name",None) or m.entry} (level {m.level})' for m in group)
     key=f'{chosen.guid}:pair'
     waits=memory.get(key,0)+1
     if waits<PATROL_PATIENCE_GIVEUP:
         memory[key]=waits
         return None
-    f=forecast(chosen,tuple(observed),where.position,player=state.player,driver=driver,map_id=where.map_id)
-    group=(f.chosen,*f.joiners)
-    level=state.player.level
     ordinary=all(getattr(m,'classification','normal') in ('normal','unknown')
-                 and isinstance(m.level,int) and 0<m.level<=level for m in group)
-    # Live 20261219-234134: Ivar the Foul (13) with two Ravenclaw Slaves (11,
-    # 12) wandering beside him, at level 16. The pair rule refused three in
-    # silence, every watch ended 'patrol still overlaps', and after three
-    # tries he walked away from the camp he had just cleared. Three melee all
-    # three levels below is the fight the rest of the code takes when rested.
-    fair=(f.count<=WEAK_ENGAGED and fair_fight(state.player,group) and rested(state))
-    if not ((f.count<=MAX_ENGAGED and ordinary) or fair):
+                 and isinstance(m.level,int) and 0<m.level<=state.player.level for m in group)
+    if not (f.count<=MAX_ENGAGED and ordinary):
         say=f'{len(group)} would come' if f.count>MAX_ENGAGED else 'one of them is stronger than him'
-        who=', '.join(f'{getattr(m,"name",None) or m.entry} L{m.level}' for m in group)
-        log(f'Waited twice for {getattr(chosen,"name",None) or chosen.entry}; not taking the group '
-            f'({say}: {who})')
+        log(f'Waited twice for {name}; not taking the group ({say}: {who})')
         return None
     memory.pop(key,None)
-    names=', '.join(f'{getattr(m,"name",None) or m.entry} (level {m.level})' for m in group)
-    log(f'Waited twice for {getattr(chosen,"name",None) or chosen.entry} to stand alone; '
-        f'taking {names} together, reactive control armed')
+    log(f'Waited twice for {name} to stand alone; taking {who} together, reactive control armed')
     return PullPlan(True,tuple(group),'two ordinary enemies after two waits; reactive control')

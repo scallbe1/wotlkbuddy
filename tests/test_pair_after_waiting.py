@@ -53,9 +53,9 @@ def test_ivar_and_two_slaves_three_levels_below_are_taken_when_rested():
     group = (mob('i', 1971, 13, 30., 'Ivar the Foul'), mob('s1', 1866, 12, 33., 'Ravenclaw Slave'),
              mob('s2', 1866, 11, 36., 'Ravenclaw Slave'))
     memory = {}
-    assert rested_run(group, memory)[0] is None
-    plan, logs = rested_run(group, memory)
+    plan, logs = rested_run(group, memory)          # no waiting: they never leave him
     assert plan.allowed and len(plan.enemies) == 3
+    assert 'taking Ivar the Foul (level 13)' in logs[-1] and 'instead of waiting' in logs[-1]
 
 
 def test_a_tired_mage_or_a_closer_level_trio_still_waits_and_says_why():
