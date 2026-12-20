@@ -21,6 +21,7 @@ class TravelInput:
         self._metrics = metrics
         self._held: set[int] = set()
         self._interrupt: str | None = None
+        self.log: Callable[[str], None] | None = None   # resume_pace notes
 
     @property
     def activity(self) -> str:
@@ -31,6 +32,9 @@ class TravelInput:
             raise LiveControlError('Navigation input attempted during ' + self._interrupt)
         self._keyboard.key_down(scan)
         self._held.add(scan)
+        if self.log is not None:
+            from wotlkbuddy.live.resume_pace import moving_again
+            moving_again(self.log)
         if self._metrics is not None:
             self._metrics.key_down(scan)
 

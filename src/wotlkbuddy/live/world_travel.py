@@ -287,6 +287,7 @@ def follow_world_path(
     from wotlkbuddy.live.route_metrics import RouteMetrics
     metrics = RouteMetrics(world0, now=now)
     travel_input = TravelInput(keyboard, metrics=metrics)
+    travel_input.log = progress
     sample, fast_observe = metrics.wrap(sample, fast_observe)
     from wotlkbuddy.live.travel_session import wire_travel_session, run_route
     services = wire_travel_session(

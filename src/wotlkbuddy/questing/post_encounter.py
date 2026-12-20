@@ -7,6 +7,15 @@ def _resources_sustained(state):
             state.resources.mana / max(1, state.resources.max_mana) >= .45)
 
 
+def corpses_pending(driver):
+    """Remembered corpses still to loot (a driver that does not say: assume some)."""
+    corpses = getattr(driver, 'defeated_corpses', None)
+    if not isinstance(corpses, dict):
+        return True
+    done = getattr(driver, 'finished_corpses', None) or set()
+    return any(guid not in done for guid in corpses)
+
+
 def finish_encounter(state, *, recover, defend, driver, log):
     """Loot what is safe now, recover, then loot what had to wait.
 
@@ -16,9 +25,13 @@ def finish_encounter(state, *, recover, defend, driver, log):
     anything deferred is drained again after the rest if it is still there.
     Capture/identity checks still belong to the recovery and loot services.
     """
+    from wotlkbuddy.live.resume_pace import timed
     drain = getattr(driver, 'drain_encounter_loot', None)
     can_drain = callable(drain) and not getattr(driver, 'looting_encounter', False)
     immediate = getattr(driver, 'loot_nearby_corpses', None)
+    drain = timed('corpse check', drain) if callable(drain) else drain
+    immediate = timed('looting', immediate) if callable(immediate) else immediate
+    recover = timed('rest check', recover)
 
     def safe(current):
         return (not current.truncated and not current.player.dead and
@@ -30,14 +43,17 @@ def finish_encounter(state, *, recover, defend, driver, log):
             state = immediate(state)
             if state.player.in_combat:
                 state = defend(state)
-        if safe(state):
+        if safe(state) and corpses_pending(driver):
             if not (callable(immediate) and _resources_sustained(state)):
                 log('Combat cleared at low resources; looting only what is safe before resting')
             state = drain(state)
             if state.player.in_combat:
                 state = defend(state)
     state = recover(state)
-    if can_drain and not state.player.in_combat:
+    # Again only for corpses that had to wait: after a quick kill with all
+    # corpses looted, the second corpse check and rest check found nothing
+    # and cost about a second (live 20261220-223658).
+    if can_drain and not state.player.in_combat and corpses_pending(driver):
         state = drain(state)
         if state.player.in_combat:
             state = defend(state)
