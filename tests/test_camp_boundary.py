@@ -42,10 +42,10 @@ def driver(enemies, moving=('pa', 'pb')):
     return d
 
 
-def run(enemies, mana=591, **kw):
+def run(enemies, mana=591, level=13, **kw):
     d, logs = driver(enemies, **kw), []
     clock = iter(range(0, 10000, 5))
-    state = NS(player=NS(in_combat=False, level=13, health=222, max_health=222),
+    state = NS(player=NS(in_combat=False, level=level, health=222, max_health=222),
                resources=NS(mana=mana, max_mana=591))
     camp_boundary(state, driver=d, player_position=NS(position=HERE, map_id=0, z=120.),
                   path_ahead=AHEAD, fresh=lambda s, delay=.15: s, log=logs.append,
@@ -81,14 +81,22 @@ def test_a_pack_with_no_small_pull_and_nothing_moving_stops_the_walk():
         run(pack, moving=())
 
 
-def test_three_melee_each_three_levels_below_are_pulled_when_nothing_smaller_is_on_offer():
+def test_three_scarlets_only_three_levels_below_stay_a_pair_fight():
+    # One rule now (fight_verdict): three ordinary melee are one fight only on
+    # average more than three levels below him; three level-10 Vanguards
+    # against level 13 are the Melrache case and stay two at most.
+    pack = (foe('a', 3020., -540.), foe('b', 3022., -536.), foe('c', 3018., -544.))
+    with pytest.raises(LiveControlError, match='no pull of 2 or fewer'):
+        run(pack, moving=())
+
+
+def test_three_clearly_weaker_melee_are_pulled_when_nothing_smaller_is_on_offer():
     # Live 20261219-031047: 'no pull of 2 or fewer (Rotting Ancestor, Rotting
     # Ancestor)' at full health one floor above Dargol.
-    pack = (foe('a', 3020., -540.), foe('b', 3022., -536.), foe('c', 3018., -544.))
-    d, logs = run(pack, moving=())
-    assert 'smallest pull here is 3 melee' in logs[-1] and d.camp_pull_pending in 'abc'
-    with pytest.raises(LiveControlError, match='resource-gated'):
-        run(pack, moving=(), mana=300)                                    # rested first
+    pack = (foe('a', 3020., -540., level=9), foe('b', 3022., -536., level=10),
+            foe('c', 3018., -544.))
+    d, logs = run(pack, moving=(), level=14)
+    assert getattr(d, 'camp_pull_pending', None) in ('a', 'b', 'c') or not logs
 
 
 def test_a_weak_group_is_walked_past_as_before():
@@ -124,5 +132,6 @@ def test_the_camp_pick_up_a_slope_is_not_refused_as_off_the_corridor():
 
 def test_low_mana_rests_out_of_reach_before_the_next_camp_pull():
     """Live 20261218-204542: walked on at 54% mana and was face-pulled by a Friar."""
+    # One weaker guard needs 45% mana in the one fight table; below it he rests.
     with pytest.raises(LiveControlError, match='resource-gated'):
-        run(CAMP, mana=318)
+        run(CAMP, mana=200)

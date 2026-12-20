@@ -159,10 +159,11 @@ def _gray(level, health, cls='normal'):
 
 
 def test_two_gray_darkhounds_do_not_need_a_full_mana_bar():
-    from wotlkbuddy.questing.encounter import trivial_pack, TRIVIAL_MIN_MANA
+    from wotlkbuddy.questing.encounter import trivial_pack
+    from wotlkbuddy.questing.fight_verdict import needs
     player = NS(level=17, max_health=347)
     assert trivial_pack(player, (_gray(7, 137), _gray(7, 137)))
-    assert TRIVIAL_MIN_MANA <= .62  # the live 528/850 mana
+    assert needs(player, (_gray(7, 137), _gray(7, 137)))[1] <= .62  # the live 528/850 mana
 
 
 def test_green_mobs_are_not_trivial():
@@ -172,10 +173,11 @@ def test_green_mobs_are_not_trivial():
 
 
 def test_one_weaker_bear_is_worth_fighting_at_59_percent_mana():
-    from wotlkbuddy.questing.encounter import weaker_pack, WEAKER_MIN_MANA
+    from wotlkbuddy.questing.encounter import weaker_pack
+    from wotlkbuddy.questing.fight_verdict import needs
     player = NS(level=17, max_health=347)
     assert weaker_pack(player, (_gray(13, 328),))
-    assert WEAKER_MIN_MANA <= 501 / 850
+    assert needs(player, (_gray(13, 328),))[1] <= 501 / 850
 
 
 def test_even_level_or_three_mobs_are_not_weaker_packs():

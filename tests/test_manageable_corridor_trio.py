@@ -152,8 +152,10 @@ def test_crypt_ordinary_guard_acquisition_failure_does_not_block_movement(mana,c
 def test_closer_acquisition_budget_does_not_relax_actual_pull_limits():
     state,enemies=ancestor_scenario()
     enemies=tuple(replace(e,classification='normal') for e in enemies[:2])
+    # One rule (fight_verdict.needs): two ordinary enemies four levels below
+    # need 60% health and 45% mana, for the approach and for the pull alike.
     state.resources.mana=491
-    assert not manageable_corridor_budget(state.player,state.resources,enemies)
+    assert manageable_corridor_budget(state.player,state.resources,enemies)
     assert manageable_corridor_budget(state.player,state.resources,enemies,approach=True)
     for changed in (replace(enemies[1],classification='elite'),replace(enemies[1],level=14)):
         assert not manageable_corridor_budget(state.player,state.resources,(enemies[0],changed),approach=True)
@@ -190,7 +192,7 @@ def test_weak_crypt_guards_at_bend_allow_pull_or_checked_advance(count,visible):
 
 
 @pytest.mark.parametrize('change',[
-    {'classification':'elite'}, {'level':None}, {'level':14}, {'entry':1538},
+    {'classification':'elite'}, {'level':None}, {'level':15}, {'entry':1538},
 ])
 def test_cave_gate_retains_actual_danger_rejection(change):
     from wotlkbuddy.questing.threat_scan import weaker_corridor,corridor_pack_gate
@@ -212,8 +214,9 @@ def test_logged_tomb_bend_recovers_here_and_preserves_forward_route(step,blocked
     from wotlkbuddy.questing.threat_scan import local_corridor_observation,weaker_corridor,corridor_pack
     from unittest.mock import Mock
     state,enemies=ancestor_scenario()
+    # Two guards 3-4 levels below need 60% health and 45% mana (one table).
     state.player.health=191
-    state.resources.mana=392
+    state.resources.mana=250
     pack=tuple(replace(e,entry=1530,classification='normal',level=11-i,
                       health=222 if i==0 else 198,position=Vec3(14+i*3,0,0))
                for i,e in enumerate(enemies[:2]))

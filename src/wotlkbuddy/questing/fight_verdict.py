@@ -93,24 +93,51 @@ def strong_advantage(player, group):
 def fight_limit(player, group):
     """How many of these he fights at once."""
     from wotlkbuddy.questing.encounter import gray_to
-    if any(not isinstance(m.level, int) or m.level <= 0 for m in group):
+    if any(not isinstance(getattr(m, 'level', None), int) or m.level <= 0 for m in group):
         return 1
     if strong_advantage(player, group):
         return WEAK_ENGAGED
     if all(gray_to(player, m) for m in group):
         return MAX_ENGAGED
-    if any(m.level > player.level or m.classification not in ('normal', 'unknown') for m in group):
+    if any(m.level > player.level or getattr(m, 'classification', 'normal') not in ('normal', 'unknown')
+           for m in group):
         return 1
+    if len(group) == WEAK_ENGAGED and one_with_weak_pair(player, group):
+        return WEAK_ENGAGED
     return MAX_ENGAGED
 
 
-def needs(player, group):
-    """(health, mana) fractions to open on this group."""
+def one_with_weak_pair(player, group):
+    """One enemy not above his level with two gray ones beside it.
+
+    Captain Melrache (L12) and his two L8 Bodyguards against a level 14 mage:
+    the gray pair die in a few spells each, so the fight is really one. Three
+    ordinary Scarlets three levels below (the Melrache camp at level 13) and
+    the Moonrage Glutton trios that killed him twice stay a pair-at-most fight.
+    """
     from wotlkbuddy.questing.encounter import gray_to
-    if all(gray_to(player, m) for m in group):
+    return sum(1 for m in group if not gray_to(player, m)) <= 1
+
+
+def needs(player, group):
+    """(health, mana) fractions to open on this group: the one table.
+
+    Gray: 60/40. One or two ordinary enemies each 3+ levels below, or such a
+    group on average more than 3 below: 60/45 (live 20261219-013549 walked
+    30-40 yards back to drink after every one-Ancestor fight). Three of them:
+    75/65 (two deaths to Moonrage trios at full bars). Otherwise one 80/65,
+    two 90/80, three 90/85.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    group = tuple(group)
+    if group and all(gray_to(player, m) for m in group):
         return .60, .40
-    if len(group) <= 2 and all(m.level <= player.level - 3 for m in group):
-        return .60, .45
+    known = all(isinstance(getattr(m, 'level', None), int) and m.level > 0 for m in group)
+    weaker = known and group and (outclassed(player, group) or (
+        len(group) <= 2 and all(m.level <= player.level - 3 and getattr(m, 'classification', 'normal')
+                                in ('normal', 'unknown') for m in group)))
+    if weaker:
+        return (.75, .65) if len(group) >= 3 else (.60, .45)
     return {1: (.80, .65), 2: (.90, .80)}.get(len(group), (.90, .85))
 
 
@@ -119,10 +146,32 @@ def too_much_health(player, group):
     3.5x together or any one of them past 1.15x his own."""
     if len(group) < 2:
         return False
-    total = sum(max(0, m.health) for m in group)
+    total = sum(max(0, getattr(m, 'health', 0) or 0) for m in group)
     if len(group) == 2:
         return total > 2.5 * player.max_health
-    return total > 3.5 * player.max_health or any(m.health > 1.15 * player.max_health for m in group)
+    return total > 3.5 * player.max_health or any((getattr(m, 'health', 0) or 0) > 1.15 * player.max_health for m in group)
+
+
+def fits(player, group):
+    """Strength and size only: the fight check would take these together."""
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    group = tuple(group)
+    return bool(group) and not any(unwinnable_enemy(player, m) for m in group) and (
+        len(group) <= fight_limit(player, group) and not too_much_health(player, group))
+
+
+def rested_for(player, resources, group):
+    """Health and mana for this group, from the one table."""
+    if resources is None:
+        return False
+    hp_need, mana_need = needs(player, tuple(group))
+    return (player.health >= hp_need * max(1, player.max_health)
+            and resources.mana >= mana_need * max(1, resources.max_mana))
+
+
+def takes(player, resources, group):
+    """The fight check would take these now: strong enough, few enough, rested."""
+    return fits(player, group) and rested_for(player, resources, group)
 
 
 def waits(driver, chosen):

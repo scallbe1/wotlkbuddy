@@ -49,8 +49,8 @@ def test_single_quest_enemy_separate_from_other_pack():
 
 
 def test_level_eleven_approves_observed_five_seven_seven_pack():
-    from wotlkbuddy.questing.encounter import weaker_pack_budget, Enemy
-    from wotlkbuddy.questing.fight_verdict import decide
+    from wotlkbuddy.questing.encounter import Enemy
+    from wotlkbuddy.questing.fight_verdict import decide, takes
     from types import SimpleNamespace as NS
     p=NS(level=11,health=192,max_health=192,dead=False,in_combat=False,target_guid='a')
     r=NS(mana=520,max_mana=520)
@@ -58,23 +58,25 @@ def test_level_eleven_approves_observed_five_seven_seven_pack():
     b=Enemy('b',1934,'b',Vec3(24,0,0),7,'unknown',137)
     c=Enemy('c',1934,'c',Vec3(27,0,0),7,'unknown',137)
     state=NS(player=p,resources=r)
-    assert weaker_pack_budget(p,r,(a,b,c))
+    assert takes(p,r,(a,b,c))
     v=decide(state,a,(a,b,c),NS(position=Vec3(0,0,0),map_id=None),NS())
     assert v.kind=='take' and len(v.group)==3
 
 
 def test_weak_corridor_budget_rejects_elites_unknown_levels_and_large_groups():
-    from wotlkbuddy.questing.encounter import weaker_pack_budget
+    # The one fight check (fight_verdict.takes) for every caller.
+    from wotlkbuddy.questing.fight_verdict import takes
     from dataclasses import replace
     p=SimpleNamespace(level=11,health=192,max_health=192)
     r=SimpleNamespace(mana=520,max_mana=520)
-    a,b,c=mob('a',20),mob('b',22),mob('c',25)
-    assert weaker_pack_budget(p,r,(a,b,c))
-    assert not weaker_pack_budget(p,r,(a,b,replace(c,classification='elite')))
-    assert not weaker_pack_budget(p,r,(a,b,replace(c,level=None)))
-    assert not weaker_pack_budget(p,r,(a,b,c,mob('d',27)))
-    r.mana=300
-    assert not weaker_pack_budget(p,r,(a,b,c))
+    a,b,c=mob('a',20,level=7),mob('b',22,level=7),mob('c',25,level=8)
+    assert takes(p,r,(a,b,c))                                  # three clearly weaker
+    assert not takes(p,r,(a,b,replace(c,classification='elite')))
+    assert not takes(p,r,(a,b,replace(c,level=None)))
+    assert not takes(p,r,(a,b,c,mob('d',27,level=7)))          # never four
+    r.mana=300                                                 # 58%: three need 65%
+    assert not takes(p,r,(a,b,c))
+    assert takes(p,r,(a,b))                                    # a weaker pair needs 45%
 
 
 def test_weak_corridor_acquisition_failure_does_not_force_detour(monkeypatch):
@@ -197,17 +199,16 @@ def test_neutral_quest_rotation_requires_exact_source_permission():
 
 def test_manageable_equal_level_pair_approved_but_risky_pair_rejected():
     from dataclasses import replace
-    from wotlkbuddy.questing.encounter import manageable_pair
     p=SimpleNamespace(level=11,health=192,max_health=192)
     r=SimpleNamespace(mana=450,max_mana=520)
     a=replace(mob('a',20,level=11),health=140)
     b=replace(mob('b',29,level=10),health=160)
-    assert manageable_pair(p,r,(a,b))
-    assert assess_encounter(p,r,Vec3(0,0,0),a,(a,b)).allowed
-    assert not manageable_pair(p,r,(a,replace(b,classification='elite')))
-    assert not manageable_pair(p,r,(a,replace(b,level=12)))
+    ok=lambda *pack: assess_encounter(p,r,Vec3(0,0,0),pack[0],pack).allowed
+    assert ok(a,b)
+    assert not ok(a,replace(b,classification='elite'))
+    assert not ok(a,replace(b,level=12))                     # one above him: one at a time
     p.health=100
-    assert not manageable_pair(p,r,(a,b))
+    assert not ok(a,b)
 
 
 def test_single_potential_hostile_can_be_approached_with_defense_armed():
@@ -219,7 +220,9 @@ def test_single_potential_hostile_can_be_approached_with_defense_armed():
     a=replace(mob('a',20,level=10,kind='unknown'),health=135)
     assert weaker_corridor(state,(a,),(),[a.position])
     assert not weaker_corridor(state,(a,),(object(),),[a.position])
-    assert not weaker_corridor(state,(replace(a,health=500),),(),[a.position])
+    # A lone enemy is beyond him only past three times his health.
+    assert weaker_corridor(state,(replace(a,health=500),),(),[a.position])
+    assert not weaker_corridor(state,(replace(a,health=600),),(),[a.position])
 
 
 def test_target_acquisition_failure_alone_does_not_remember_pack():

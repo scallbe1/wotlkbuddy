@@ -66,23 +66,20 @@ def fair_fight(player, mobs):
 def step_fight_ok(player, mobs):
     """Walking within reach of these is a fight he would also take as a pull.
 
-    Up to MAX_ENGAGED ordinary melee not above his level (the pair any pull
-    allows), or up to WEAK_ENGAGED that are all a fair fight.
+    The one fight check's strength and size rule (fight_verdict.fits). An
+    enemy of unknown level close by makes the fight check wait, so no step
+    is taken into one's reach either.
     """
-    from wotlkbuddy.combat.mob_roles import role_of
+    from wotlkbuddy.questing.fight_verdict import fits
     if not mobs:
         return True
-    if len(mobs) <= WEAK_ENGAGED and fair_fight(player, mobs):
-        return True
-    level = getattr(player, 'level', None)
-    return (isinstance(level, int) and len(mobs) <= MAX_ENGAGED and all(
-        getattr(m, 'classification', 'normal') in ('normal', 'unknown')
-        and isinstance(getattr(m, 'level', None), int) and m.level <= level
-        and role_of(getattr(m, 'entry', 0)) not in ('healer', 'caster') for m in mobs))
+    return all(isinstance(getattr(m, 'level', None), int) for m in mobs) and fits(player, mobs)
 
 
 def engage_limit(player, mobs):
-    return WEAK_ENGAGED if outclassed(player, mobs) else MAX_ENGAGED
+    """How many of these he fights at once: the one fight check's limit."""
+    from wotlkbuddy.questing.fight_verdict import fight_limit
+    return fight_limit(player, tuple(mobs))
 AGGRO_YARDS = 15.
 PATROL_REACH = 30.
 ROUTE_REACH = 20.

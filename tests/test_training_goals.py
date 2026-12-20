@@ -14,15 +14,19 @@ def test_training_goal_persists_and_retries_only_when_useful(tmp_path):
     assert restored.due(7,50,8)
     assert load_goal('guid2','Aarr',tmp_path) is None
 
-def test_level6_vs_5_3_3_pack_uses_combined_strength():
+def test_level6_vs_5_3_3_pack_is_more_than_he_takes_at_once():
+    # One rule (fight_verdict): three are one fight only when clearly weaker
+    # on average, or two of them gray. Level 3s are not gray to level 6.
     p=SimpleNamespace(level=6,health=110,max_health=110)
     r=SimpleNamespace(mana=100,max_mana=100)
     a=Enemy('a',1667,'Meven Korgal',Vec3(17,0,0),5,'normal',102)
     b=Enemy('b',1506,'Convert',Vec3(22,0,0),3,'normal',71)
     c=Enemy('c',1507,'Initiate',Vec3(11,0,0),3,'normal',81)
-    assert assess_encounter(p,r,Vec3(0,0,0),a,(a,b,c),(1667,)).allowed
+    plan=assess_encounter(p,r,Vec3(0,0,0),a,(a,b,c),(1667,))
+    assert not plan.allowed and 'more than he takes at once' in plan.reason
+    assert assess_encounter(p,r,Vec3(0,0,0),a,(a,b),(1667,)).allowed
     p.health=40
-    assert not assess_encounter(p,r,Vec3(0,0,0),a,(a,b,c),(1667,)).allowed
+    assert not assess_encounter(p,r,Vec3(0,0,0),a,(a,b),(1667,)).allowed
 
 
 def test_empty_training_record_does_not_refresh_after_cash_gain():
