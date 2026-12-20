@@ -64,6 +64,11 @@ class Simulated:
         self.events.append(('path',start.x,end.x,self.count))
         if end.x>106 and self.count==4:
             self.long_travel_before_credit=True
+        if not self.can_nudge and end.x<=106:
+            # The blocked step ends on another floor: a straight short leg on
+            # one floor is walked even when the ray is blocked (live
+            # 20261220-213718), but never one across floors.
+            return [start,Vec3(end.x,end.y,end.z+3.)]
         return [start,end]
     def world_position(self,s):
         return (77,WorldPosition(

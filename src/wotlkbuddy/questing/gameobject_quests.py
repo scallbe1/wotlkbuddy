@@ -395,11 +395,14 @@ from wotlkbuddy.questing.objective_clearance import objective_clearance_scope, c
 
 @objective_clearance_scope
 def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample,
-                          goal,map_id,remaining,sleep,now,log,held=True):
+                          goal,map_id,remaining,sleep,now,log,held=True,trust_short=False):
     # A short path returned by Detour may still end across blocked geometry.
     # Reject it before dispatch so the caller can try a different object/hotspot.
     if len(waypoints)==2 and not nav.segment_clear(map_id,waypoints[0],waypoints[1]):
-        raise EncounterRouteUnavailable('Short GameObject route blocked by navmesh geometry')
+        if not (trust_short and walkable_short_leg(*waypoints)):
+            raise EncounterRouteUnavailable('Short GameObject route blocked by navmesh geometry')
+        log(f'Short GameObject route: the navmesh ray is blocked, but Detour runs it straight '
+            f'({waypoints[0].distance_to(waypoints[1]):.1f}y on one floor); walking it with collision checks')
     status=getattr(driver,'set_navigation_distance',None)
     if callable(status):
         status(destination,world.position)
@@ -597,9 +600,9 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         target,section,raw=object_route(nav,world,destination,alternate,interior,
             object_planning_guard(driver,sample,guard),log); alternate=None
         endpoint,route,waypoints=object_waypoints(raw,world,target,retreating or firing or bool(section),log,driver)
-        report=travel_or_reach(destination,world,log,lambda:travel_object_segment(waypoints,destination=target,
+        report=travel_or_reach(destination,world,log,lambda trust=False:travel_object_segment(waypoints,destination=target,
             world=world,driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
-            remaining=remaining,sleep=sleep,now=now,log=log,held=held))
+            remaining=remaining,sleep=sleep,now=now,log=log,held=held,trust_short=trust))
         if report is None:
             return s
         reason=report.stopped_reason
@@ -737,15 +740,32 @@ def guard_object_quest(s, *, driver, guid, goal, now, started, max_seconds):
 
 
 def travel_or_reach(destination,world,log,travel):
-    """The segment's report, or None when a blocked last step is already within reach."""
+    """The segment's report, or None when a blocked last step is already within reach.
+
+    A short straight leg the navmesh ray calls blocked is walked anyway when
+    Detour itself runs it straight on one floor (walkable_short_leg). Live
+    20261220-213718: the Cantation of Manifestation behind Anastasia Hartwell,
+    7.5 yards away, was 'blocked' from all eight sides and Investigate the
+    Alchemist Shop was set aside after the chest had been looted.
+    """
     try:
         return travel()
     except EncounterRouteUnavailable as exc:
-        if not within_reach_of(destination,world,exc):
+        if within_reach_of(destination,world,exc):
+            log(f'{exc}; already {world.position.distance_to(destination):.1f}y from the object, '
+                'within reach to use it; not stepping closer')
+            return None
+        if 'Short GameObject route blocked' not in str(exc):
             raise
-        log(f'{exc}; already {world.position.distance_to(destination):.1f}y from the object, '
-            'within reach to use it; not stepping closer')
-        return None
+        return travel(True)
+
+
+SHORT_TRUST_YARDS=12.
+
+
+def walkable_short_leg(start,end):
+    """One short straight Detour leg on one floor: no cliff, no other storey."""
+    return start.distance_to(end)<=SHORT_TRUST_YARDS and abs(start.z-end.z)<=2.
 
 
 def within_reach_of(destination,world,exc):
