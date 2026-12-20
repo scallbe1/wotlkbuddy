@@ -170,6 +170,7 @@ AREA_SPELLS = ('Arcane Explosion',)
 
 
 _READ_POINTS = {}
+from wotlkbuddy.questing.capture_quests import MAX_REVEALED  # noqa: E402
 
 
 def reading_planner(*, nav, cap, live, log):
@@ -179,12 +180,18 @@ def reading_planner(*, nav, cap, live, log):
         where = live['position'](cap())
         map_id = where.map_id
         # Only this town's spots: the realm also has Rift Spawns in Stormwind.
-        spawns = tuple(p for p in spawns if p.distance_to(where.position) <= 150)
+        # The town is the one around the nearest spot, not 150 yards around
+        # him: live 20261220-223658 planned from the Magic Quarter, 500 yards
+        # off, found '0 of 0' spots, read the Cantation standing on a spawn
+        # spot and all six came.
+        if spawns:
+            nearest = min(spawns, key=lambda p: p.distance_to(where.position))
+            spawns = tuple(p for p in spawns if p.distance_to(nearest) <= 150)
         key = (map_id, spawns)
         if key not in _READ_POINTS:
             _READ_POINTS[key] = isolated_read_points(nav, map_id, spawns)
-            log(f'Capture quest: {len(_READ_POINTS[key])} of {len(spawns)} spawn spots can be read alone '
-                'from a point where no other spot is in sight')
+            log(f'Capture quest: {len(_READ_POINTS[key])} of {len(spawns)} spawn spots can be read '
+                f'from a point where at most {MAX_REVEALED - 1} other spot is in sight')
         return _READ_POINTS[key]
     return plan
 
