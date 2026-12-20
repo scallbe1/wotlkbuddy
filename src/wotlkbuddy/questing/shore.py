@@ -44,6 +44,22 @@ def shore_path(nav, where, point):
         return path
 
 
+BANK_HEIGHTS = (2., 10., 20., 32.)   # above him: under water the shore is overhead
+
+
+def bank_point(nav, map_id, start, radius, angle):
+    """The walkable point nearest a probe this far out, at his height or above."""
+    for lift in BANK_HEIGHTS:
+        probe = Vec3(start.x+radius*cos(angle), start.y+radius*sin(angle), start.z+lift)
+        try:
+            point = nav.nearest_point(map_id, probe)
+        except ROUTE_ERRORS:
+            continue
+        if point is not None and point.distance_to(probe) <= 6:
+            return point
+    return None
+
+
 def land_route(nav, where, hazards=(), *, rejected=(), guard=lambda: None):
     from wotlkbuddy.questing.resurrection_site import water_check
     from wotlkbuddy.navigation.realm_mesh import default_mesh_atlas, surface_supported
@@ -55,10 +71,12 @@ def land_route(nav, where, hazards=(), *, rejected=(), guard=lambda: None):
         for i in range(16):
             guard()
             angle = 2*pi*i/16
-            probe = Vec3(start.x+radius*cos(angle), start.y+radius*sin(angle), start.z+2)
+            # Under water the bank is well above him: live 20261220-045740
+            # sank to z 24 by the Corpse Laden Boat with the shore at z 45-50,
+            # every probe at his own height found nothing, and he drowned.
+            point = bank_point(nav, m, start, radius, angle)
             try:
-                point = nav.nearest_point(m, probe)
-                if (point is None or point.distance_to(probe)>6 or point.distance_to(start)<3
+                if (point is None or point.distance_to(start)<3
                         or any(point.distance_to(p)<5 for p in rejected)
                         or clearance(point,hazards)<MIN_CLEARANCE or not dry_bank(point, wet)):
                     continue

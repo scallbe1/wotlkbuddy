@@ -254,7 +254,9 @@ def refresh_live_deferrals(state,where,driver,memory,log):
     previous={key[1] for key in memory if key[0]==state.player.guid}
     rows=None
     awareness=getattr(driver,'awareness',None)
-    near=any(len(record)>4 and any(mid==where.map_id and
+    # A quest set aside by failed attempts carries no blocker evidence
+    # (record[4] is None): live 20261220-045740 stopped the run here.
+    near=any(len(record)>4 and record[4] and any(mid==where.map_id and
              pos.distance_to(where.position)<=65 for mid,_,pos in record[4][1])
              for key,record in memory.items() if key[0]==state.player.guid)
     if near and awareness is not None and not state.player.dead and not state.player.in_combat:
