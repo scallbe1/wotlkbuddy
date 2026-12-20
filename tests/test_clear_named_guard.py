@@ -39,7 +39,23 @@ def test_the_named_guard_is_pulled_instead_of_rejecting_the_quest_target(monkeyp
 def test_other_refusals_and_unreachable_guards_fall_back(monkeypatch):
     state, driver, pulled = setup(monkeypatch)
     assert run(state, driver, PullPlan(False, (), 'elite nearby'), []) is None
+    # Live 20261220-040351: a slave that cannot be selected is no reason to
+    # reject the quest pull and walk off; he looks again from where he stands.
     state, driver, pulled = setup(monkeypatch, in_range=False)
     logs = []
-    assert run(state, driver, PullPlan(False, (), 'isolation: 4 would fight, max 3'), logs) is None
-    assert pulled == [] and 'not targetable' in logs[-1]
+    assert run(state, driver, PullPlan(False, (), 'isolation: 4 would fight, max 3'), logs) is state
+    assert pulled == [] and 'looking again from here' in logs[-1]
+
+
+def test_a_same_name_enemy_that_does_get_selected_stands_in(monkeypatch):
+    from wotlkbuddy.questing.fight_verdict import Verdict
+    state, driver, pulled = setup(monkeypatch)
+    other = NS(guid='other', entry=1866, name='Ravenclaw Slave')
+    driver.awareness.acquire = lambda s, guid, entry: (setattr(s.player, 'target_guid', 'other') or s)
+    driver.awareness.survey = lambda s, where, probe=False: (s, [other], ())
+    driver.rest_location = lambda: (state, NS(position=None, map_id=0))
+    monkeypatch.setattr('wotlkbuddy.questing.fight_verdict.decide',
+                        lambda *a, **kw: Verdict('take', (other,), 'Ravenclaw Slave L12 (1 of at most 2)'))
+    logs = []
+    assert run(state, driver, PullPlan(False, (), 'isolation: 4 would fight, max 3'), logs) == 'after'
+    assert pulled == ['other'] and 'cannot be selected' in logs[-2]

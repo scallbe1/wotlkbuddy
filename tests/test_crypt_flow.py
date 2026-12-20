@@ -91,7 +91,8 @@ def test_resting_among_weaker_enemies_happens_where_he_stands():
     logs = []
     mob = NS(position=Vec3(25., 0., 0.), level=10, entry=1534, classification='normal', health=198)
     d = NS(rest_threats=lambda state, center, radius: [mob])
-    state = NS(player=NS(in_combat=False, dead=False, level=14, race_token='Scourge'), resources=None)
+    state = NS(player=NS(in_combat=False, dead=False, level=14, health=247, max_health=247,
+                         race_token='Scourge'), resources=None)
     where = NS(position=Vec3(0., 0., 0.), map_id=0)
     import wotlkbuddy.live.world_position as wp
     old = wp.passive_creature, wp.observed_race_token

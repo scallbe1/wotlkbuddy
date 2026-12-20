@@ -5,16 +5,47 @@ two patrols. Arlan killed one guard, then sat down to eat and drink where the
 fight ended, 15-20 yards from the camp. A patrol walked into him, pulled the
 second patrol and the guard, and he died fighting three Scarlets at once.
 
-Before any rest, every live hostile within REST_SCAN yards is counted. If any
-stands inside REST_CLEARANCE he first walks back along ground he has already
-crossed (or a validated route away from them) to a spot clear of all of them
-and of remembered patrol paths, and rests there.
+Before any rest, every live hostile within REST_SCAN yards is counted. A
+weaker enemy (ordinary, not above his level) only matters inside its own aggro
+radius plus a few yards; anything stronger matters inside REST_CLEARANCE. If
+any is that close he first walks back along ground he has already crossed (or
+a validated route away from them) to the nearest spot clear of all of them and
+of remembered patrol paths, and rests there.
 """
 from wotlkbuddy.live.control import LiveControlError
 
 REST_SCAN = 60.
 REST_CLEARANCE = 32.   # detection (about 18y) plus a patrol's stride
-OUTCLASSED_CLEARANCE = 18.  # realm detection of normal mobs 3+ levels below him
+REACH_MARGIN = 4.      # yards beyond a weaker enemy's own aggro radius
+
+
+def aggro_radius(player, mob):
+    """Where this enemy notices him: realm detection less one yard per level he is above it.
+
+    AzerothCore Creature::GetAggroRange: detection_range plus (creature level
+    minus player level), never under 5. A level 11 Ravenclaw Slave notices a
+    level 16 mage at 13 yards, not 32.
+    """
+    from wotlkbuddy.combat import mob_roles
+    detection = mob_roles.detection_yards(mob.entry) or mob_roles.default_detection_yards()
+    level = getattr(mob, 'level', None)
+    if not isinstance(level, int) or level <= 0:
+        return detection
+    return max(5., detection + level - player.level)
+
+
+def weaker(player, mob):
+    """An enemy he fights whenever it comes: ordinary, not above his level."""
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    level = getattr(mob, 'level', None)
+    return (isinstance(level, int) and 0 < level <= player.level
+            and getattr(mob, 'classification', 'normal') in ('normal', 'unknown')
+            and not unwinnable_enemy(player, mob))
+
+
+def clearance(player, mob):
+    """How far to rest from this enemy: just outside its reach if weaker, else REST_CLEARANCE."""
+    return aggro_radius(player, mob) + REACH_MARGIN if weaker(player, mob) else REST_CLEARANCE
 
 
 def floor_distance(a, b):
@@ -49,7 +80,7 @@ def rest_spot(state, where, threats, *, driver, nav, log):
     for map_id, point in retreat_candidates(list(anchors), state, where, driver, nav, log):
         if map_id != where.map_id or not 6 <= where.position.distance_to(point) <= 90:
             continue
-        if min(floor_distance(point, p) for p in points) < REST_CLEARANCE:
+        if any(floor_distance(point, m.position) < clearance(state.player, m) for m in threats):
             continue
         try:
             path = validate_nav_path(nav.find_path(map_id, where.position, point),
@@ -67,18 +98,17 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
         return state
     _, where = location()
     threats = live_threats(state, where, driver)
-    near = [m for m in threats if floor_distance(m.position, where.position) < REST_CLEARANCE]
+    near = [m for m in threats
+            if floor_distance(m.position, where.position) < clearance(state.player, m)]
     if not near:
-        return state
-    from wotlkbuddy.questing.isolation import fair_fight
-    if (fair_fight(state.player, near)
-            and all(floor_distance(m.position, where.position) >= OUTCLASSED_CLEARANCE for m in near)):
-        # Live 20261219-024108: half way down the Agamand crypt, after each
-        # easy fight he walked 40-50 yards back up the stairs to drink because
-        # a level 10 Ancestor stood 30 yards off. Enemies this far below him
-        # notice him only up close; resting here costs nothing.
-        log(f'Rest: {len(near)} weaker enemies nearby, none within {OUTCLASSED_CLEARANCE:.0f}y; '
-            'resting here, defense armed')
+        weak = [m for m in threats if floor_distance(m.position, where.position) < REST_CLEARANCE]
+        if weak:
+            # Live 20261219-024108 (the Agamand crypt) and 20261220-040351
+            # (Ivar's house): after each easy fight he walked 26-50 yards
+            # back to drink because weaker enemies stood 13-30 yards off.
+            # They notice him only inside their own aggro radius.
+            log(f'Rest: {len(weak)} weaker enemies nearby, all outside their own reach; '
+                'resting here, defense armed')
         return state
     names = ', '.join(f'{m.entry} at {m.position.distance_to(where.position):.0f}y' for m in near)
     spot = rest_spot(state, where, threats, driver=driver, nav=nav, log=log)
