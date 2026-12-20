@@ -77,7 +77,7 @@ def test_the_blocked_step_onto_the_boat_ends_the_walk_on_the_bank():
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     boat = Vec3(689.52, 995.65, 33.53)
     bank = NS(position=Vec3(692.05, 999.25, 35.49), z=35.49)
-    def blocked():
+    def blocked(trust=False):
         raise EncounterRouteUnavailable('Short GameObject route blocked by navmesh geometry')
     logs = []
     assert travel_or_reach(boat, bank, logs.append, blocked) is None
@@ -85,4 +85,27 @@ def test_the_blocked_step_onto_the_boat_ends_the_walk_on_the_bank():
     far = NS(position=Vec3(720., 1005., 35.), z=35.)
     with pytest.raises(EncounterRouteUnavailable):
         travel_or_reach(boat, far, logs.append, blocked)
-    assert travel_or_reach(boat, far, logs.append, lambda: 'report') == 'report'
+    assert travel_or_reach(boat, far, logs.append, lambda trust=False: 'report') == 'report'
+
+
+def test_a_short_straight_leg_the_ray_calls_blocked_is_walked_on_one_floor():
+    # Live 20261220-213718: the Cantation of Manifestation 7.5 y away was
+    # 'blocked' from all eight sides; the quest was set aside.
+    from wotlkbuddy.questing.gameobject_quests import travel_or_reach, walkable_short_leg
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+    book = Vec3(1813.6, 50.2, -46.3)
+    here = NS(position=Vec3(1806.5, 52.0, -48.0), z=-48.0)
+    calls = []
+    def segment(trust=False):
+        calls.append(trust)
+        if not trust:
+            raise EncounterRouteUnavailable('Short GameObject route blocked by navmesh geometry')
+        return 'walked'
+    assert travel_or_reach(book, here, print, segment) == 'walked' and calls == [False, True]
+    assert walkable_short_leg(Vec3(0, 0, 0), Vec3(8, 0, 1.5))
+    assert not walkable_short_leg(Vec3(0, 0, 0), Vec3(13, 0, 0))     # too long to trust
+    assert not walkable_short_leg(Vec3(0, 0, 0), Vec3(5, 0, 3))      # another floor or a drop
+    def other(trust=False):
+        raise EncounterRouteUnavailable('GameObject navigation time budget exhausted')
+    with pytest.raises(EncounterRouteUnavailable, match='time budget'):
+        travel_or_reach(book, here, print, other)
