@@ -884,6 +884,13 @@ def reactive_control(state, *, driver, fresh, log):
     # add stands in melee, and selecting idle neighbours every five seconds
     # in a single-target fight would only cost casts.
     candidates=[e for e in candidates if is_caster(e) or e.position.distance_to(origin)<=MELEE_ADD_YARDS]
+    # Sean: once an enemy is targeted, switch only to sheep an add. A
+    # neighbour already found idle is not selected again for a while: every
+    # check is a target swap and frames lost from the fight.
+    idle=getattr(driver,'reactive_idle',None)
+    if not isinstance(idle,dict):
+        idle=driver.reactive_idle={}
+    candidates=[e for e in candidates if now-idle.get(e.guid,-1e9)>IDLE_RECHECK_SECONDS]
     if not candidates:
         if len(enemies)>1:
             say_once(driver,'no-candidate',log,f'Reactive control: {len(enemies)-1} other enemies seen, '
@@ -903,6 +910,7 @@ def reactive_control(state, *, driver, fresh, log):
             say_once(driver,f'refused-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
                      'is attacking but Polymorph is not castable on it now (cooldown, range or mana)')
         else:
+            idle[escort.guid]=now
             say_once(driver,f'unattached-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
                      'nearby is not attacking him (or could not be selected); not controlling it')
     return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
@@ -915,6 +923,7 @@ def reactive_control(state, *, driver, fresh, log):
 # attacker for the rest of the fight.
 CONTROL_WAIT_SECONDS=3.5
 GCD_MS=1600
+IDLE_RECHECK_SECONDS=15.
 
 
 def busy_only(state,escort,rule):
