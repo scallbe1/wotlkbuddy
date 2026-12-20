@@ -595,12 +595,13 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         if remaining<15:
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
         target,section,raw=object_route(nav,world,destination,alternate,interior,
-            object_planning_guard(driver,sample,guard),log)
-        alternate=None
+            object_planning_guard(driver,sample,guard),log); alternate=None
         endpoint,route,waypoints=object_waypoints(raw,world,target,retreating or firing or bool(section),log,driver)
-        report=travel_object_segment(waypoints,destination=target,world=world,
-            driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
-            remaining=remaining,sleep=sleep,now=now,log=log,held=held)
+        report=travel_or_reach(destination,world,log,lambda:travel_object_segment(waypoints,destination=target,
+            world=world,driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
+            remaining=remaining,sleep=sleep,now=now,log=log,held=held))
+        if report is None:
+            return s
         reason=report.stopped_reason
         if firing:
             firing=False
@@ -735,6 +736,29 @@ def guard_object_quest(s, *, driver, guid, goal, now, started, max_seconds):
         raise LiveControlError('GameObject quest disappeared from journal')
 
 
+def travel_or_reach(destination,world,log,travel):
+    """The segment's report, or None when a blocked last step is already within reach."""
+    try:
+        return travel()
+    except EncounterRouteUnavailable as exc:
+        if not within_reach_of(destination,world,exc):
+            raise
+        log(f'{exc}; already {world.position.distance_to(destination):.1f}y from the object, '
+            'within reach to use it; not stepping closer')
+        return None
+
+
+def within_reach_of(destination,world,exc):
+    """A blocked last step does not matter when he can already use the object.
+
+    Live 20261220-122215: 4.8 yards from the Corpse Laden Boat, on the bank,
+    the one-leg route onto it was blocked by the boat itself, and 'Short
+    GameObject route blocked' repeated every four seconds until the run ended.
+    """
+    return ('Short GameObject route blocked' in str(exc)
+            and world.position.distance_to(destination)<=5 and abs(world.z-destination.z)<=3)
+
+
 def object_probe_range(obj,world):
     # The pre-click check allows 5 yards; use the same threshold at arrival.
     # A terrain Z difference still matters; never probe across another floor.
@@ -779,7 +803,10 @@ def hover_object(state,name,*,mouse,fresh,guard):
             continue
         state=fresh(first_hover,.15)
         if (state.mouse_world_name or '').casefold()==name.casefold():
-            return state,True
+            from wotlkbuddy.live.world_mouse import steady_hover
+            state,steady=steady_hover(state,name,fresh=fresh)
+            if steady:
+                return state,True
     return state,False
 
 
