@@ -96,7 +96,7 @@ def test_far_from_the_recorded_silverpine_corridor_walk_to_its_start():
     # The Skittering Blood camp sits past the corridor's south end; from far
     # away the planner never joined it and gave up on the elite patrol.
     from wotlkbuddy.questing.recorded_corridors import corridor_entry, recorded_corridors
-    name, points = recorded_corridors(0)[0]
+    name, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     camp = Vec3(1221.1, 1887.7, 11.5)
     found = corridor_entry(0, Vec3(450, 1350, 90), camp)
     assert found is not None and found[0] == name

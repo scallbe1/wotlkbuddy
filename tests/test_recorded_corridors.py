@@ -28,7 +28,7 @@ def passage(nav, a, b, *, map_id=0, hazards=(), check=lambda: None):
 
 
 def test_real_recording_preserved_in_both_directions_and_midroute():
-    name, points = recorded_corridors(0)[0]
+    name, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     assert 'Silverpine' in name
     assert len(points) == 86
     assert points[0] == Vec3(1156.2015380859375, 1804.731201171875, 19.452396392822266)
@@ -39,13 +39,13 @@ def test_real_recording_preserved_in_both_directions_and_midroute():
 
 
 def test_map_and_distance_scope():
-    _, points = recorded_corridors(0)[0]
+    _, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     assert not passage(ClearMesh(), points[0], points[-1], map_id=1)
     assert not passage(ClearMesh(), Vec3(0, 0, 0), points[-1])
 
 
 def test_patrol_or_mesh_rejection():
-    _, points = recorded_corridors(0)[0]
+    _, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     assert not passage(ClearMesh(), points[0], points[-1], hazards=(points[40],))
     nav = ClearMesh()
     nav.segment_clear = lambda *_: False
@@ -53,7 +53,7 @@ def test_patrol_or_mesh_rejection():
 
 
 def test_guard_interruption_propagates():
-    _, points = recorded_corridors(0)[0]
+    _, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     def stop():
         raise LiveControlError('focus lost')
     with pytest.raises(LiveControlError, match='focus lost'):
@@ -61,7 +61,7 @@ def test_guard_interruption_propagates():
 
 
 def test_hunt_uses_corridor_without_recovery_shortcut():
-    _, points = recorded_corridors(0)[0]
+    _, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     state = NS(player=NS(in_combat=False))
     world = NS(map_id=0, position=points[0])
     driver = NS(scan_hostiles=lambda *_: state, patrol_observe=lambda *_: (),
@@ -86,7 +86,7 @@ def test_hunt_uses_corridor_without_recovery_shortcut():
 
 
 def test_hunt_without_census_falls_back():
-    _, points = recorded_corridors(0)[0]
+    _, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     world = NS(map_id=0, position=points[0])
     driver = NS()
     legs, _ = plan_hunt_legs(world, points[-1], None, False, False, False,
@@ -97,7 +97,7 @@ def test_hunt_without_census_falls_back():
 
 
 def test_clear_native_route_is_not_overridden_by_local_recording():
-    _, points = recorded_corridors(0)[0]
+    _, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     world = NS(map_id=0, position=points[0])
     driver = NS(scan_hostiles=Mock(), patrol_observe=Mock())
     legs, _ = plan_hunt_legs(world, points[-1], None, False, False, False,
@@ -108,7 +108,7 @@ def test_clear_native_route_is_not_overridden_by_local_recording():
 
 
 def test_distant_camp_does_not_redirect_to_recording():
-    _, points = recorded_corridors(0)[0]
+    _, points = next(c for c in recorded_corridors(0) if c[0] == 'Silverpine recorded safe contour')
     world = NS(map_id=0, position=Vec3(points[0].x + 2000, points[0].y, points[0].z))
     driver = NS(scan_hostiles=Mock(), patrol_observe=Mock())
     nav = ClearMesh()
