@@ -24,32 +24,6 @@ class PullPlan:
     reason:str
 
 
-def manageable_pair(player,resources,enemies,*,mana_floor=.80):
-    """A healthy Mage can fight two ordinary opponents, not just trivial mobs."""
-    return bool(resources is not None and len(enemies)==2
-        and player.health>=.90*player.max_health
-        and resources.mana>=mana_floor*resources.max_mana
-        and all(m.classification=='normal' and m.level is not None
-                and 0<m.level<=player.level and 0<m.health<=1.15*player.max_health
-                for m in enemies)
-        and sum(m.health for m in enemies)<=2.0*player.max_health)
-
-
-def manageable_melee_trio(player,resources,enemies,*,mana_floor=.85):
-    """Three substantially weaker ordinary enemies can be cleared in place."""
-    from wotlkbuddy.combat.crowd_control import is_caster
-    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-    return bool(resources is not None and len(enemies)==3
-        and not getattr(player,'dead',False)
-        and player.health>=.90*player.max_health
-        and resources.mana>=mana_floor*resources.max_mana
-        and all(m.classification=='normal' and m.level is not None
-                and 0<m.level<=player.level-3 and m.health>0
-                and not is_caster(m) and not unwinnable_enemy(player,m)
-                for m in enemies)
-        and sum(m.health for m in enemies)<=3.5*player.max_health)
-
-
 def weak_approach_strength(player,enemies):
     """Strength assessment independent of temporary health and mana shortages."""
     return (1<=len(enemies)<=4 and not getattr(player,'dead',False)
@@ -60,42 +34,18 @@ def weak_approach_strength(player,enemies):
 
 
 def manageable_corridor_budget(player,resources,enemies,*,approach=False):
-    """Allow closer acquisition with defense armed, never unverified casts."""
-    if (weaker_pack_budget(player,resources,enemies) or manageable_pair(player,resources,enemies)
-            or manageable_melee_trio(player,resources,enemies)):
-        return True
-    # A few weak possible arrivals are not a confirmed linked encounter.
-    # Authorize checked movement only; deliberate casts still use live
-    # identity, geometry and the separate encounter assessment.
-    if (approach and resources is not None and weak_approach_strength(player,enemies)
-            and player.health>=.90*player.max_health
-            and resources.mana>=.65*resources.max_mana):
-        return True
-    if resources is None or len(enemies)!=1:
-        return False
-    m=enemies[0]
-    return bool(player.health>=.85*player.max_health and
-        resources.mana>=.75*resources.max_mana and m.level is not None and
-        0<m.level<=player.level and 0<m.health<=player.max_health and
-        (m.classification=='normal' or
-         (m.classification=='unknown' and m.health<=.85*player.max_health)))
+    """The one fight check would take them now.
 
-
-# Gray enemies (no XP) at least six levels below: two level 7 Darkhounds
-# blocked a level 17 trainer trip at 62% mana under the 65% fresh-pull rule.
-# Two is what the mage can actually fight while nothing is controlled: crowd
-# control arms only for a recognised linked fight, so every extra mob in a
-# 'trivial' census arrives as a free attacker. Live 20261215-160541 pulled
-# three, logged 23 escapes with an uncancellable caster, and died 14 times.
-TRIVIAL_MIN_HEALTH=.60
-TRIVIAL_MIN_MANA=.40
-
-
-# One or two normal enemies at least three levels below: a level 13 bear was
-# refused at level 17 with 59% mana under the 65% fresh-pull rule. One such
-# mob costs about a third of the mana bar.
-WEAKER_MIN_HEALTH=.60
-WEAKER_MIN_MANA=.45
+    With approach, up to four weak possible arrivals allow walking closer with
+    defense armed: the pull itself still goes through fight_verdict.decide,
+    which clears them one at a time when they are too many together. He must
+    be rested for the largest fight he would take from them.
+    """
+    from wotlkbuddy.questing.fight_verdict import takes,rested_for,fight_limit
+    enemies=tuple(enemies)
+    if approach and len(enemies)>fight_limit(player,enemies) and weak_approach_strength(player,enemies):
+        return rested_for(player,resources,enemies[:fight_limit(player,enemies)])
+    return takes(player,resources,enemies)
 
 
 def weaker_pack(player,pack):
@@ -164,51 +114,37 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
         if close_to_player or close_to_target:
             group[mob.guid]=mob
     pack=tuple(group.values())
+    return pack_verdict(player,resources,pack)
+
+
+def pack_verdict(player,resources,pack):
+    """Allowed or not by the one fight check's rules (fight_verdict)."""
+    from wotlkbuddy.questing.fight_verdict import fits,fight_limit,needs
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     hp=player.health/max(1,player.max_health)
     mana=resources.mana/max(1,resources.max_mana)
-    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-    exceptional=any(unwinnable_enemy(player,m) for m in pack)
-    unknown=any(m.level is None or m.level<=0 for m in pack)
-    if exceptional:
+    if any(unwinnable_enemy(player,m) for m in pack):
         return PullPlan(False,pack,'rare/elite or stronger enemy in linked group')
     if len(pack)>3:
         return PullPlan(False,pack,'too many potential attackers')
-    if trivial_pack(player,pack) and hp>=TRIVIAL_MIN_HEALTH and mana>=TRIVIAL_MIN_MANA:
+    if len(pack)>fight_limit(player,pack):
+        if any(m.level is None or m.level<=0 for m in pack):
+            return PullPlan(False,pack,'unknown enemy level in multi-pull')
+        return PullPlan(False,pack,f'{len(pack)} together is more than he takes at once '
+                        f'(level advantages {[player.level-m.level for m in pack]})')
+    if not fits(player,pack):
+        return PullPlan(False,pack,'linked group exceeds conservative Mage combat budget')
+    hp_need,mana_need=needs(player,pack)
+    if hp<hp_need or mana<mana_need:
+        return PullPlan(False,pack,f'health or mana too low for a fresh pull (needs {hp_need:.0%} '
+                        f'health and {mana_need:.0%} mana, has {hp:.0%} and {mana:.0%})')
+    if trivial_pack(player,pack):
         return PullPlan(True,pack,'gray enemies only; resources cover them')
-    if weaker_pack(player,pack) and hp>=WEAKER_MIN_HEALTH and mana>=WEAKER_MIN_MANA:
+    if weaker_pack(player,pack):
         return PullPlan(True,pack,'one or two clearly weaker enemies; resources cover them')
-    if hp<.80 or mana<.65:
-        return PullPlan(False,pack,'health or mana too low for a fresh pull')
     if len(pack)==1:
         return PullPlan(True,pack,'isolated target')
-    if unknown:
-        return PullPlan(False,pack,'unknown enemy level in multi-pull')
-    if manageable_pair(player,resources,pack):
-        return PullPlan(True,pack,'two manageable normal enemies; healthy combat resources')
-    if len(pack)==2 and hp>=.95 and mana>=.90 and all(m.level<=player.level-1 for m in pack):
-        if sum(m.health for m in pack)<=2.5*player.max_health:
-            return PullPlan(True,pack,'two weaker enemies including escorts; high resources')
-    if len(pack)==3:
-        deficits=[player.level-m.level for m in pack]
-        if min(deficits)>=1 and sum(deficits)>=6 and hp>=.90 and mana>=.85 and sum(m.health for m in pack)<=3.5*player.max_health:
-            return PullPlan(True,pack,'three weaker normal enemies; combined level advantage and healthy resources')
-        return PullPlan(False,pack,f'three-enemy budget: level advantages {deficits}, HP {hp:.0%}, mana {mana:.0%}, combined enemy HP {sum(m.health for m in pack)} vs own max {player.max_health}')
-    return PullPlan(False,pack,'linked group exceeds conservative Mage combat budget')
-
-
-def weaker_pack_budget(player,resources,enemies):
-    """Strong level advantage permits a bounded group of ordinary enemies.
-
-    Descriptor-only classification is a risk estimate, not cast authorization.
-    Unknown ranks need a larger level advantage; never permit known elites.
-    """
-    return bool(resources is not None and 1<=len(enemies)<=3
-        and not getattr(player,'dead',False) and player.health>=.90*player.max_health
-        and resources.mana>=.85*resources.max_mana
-        and all(m.classification in ('normal','unknown') and m.level is not None
-                and 0<m.level<=player.level-(4 if m.classification=='unknown' else 3)
-                and m.health>0 for m in enemies)
-        and sum(m.health for m in enemies)<=2.5*player.max_health)
+    return PullPlan(True,pack,f'{len(pack)} enemies he takes together; resources cover them')
 
 
 SHEEP_FIRST_ESCORT_YARDS = 22.

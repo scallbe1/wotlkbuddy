@@ -170,17 +170,11 @@ WEAK_MANA = .50
 
 
 def camp_levels(player, mobs):
-    """(health, mana) fractions to start the next pull with.
+    """(health, mana) fractions to start the next pull with: the one fight check's table."""
+    from wotlkbuddy.questing.fight_verdict import needs
+    return needs(player, tuple(mobs))
 
-    Live 20261219-013549: after each one-Ancestor fight (levels 9-11, he is
-    14) he had about 80% health and 70% mana, and walked 30-40 yards back to
-    drink to 85/75 every time, then walked back. Against enemies three or more
-    levels below him, 60/50 is plenty; anything closer to his level keeps 85/75.
-    """
-    from wotlkbuddy.questing.isolation import outclassed
-    if outclassed(player, mobs):
-        return WEAK_HEALTH, WEAK_MANA
-    return CAMP_HEALTH, CAMP_MANA
+
 STEP_AHEAD = 15.      # scans come every few yards; judge only the next stretch
 BOUNDARY_WAIT = 30.
 WEAK_GAP_TEXT = 'each 3+ levels below him'
@@ -280,29 +274,24 @@ def not_yet_in_reach(driver, blocking, origin, spots, log):
 
 
 def weak(player, mobs):
-    """Enemies he walks past and fights if they come.
-
-    Four or more levels below, or a group of up to three clearly outclassed
-    melee (live 20261219-024108: Sean, 'these monsters are not hard to kill').
-    """
-    from wotlkbuddy.questing.isolation import WEAK_ENGAGED, outclassed
-    if all(m.classification in ('normal', 'unknown') and m.level is not None
-           and m.level <= player.level - 4 for m in mobs):
-        return True
-    return len(mobs) <= WEAK_ENGAGED and outclassed(player, mobs)
+    """Enemies he walks past and fights if they come: a fight the one check takes,
+    all of them on average more than three levels below him."""
+    from wotlkbuddy.questing.fight_verdict import fits
+    from wotlkbuddy.questing.isolation import outclassed
+    return fits(player, mobs) and outclassed(player, mobs)
 
 
 def fair_pull(driver, state, reachable, enemies, origin, map_id):
-    """The smallest pull of up to three melee, each 3+ levels below him, or None."""
-    from wotlkbuddy.questing.isolation import WEAK_ENGAGED, fair_fight, forecast, isolated_choice
+    """The smallest pull here that the one fight check takes, or None."""
+    from wotlkbuddy.questing.fight_verdict import fits
+    from wotlkbuddy.questing.isolation import forecast, isolated_choice
     if not reachable:
         return None
     pick = isolated_choice(reachable, origin, player=state.player, driver=driver, map_id=map_id, fair=True)
     if pick is None:
         return None
     pick = forecast(pick.chosen, enemies, origin, player=state.player, driver=driver, map_id=map_id)
-    group = (pick.chosen, *pick.joiners)
-    return pick if pick.count <= WEAK_ENGAGED and fair_fight(state.player, group) else None
+    return pick if fits(state.player, (pick.chosen, *pick.joiners)) else None
 
 
 def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):

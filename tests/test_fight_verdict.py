@@ -68,7 +68,7 @@ def test_ivar_and_his_two_slaves_are_taken_when_rested():
     v = verdict(ivar, (ivar, s1, s2), s=state(16, top=317))
     assert v.kind == 'take' and len(v.group) == 3
     v = verdict(ivar, (ivar, s1, s2), s=state(16, mana=.5, top=317))
-    assert v.kind == 'rest' and '85% mana' in v.reason
+    assert v.kind == 'rest' and '65% mana' in v.reason
 
 
 def test_a_fourth_slave_means_clearing_one_first_not_giving_up():

@@ -25,11 +25,12 @@ def mob(level, entry=1534):
 
 def test_rest_levels_follow_the_threat():
     me = NS(level=14)
-    assert camp_levels(me, [mob(9), mob(10), mob(11)]) == (.60, .50)
-    assert camp_levels(me, [mob(10), mob(12)]) == (.85, .75)          # one near his level
-    assert camp_levels(me, [mob(10, entry=1538)]) == (.85, .75)       # a healer
-    assert camp_levels(me, [mob(None)]) == (.85, .75)                 # unknown level
-    assert camp_levels(me, []) == (.85, .75)
+    n = lambda lvl, entry=1534: NS(level=lvl, entry=entry, classification='normal')
+    assert camp_levels(me, [n(9), n(10), n(11)]) == (.75, .65)     # three clearly weaker
+    assert camp_levels(me, [n(10)]) == (.60, .45)                  # one clearly weaker
+    assert camp_levels(me, [n(10), n(12)]) == (.90, .80)           # one near his level
+    assert camp_levels(me, [n(10, entry=1538), n(10)]) == (.60, .45)  # two each 3+ below
+    assert camp_levels(me, [NS(level=None, entry=1534)]) == (.80, .65)  # unknown level
 
 
 def enemy(x, z=84.):
@@ -39,7 +40,7 @@ def enemy(x, z=84.):
 def test_unopened_pick_takes_the_next_step_only_when_it_is_outside_every_reach():
     logs = []
     d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (enemy(25.), enemy(30.))))
-    state = NS(recent_kills=(), player=NS(level=14))
+    state = NS(recent_kills=(), player=NS(level=14, health=247, max_health=247))
     assert require_camp_pull(d, state, logs.append) is state
     assert 'taking the next step to see them' in logs[-1]
     d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (enemy(10.),)))
@@ -81,7 +82,7 @@ def test_an_unopened_pick_with_weaker_enemies_near_the_step_still_steps():
     logs = []
     weak = NS(position=Vec3(10., 0., 84.), level=10, entry=1534, classification='normal')
     d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (weak,)))
-    state = NS(recent_kills=(), player=NS(level=14))
+    state = NS(recent_kills=(), player=NS(level=14, health=247, max_health=247))
     assert require_camp_pull(d, state, logs.append) is state
     assert 'a fight he would take as a pull' in logs[-1]
 
@@ -106,9 +107,9 @@ def test_resting_among_weaker_enemies_happens_where_he_stands():
 
 def test_a_step_is_taken_into_a_fight_he_would_take_as_a_pull():
     from wotlkbuddy.questing.isolation import step_fight_ok
-    me = NS(level=14)
-    r = lambda lvl: NS(level=lvl, entry=1530, classification='normal')
-    assert step_fight_ok(me, [r(11), r(11), r(11)])        # three, each 3 below
+    me = NS(level=14, health=247, max_health=247)
+    r = lambda lvl: NS(level=lvl, entry=1530, classification='normal', health=200)
+    assert step_fight_ok(me, [r(10), r(11), r(11)])        # three, on average more than 3 below
     assert step_fight_ok(me, [r(11), NS(level=13, entry=1658, classification='normal')])  # Dargol and one
     assert not step_fight_ok(me, [r(11), r(11), r(13)])    # three with one near his level
     assert not step_fight_ok(me, [r(11)] * 4)
