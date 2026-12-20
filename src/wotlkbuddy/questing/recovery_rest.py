@@ -135,6 +135,28 @@ def supply_deficit_remains(state):
 from wotlkbuddy.questing.shore import land_route, safe_crossing
 
 
+def way_back_out(nav, where, driver, rejected):
+    """A route to the most recent dry ground he walked on, or None.
+
+    He swam in from somewhere: that ground was dry, reachable and needed no
+    bank search. Live 20261220-045740 looked for a 'safe shore' every three
+    seconds for three minutes and drowned, with the way in right behind him.
+    """
+    from wotlkbuddy.questing.resurrection_site import water_check
+    from wotlkbuddy.questing.shore import dry_bank, shore_path
+    anchors = getattr(getattr(driver, 'hunt_terrain', None), 'anchors', ()) or ()
+    wet = water_check(where.map_id)
+    for anchor in reversed(list(anchors)):
+        map_id, point = (anchor if isinstance(anchor, tuple) and len(anchor) == 2 else (where.map_id, anchor))
+        if (map_id != where.map_id or point.distance_to(where.position) > 150
+                or any(point.distance_to(p) < 5 for p in rejected) or not dry_bank(point, wet)):
+            continue
+        path = shore_path(nav, where, point)
+        if path:
+            return path
+    return None
+
+
 def swim_to_land(where, *, nav, sample, driver, log, read_hazards, rejected):
     """Replan around moving enemies and verify leaving the water from telemetry."""
     def guard():
@@ -152,6 +174,10 @@ def swim_to_land(where, *, nav, sample, driver, log, read_hazards, rejected):
         return
     hazards = tuple(read_hazards(state,where.position))
     path = land_route(nav, where, hazards, rejected=rejected, guard=guard)
+    if path is None:
+        path = way_back_out(nav, where, driver, rejected)
+        if path is not None:
+            log('No clear bank found; swimming back out the way he came in')
     if path is None:
         raise SupplyInterrupted('No safe shore within 96 yards; reassess terrain and patrols')
     log(f'Swimming to a clear bank {path[-1].distance_to(where.position):.0f} yards away')
