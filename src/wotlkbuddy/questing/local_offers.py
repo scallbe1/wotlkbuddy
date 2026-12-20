@@ -187,6 +187,15 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
             recovery_memory=args._recovery_offer_memory={}
     if args.only not in ('all','quests') and not (local and memory is not None):
         return
+    from wotlkbuddy.questing.goal_commitment import errand_waits
+    if not local and errand_waits(args,cap(),'Walking to other quest givers',log):
+        # Live 20261219-234134 and the next run: he cleared the guards in
+        # front of Ivar the Foul's house, a pull was refused, and this
+        # catch-up walked him 227 yards to Deathstalker Erland. A committed
+        # quest is only given up by quest strikes (set aside after five
+        # failed tries), never by an errand.
+        report['accepted_quests']={}
+        return
     offers=collect_profile_offers(profile=profile,location=location,cap=cap,
         driver=driver,nav=nav,db=db,pid=pid,hud=hud,
         set_native_status=set_native_status,log=log,memory=memory if local else None,
