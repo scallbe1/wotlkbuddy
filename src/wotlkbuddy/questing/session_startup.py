@@ -60,6 +60,7 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         supplies=runtime.supplies()
         def defend(current):
             from wotlkbuddy.combat.encounter_reserve import record_completed
+            from wotlkbuddy.live.resume_pace import fight_over_if_clear
             observed=set()
             engaged=getattr(driver,'engaged_target_guid',None)
             if engaged:
@@ -68,7 +69,7 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
             try:
                 result=defend_against_aggro(initial=current,capture=cap,driver=driver,log=log)
                 record_completed(driver,current,result,observed,log)
-                return result
+                return fight_over_if_clear(result)
             finally:
                 driver._encounter_attackers=None
         started=monotonic()
