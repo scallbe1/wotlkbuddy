@@ -1,0 +1,7 @@
+# Where players read a reveal item so few creatures come (item, map, x, y, z hint, source)
+# Investigate the Alchemist Shop (Rift Spawn): the bridge edge at Undercity map
+# 56,67 and 56,68 (Wowhead comments, PrefeX and others: read it there, one
+# shows). Map to world by WorldMapArea.dbc row 382 (Undercity): x = 1877.9 -
+# my/100 * 640.1, y = 873.2 - mx/100 * 959.4.
+7292	0	1449.0	335.9	-62	bridge edge, Undercity 56,67
+7292	0	1442.6	335.9	-62	bridge edge, Undercity 56,68
