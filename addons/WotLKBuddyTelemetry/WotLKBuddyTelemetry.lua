@@ -2207,7 +2207,8 @@ local function tickData()
                             -- for resale estimates and training decisions.
                             if not merchantVisible then saleScanComplete = 0 end
                         elseif (not isQuest and not (tonumber(startsQuest) and tonumber(startsQuest)>0) and itemType ~= ITEM_CLASS_QUEST and itemType~='Quest'
-                                and itemType~='Container' and itemType~='Key' and id~=6948
+                                and (itemType~='Container' or equipLoc=='INVTYPE_BAG')
+                                and itemType~='Key' and id~=6948
                                 -- Ordinary white food/drink may be sold too.
                                 -- Python independently protects healing/mana potions.
                                 and (itemType~='Consumable' or bandageRanks[id] or id==3434 or
@@ -2220,13 +2221,18 @@ local function tickData()
                                        (weaponSkills[subtype] and equipLoc=='INVTYPE_WEAPONOFFHAND')))) and
                                 (quality == 0 or
                                  (quality <= 2 and equipTypes[equipLoc]) or
+                                 -- Spare bags (Python sells only ones no bigger
+                                 -- than every worn bag) and gemstones.
+                                 (quality <= 2 and itemType=='Container' and equipLoc=='INVTYPE_BAG') or
+                                 (quality <= 3 and itemType=='Gem') or
                                  (quality == 2 and itemType=='Recipe' and equipLoc=='') or
                                  (quality == 1 and equipLoc==''))) then
                             table.insert(rows, table.concat({
                                 'D', tostring(bag), tostring(slot),
                                 tostring(id), tostring(qty), tostring(quality),
                                 tostring(price), '0', tostring(locked and 1 or 0),
-                                safe((quality==2 and itemType=='Recipe' and equipLoc=='') and 'VENDOR_RECIPE' or
+                                safe((itemType=='Gem') and 'VENDOR_GEM' or
+                                     (quality==2 and itemType=='Recipe' and equipLoc=='') and 'VENDOR_RECIPE' or
                                      ((quality==1 and equipLoc=='') and 'VENDOR_JUNK' or equipLoc), 27)}, '\t'))
                         end
                     end

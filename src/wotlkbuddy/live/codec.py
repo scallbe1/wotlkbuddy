@@ -1231,9 +1231,9 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
             equip = parts[9]
             if (not 0 <= bag <= 4 or not 1 <= slot <= 36 or
                     not 1 <= item_id < 2**31 or not 1 <= qty <= 1000 or
-                    not 0 <= quality <= 2 or not 1 <= price < 2**31 or
+                    not 0 <= quality <= 2 + (equip == 'VENDOR_GEM') or not 1 <= price < 2**31 or
                     quest != 0 or locked != 0 or len(equip) > 27 or
-                    (quality > 0 and not equip.startswith('INVTYPE_') and
+                    (quality > 0 and not equip.startswith('INVTYPE_') and equip != 'VENDOR_GEM' and
                      (quality,equip) not in ((1,'VENDOR_JUNK'),(2,'VENDOR_RECIPE'))) or
                     (bag, slot) in merchant_items):
                 raise TelemetryError('Unsafe or duplicate merchant item')

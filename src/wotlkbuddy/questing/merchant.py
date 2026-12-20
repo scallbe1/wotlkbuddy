@@ -127,10 +127,27 @@ def safe_sale_candidates(
                 0 < item.quality <= 2 and item.equip_loc.startswith('INVTYPE_')
                 and item.equip_loc not in ('INVTYPE_BAG', 'INVTYPE_AMMO',
                                            'INVTYPE_QUIVER', 'INVTYPE_TABARD')) or (
-                item.equip_loc == 'INVTYPE_BAG' and item.quality <= 1
-                and item.bag >= 0):
+                item.equip_loc == 'VENDOR_GEM') or (
+                item.equip_loc == 'INVTYPE_BAG' and spare_bag(state, item)):
             allowed.append(item)
     return tuple(allowed)
+
+
+def spare_bag(state, item):
+    """A carried bag no bigger than every worn bag, with all four bag slots filled.
+
+    Sean: as bags get upgraded, sell the smaller ones, and once all four worn
+    bags are a size, sell extra bags of that size. The addon used to leave
+    every container out of the sale list, so replaced bags piled up in the
+    bags they were taking room from. A bag whose size is not reported (a
+    special-purpose bag) or that would be an upgrade is kept.
+    """
+    worn = [row for row in getattr(state, 'bag_slots', ()) if 1 <= row[0] <= 4]
+    if len(worn) != 4 or any(not row[1] or not row[2] for row in worn):
+        return False
+    size = next((row[3] for row in getattr(state, 'bag_candidates', ())
+                 if (row[0], row[1], row[2]) == (item.bag, item.slot, item.item_id)), None)
+    return size is not None and size <= min(row[2] for row in worn)
 
 
 def protected_profile_items(state,profile):
