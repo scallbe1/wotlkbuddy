@@ -1,41 +1,48 @@
-"""A spare bag carried inside a bag is cargo, not equipment."""
+"""Sean: as bags get upgraded, sell the smaller ones; once all four worn bags are
+a size, sell extra bags of that size. And sell gemstones."""
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.questing.merchant import safe_sale_candidates
 from wotlkbuddy.live.codec import MerchantItem
 
 
-def row(item_id, *, bag, slot, quality=1, equip_loc='INVTYPE_BAG', price=40):
+def row(item_id, *, bag, slot, quality=1, equip_loc='INVTYPE_BAG', price=40, quest=0):
     return MerchantItem(bag=bag, slot=slot, item_id=item_id, quantity=1, quality=quality,
-                        vendor_price=price, quest_flag=0, locked=False, equip_loc=equip_loc)
+                        vendor_price=price, quest_flag=quest, locked=False, equip_loc=equip_loc)
 
 
-def shop(*items):
+def shop(*items, worn=(6, 6, 6, 6), carried=()):
     return NS(truncated=False, merchant_open=True, merchant_scan_complete=True,
               resources=NS(money_copper=5000, free_bag_slots=1), item_quest_starters=(),
               inventory_sale_scan=False, equipped_armor=(), bag_armor=(),
-              gear_scan_complete=False, mage_supplies=None, merchant_items=tuple(items))
+              gear_scan_complete=False, mage_supplies=None, merchant_items=tuple(items),
+              bag_slots=tuple((i + 1, 900 + i if size else 0, size, 0) for i, size in enumerate(worn)),
+              bag_candidates=tuple(carried))
 
 
-def sold_ids(*items):
+def sold_ids(*items, **kw):
     return {item.item_id for item in safe_sale_candidates(
-        shop(*items), protected_item_ids=frozenset())}
+        shop(*items, **kw), protected_item_ids=frozenset())}
 
 
-def test_a_spare_bag_waiting_inside_a_bag_is_sellable():
-    # Two Green Leather Bags and two Small Red Pouches fill the bag slots, so a
-    # third pouch is only ever filling a slot of its own.
-    assert sold_ids(row(5572, bag=1017511, slot=6)) == {5572}
+def test_a_smaller_or_same_size_spare_is_sold():
+    pouch = row(828, bag=2, slot=6)                        # Small Blue Pouch, 6 slots
+    assert sold_ids(pouch, carried=((2, 6, 828, 6),)) == {828}
+    assert sold_ids(pouch, worn=(8, 8, 8, 8), carried=((2, 6, 828, 6),)) == {828}
 
 
-def test_a_worn_bag_stays_on():
-    assert sold_ids(row(5573, bag=-1, slot=19), row(805, bag=-1, slot=21)) == set()
+def test_a_bigger_bag_or_an_empty_bag_slot_keeps_it():
+    big = row(4245, bag=2, slot=6, quality=2)              # 10 slots: an upgrade
+    assert sold_ids(big, carried=((2, 6, 4245, 10),)) == set()
+    pouch = row(828, bag=2, slot=6)
+    assert sold_ids(pouch, worn=(6, 6, 6, 0), carried=((2, 6, 828, 6),)) == set()
 
 
-def test_a_bag_we_could_still_want_is_not_pushed_on_the_vendor():
-    # An uncommon bag is a possible upgrade, and a bag we were given for a
-    # quest is not ours to liquidate.
-    assert sold_ids(row(5573, bag=1017511, slot=6, quality=2)) == set()
-    assert sold_ids(MerchantItem(bag=1017511, slot=6, item_id=5572, quantity=1, quality=1,
-                                 vendor_price=40, quest_flag=1, locked=False,
-                                 equip_loc='INVTYPE_BAG')) == set()
+def test_a_bag_of_unknown_size_or_from_a_quest_stays():
+    assert sold_ids(row(828, bag=2, slot=6)) == set()
+    assert sold_ids(row(828, bag=2, slot=6, quest=1), carried=((2, 6, 828, 6),)) == set()
+
+
+def test_gemstones_are_sold():
+    malachite = row(774, bag=1, slot=3, quality=2, equip_loc='VENDOR_GEM', price=15)
+    assert sold_ids(malachite) == {774}

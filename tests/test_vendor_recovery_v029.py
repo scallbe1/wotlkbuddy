@@ -234,6 +234,16 @@ class MerchantTests(unittest.TestCase):
             with self.assertRaises(TelemetryError):
                 parse_payload(bad,1)
 
+    def test_gemstone_rows_decode_up_to_rare_and_nothing_else_above_green(self):
+        player=(b'P\tAarr\t0x000000000000025F\t3\t70\t70'
+                b'\t0\t0\t.5\t.6\t2\t12\tDeathknell\t\t\n')
+        ok=(player+b'M\t1\t2\n'
+            b'D\t0\t2\t774\t3\t2\t15\t0\t0\tVENDOR_GEM\n'
+            b'D\t0\t3\t12800\t1\t3\t30000\t0\t0\tVENDOR_GEM\n')
+        self.assertEqual(len(parse_payload(ok,1).merchant_items),2)
+        with self.assertRaises(TelemetryError):
+            parse_payload(ok.replace(b'VENDOR_GEM\n',b'VENDOR_JUNK\n',2),1)
+
     def test_keyboard_whitelist_exact_merchant_slots(self):
         d=KeyboardQuestInput.__new__(KeyboardQuestInput)
         calls=[]
