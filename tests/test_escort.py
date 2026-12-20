@@ -194,3 +194,32 @@ def test_the_live_walk_passes_the_travel_parameter_checks(monkeypatch):
                                              log=lambda _: None)['walk']
     with pytest.raises(Sampled):  # got past parameter validation to the first sample
         walk(None, here, Vec3(1406, 1085, 52.8))
+
+
+def test_an_escort_taken_in_an_ordinary_pickup_is_followed_at_once(monkeypatch):
+    """Live: the catch-up accepted 'Escorting Erland' and went back to other
+    work while Erland walked off alone. The pickup now hands over to the follow."""
+    from wotlkbuddy.questing import escort_session as S
+    catalog = NS(records={435: ET.fromstring(ERLAND_XML)})
+    monkeypatch.setattr('wotlkbuddy.questing.quest_metadata.metadata_for', lambda db: catalog)
+    monkeypatch.setattr(E, 'load_routes', lambda path=None: ROUTES)
+    ran = []
+    monkeypatch.setattr(S, 'run_live_escort', lambda args, escort, **_: ran.append(escort.quest_id) or True)
+    args, logs = NS(), []
+    assert S.follow_accepted_escort(args, (435,), profile=None, location=None, cap=lambda: state(),
+                                    driver=None, nav=None, db=object(), pid=1, report={},
+                                    log=logs.append, now=lambda: 50.)
+    assert ran == [435] and 'following him instead of moving on' in logs[-1]
+    # run_escort then resumes the walk instead of abandoning the fresh quest
+    assert args._escort_memory == {('me', 435): 1, ('started', 'me', 435): 50.}
+    assert not S.follow_accepted_escort(args, (425,), profile=None, location=None, cap=lambda: state(),
+                                        driver=None, nav=None, db=object(), pid=1, report={},
+                                        log=logs.append)
+
+
+def test_the_offer_sweep_reports_accepted_quests_to_the_escort_follower():
+    import inspect
+    from wotlkbuddy.questing import local_offers
+    source = inspect.getsource(local_offers.collect_profile_offers)
+    assert 'on_accepted(accepted[giver.name])' in source
+    assert local_offers.escort_follower(NS(), db=None) is None
