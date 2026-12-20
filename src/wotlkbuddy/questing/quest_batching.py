@@ -25,6 +25,9 @@ def receiver_position(profile,quest_id):
 ROAD_STEP=15.
 
 
+RECEIVER_CAMP_YARDS=40.
+
+
 def safe_road(state,current,destination):
     """True when the way to a receiver crosses only country he outlevels.
 
@@ -45,11 +48,19 @@ def safe_road(state,current,destination):
     steps=max(1,int(a.distance_to(b)//ROAD_STEP))
     points=[Vec3(a.x+(b.x-a.x)*i/steps,a.y+(b.y-a.y)*i/steps,a.z+(b.z-a.z)*i/steps)
             for i in range(steps+1)]
+    from math import hypot
+    def at_receiver(spawn):
+        return hypot(spawn[1]-b.x,spawn[2]-b.y)<=RECEIVER_CAMP_YARDS
     try:
         crowd=Crowd(current.map_id,state.player.level,observed_race_token(state))
         fights=crowd.fights(points)
-        return not any(crowd.templates[s[0]].maxlevel>state.player.level or crowd.unwinnable(s)
-                       for s in fights)
+        # The receiver's own camp is the destination, cleared one pull at a
+        # time on arrival like any objective camp; only its level counts.
+        # Live 20261220-213718: three level 14 Dalaran Apprentices standing
+        # at the Dalaran Crate made the road 'unsafe' for a level 17, and
+        # Border Crossings was never handed in.
+        return not any(crowd.templates[s[0]].maxlevel>state.player.level
+                       or (crowd.unwinnable(s) and not at_receiver(s)) for s in fights)
     except (OSError,ValueError,KeyError):
         return False
 
@@ -282,8 +293,10 @@ def explain_lower_quests(args,profile,state,current,ready,log):
     if not isinstance(seen,dict):
         seen={}
         args._lower_quest_notes=seen
+    from wotlkbuddy.questing.delivery_readiness import can_visit_receiver
     for quest in state.quests:
-        if quest.complete or quest.quest_id==ready.quest_id or not 0<(quest.level or 0)<ceiling:
+        if (quest.complete or quest.quest_id==ready.quest_id or not 0<(quest.level or 0)<ceiling
+                or can_visit_receiver(profile,quest)):  # delivery-only: a hand-in, not work
             continue
         note=(f'Lowest level first: {quest.title!r} (level {quest.level}) is not being done before '
               f'{ready.title!r}: {why_not_workable(profile,state,quest,current,deferred)}')

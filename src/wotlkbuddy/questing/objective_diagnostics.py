@@ -91,6 +91,11 @@ def unresolved_profile_objectives(
     return tuple(issues)
 
 
+def delivery_only(profile,quest):
+    from wotlkbuddy.questing.delivery_readiness import can_visit_receiver
+    return can_visit_receiver(profile,quest)
+
+
 def active_journal_coverage(profile,state,selected=None):
     """Account for every active journal quest without inventing executable work."""
     definitions={q.quest_id:q for q in getattr(profile,'quests',())}
@@ -105,6 +110,8 @@ def active_journal_coverage(profile,state,selected=None):
         turnins=[s for s in actions if s.kind=='turnin' and s.supported]
         if q.complete:
             status='ready_to_turn_in' if turnins else 'missing_turnin'
+        elif delivery_only(profile,q):
+            status='ready_to_turn_in'
         elif q.quest_id==selected_id:
             status='selected'
         elif not actions and q.quest_id not in definitions:
