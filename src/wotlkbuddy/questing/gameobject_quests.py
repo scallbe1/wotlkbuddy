@@ -760,7 +760,12 @@ def travel_or_reach(destination,world,log,travel):
         return travel(True)
 
 
-SHORT_TRUST_YARDS=12.
+# Live 20261220-221759: the Dalaran Crate for Border Crossings, 15.6 yards
+# away on open ground he had just walked across the other way, was 'Short
+# GameObject route blocked' every four seconds: the ray ends inside the
+# crate. Detour's own straight leg is the evidence; the ray adds nothing at
+# this range on one floor.
+SHORT_TRUST_YARDS=25.
 
 
 def walkable_short_leg(start,end):

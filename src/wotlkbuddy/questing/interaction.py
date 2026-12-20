@@ -190,6 +190,7 @@ class KeyboardQuestInput:
             entry=creature_entry_from_guid(guid)
             if entry:
                 self.defeated_corpses[guid]=(entry,name)
+                self.note_death_time(guid,fresh=True)
                 self.note_quest_corpse(guid,entry)
 
     def remember_defeated(self, state: ClientTelemetry) -> None:
@@ -199,12 +200,23 @@ class KeyboardQuestInput:
         if (guid and guid not in self.finished_corpses and guid not in getattr(self,'retired_corpses',())
                 and target and target.entry_id > 0 and target.dead):
             self.defeated_corpses[guid] = (target.entry_id, state.player.target_name)
+            self.note_death_time(guid)
             self.note_quest_corpse(guid, target.entry_id)
             while len(self.defeated_corpses) > 16:
                 oldest = next((g for g in self.defeated_corpses
                                if g not in getattr(self, 'quest_corpses', ())),
                               next(iter(self.defeated_corpses)))
                 self.defeated_corpses.pop(oldest)
+
+    def note_death_time(self, guid, *, fresh=False):
+        """When the kill was first seen: corpses despawn on a server timer."""
+        died = getattr(self, 'corpse_died_at', None)
+        if not isinstance(died, dict):
+            died = self.corpse_died_at = {}
+        if fresh or guid not in died:
+            died[guid] = monotonic()
+        while len(died) > 64:
+            died.pop(next(iter(died)))
 
     def note_quest_corpse(self, guid, entry):
         """Remember, at the kill, that this corpse is what a quest needs.

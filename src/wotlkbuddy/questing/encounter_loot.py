@@ -1,5 +1,5 @@
 """Drain the combat-log corpse queue at encounter boundaries, regardless of quest."""
-from math import atan2, cos, sin, pi
+from math import atan2, cos, sin, pi, inf
 from time import monotonic, sleep as real_sleep
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
@@ -128,6 +128,10 @@ def hover_select_corpse(state,where,cg,entry,*,driver,fresh,exact,log):
     probes=0
     other_dead=set()
     for x,y in world_mouse_probe_points():
+        if corpse_seconds_left(driver,cg,entry)<=0:
+            log(f'Corpse hover-select stopped for {cg}: the corpse has despawned by now '
+                f'({probes} cursor point(s) tried)')
+            return state,where
         probes+=1
         mouse.move(x,y)
         state,where=settled_frame(state,fresh)
@@ -219,10 +223,19 @@ def loot_candidates(state,where,*,driver,corpse_position,retry_after,attempted,d
     for cg,(entry,name) in tuple(driver.defeated_corpses.items()):
         if cg in attempted or retry_after.get(cg,0)>now():
             continue
+        if corpse_seconds_left(driver,cg,entry)<=0:
+            retire_corpse(driver,cg,retry_after,log,f'{name or entry} has despawned by now '
+                          '(the server removes a normal corpse a minute after the kill)')
+            continue
         point=observed_corpse_point(driver,state,cg,corpse_position,retry_after,now,log)
         if point is None:
             continue
         distance=where.position.distance_to(point)
+        left=corpse_seconds_left(driver,cg,entry)
+        if left<distance/RUN_YARDS_PER_SECOND+LOOT_SECONDS:
+            retire_corpse(driver,cg,retry_after,log,f'{name or entry} {distance:.1f}y away despawns '
+                          f'in {max(0.,left):.0f}s, before he could reach and loot it')
+            continue
         if distance>corpse_approach_limit(driver,entry,nearby_only) or (
                 nearby_only and abs(point.z-where.z)>4):
             continue
@@ -242,8 +255,44 @@ def loot_candidates(state,where,*,driver,corpse_position,retry_after,attempted,d
             candidates.append((distance,cg,entry,name,point))
         elif cg not in deferred:
             deferred.add(cg)
-            log(f'Loot deferred: {name or entry} {distance:.1f}y away; {risk}; recovering first')
+            lasts=(f'; the corpse despawns in {left:.0f}s, likely before he is back'
+                   if left<inf else '')
+            log(f'Loot deferred: {name or entry} {distance:.1f}y away; {risk}; recovering first{lasts}')
     return candidates
+
+
+# AzerothCore Corpse.Decay defaults: a normal creature's corpse is removed 60 s
+# after the kill, a rare's or elite's after 300 s. Live 20261220-221759: five
+# Dalaran Apprentice corpses went while he rested, swept the cursor 40 s for
+# one of them, and walked to others ('Loot expired ... no longer present').
+CORPSE_SECONDS={0:60.}
+LONG_CORPSE_SECONDS=300.
+RUN_YARDS_PER_SECOND=6.
+LOOT_SECONDS=4.          # select the corpse and open it once there
+
+
+def corpse_seconds_left(driver,cg,entry,now=None):
+    """Seconds until the server removes this corpse; inf when the kill time is unknown."""
+    died=(getattr(driver,'corpse_died_at',None) or {}).get(cg)
+    if died is None:
+        return inf
+    try:
+        from wotlkbuddy.navigation.crowd_model import load_crowd
+        template=load_crowd()[0].get(entry)
+    except (OSError,ValueError):
+        template=None
+    # An entry outside the open-world table (a quest's own creature) gets the
+    # long timer: better one wasted walk than a quest corpse given up.
+    life=CORPSE_SECONDS.get(template.rank,LONG_CORPSE_SECONDS) if template else LONG_CORPSE_SECONDS
+    return died+life-(now or monotonic)()
+
+
+def retire_corpse(driver,cg,retry_after,log,why):
+    _,retired=corpse_bookkeeping(driver)
+    driver.defeated_corpses.pop(cg,None)
+    retry_after.pop(cg,None)
+    retired.add(cg)
+    log(f'Loot skipped: {why}')
 
 
 def quest_corpse(driver,cg,entry):
@@ -371,8 +420,8 @@ def loot_encounter(*, initial, sample, driver, nav, corpse_position, log=lambda 
         driver.sync_kills(s)
         return s,p
     def fresh(before):
-        for _ in range(12):
-            sleep(.10)
+        for _ in range(24):
+            sleep(.05)   # a frame every 0.05 s: a 0.10 s nap made each cursor spot cost 0.4 s
             s,p=observe()
             if s.sequence!=before.sequence:
                 return s,p
