@@ -543,7 +543,8 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     log_console(f'Switch to WoW now; continuous quest progression starts in '
           f'{args.countdown:g}s.')
     time.sleep(args.countdown)
-    from wotlkbuddy.live.capture import screen_digest
+    from wotlkbuddy.live.capture import screen_digest, telemetry_rate_line, capture_once
+    log_console(telemetry_rate_line(lambda: capture_once(getattr(args, 'monitor', 0))))
     from wotlkbuddy.live.frame_stall import tracker
     tracker().attach_screen_probe(lambda: screen_digest(getattr(args, 'monitor', 0)))
     session = QuestSession(args, progress, recover, time.monotonic())

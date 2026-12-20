@@ -360,3 +360,35 @@ def _capture_once(mss, monitor_index, sleep):
                         'keep WoW unobstructed and /wbt show') from exc
                 sleep(0.12)
     raise AssertionError('Unreachable screenshot retry state')
+
+
+def telemetry_rate(capture, *, seconds=1.0, now=None, sleep=real_sleep):
+    """New telemetry frames per second, measured by reading for `seconds`."""
+    from time import monotonic
+    now = now or monotonic
+    first = capture()
+    started, last, frames = now(), first.sequence, 0
+    while now() - started < seconds:
+        sleep(.01)
+        sequence = capture().sequence
+        if sequence != last:
+            frames, last = frames + 1, sequence
+    return frames / max(1e-6, now() - started)
+
+
+def telemetry_rate_line(capture, **kwargs):
+    """One log line: how often the AddOn publishes (0.05 s target, 0.15 s on a slow game)."""
+    try:
+        rate = telemetry_rate(capture, **kwargs)
+    except Exception as exc:  # a measurement only; never stop the run for it
+        return f'Telemetry rate: not measured ({exc})'
+    note = ('' if rate >= 12 else
+            '; slower than the 20 the AddOn aims for: reinstall the AddOn and /reload, '
+            'or the game is busy and the AddOn stretched its interval')
+    return f'Telemetry rate: {rate:.0f} frames a second{note}'
+
+
+def capture_once(monitor_index: int = 0) -> ClientTelemetry:
+    """One screenshot read, without waiting out a screen outage (for measuring)."""
+    import mss
+    return _capture_once(mss, monitor_index, real_sleep)
