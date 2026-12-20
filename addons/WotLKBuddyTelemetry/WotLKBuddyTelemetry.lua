@@ -2356,13 +2356,26 @@ local function publish()
     end
 end
 
+-- Publish every 0.05 s (was 0.15 s): the bot judges a mouse position, a
+-- cast ending or a target change by the next frame, so a slow frame meant
+-- seeing the loot cursor late and moving on. Building a frame costs game
+-- time, so the interval stretches (up to 0.15 s) to keep that cost under a
+-- tenth of the time on a slow machine.
+local MIN_INTERVAL, MAX_INTERVAL, COST_SHARE = 0.05, 0.15, 10
+local interval = MIN_INTERVAL
+local averageCost = 0
 local elapsedTime = 0
 canvas:SetScript('OnUpdate', function(_, elapsed)
     elapsedTime = elapsedTime + elapsed
-    -- Faster verified target/cast observations without changing WoW spell timing.
-    if elapsedTime < 0.15 then return end
+    if elapsedTime < interval then return end
     elapsedTime = 0
+    local started = debugprofilestop and debugprofilestop()
     publish()
+    if started then
+        local cost = (debugprofilestop() - started) / 1000
+        averageCost = averageCost * 0.8 + cost * 0.2
+        interval = math.min(MAX_INTERVAL, math.max(MIN_INTERVAL, averageCost * COST_SHARE))
+    end
 end)
 
 -- Explicit read-only audit of ALL occupied bag slots, including those
