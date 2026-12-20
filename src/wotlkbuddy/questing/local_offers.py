@@ -46,7 +46,7 @@ def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=N
 
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                            hud, set_native_status, log, memory=None, now=monotonic,
-                           recovery_memory=None):
+                           recovery_memory=None,on_accepted=None):
     """Local sweeps complement, rather than replace, ordinary quest discovery."""
     local=memory is not None
     state,current=location()
@@ -149,6 +149,8 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
             if slots:
                 accepted[giver.name]=accept_giver(giver,visited,profile=profile,
                     cap=cap,driver=driver,slots=slots,recovery=recovery,log=log,allowed=allowed)
+                if on_accepted is not None and accepted[giver.name]:
+                    on_accepted(accepted[giver.name])
         if memo is not None:
             key=(before.player.guid,before.player.level,giver.entry)
             memo[key]=now()
@@ -161,6 +163,16 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                     # No dialogue is not evidence that the NPC has no offers.
                     log(f'{giver.name}: no acceptance confirmed; short visit cooldown only')
     return accepted
+
+def escort_follower(args,**kwargs):
+    """Follow an escort NPC the moment an ordinary pickup accepts his quest."""
+    if kwargs.get('db') is None:
+        return None
+    def follow(quest_ids):
+        from wotlkbuddy.questing.escort_session import follow_accepted_escort
+        follow_accepted_escort(args,quest_ids,**kwargs)
+    return follow
+
 
 def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
                     hud, set_native_status, report, log):
@@ -178,7 +190,9 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
     offers=collect_profile_offers(profile=profile,location=location,cap=cap,
         driver=driver,nav=nav,db=db,pid=pid,hud=hud,
         set_native_status=set_native_status,log=log,memory=memory if local else None,
-        recovery_memory=recovery_memory)
+        recovery_memory=recovery_memory,
+        on_accepted=escort_follower(args,profile=profile,location=location,cap=cap,driver=driver,
+                                    nav=nav,db=db,pid=pid,report=report,log=log))
     report['local_accepted_quests' if local else 'accepted_quests']=offers
     from wotlkbuddy.questing.goal_commitment import errand_waits
     from wotlkbuddy.questing.flightpath_discovery import load_flight_memo

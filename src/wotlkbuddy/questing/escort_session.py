@@ -100,6 +100,50 @@ def maybe_run_escort(args, *, profile, state, current, location, cap, driver, na
     escort = pending_escort(state, current, metadata_for(db), memory, deferred=deferred)
     if escort is None:
         return False
+    return run_live_escort(args, escort, profile=profile, state=state, location=location, cap=cap,
+                           driver=driver, nav=nav, db=db, pid=pid, report=report, log=log)
+
+
+def accepted_escort(quest_ids, db, routes=None):
+    """The escort among quests just accepted at an NPC, or None."""
+    from wotlkbuddy.questing.escort import escort_definition
+    from wotlkbuddy.questing.quest_metadata import metadata_for
+    records = getattr(metadata_for(db), 'records', None) or {}
+    for quest_id in quest_ids or ():
+        node = records.get(quest_id)
+        escort = escort_definition(node, routes) if node is not None else None
+        if escort is not None:
+            return escort
+    return None
+
+
+def follow_accepted_escort(args, quest_ids, *, profile, location, cap, driver, nav, db, pid,
+                           report, log, now=None):
+    """An escort taken in an ordinary pickup starts walking at once: follow him now.
+
+    Live: the quest catch-up took 'Escorting Erland' from Deathstalker Erland,
+    who set off through the wolves while the session went back to other work.
+    The escort failed behind him. Accepting the quest started the escort, so
+    this counts as the first attempt and the follow begins immediately.
+    """
+    from time import monotonic
+    escort = accepted_escort(quest_ids, db)
+    if escort is None:
+        return False
+    state = cap()
+    memory = escort_memory(args)
+    key = (state.player.guid, escort.quest_id)
+    memory[key] = memory.get(key, 0) + 1
+    memory[('started', *key)] = (now or monotonic)()
+    log(f'Escort {escort.title!r}: accepted at {escort.npc_name}, who starts walking now; '
+        f'following him instead of moving on')
+    return run_live_escort(args, escort, profile=profile, state=state, location=location, cap=cap,
+                           driver=driver, nav=nav, db=db, pid=pid, report=report, log=log)
+
+
+def run_live_escort(args, escort, *, profile, state, location, cap, driver, nav, db, pid,
+                    report, log):
+    memory = escort_memory(args)
     from wotlkbuddy.questing.goal_commitment import remember_goal
     remember_goal(args, state, escort.quest_id, 'escort', log)
     from wotlkbuddy.questing.quest_offers import accept_npc_offers
