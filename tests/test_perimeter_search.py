@@ -143,3 +143,42 @@ def test_exhausted_static_search_is_not_repeated_without_movement(monkeypatch):
     perimeter.choose_perimeter_route(search,HouseMesh(),where,target,
                                     check=lambda:None,log=lambda _:None)
     assert calls==['static','static']
+
+
+class DoorHouse:
+    """A house 5 yards from centre each way with one door on the east side (|y|<=1.2)."""
+    def nearest_point(self, map_id, point):
+        return point
+
+    def find_path(self, map_id, a, b):
+        return (a, Vec3(14., 0., 0.), Vec3(5., 0., 0.), b)   # round to the door, then in
+
+    def segment_clear(self, map_id, a, b):
+        def inside(p):
+            return abs(p.x) < 5 and abs(p.y) < 5
+        for i in range(21):
+            p = Vec3(a.x+(b.x-a.x)*i/20, a.y+(b.y-a.y)*i/20, 0.)
+            q = Vec3(a.x+(b.x-a.x)*(i+1)/20, a.y+(b.y-a.y)*(i+1)/20, 0.) if i < 20 else p
+            if inside(p) != inside(q) and not (abs(p.y) <= 1.2 and abs(q.y) <= 1.2 and p.x >= 4):
+                return False
+        return True
+
+
+def test_a_target_indoors_is_reached_through_the_door_not_round_the_walls():
+    """Live 20261220-040351: he circled Ivar's house at seven yards, wall between."""
+    from wotlkbuddy.questing.perimeter_search import doorway_route
+    nav = DoorHouse()
+    path = doorway_route(nav, 0, Vec3(-3., 20., 0.), Vec3(0., 0., 0.))
+    assert path is not None
+    stand = path[-1]
+    from wotlkbuddy.questing.ranged_pull import short_path_clear
+    assert stand.x > 5                                   # outside, looking in through the door
+    assert short_path_clear(nav, 0, [stand, Vec3(0., 0., 0.)])
+    assert not any(short_path_clear(nav, 0, [p, Vec3(0., 0., 0.)])
+                   for p in path[:-1] if p.distance_to(path[0]) >= 3)   # the first such spot
+
+
+def test_no_walk_in_when_already_clear_or_out_of_range():
+    from wotlkbuddy.questing.perimeter_search import doorway_route
+    nav = DoorHouse()
+    assert doorway_route(nav, 0, Vec3(12., 0., 0.), Vec3(0., 0., 0.)) is None   # already sees it
