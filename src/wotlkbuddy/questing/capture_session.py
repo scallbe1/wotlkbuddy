@@ -479,19 +479,6 @@ def live_primitives(*, cap, driver, nav, pid, log):
                 read_points=reading_planner(nav=nav, cap=cap, live=live, log=log))
 
 
-def learning_primitives(plan, *, cap, driver, nav, pid, map_id, log):
-    """live_primitives with each reveal read measured and remembered (capture_reads)."""
-    from wotlkbuddy.questing.capture_reads import ReadLearning
-    prims = live_primitives(cap=cap, driver=driver, nav=nav, pid=pid, log=log)
-    if not plan.rule.reveal_item:
-        return prims
-    learning = ReadLearning(plan.rule, map_id, log)
-    prims['use_item'] = learning.use_item(prims['use_item'], prims['position'], cap)
-    prims['census'] = learning.census(prims['census'])
-    prims['read_points'] = learning.planner(prims['read_points'], nav)
-    return prims
-
-
 def maybe_run_capture(args, *, state, current, cap, driver, nav, db, pid, report, log):
     """Run a pending capture quest; True when this cycle was spent on it."""
     if getattr(args, 'only', 'objectives') not in ('all', 'objectives'):
@@ -510,8 +497,7 @@ def maybe_run_capture(args, *, state, current, cap, driver, nav, db, pid, report
     remember_goal(args, state, plan.quest_id, 'capture', log)
     try:
         count = run_capture(plan, cap=cap, log=log,
-                            **learning_primitives(plan, cap=cap, driver=driver, nav=nav, pid=pid,
-                                                  map_id=current.map_id, log=log))
+                            **live_primitives(cap=cap, driver=driver, nav=nav, pid=pid, log=log))
         report['capture_quest'] = {'status': 'complete', 'quest_id': plan.quest_id, 'count': count}
     except CaptureFailed as exc:
         key = (state.player.guid, plan.quest_id)
