@@ -1321,6 +1321,14 @@ def assess_and_execute_corridor_pull(state,chosen_guid,chosen_entry,*,driver,gua
             return finish(state)
         corridor_guids={g for _,g,_ in candidates}|{g for d,g in blocked_nearby if d<=18}
         if plan is None or not plan.allowed or (awareness is None and corridor_count>crowd_limit and not corridor_guids.issubset({m.guid for m in plan.enemies})):
+            # Live 20261220-122215 at Grimson the Pale: the fight check said
+            # 'clear Grimson first (1 in that fight)', and the walk took that
+            # as a refusal, gave up the route and failed the quest attempt.
+            from wotlkbuddy.questing.hunt_engagement import clear_named_guard
+            cleared=clear_named_guard(state,plan,chosen_guid,driver=driver,fresh=fresh,
+                                      defend=defend,blocked=blocked,log=log)
+            if cleared is not None:
+                return finish(cleared)
             _reject_corridor_pack(log, driver, plan, state.player, state.resources, pack_positions)
         target=state.combat_target
         if (plan and len(plan.enemies)==1 and state.player.target_guid==chosen_guid and

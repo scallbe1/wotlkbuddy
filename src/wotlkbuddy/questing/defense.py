@@ -300,6 +300,11 @@ def settle_previous_cast(state, pending, no_damage, *, log):
     if checked.health < hp_before:
         log(f'Defensive {spell_name}: observed target HP {hp_before}->{checked.health}')
         return 0
+    blocked = blocked_cast(state, check_guid)
+    if blocked:
+        log(f'Defensive {spell_name}: did not go off ("{blocked}"); not counted as a miss, '
+            'casting again when he can')
+        return no_damage
     no_damage += 1
     # A healer heals the damage back between two reads: live 20261218-204542
     # aborted on a Scarlet Friar after two 'no damage' casts, lost the target
@@ -372,7 +377,39 @@ def note_cast_pace(state, ability, log, *, now):
             f'(the operator takes 0.2-0.5s){detail}')
 
 
+# Client errors for a cast the game refused or cut short because of what was
+# done TO him. Live 20261220-122215: a Hand of Ravenclaw stunned him, four
+# casts answered "Can't do that while stunned", and the two-miss rule ended
+# the trip and the quest attempt; at 9m18s an "Interrupted" Frostbolt did
+# the same to Arugal's Folly.
+BLOCKING_ERRORS = ('while stunned', 'interrupted', 'while silenced', 'while fleeing',
+                   'while confused', 'while pacified', 'while horrified', 'can\'t do that while')
+MAX_BLOCKED_IN_A_ROW = 8      # then misses count again: something else is wrong
+_error_before = {}            # player GUID -> client error sequence when the cast was sent
+_blocked_run = {}             # target GUID -> blocked casts in a row
+
+
+def blocked_cast(state, target_guid):
+    """The client error naming why the last cast never landed, or None."""
+    error = getattr(state, 'ui_error', None)
+    owner = getattr(state.player, 'guid', None)
+    before = _error_before.get(owner)
+    if not (isinstance(error, tuple) and len(error) == 3) or error[0] == before:
+        _blocked_run.pop(target_guid, None)
+        return None
+    message = str(error[2])
+    if not any(text in message.lower() for text in BLOCKING_ERRORS):
+        _blocked_run.pop(target_guid, None)
+        return None
+    _error_before[owner] = error[0]
+    run = _blocked_run.get(target_guid, 0) + 1
+    _blocked_run[target_guid] = run
+    return message if run <= MAX_BLOCKED_IN_A_ROW else None
+
+
 def wait_for_defensive_cast(state, ability, target_guid, *, fresh, log=None, now=monotonic):
+    error = getattr(state, 'ui_error', None)
+    _error_before[state.player.guid] = error[0] if isinstance(error, tuple) and len(error) == 3 else None
     note_cast_pace(state, ability, log, now=now)
     try:
         return _wait_for_defensive_cast(state, ability, target_guid, fresh=fresh)
