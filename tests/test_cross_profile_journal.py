@@ -30,3 +30,35 @@ def test_no_same_map_anchor_retains_gap():
     with patch('wotlkbuddy.questing.journal_profiles.candidate_profiles',return_value=[second]):
         result=supplement_active_journal(first,state,NS(map_id=0),NS(find=lambda *a:[]),'.',lambda _:None)
     assert result==first
+
+
+def test_a_delivery_only_quest_comes_with_its_hand_in_from_another_profile():
+    # Live 20261220-213718: 'Border Crossings' (477) is handed in at a Dalaran
+    # Crate; the client never marks it complete and it has no objective
+    # steps, so it stayed 'no verified executable same-map source' all run.
+    p=Vec3(10,20,3)
+    first=profile('current',1)
+    source=QuestingProfile('silverpine','silverpine.xml',(),(),
+        (OrderStep('pickup',477,entry=2121,world_position=p,npc_name='Shadow Priest Allister',
+                   name='Border Crossings'),
+         OrderStep('turnin',477,entry=1627,world_position=p,npc_name='Dalaran Crate',
+                   name='Border Crossings',giver_type='object')),.2,2,())
+    border=NS(quest_id=477,complete=False,objectives=(),title='Border Crossings')
+    db=NS(find=lambda *a:[NS(position=Vec3(10,20,3))])
+    with patch('wotlkbuddy.questing.journal_profiles.candidate_profiles',return_value=[source]):
+        result=supplement_active_journal(first,NS(quests=[border]),NS(map_id=0),db,'.',lambda _:None)
+    assert [s.kind for s in result.steps if s.quest_id==477]==['turnin']
+    from wotlkbuddy.questing.objective_diagnostics import active_journal_coverage
+    rows=active_journal_coverage(result,NS(quests=[border]))
+    assert rows[0]['status']=='ready_to_turn_in'
+
+
+def test_the_receivers_own_camp_does_not_make_the_road_unsafe():
+    # Live 20261220-213718: three level 14 Dalaran Apprentices at the Dalaran
+    # Crate (Border Crossings) made the road from the Sepulcher 'unsafe' for
+    # a level 17. Their level still counts: a level 13 is kept off that road.
+    from wotlkbuddy.questing.quest_batching import safe_road
+    crate = Vec3(-22.5, 1354.5, 59.65)
+    sepulcher = NS(position=Vec3(510, 1600, 127), map_id=0)
+    assert safe_road(NS(player=NS(level=17), resources=NS(race_token='Scourge')), sepulcher, crate)
+    assert not safe_road(NS(player=NS(level=13), resources=NS(race_token='Scourge')), sepulcher, crate)

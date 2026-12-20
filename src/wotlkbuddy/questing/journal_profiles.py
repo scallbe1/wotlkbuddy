@@ -28,8 +28,17 @@ def candidate_profiles(primary, root):
 
 
 def executable(profile, quest):
+    """A step this profile can carry out for the journal quest.
+
+    A delivery-only quest (nothing to kill, use or collect) is never marked
+    complete by the 3.3.5 client, and has no objective steps either: live
+    20261220-213718, 'Border Crossings' (477, hand in at a Dalaran Crate)
+    stayed 'no verified executable same-map source' all run. Its hand-in is
+    the step, as delivery_readiness already allows.
+    """
+    from wotlkbuddy.questing.delivery_readiness import can_visit_receiver
     steps = [s for s in profile.steps if s.quest_id == quest.quest_id and s.supported]
-    if quest.complete:
+    if quest.complete or (hasattr(quest, 'objectives') and can_visit_receiver(profile, quest)):
         return any(s.kind == 'turnin' for s in steps)
     return (any(s.kind == 'objective' for s in steps)
             and any(q.quest_id == quest.quest_id and q.objectives for q in profile.quests))
