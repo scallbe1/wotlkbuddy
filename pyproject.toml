@@ -28,7 +28,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "wotlkbuddy" = ["questing_profiles/**/*.xml", "questing_profiles/README.md"]
-"wotlkbuddy.combat" = ["mob_roles.tsv", "resistances.tsv"]
+"wotlkbuddy.combat" = ["mob_roles.tsv", "resistances.tsv", "bolt_ranks.tsv"]
 "wotlkbuddy.navigation" = ["elevators.tsv", "doors.tsv", "elite_patrols.tsv", "creature_threats.tsv", "flee_assist.tsv", "unattackable_creatures.txt"]
 "wotlkbuddy.questing" = ["corridors/*/*.xml", "verified_vendor_services.tsv", "verified_vendor_roads.tsv", "verified_town_innkeepers.tsv", "always_avoid.tsv", "object_prerequisites.tsv", "seasonal_npcs.tsv", "QuestMetadata.upstream.tsv", "QuestRelations.upstream.tsv", "QuestObjectives.upstream.tsv", "QuestLoot.upstream.json", "QuestScripts.upstream.json", "escort_routes.tsv", "quest_mechanics.tsv", "group_quests.tsv", "death_summons.tsv", "capture_mechanics.tsv", "capture_read_spots.tsv", "gear_vendors.tsv", "mage_trainers.tsv"]
 "wotlkbuddy.profiles" = ["Auto-Loader.xml", "Horde/Starter/*.xml", "Horde/Classic/*.xml", "Alliance/Starter/*.xml", "Alliance/Classic/*.xml", "schema/*"]

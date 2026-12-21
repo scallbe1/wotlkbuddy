@@ -15,6 +15,9 @@ MAGE = CharacterProfile(
         # only finishes a nearly dead one (runtime NEARLY_DEAD), and Fire
         # Blast executes. The Frostbolt chain (demo 20261219-222115, level
         # 16) took 6-7 casts and 100-150 health a fight at level 19.
+        # Sean: that is a level 18-19 tactic. runtime.harder_bolt_first puts
+        # Frostbolt ahead whenever his ranks make it the harder hitter per
+        # second (level 20 with Frostbolt rank 4, 26 with rank 5, ...).
         RotationRule('Fire Blast', 5, max_target_health_fraction=.25),
         RotationRule('Fireball', 10),
         # Frostbolt before Fire Blast: a Fire Blast that does not kill only
