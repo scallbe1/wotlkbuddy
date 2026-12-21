@@ -76,3 +76,11 @@ def test_carries_on_when_the_patrol_walks_away():
 def test_no_patrol_near_the_route_means_no_hold():
     d, logs = run([[friar(3000., -650.)]])
     assert not logs
+
+
+def test_a_weaker_patrol_is_watched_only_briefly():
+    # Live 20261221: 30 s watching Rot Hide Brutes (17) at 19 for a clean pull.
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing.patrol_hold import hold_seconds, WEAKER_HOLD_SECONDS, HOLD_SECONDS
+    assert hold_seconds(NS(level=19), NS(level=17)) == WEAKER_HOLD_SECONDS <= 10
+    assert hold_seconds(NS(level=19), NS(level=19)) == HOLD_SECONDS <= 20
