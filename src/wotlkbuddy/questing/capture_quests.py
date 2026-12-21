@@ -27,6 +27,11 @@ CAPTURE_TRIES = 3          # failed capture runs per quest per session
 # minutes (spell 9095: area aura, radius index 12, duration index 6), so a
 # second read at the same spot reveals nothing new; the next spot might.
 REVEAL_TRIES = 1           # reveals with nothing appearing before trying another spot
+# How long after a read nothing must have come before the spot counts as
+# empty. Live 20261221-003158: every read was called empty 2.7-3.3 s after
+# it and he walked on, while the one revealed in 20261220-223658 was only
+# seen 3.3 s after the read (it attacked him then). 7 s leaves room for it.
+REVEAL_WAIT_SECONDS = 7.
 STUN_SECONDS = 30.         # a worn-down creature stays capturable this long
 BESIDE = 2.0               # how close he stands to the creature before using the item
 FIND_YARDS = 45.           # how far around the spawn spot he looks for the creature
@@ -377,6 +382,9 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
             continue
         if not rule.reveal_item:
             sleep(1.)
+            continue
+        if reveals >= REVEAL_TRIES and now() - last_reveal < REVEAL_WAIT_SECONDS:
+            sleep(.3)   # a revealed one can take over 3 s to show up
             continue
         if reveals >= REVEAL_TRIES:
             tried_spots.add(spot)
