@@ -27,9 +27,10 @@ class ManualMageLessons(TestCase):
 
     def test_repeat_bolt_but_preserve_range_resistance_and_execute(self):
         s=self.state
-        self.assertEqual(selected_action(s).name,'Fireball')
-        with patch('wotlkbuddy.combat.resistances.resisted_bolt',return_value='Fireball'):
-            self.assertEqual(selected_action(s).name,'Frostbolt')
+        # Level 20: Frostbolt rank 4 out-damages Fireball rank 4 (bolt_choice).
+        self.assertEqual(selected_action(s).name,'Frostbolt')
+        with patch('wotlkbuddy.combat.resistances.resisted_bolt',return_value='Frostbolt'):
+            self.assertEqual(selected_action(s).name,'Fireball')
         s.action_spells+=(ActionSpell(8,2137,'Fire Blast',True,True,0),)
         s.combat_target.health=14
         self.assertEqual(selected_action(s).name,'Fire Blast')

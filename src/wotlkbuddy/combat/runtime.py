@@ -86,10 +86,33 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
             rotation=Rotation(rotation.class_token,tuple(r for r in rotation.rules
                 if not (r.spell_name=='Fire Blast' and r.max_target_health_fraction<1)))
     rotation=without_resisted_bolt(rotation,observed,getattr(target,'entry_id',None))
+    if cls=='MAGE':
+        rotation=harder_bolt_first(rotation,observed,getattr(snapshot.player,'level',None))
     chosen=choose_ability(rotation,observed,ctx)
     if cls=='MAGE' and not opening and chosen and chosen.name=='Fire Blast' and log is not None:
         log(f'Fire Blast fallback: target HP {target.health}, damage threshold {limit}; {note or "no calibrated threshold"}')
     return chosen
+
+
+def harder_bolt_first(rotation,observed,level):
+    """Put Frostbolt ahead of Fireball when his ranks make it the harder hitter.
+
+    The profile lists Fireball first (Sean's level 19 demo 20261221-125252);
+    at level 20 Frostbolt rank 4 out-damages Fireball rank 4 per second of
+    casting, and so on as the ranks leapfrog (combat/bolt_choice.py). The
+    level 16 demo 20261219-222115 chained Frostbolt for the same reason.
+    """
+    from dataclasses import replace
+    from wotlkbuddy.combat.bolt_choice import harder_bolt
+    if not isinstance(level,int) or harder_bolt([a.spell_id for a in observed],level)!='Frostbolt':
+        return rotation
+    fire=min((r.priority for r in rotation.rules if r.spell_name=='Fireball'),default=None)
+    if fire is None:
+        return rotation
+    rules=tuple(replace(r,priority=fire-.5,required_target_debuff_absent='')
+                if r.spell_name=='Frostbolt' and r.max_target_health_fraction>=1 else r
+                for r in rotation.rules)
+    return Rotation(rotation.class_token,rules)
 
 
 def without_resisted_bolt(rotation,observed,entry):
