@@ -685,6 +685,23 @@ SlashCmdList['WOTLKBUDDYBAR'] = function(message)
     local op,b,sid,newId=string.match(message,'^(%a+) (%d+) (%d+) (%d+)$')
     if not op then op,b,sid=string.match(message,'^(%a+) (%d+) (%d+)$') end
     local button, spellId = tonumber(b), tonumber(sid)
+    if op == 'aux' then
+        -- Blizzard is cast with /cast and needs no key, only an action slot
+        -- the addon can read (Sean 20261221: with 1-0 full it was never
+        -- placed). Only into an empty main-bar slot 11 or 12, only Blizzard.
+        if not barEditEnabled or (button~=11 and button~=12) or not spellId
+                or not GetCursorInfo or GetCursorInfo() or GetActionInfo(button) then return end
+        local wanted = GetSpellInfo and GetSpellInfo(spellId)
+        if wanted ~= 'Blizzard' or blizzardBar.inspect() then return end
+        local index, id = resolveSpellbook(wanted)
+        if index>0 and id==spellId and PickupSpell and PlaceAction and ClearCursor then
+            PickupSpell(index,BOOKTYPE_SPELL or 'spell')
+            if GetCursorInfo()=='spell' then PlaceAction(button) end
+            ClearCursor()
+            blizzardBar.untilTime=0
+        end
+        return
+    end
     if not barEditEnabled or not button or button<1 or button>10 or not spellId
             or spellId<1 or not GetCursorInfo or GetCursorInfo() then return end
     local kind, observedId, name = visibleBarIdentity(button)
@@ -881,11 +898,15 @@ function demo.combat(kind,src,dst,id,name,school,amount)
     end
 end
 
+-- The header goes in right after the player line (Sean 20261221: at level 20
+-- a full frame of spells, auras and quests left no room for it at the end,
+-- and every recording failed with 'Missing demonstration data'). Events fill
+-- whatever room is left at the end; the recorder counts any it misses.
+function demo.header(appendLine)
+    appendLine(table.concat({'MD',demo.serial,math.floor(GetTime()*1000)},'\t'))
+end
+
 function demo.append(appendLine,remaining)
-    local header=table.concat({'MD',demo.serial,math.floor(GetTime()*1000)},'\t')
-    if #header+1>remaining then return end
-    appendLine(header)
-    remaining=remaining-#header-1
     for i=#demo.rows,1,-1 do
         if GetTime()-demo.rows[i].time>3 then break end
         local row=demo.rows[i].line
@@ -1144,6 +1165,7 @@ local function tickData()
         safe(UnitName('target'), 50),
     }, '\t')
     appendLine(playerLine)
+    demo.header(appendLine)
     if combat == 1 or groundFire.untilTime > GetTime() then
         appendLine('FS\t' .. tostring(groundFire.untilTime > GetTime() and groundFire.serial or 0))
     end
