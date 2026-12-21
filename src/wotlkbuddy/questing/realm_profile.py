@@ -212,6 +212,8 @@ def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=No
     from wotlkbuddy.questing.capture_quests import with_capture_objectives
     driver.followup_catalog=metadata_for(db)
     profile=with_capture_objectives(profile,state,driver.followup_catalog)
+    from wotlkbuddy.questing.drop_objectives import with_drop_objectives
+    profile=with_drop_objectives(profile,state,driver.followup_catalog,log)
     driver.awareness.names.update({src.entry:src.name
         for quest in profile.quests for objective in quest.objectives
         for src in objective.sources if src.kind=='mob' and src.name})
