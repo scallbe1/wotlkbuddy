@@ -87,3 +87,15 @@ def test_a_lower_level_pickup_is_not_held_behind_a_higher_level_hand_in(tmp_path
     assert offers and offers[0].quest_ids == frozenset({900001})
     state.quests = (NS(quest_id=1, complete=True, level=3),)
     assert not recovery_offers(profile, state, current, db, {}, now=1000)
+
+
+def test_a_finished_quest_with_no_hand_in_here_does_not_hold_back_pickups(tmp_path):
+    # Sample for Helbrim (receiver in the Barrens) sat finished all night and
+    # held back Until Death Do Us Part.
+    from dataclasses import replace
+    from wotlkbuddy.questing.profile import OrderStep
+    _, profile, state, current, db = setup(tmp_path)
+    # Picked up from this profile, but it has no hand-in for it.
+    profile = replace(profile, steps=profile.steps + (OrderStep('pickup', 777777, 'Sample for Helbrim', 5204),))
+    state.quests = (NS(quest_id=777777, complete=True, level=3),)
+    assert recovery_offers(profile, state, current, db, {}, now=1000)
