@@ -329,7 +329,6 @@ def test_a_read_is_not_called_empty_before_the_creature_can_arrive():
     plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
     clock = [0.]
     reads, logs = [], []
-    spawn = NS(entry=6492, health=380, position=SHOP[0], guid='rift')
 
     class Done(Exception):
         pass
