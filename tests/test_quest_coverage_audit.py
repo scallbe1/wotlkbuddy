@@ -38,7 +38,8 @@ def test_live_status_argument_registration_and_default_profile_root():
     _register_live_status(parser.add_subparsers(dest='command', required=True))
     args = parser.parse_args(['live-status', '--quest-audit', '--countdown', '0'])
     assert args.quest_audit
-    assert Path(args.profiles_root) == Path.home() / 'Questing-profiles'
+    from wotlkbuddy.questing.profile import bundled_questing_profiles
+    assert Path(args.profiles_root) == bundled_questing_profiles()
     assert args.countdown == 0
     assert not parser.parse_args(['live-status']).quest_audit
     assert parser.parse_args(['live-status', '--profiles-root', 'custom']).profiles_root == 'custom'
