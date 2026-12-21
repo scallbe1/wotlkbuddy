@@ -551,6 +551,62 @@ def object_start(s,destination,pid,world_position,capture,driver,nav,guard,log,n
         nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
 
 
+POCKET_RADII=(4.,7.,10.)
+
+
+def pocket_exit(nav,map_id,origin,target,*,check=lambda:None):
+    """A nearby point, in plain sight, from which Detour gets much nearer the target.
+
+    Live 20261221-171500: a Frost Nova step back put him beside a big tree in
+    Silverpine, on a scrap of navmesh cut off by the trunk; every route from
+    there was 'partial', and each cycle stopped at once. He can walk out the
+    way he walked in: a point a few yards off with a clear ray to it and a
+    real route onward is open ground.
+    """
+    def gap(start):
+        try:
+            raw=nav.find_path(map_id,start,target)
+        except (OSError,ValueError,RuntimeError,TimeoutError):
+            return float('inf')
+        return hypot(raw[-1].x-target.x,raw[-1].y-target.y) if raw and len(raw)>=2 else float('inf')
+    here=gap(origin)
+    for radius in POCKET_RADII:
+        for k in range(16):
+            check()
+            angle=2*pi*k/16
+            try:
+                point=nav.nearest_point(map_id,Vec3(origin.x+radius*cos(angle),origin.y+radius*sin(angle),origin.z))
+                if (point is None or abs(point.z-origin.z)>2.5
+                        or hypot(point.x-origin.x,point.y-origin.y)<2.5
+                        or not nav.segment_clear(map_id,origin,point)):
+                    continue
+            except (OSError,ValueError,RuntimeError,TimeoutError):
+                continue
+            onward=gap(point)
+            if onward<=6 or onward<here-20:
+                return point
+    return None
+
+
+def last_step(waypoints,destination):
+    return hypot(waypoints[-1].x-destination.x,waypoints[-1].y-destination.y)<=8
+
+
+def waypoints_or_pocket_exit(raw,world,target,staging,log,driver,nav,check,exits):
+    """(endpoint, route, waypoints, escaping): the leg on, or a step out of a mesh pocket."""
+    try:
+        return (*object_waypoints(raw,world,target,staging,log,driver),False)
+    except LiveControlError as exc:
+        point=None if exits>=2 or 'partial path' not in str(exc) else pocket_exit(
+            nav,world.map_id,world.position,target,check=check)
+        if point is None:
+            raise
+        log(f'Navmesh pocket: no route from here ({exc}); stepping '
+            f'{world.position.distance_to(point):.1f}y to open ground with a route on')
+        leg=(world.position,point)
+        return target,leg,leg,True
+
+
 def object_route(nav,world,destination,alternate,interior,check,log):
     if alternate:
         return destination,False,alternate
@@ -585,6 +641,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     firing=False
     refused=[]
     rechecks=0
+    pocket_exits=0
     for _ in range(24):
         guard(s)
         if hypot(world.x-destination.x,world.y-destination.y)<=2.8 and abs(world.z-destination.z)<=5:
@@ -599,10 +656,13 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
         target,section,raw=object_route(nav,world,destination,alternate,interior,
             object_planning_guard(driver,sample,guard),log); alternate=None
-        endpoint,route,waypoints=object_waypoints(raw,world,target,retreating or firing or bool(section),log,driver)
+        endpoint,route,waypoints,escaping=waypoints_or_pocket_exit(raw,world,target,
+            retreating or firing or bool(section),log,driver,nav,object_planning_guard(driver,sample,guard),pocket_exits)
+        pocket_exits+=escaping
         report=travel_or_reach(destination,world,log,lambda trust=False:travel_object_segment(waypoints,destination=target,
             world=world,driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
-            remaining=remaining,sleep=sleep,now=now,log=log,held=held,trust_short=trust))
+            remaining=remaining,sleep=sleep,now=now,log=log,held=held,trust_short=trust),
+            final=last_step(waypoints,destination))
         if report is None:
             return s
         reason=report.stopped_reason
@@ -611,6 +671,8 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             if reason=='complete':
                 s,world=sample()
                 continue
+        if reason=='complete' and escaping:
+            s,world=sample(); continue
         if reason=='complete':
             if retreating:
                 s,world=sample(); guard(s)
@@ -638,21 +700,16 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             log(f'GameObject encounter recovery {encounter_replans}/12; retaining objective destination')
             if ('known realm elite patrol' in reason and not retreating and encounter_replans<=8
                     and clear_before_patrol(s,world,destination,driver,log)):
-                s,world=sample()
-                continue
+                s,world=sample(); continue
             if 'independent pull window changed' in reason and rechecks<3:
-                rechecks+=1
-                log('Patrol moved, checking for a fresh pull from here')
-                sleep(.45)
-                s,world=sample()
-                continue
+                rechecks+=1; log('Patrol moved, checking for a fresh pull from here')
+                sleep(.45); s,world=sample(); continue
             if ('unverified caster aggro range' in reason and not retreating
                     and len(refused)<3 and can_clear(driver)):
                 alternate=guard_firing_route(s,world,driver,nav,refused,
                     object_planning_guard(driver,sample,guard),log)
                 if alternate:
-                    firing=True
-                    continue
+                    firing=True; continue
             if blocked and needs_rest_only(reason):
                 # Low mana in front of a pack: drink here, then re-approach.
                 # Detouring around it at 74% walked straight into the same
@@ -671,9 +728,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                     alternate=recover_object_encounter(driver,nav,map_id,world,destination,
                         sample=sample,guard=guard,log=log,reason=reason)
                 except EncounterRouteUnavailable:
-                    if needs_rest_only(reason):
-                        raise
-                    if retreats>=2:
+                    if needs_rest_only(reason) or retreats>=2:
                         raise
                     alternate=object_retreat_route(driver,nav,map_id,world.position,anchors,
                         sample=sample,guard=guard,log=log)
@@ -739,7 +794,7 @@ def guard_object_quest(s, *, driver, guid, goal, now, started, max_seconds):
         raise LiveControlError('GameObject quest disappeared from journal')
 
 
-def travel_or_reach(destination,world,log,travel):
+def travel_or_reach(destination,world,log,travel,*,final=True):
     """The segment's report, or None when a blocked last step is already within reach.
 
     A short straight leg the navmesh ray calls blocked is walked anyway when
@@ -755,7 +810,11 @@ def travel_or_reach(destination,world,log,travel):
             log(f'{exc}; already {world.position.distance_to(destination):.1f}y from the object, '
                 'within reach to use it; not stepping closer')
             return None
-        if 'Short GameObject route blocked' not in str(exc):
+        # Live 20261221-171500: a partial Detour answer 150 yards short of the
+        # Dusty Shelf ended 6.6 yards away behind a big tree; the 'blocked'
+        # ray was right, and walking it anyway wedged him against the trunk.
+        # Only the last step to the object itself is trusted over the ray.
+        if 'Short GameObject route blocked' not in str(exc) or not final:
             raise
         return travel(True)
 
