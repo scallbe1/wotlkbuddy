@@ -59,6 +59,11 @@ def safe_road(state,current,destination):
         # Live 20261220-213718: three level 14 Dalaran Apprentices standing
         # at the Dalaran Crate made the road 'unsafe' for a level 17, and
         # Border Crossings was never handed in.
+        # Live 20261221: the Dusty Shelf (The Hidden Niche) is upstairs from
+        # Snarlmane (23); he never sees the shelf unless you walk into his
+        # room. A creature at the receiver on another floor is not the road.
+        from wotlkbuddy.questing.isolation import apart
+        fights=[s for s in fights if not (at_receiver(s) and apart(Vec3(*s[1:4]),b))]
         return not any(crowd.templates[s[0]].maxlevel>state.player.level
                        or (crowd.unwinnable(s) and not at_receiver(s)) for s in fights)
     except (OSError,ValueError,KeyError):

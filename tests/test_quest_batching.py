@@ -322,3 +322,13 @@ def test_a_ready_hand_in_below_the_lower_work_goes_first(monkeypatch):
     chosen=choose_ready_turnin(args,profile,state,current,log=logs.append)
     assert chosen is not None and chosen.quest_id==461
     assert any("handing in 'The Hidden Niche' (level 18) before \"Beren's Peril\"" in line for line in logs)
+
+
+def test_a_rare_on_the_floor_below_the_receiver_does_not_make_the_road_unsafe():
+    # Sean, 20261221: Snarlmane (23) is in the room under the Dusty Shelf;
+    # stay out of his room and he never sees you.
+    from wotlkbuddy.questing.quest_batching import safe_road
+    base=snap()
+    state=replace(base,player=replace(base.player,level=19))
+    current=NS(map_id=0,position=Vec3(793.18,700.30,53.30))
+    assert safe_road(state,current,Vec3(971.939,704.891,85.0009))
