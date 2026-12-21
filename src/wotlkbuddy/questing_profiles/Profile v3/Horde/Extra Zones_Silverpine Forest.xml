@@ -356,7 +356,7 @@
 		<Objective QuestName="Rot Hide Ichor" QuestId="443" Type="CollectItem" ItemId="3236" CollectCount="8" />
 		<TurnIn QuestName="Resting in Pieces" QuestId="460" TurnInName="Shallow Grave" TurnInType="Object" TurnInId="1599" X="970.835" Y="599.321" Z="53.9521" />
 		<PickUp QuestName="The Hidden Niche" QuestId="461" GiverName="Shallow Grave" GiverId="1599" GiverType="Object" X="970.835" Y="599.321" Z="53.9521" />
-		<!-- Quest 461 (The Hidden Niche) — TurnIn Object not in 3.3.5a -->
+		<TurnIn QuestName="The Hidden Niche" QuestId="461" TurnInName="Dusty Shelf" TurnInType="Object" TurnInId="112888" X="971.939" Y="704.891" Z="85.0009" />
 		<PickUp QuestName="Wand to Bethor" QuestId="491" GiverName="Dusty Shelf" GiverId="112888" GiverType="Object" X="971.939" Y="704.891" Z="85.0009" />
 		<TurnIn QuestName="Rot Hide Ichor" QuestId="443" TurnInName="Apothecary Renferrel" TurnInId="1937" X="522.449" Y="1652.3" Z="125.843" />
 		<PickUp QuestName="Rot Hide Origins" QuestId="444" GiverName="Apothecary Renferrel" GiverId="1937" X="522.449" Y="1652.3" Z="125.843" />
