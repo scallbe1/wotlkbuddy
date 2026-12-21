@@ -162,6 +162,23 @@ def lone_guard_in_reach(guard, position, enemies, player_level):
             and outside_everyone(position, enemies, player_level, 0., except_guid=guard.guid))
 
 
+def potion_safe_guards(state, guards, camp, log):
+    """Leave out guards whose neighbours would come too, when there is no potion.
+
+    Sean 20261221: two at once needs a healing potion or he dies.
+    """
+    from wotlkbuddy.questing.fight_verdict import pair_needs_potion
+    kept = []
+    for guard in guards:
+        near = tuple(o for o in camp if o.guid != guard.guid and _flat(o.position, guard.position) <= ASSIST)
+        if near and pair_needs_potion(state, state.player, (guard, *near)):
+            log(f'Camp clearing: {guard.name} would bring {len(near)} more and there is no '
+                'healing potion in the bags; not pulling two at once')
+            continue
+        kept.append(guard)
+    return kept
+
+
 def plan_next_pull(nav, map_id, start, guards, enemies, player_level, refused=()):
     """(guard, spot, route) for the safest next pull, or None with a reason."""
     reasons = []
@@ -256,6 +273,9 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
             if pulls:
                 log(f'Camp clearing: nothing left that would notice the objective ({pulls} pulls)')
             return True
+        guards = potion_safe_guards(state, guards, camp, log)
+        if not guards:
+            return None
         plan, why = plan_next_pull(nav, map_id, where.position, guards, camp, state.player.level, refused)
         if plan is None:
             log(f'Camp clearing: {len(guards)} guards remain but no safe pull: {why}')

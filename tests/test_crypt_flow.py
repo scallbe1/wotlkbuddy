@@ -27,7 +27,7 @@ def test_rest_levels_follow_the_threat():
     me = NS(level=14)
     n = lambda lvl, entry=1534: NS(level=lvl, entry=entry, classification='normal')
     assert camp_levels(me, [n(9), n(10), n(11)]) == (.75, .65)     # three clearly weaker
-    assert camp_levels(me, [n(10)]) == (.60, .45)                  # one clearly weaker
+    assert camp_levels(me, [n(10)]) == (.60, .30)                  # one clearly weaker (demo 20261221-125252)
     assert camp_levels(me, [n(10), n(12)]) == (.90, .80)           # one near his level
     assert camp_levels(me, [n(10, entry=1538), n(10)]) == (.60, .45)  # two each 3+ below
     assert camp_levels(me, [NS(level=None, entry=1534)]) == (.80, .65)  # unknown level

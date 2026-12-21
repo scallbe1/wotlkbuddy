@@ -11,7 +11,7 @@ def test_mage_profile_is_single_policy_source():
     assert DPS_TALENT_ORDERS['MAGE'] is mage.talents
     assert CONTROL_RULES['MAGE'] is mage.controls
     assert MAGE_ACTIONS is mage.managed_actions
-    assert mage.opening.rules[0].spell_name=='Frostbolt'
+    assert mage.opening.rules[0].spell_name=='Fireball'  # demo 20261221-125252
     assert [b.name for b in mage.buffs]==['Frost Armor','Arcane Intellect']
     assert mage.buffs[0].required
     assert mage.buffs[1].clear_target

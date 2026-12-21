@@ -199,7 +199,11 @@ def camp_ready(driver, state, log):
     res = state.resources
     if not near or res is None:
         return True
-    need_hp, need_mana = camp_levels(state.player, near)
+    # The next pull is one of them, not all at once: rest for the toughest
+    # single one. Live 20261221: 'resting to 90% health / 85% mana' after
+    # nearly every fight because four camp mobs stood within 60 yards; Sean
+    # fights the next one at a quarter of his mana (demo 20261221-125252).
+    need_hp, need_mana = max(camp_levels(state.player, (m,)) for m in near)
     if (state.player.health >= need_hp * state.player.max_health
             and res.mana >= need_mana * res.max_mana):
         return True

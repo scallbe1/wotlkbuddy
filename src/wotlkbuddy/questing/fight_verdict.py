@@ -107,6 +107,29 @@ def fight_limit(player, group):
     return MAX_ENGAGED
 
 
+def healing_potions(state):
+    """Healing potions in his bags; None when the bag read is incomplete."""
+    from wotlkbuddy.questing.potion_procurement import inventory_counts
+    try:
+        counts = inventory_counts(state)
+    except AttributeError:
+        return None
+    return None if counts is None else counts.get('health', 0)
+
+
+def pair_needs_potion(state, player, group):
+    """Two at once that are not a walkover, with no healing potion in the bags.
+
+    Sean 20261221 (demo 20261221-125252): 'if I am fighting 2 at once then I
+    need a potion or I'll die'. His three fights against two Rot Hides went to
+    63 and 90 health, with a potion, and the third killed him.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    if len(group) < 2 or strong_advantage(player, group) or all(gray_to(player, m) for m in group):
+        return False
+    return healing_potions(state) == 0
+
+
 def one_with_weak_pair(player, group):
     """One enemy not above his level with two gray ones beside it.
 
@@ -122,11 +145,11 @@ def one_with_weak_pair(player, group):
 def needs(player, group):
     """(health, mana) fractions to open on this group: the one table.
 
-    Gray: 60/40. One or two ordinary enemies each 3+ levels below, or such a
-    group on average more than 3 below: 60/45 (live 20261219-013549 walked
+    Gray: 60/40. One ordinary enemy 3+ levels below: 60/30; two such, or such
+    a group on average more than 3 below: 60/45 (live 20261219-013549 walked
     30-40 yards back to drink after every one-Ancestor fight). Three of them:
-    75/65 (two deaths to Moonrage trios at full bars). Otherwise one 80/65,
-    two 90/80, three 90/85.
+    75/65 (two deaths to Moonrage trios at full bars). Otherwise one 70/30
+    (demo 20261221-125252), two 90/80, three 90/85.
     """
     from wotlkbuddy.questing.encounter import gray_to
     group = tuple(group)
@@ -137,8 +160,12 @@ def needs(player, group):
         len(group) <= 2 and all(m.level <= player.level - 3 and getattr(m, 'classification', 'normal')
                                 in ('normal', 'unknown') for m in group)))
     if weaker:
-        return (.75, .65) if len(group) >= 3 else (.60, .45)
-    return {1: (.80, .65), 2: (.90, .80)}.get(len(group), (.90, .85))
+        return (.75, .65) if len(group) >= 3 else (.60, .30) if len(group) == 1 else (.60, .45)
+    # Sean's demo 20261221-125252 (level 19, Rot Hides 16-18): he pulls the
+    # next one with as little as a quarter of his mana (three or four
+    # Fireballs kill one) and eats only below about 70% health. One ordinary
+    # enemy: 70/30. An enemy of unknown level keeps the old 80/65.
+    return {1: (.70, .30) if known else (.80, .65), 2: (.90, .80)}.get(len(group), (.90, .85))
 
 
 def too_much_health(player, group):
@@ -212,6 +239,8 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
                        + ', '.join(str(getattr(u, 'entry', '?')) for u in near))
     memory, key = waits(driver, chosen)
     limit = fight_limit(player, group)
+    if limit > 1 and pair_needs_potion(state, player, group):
+        limit = 1
     if len(group) > limit and memory.get(key, 0) >= PATIENCE:
         settled = (f.chosen, *(m for m, why in zip(f.joiners, f.reasons) if 'patrol' not in why))
         if len(settled) <= fight_limit(player, settled):

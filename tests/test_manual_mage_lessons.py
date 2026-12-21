@@ -27,9 +27,9 @@ class ManualMageLessons(TestCase):
 
     def test_repeat_bolt_but_preserve_range_resistance_and_execute(self):
         s=self.state
-        self.assertEqual(selected_action(s).name,'Frostbolt')
-        with patch('wotlkbuddy.combat.resistances.resisted_bolt',return_value='Frostbolt'):
-            self.assertEqual(selected_action(s).name,'Fireball')
+        self.assertEqual(selected_action(s).name,'Fireball')
+        with patch('wotlkbuddy.combat.resistances.resisted_bolt',return_value='Fireball'):
+            self.assertEqual(selected_action(s).name,'Frostbolt')
         s.action_spells+=(ActionSpell(8,2137,'Fire Blast',True,True,0),)
         s.combat_target.health=14
         self.assertEqual(selected_action(s).name,'Fire Blast')
@@ -37,13 +37,13 @@ class ManualMageLessons(TestCase):
         s.action_spells=s.action_spells[:1]
         self.assertEqual(selected_action(s).name,'Fireball')
 
-    def test_level_sixteen_chains_frostbolt_like_the_operator(self):
-        """Demo 20261219-222115: 23 Frostbolts, no Fireball, slow already on."""
+    def test_level_nineteen_chains_fireball_like_the_operator(self):
+        """Demo 20261221-125252: Fireball opens and keeps going at level 19."""
         s=self.state
         s.player.level=16
         s.action_spells=(ActionSpell(2,8400,'Fireball',True,True,0),
                          ActionSpell(5,7322,'Frostbolt',True,True,0))
-        self.assertEqual(selected_action(s).name,'Frostbolt')
+        self.assertEqual(selected_action(s).name,'Fireball')
 
     def check_pair(self,known,unknown=()):
         driver=NS(combat_position=lambda s:NS(position=Vec3(0,0,0)),

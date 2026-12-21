@@ -86,18 +86,6 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
             rotation=Rotation(rotation.class_token,tuple(r for r in rotation.rules
                 if not (r.spell_name=='Fire Blast' and r.max_target_health_fraction<1)))
     rotation=without_resisted_bolt(rotation,observed,getattr(target,'entry_id',None))
-    # The demonstrated mage chain-casts Frostbolt with the slow active, at
-    # rank 4 (level 20) and again at level 16 (demo 20261219-222115: 23
-    # Frostbolts, no Fireball, a 0.2-0.5 s gap after each 1.7 s cast). With
-    # Improved Frostbolt it out-damages the 3 s Fireball per second and keeps
-    # the slow on. Execute, resistance and range decisions stay intact.
-    if (cls=='MAGE' and not opening
-            and any(a.name=='Frostbolt' for a in observed)):
-        from dataclasses import replace
-        rotation=Rotation(cls,tuple(replace(rule,required_target_debuff_absent='')
-                                    if rule.spell_name=='Frostbolt' and
-                                    rule.required_target_debuff_absent=='Frostbolt' else rule
-                                    for rule in rotation.rules))
     chosen=choose_ability(rotation,observed,ctx)
     if cls=='MAGE' and not opening and chosen and chosen.name=='Fire Blast' and log is not None:
         log(f'Fire Blast fallback: target HP {target.health}, damage threshold {limit}; {note or "no calibrated threshold"}')

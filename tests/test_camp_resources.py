@@ -44,7 +44,7 @@ def test_low_mana_near_a_live_hostile_is_not_ready_to_move_on(monkeypatch):
     monkeypatch.setattr(wp, 'observed_race_token', lambda state: 'Scourge')
     logs = []
     assert not camp_ready(driver_near(Vec3(30, 0, 0)), player(222, 171), logs.append)
-    assert 'resting to 80% health / 65% mana' in logs[0]   # the one fight table
+    assert 'resting to 80% health / 65% mana' in logs[0]   # the one fight table (level unknown)
     assert camp_ready(driver_near(Vec3(30, 0, 0)), player(222, 500), logs.append)
 
 

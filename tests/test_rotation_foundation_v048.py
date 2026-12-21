@@ -14,13 +14,13 @@ def context(cls='MAGE', *, buffs=frozenset(), debuffs=frozenset(),
 
 
 class RotationFoundationTests(unittest.TestCase):
-    def test_mage_prioritizes_verified_frostbolt_over_fireball(self):
+    def test_mage_prioritizes_verified_fireball_over_frostbolt(self):
         ready=(Ability(116,'Frostbolt','3',in_range=True),
                Ability(133,'Fireball','4',in_range=True))
         action=choose_ability(DEFAULT_ROTATIONS['MAGE'],ready,
                               context(buffs=frozenset(
                                   ('Frost Armor','Arcane Intellect'))))
-        self.assertEqual(action.name,'Frostbolt')
+        self.assertEqual(action.name,'Fireball')  # demo 20261221-125252
 
     def test_mage_falls_back_to_learned_fireball(self):
         ready=(Ability(133,'Fireball','4',in_range=True),)

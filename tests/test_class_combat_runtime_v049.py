@@ -23,7 +23,7 @@ def state(cls='MAGE', actions=(), buffs=(), debuffs=()):
 
 
 class PlannerRuntimeTests(unittest.TestCase):
-    def test_mage_prefers_frostbolt_and_finishes_with_fire_blast(self):
+    def test_mage_prefers_fireball_and_finishes_with_fire_blast(self):
         actions=(
             ActionSpell(1,2136,'Fire Blast',True,True,0),
             ActionSpell(2,116,'Frostbolt',True,True,0),
@@ -31,7 +31,7 @@ class PlannerRuntimeTests(unittest.TestCase):
         )
         healthy=state(actions=actions)
         # Operator (20261213): Fire Blast is the finisher, not a filler.
-        self.assertEqual(selected_action(healthy).name,'Frostbolt')
+        self.assertEqual(selected_action(healthy).name,'Fireball')  # demo 20261221-125252
         low=replace(healthy,combat_target=replace(healthy.combat_target,health=12))
         self.assertEqual(selected_action(low).name,'Fire Blast')
         waiting=(replace(actions[0],cooldown_ms=2000),)+actions[1:]
@@ -184,7 +184,7 @@ def test_a_neutral_creature_hitting_him_is_fought():
     neutral=replace(s,combat_target=replace(s.combat_target,health=60,reaction=4,attacks_player=False))
     assert selected_action(neutral) is None
     attacking=replace(neutral,combat_target=replace(neutral.combat_target,attacks_player=True))
-    assert selected_action(attacking).name=='Frostbolt'
+    assert selected_action(attacking).name=='Fireball'
 
 
 def test_in_a_defensive_fight_the_attackers_colour_does_not_matter():

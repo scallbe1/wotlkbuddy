@@ -150,3 +150,35 @@ def test_the_keep_gate_savage_pair_is_a_pull():
     savage = NS(level=18, health=417)
     assert not too_much_health(me, (savage, savage))
     assert too_much_health(me, (NS(level=19, health=417), savage))
+
+
+def test_two_at_once_needs_a_healing_potion(monkeypatch):
+    # Sean 20261221 (demo 20261221-125252): 'if I am fighting 2 at once then
+    # I need a potion or I'll die'.
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing import fight_verdict as fv
+    me = NS(level=19, max_health=312)
+    pair = (NS(level=17, health=386, classification='normal'), NS(level=18, health=377, classification='normal'))
+    monkeypatch.setattr(fv, 'healing_potions', lambda state: 0)
+    assert fv.pair_needs_potion(None, me, pair)
+    assert not fv.pair_needs_potion(None, me, pair[:1])
+    monkeypatch.setattr(fv, 'healing_potions', lambda state: 2)
+    assert not fv.pair_needs_potion(None, me, pair)
+    monkeypatch.setattr(fv, 'healing_potions', lambda state: None)   # bags not read: no claim
+    assert not fv.pair_needs_potion(None, me, pair)
+
+
+def test_camp_clearing_skips_a_guard_pair_without_a_potion(monkeypatch):
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import fight_verdict as fv
+    from wotlkbuddy.questing.camp_clearing import potion_safe_guards
+    me = NS(level=19, max_health=312)
+    a = NS(guid='a', name='Rot Hide Savage', level=18, health=417, classification='normal', position=Vec3(0, 0, 0))
+    b = NS(guid='b', name='Rot Hide Savage', level=18, health=417, classification='normal', position=Vec3(5, 0, 0))
+    c = NS(guid='c', name='Rot Hide Brute', level=17, health=386, classification='normal', position=Vec3(60, 0, 0))
+    logs = []
+    monkeypatch.setattr(fv, 'healing_potions', lambda state: 0)
+    assert potion_safe_guards(NS(player=me), [a, b, c], [a, b, c], logs.append) == [c]
+    monkeypatch.setattr(fv, 'healing_potions', lambda state: 1)
+    assert potion_safe_guards(NS(player=me), [a, b, c], [a, b, c], logs.append) == [a, b, c]
