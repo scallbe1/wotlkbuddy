@@ -59,7 +59,7 @@ def test_transient_missing_corpse_reappears_before_retirement():
     assert g in d.defeated_corpses and not d.corpse_missing_since and not d.retired_corpses
 
 
-def test_aggro_recovery_loots_only_nearby_before_next_phase(monkeypatch):
+def test_aggro_recovery_without_navigation_loots_only_nearby(monkeypatch):
     from types import SimpleNamespace as NS
     from wotlkbuddy.questing import session_recovery,session_inventory
     from test_horde_combat_v019 import snap
@@ -73,6 +73,34 @@ def test_aggro_recovery_loots_only_nearby_before_next_phase(monkeypatch):
     assert session_recovery.loot_after_settled_aggro(state,cap=lambda:state,
         driver=driver,pid=77,log=lambda _:None) is state
     assert events==['nearby loot']
+
+
+def test_aggro_recovery_walks_to_corpses_when_the_run_has_navigation(monkeypatch,tmp_path):
+    # Live 20261221-010933: a worg 7.6 yards away was left, 'no navigation available'.
+    from types import SimpleNamespace as NS
+    from unittest.mock import Mock
+    from wotlkbuddy.questing import session_recovery,session_inventory
+    from wotlkbuddy.navigation import proxy
+    from test_horde_combat_v019 import snap
+    state=snap()
+    dll,python=tmp_path/'Navigation.dll',tmp_path/'python.exe'
+    dll.touch()
+    python.touch()
+    nav=object()
+    worker=Mock()
+    worker.__enter__=Mock(return_value=nav)
+    worker.__exit__=Mock(return_value=False)
+    monkeypatch.setattr(proxy,'NavigationProxy',lambda *a:worker)
+    seen=[]
+    driver=NS()
+    def bind(**kwargs):
+        seen.append(kwargs['nav'])
+        driver.loot_nearby_corpses=lambda s:s
+    monkeypatch.setattr(session_inventory,'bind_encounter_loot',bind)
+    session_recovery.loot_after_settled_aggro(state,cap=lambda:state,driver=driver,pid=77,
+        log=lambda _:None,args=NS(nav_dll=dll,python32=python))
+    assert seen==[nav]
+    worker.__exit__.assert_called_once()
 
 
 def test_extended_world_hover_record_preserves_legacy_and_exact_corpse_guid():
@@ -282,3 +310,22 @@ def test_bag_pressure_service_binds_on_the_inventory_instance():
     assert calls == [{'force_sale': True}]
     assert getattr(driver, 'bag_pressure_until', 0.) == 0.
     assert logs == []
+
+
+def test_a_sheep_is_not_cast_for_a_first_kill_beyond_fireball_range():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.combat.crowd_control import cast_control
+    me=NS(position=Vec3(-216.44,1181.33,63.46))
+    protector=NS(entry=1912,guid='p',name='Dalaran Protector',position=Vec3(-229.91,1136.23,58.75))
+    apprentice=NS(entry=1867,guid='a',name='Dalaran Apprentice',position=Vec3(-222.29,1160.31,60.32))
+    state=NS(player=NS(in_combat=False,dead=False,target_guid='a'),
+             combat_target=NS(entry_id=1867,attackable=True,dead=False,health=241,reaction=2))
+    casts,logs=[],[]
+    driver=NS(combat_position=lambda s:me,cast_action_spell=lambda *a:casts.append(a),
+              chat=lambda c:casts.append(c))
+    denied=NS(allowed=False)
+    state,plan=cast_control(state,protector,apprentice,NS(spell='Polymorph'),NS(enemies=(protector,apprentice)),
+                            denied,driver=driver,fresh=lambda s:s,log=logs.append)
+    assert not casts and plan.allowed and plan.enemies==(apprentice,)
+    assert any('47 yards' in line for line in logs)

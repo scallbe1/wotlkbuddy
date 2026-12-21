@@ -493,6 +493,21 @@ def describe_control_failure(state,baseline,escort,log):
         log('Linked pull: no fresh matching client error; cause of missing aura unverified')
 
 
+FIREBALL_REACH = 34.   # yards he can damage from: Fireball's 35, less a yard of drift
+
+
+def beyond_reach(state, enemy, driver):
+    """How far `enemy` is when it is beyond Fireball range of him, else None."""
+    locate=getattr(driver,'combat_position',None)
+    if not callable(locate):
+        return None
+    try:
+        distance=locate(state).position.distance_to(enemy.position)
+    except (OSError,RuntimeError,ValueError,AttributeError,TypeError):
+        return None
+    return distance if distance>FIREBALL_REACH else None
+
+
 def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, log, remaining=()):
     from wotlkbuddy.questing.encounter import PullPlan
     face=getattr(driver,'face_combat_target',None)
@@ -500,6 +515,18 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
         state=face(state)
     if state.player.in_combat or state.player.dead:
         return state,None
+    far=beyond_reach(state,primary,driver)
+    if far is not None:
+        # Live 20261221-010933, Beren's Peril: he sheeped the Dalaran
+        # Apprentice 22 yards off to kill a Dalaran Protector 47 yards off,
+        # which never came; three minutes of 'outside Fireball range'.
+        log(f'Linked pull: {primary.name or primary.entry}, the one to kill first, is {far:.0f} yards '
+            f'away, beyond Fireball range; not sheeping {escort.name or escort.entry} for it')
+        if beyond_reach(state,escort,driver) is None and exact_hostile(state,escort):
+            log(f'Linked pull: pulling {escort.name or escort.entry} alone; '
+                f'{primary.name or primary.entry} is fought if it comes')
+            return state,PullPlan(True,(escort,),'the planned first kill is out of reach; the near one alone')
+        return state,denied
     driver.chat('/stopattack')
     state=fresh(state)
     action=control_action(state,escort,rule,driver)

@@ -80,3 +80,22 @@ def test_target_reader_rejects_unresolved_pid_before_win32():
     from wotlkbuddy.live.world_position import verified_target_position,WorldPositionError
     with pytest.raises(WorldPositionError,match='resolved, positive'):
         verified_target_position(snapshot(),pid=None)
+
+
+def test_a_target_that_stays_out_of_fireball_range_is_dropped():
+    # Live 20261221-010933, Beren's Peril: the planned kill stood 47 yards off
+    # and the fight stayed fixed on it for three minutes.
+    from wotlkbuddy.questing.defense import CombatInterrupted
+    live=snapshot()
+    live.combat_target=NS(entry_id=1912)
+    safe=snapshot(combat=False)
+    far=CombatInterrupted('Verified attacker is outside Fireball range; unsafe combat pursuit is unavailable')
+    d=driver()
+    d.engaged_target_guid,d.engaged_target_entry,d.linked_fight='0xF1',1912,object()
+    chats,logs=[],[]
+    d.chat=chats.append
+    defend=Mock(side_effect=[far,far,safe])
+    assert settle_aggro(initial=live,capture=lambda:live,driver=d,defend=defend,
+                        sleep=lambda _:None,log=logs.append) is safe
+    assert d.engaged_target_guid is None and d.linked_fight is None and chats==['/cleartarget']
+    assert any('dropping it' in line for line in logs)

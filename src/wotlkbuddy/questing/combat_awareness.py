@@ -39,6 +39,18 @@ def bind_combat_clearance(driver,nav,map_id):
     driver.direct_path_clear=lambda start,end:combat_step_clear(nav,map_id,start,end)
 
 
+def with_navigation(args,use):
+    """use(nav) with a navigation worker when the run has one, else use(None)."""
+    from pathlib import Path
+    dll=getattr(args,'nav_dll',None)
+    python=getattr(args,'python32',None)
+    if not dll or not python or not Path(dll).is_file() or not Path(python).is_file():
+        return use(None)
+    from wotlkbuddy.navigation.proxy import NavigationProxy
+    with NavigationProxy(python,dll) as nav:
+        return use(nav)
+
+
 def settle_with_clearance(args,driver,map_id,settle,state):
     """Recover the existing encounter using the same short-step mesh checks.
 
