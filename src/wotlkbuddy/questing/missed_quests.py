@@ -64,7 +64,12 @@ def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=C
     # or above; a lower-level pickup still comes first (lowest level first:
     # Escorting Erland, 11, waited behind two level 17 hand-ins and three
     # quests of 20-22 in live 20261221-010933 and was never fetched).
-    ready=[getattr(q,'level',None) or 0 for q in state.quests if q.complete]
+    # Only a hand-in he can make: Sample for Helbrim (15, receiver in the
+    # Barrens) sat finished with no turn-in step and held back Until Death
+    # Do Us Part (15) all night.
+    stranded=({s.quest_id for s in profile.steps if s.kind=='pickup'}
+              -{s.quest_id for s in profile.steps if s.kind=='turnin'})
+    ready=[getattr(q,'level',None) or 0 for q in state.quests if q.complete and q.quest_id not in stranded]
     below=min(ready) if ready else inf
     race,cls=character_tokens(state)
     if not race or not cls:

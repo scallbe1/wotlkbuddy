@@ -48,7 +48,11 @@ def worth_the_walk(candidates,state,radius):
     """Catch-up offers within the sweep, or beyond it for a quest below everything
     in his journal (lowest level first): Escorting Erland (11), 1000 yards off,
     was never fetched while he did quests of 15 to 22 (live 20261221-010933)."""
-    lowest=min((q.level for q in state.quests if (getattr(q,'level',0) or 0)>0),default=0)
+    # Unfinished quests only: a finished one is a hand-in, not work (Sample for
+    # Helbrim, 15, done with its receiver in the Barrens, held back Until Death
+    # Do Us Part, 15).
+    lowest=min((q.level for q in state.quests
+                if (getattr(q,'level',0) or 0)>0 and not getattr(q,'complete',False)),default=0)
     return tuple(c for c in candidates if c.giver.distance<=radius
                  or (lowest and c.level_rank<lowest))
 

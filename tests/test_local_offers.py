@@ -127,3 +127,9 @@ def test_empty_offer_shared_cooldown_between_objective_and_offer_phases(monkeypa
     assert local_offers.collect_profile_offers(**args,memory=memory)=={'Saltain':()}
     assert local_offers.collect_profile_offers(**args,recovery_memory=memory)=={}
     visit.assert_called_once()
+
+
+def test_a_finished_quest_does_not_count_as_journal_work_for_far_givers():
+    state=NS(quests=[NS(quest_id=1358,level=15,complete=True),NS(quest_id=516,level=21,complete=False)])
+    clarice=NS(giver=NS(distance=1500),level_rank=15)
+    assert local_offers.worth_the_walk([clarice],state,160)==(clarice,)
