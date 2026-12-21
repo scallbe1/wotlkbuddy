@@ -321,3 +321,37 @@ def test_more_than_two_revealed_at_once_are_escaped_not_fought():
         pass
     assert fled == [[]]          # escaped before any fighting
     assert any('3 Rift Spawns revealed at once' in line for line in logs)
+
+
+def test_a_read_is_not_called_empty_before_the_creature_can_arrive():
+    # Live 20261221-003158: every read was called empty about 3 s after it;
+    # in 20261220-223658 the revealed Rift Spawn showed up 3.3 s after it.
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
+    clock = [0.]
+    reads, logs = [], []
+    spawn = NS(entry=6492, health=380, position=SHOP[0], guid='rift')
+
+    class Done(Exception):
+        pass
+
+    calls = []
+
+    def census(state, where):
+        calls.append(1)
+        assert len(calls) < 500, 'the capture loop never let the read time pass'
+        if reads and clock[0] - reads[0] >= 5.:
+            raise Done          # it arrived: the read was not given up on before this
+        return []
+
+    def sleep(s):
+        clock[0] += s
+    try:
+        run_capture(plan, cap=lambda: NS(player=NS(dead=False, in_combat=False)), log=logs.append,
+                    position=lambda s: NS(position=SHOP[0], map_id=0), census=census,
+                    walk=lambda *a: None, strike=lambda *a: None, defend=lambda s: None,
+                    have=lambda item: 0, use_item=lambda i: reads.append(clock[0]),
+                    click_object=lambda *a: None, sleep=sleep, now=lambda: clock[0],
+                    read_points=lambda spawns: {p: p for p in spawns})
+    except Done:
+        pass
+    assert len(reads) == 1 and not any('appeared here' in line for line in logs)
