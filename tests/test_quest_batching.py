@@ -300,3 +300,25 @@ def test_a_hand_in_across_stronger_country_does_not_jump_the_queue():
     assert safe_road(me,dead_fields,Vec3(1434.48,404.85,-85.2))      # the Undercity: Silverpine and Tirisfal
     assert not safe_road(me,dead_fields,Vec3(-36.0,-920.0,55.0))     # Tarren Mill: Hillsbrad's level 20+ country
     assert not safe_road(me,dead_fields,None)
+
+
+def test_a_ready_hand_in_below_the_lower_work_goes_first(monkeypatch):
+    # Live 20261221-153252: The Hidden Niche (18) ready 180y away; Journey to
+    # Hillsbrad (20) ranked first, Beren's Peril (21) was 'lower' than that,
+    # and he walked 1100 yards off with the Niche still in his bags.
+    from wotlkbuddy.questing import quest_batching as qb
+    root=Path(__file__).resolve().parents[1]/'src/wotlkbuddy/questing_profiles/Profile v3/Horde'
+    profile=load_questing_profile(root/'Extra Zones_Silverpine Forest.xml')
+    base=snap()
+    niche=QuestRecord(461,18,True,'The Hidden Niche',())
+    journey=QuestRecord(493,20,True,'Journey to Hillsbrad Foothills',())
+    peril=QuestRecord(516,21,False,"Beren's Peril",(QuestObjective(1,False,'monster','Ravenclaw Guardian slain: 0/6'),))
+    state=replace(base,player=replace(base.player,level=19),quests=(niche,journey,peril))
+    current=NS(map_id=0,position=Vec3(793.18,700.30,53.30))
+    args=Namespace(only='objectives',_continuous_training_check=True)
+    monkeypatch.setattr(qb,'nearest_ready',lambda *a,**k:journey)
+    monkeypatch.setattr(qb,'lower_level_work',lambda *a,**k:NS(quest_id=516,title="Beren's Peril"))
+    logs=[]
+    chosen=choose_ready_turnin(args,profile,state,current,log=logs.append)
+    assert chosen is not None and chosen.quest_id==461
+    assert any("handing in 'The Hidden Niche' (level 18) before \"Beren's Peril\"" in line for line in logs)
