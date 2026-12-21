@@ -35,11 +35,30 @@ class InteriorWalk(TestCase):
         self.assertGreater(self.world.z-KEEP[0].z,24)
         self.assertEqual(self.nav.segment_clear.call_count,len(KEEP)-1)
 
+    def test_keep_gate_step_onto_the_walk_is_trusted(self):
+        # Live 20261221 (level 20): the ray from (941.8, 687.2) through the
+        # keep gate is blocked; 8 yards from the start of Sean's walk.
+        self.nav.segment_clear.return_value=False
+        self.world.position=Vec3(941.76,687.15,59.28)
+        logs=[]
+        with patch('wotlkbuddy.questing.recorded_corridors.connector',
+                   return_value=[self.world.position,Vec3(945.26,688.92,59.51),KEEP[0]]):
+            path=recorded_section(self.nav,self.world,self.goal,Mock(),logs.append)
+        self.assertIsNotNone(path)
+        self.assertTrue(any('Sean walked it' in line for line in logs))
+
     def test_reject_wrong_floor_blocked_segment_and_room_entry(self):
         self.assertFalse(interior_trace(1,self.goal))
         self.assertFalse(interior_trace(0,Vec3(971.53,706.74,61.11)))
         self.nav.segment_clear.return_value=False
-        self.assertIsNone(recorded_section(self.nav,self.world,self.goal,Mock(),Mock()))
+        # Sean 20261221: a blocked navmesh ray on his own walk does not refuse it.
+        self.assertIsNotNone(recorded_section(self.nav,self.world,self.goal,Mock(),Mock()))
+        # A blocked step onto the walk from farther than 12 yards still does.
+        self.world.position=Vec3(KEEP[0].x-20,KEEP[0].y,KEEP[0].z)
+        with patch('wotlkbuddy.questing.recorded_corridors.connector',
+                   return_value=[self.world.position,Vec3(KEEP[0].x-10,KEEP[0].y,KEEP[0].z),KEEP[0]]):
+            self.assertIsNone(recorded_section(self.nav,self.world,self.goal,Mock(),Mock()))
+        self.world.position=KEEP[0]
         self.assertFalse(demonstrated_passage(self.zone,(KEEP[42],Vec3(1004,690,76))))
         self.assertFalse(demonstrated_passage(Zone(1003.79,690.01,76.38,26,'Patrol'),KEEP[42:48]))
 

@@ -395,10 +395,14 @@ from wotlkbuddy.questing.objective_clearance import objective_clearance_scope, c
 
 @objective_clearance_scope
 def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample,
-                          goal,map_id,remaining,sleep,now,log,held=True,trust_short=False):
+                          goal,map_id,remaining,sleep,now,log,held=True,trust_short=False,recorded=False):
     # A short path returned by Detour may still end across blocked geometry.
     # Reject it before dispatch so the caller can try a different object/hotspot.
-    if len(waypoints)==2 and not nav.segment_clear(map_id,waypoints[0],waypoints[1]):
+    # Sean's recorded walk (interior_routes) was checked leg by leg already.
+    from wotlkbuddy.questing.interior_routes import near_walk
+    def clear(a,b):
+        return (recorded and near_walk(a) and near_walk(b)) or nav.segment_clear(map_id,a,b)
+    if not recorded and len(waypoints)==2 and not nav.segment_clear(map_id,waypoints[0],waypoints[1]):
         if not (trust_short and walkable_short_leg(*waypoints)):
             raise EncounterRouteUnavailable('Short GameObject route blocked by navmesh geometry')
         log(f'Short GameObject route: the navmesh ray is blocked, but Detour runs it straight '
@@ -410,7 +414,7 @@ def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample
         stop_requested=driver.emergency_stop_requested,
         expected_quest_id=goal.quest_id if held else None,expected_map_id=map_id,
         max_seconds=min(600,remaining),
-        can_traverse=lambda a,b:nav.segment_clear(map_id,a,b),
+        can_traverse=clear,
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
         max_aggro_fights=clearance_spacing(driver,3,5),
         on_threat=getattr(driver,'scan_hostiles',None),
@@ -661,7 +665,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         pocket_exits+=escaping
         report=travel_or_reach(destination,world,log,lambda trust=False:travel_object_segment(waypoints,destination=target,
             world=world,driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
-            remaining=remaining,sleep=sleep,now=now,log=log,held=held,trust_short=trust),
+            remaining=remaining,sleep=sleep,now=now,log=log,held=held,trust_short=trust,recorded=bool(section)),
             final=last_step(waypoints,destination))
         if report is None:
             return s

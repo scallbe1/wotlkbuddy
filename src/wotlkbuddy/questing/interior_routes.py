@@ -101,6 +101,9 @@ KEEP = (
 )
 
 
+TRUSTED_STEP_ONTO_WALK=12.
+
+
 def interior_trace(map_id,destination):
     if map_id==0 and KEEP[-1].distance_to(destination)<=6 and abs(destination.z-KEEP[-1].z)<2:
         return KEEP
@@ -132,13 +135,25 @@ def recorded_section(nav,world,destination,check,log):
         path=validate_nav_path(path,origin,path[-1],max_step=5.)
     except LiveControlError:
         return None
+    trusted=False
     for a,b in zip(path,path[1:]):
         check()
-        if a==b:
+        if a==b or nav.segment_clear(world.map_id,a,b) is True:
             continue
-        if nav.segment_clear(world.map_id,a,b) is not True:
-            log(f'Recorded interior blocked near {b}, requesting fresh mesh route')
-            return None
+        # Sean 20261221: 'how is it that I can get to the top floor of
+        # Fenris Keep at level 19 but you can't at 20?' The navmesh ray is
+        # blocked at the keep gate (945, 689), 8 yards from the start of
+        # his recorded walk; this refused the walk 249 times in one run.
+        # His own walk is the proof it is open: trust its legs, and a short
+        # same-floor step onto it.
+        if (near_walk(a) and near_walk(b)) or (
+                abs(a.z-b.z)<=2 and origin.distance_to(join)<=TRUSTED_STEP_ONTO_WALK):
+            trusted=True
+            continue
+        log(f'Recorded interior blocked near {b}, requesting fresh mesh route')
+        return None
+    if trusted:
+        log('Recorded interior: the navmesh ray says blocked, but Sean walked it; following his walk')
     log(f'Recorded interior from point {index+1}/{len(points)}, next elevation {path[-1].z:.1f}')
     return path
 
