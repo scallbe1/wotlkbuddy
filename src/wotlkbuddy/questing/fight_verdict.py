@@ -142,13 +142,18 @@ def needs(player, group):
 
 
 def too_much_health(player, group):
-    """Too tough together: over 2.5x his health for a pair, or for three over
+    """Too tough together: over 2.5x his health for a pair (3x when both are
+    below his level), or for three over
     3.5x together or any one of them past 1.15x his own."""
     if len(group) < 2:
         return False
     total = sum(max(0, getattr(m, 'health', 0) or 0) for m in group)
     if len(group) == 2:
-        return total > 2.5 * player.max_health
+        # Sean 20261221: the two Rot Hide Savages (18, 834 health together)
+        # at the keep gate, at 19 with 312 health, are a pull to make, not a
+        # reason to look for other fights. A pair below his level gets 3x.
+        below = all(isinstance(getattr(m, 'level', None), int) and m.level < player.level for m in group)
+        return total > (3. if below else 2.5) * player.max_health
     return total > 3.5 * player.max_health or any((getattr(m, 'health', 0) or 0) > 1.15 * player.max_health for m in group)
 
 

@@ -335,16 +335,6 @@ def melee_hostile_in_nova(state, driver, *, radius=NOVA_RADIUS):
                for m in list(enemies) + list(unknown))
 
 
-LONE_NOVA_HEALTH=EMERGENCY_HEALTH  # below it the emergency Nova decides
-
-
-def lone_melee_fight(state,driver):
-    """One melee attacker, nothing else within 12 yards, health at least half."""
-    return (not getattr(driver,'linked_fight',None)
-            and state.player.health>=LONE_NOVA_HEALTH*state.player.max_health
-            and not melee_hostile_in_nova(state,driver,radius=12.))
-
-
 def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     """Cast once, confirm root, and use the opening for recovery or damage."""
     if needs_first_aid(state) and 'Frost Nova' in state.target_auras:
@@ -375,15 +365,9 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     # seconds idled the spell through most of a multi-mob fight.
     if isinstance(previous,(int,float)) and stamp-previous<9:
         return state
-    if lone_melee_fight(state,driver):
-        # Sean's recording (demo 20261219-222115): one Frost Nova in seven
-        # kills, cast only when two were on him. Against one melee enemy he
-        # stood and chain-cast Frostbolt; the bot's Nova-and-walk-back cost
-        # 3.5-3.7 s of casting each time (live 20261220-045740).
-        if getattr(driver,'frost_nova_lone_noted',None)!=state.player.target_guid:
-            driver.frost_nova_lone_noted=state.player.target_guid
-            log(f'Frost Nova held: one melee attacker and health above {LONE_NOVA_HEALTH:.0%}; chain-casting through it')
-        return state
+    # Sean 20261221: even against one melee enemy, Frost Nova and a few
+    # steps back cut the damage he takes; with more than one it matters more.
+    # (Replaces the 20261220 rule that chain-cast through a lone melee.)
     planned=nova_geometry(state,driver)
     if not planned and not emergency_nova(state,driver):
         return state

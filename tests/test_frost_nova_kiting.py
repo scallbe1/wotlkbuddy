@@ -9,14 +9,6 @@ from wotlkbuddy.live.control import _MOVEMENT_SCANCODES
 import pytest
 
 
-@pytest.fixture(autouse=True)
-def nova_mechanics(monkeypatch):
-    """These cases test how the root and the walk back work, so the Nova is cast.
-    Whether to cast it against one melee enemy is tested below."""
-    monkeypatch.setattr('wotlkbuddy.combat.mage_tactics.lone_melee_fight', lambda *a: False)
-
-
-
 class Arena:
     def __init__(self, *, root=True, clear=True, extra=False):
         self.root=root

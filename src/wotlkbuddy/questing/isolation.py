@@ -211,6 +211,15 @@ def route_passes(legs, points, reach):
     return any(floor_segment_gap(p, a, b) <= reach for a, b in legs for p in points)
 
 
+WEAKER_LEVELS = 2
+
+
+def weaker(player, m):
+    """Two levels or more below him: a fight he wins when it comes."""
+    level, mine = getattr(m, 'level', None), getattr(player, 'level', None)
+    return isinstance(level, int) and isinstance(mine, int) and level <= mine - WEAKER_LEVELS
+
+
 def forecast(chosen, enemies, spot, *, player, driver, map_id):
     """Who fights if he pulls `chosen` while standing at `spot`."""
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
@@ -234,7 +243,11 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
             near = min(floor_distance(m.position, spot), floor_distance(m.position, chosen.position))
             if near <= PATROL_REACH:
                 why = f'patrol {near:.0f}y away'
-            elif route_passes(route_legs(driver, map_id, m.entry), (spot, chosen.position), ROUTE_REACH):
+            elif (not weaker(player, m) and
+                  route_passes(route_legs(driver, map_id, m.entry), (spot, chosen.position), ROUTE_REACH)):
+                # Sean 20261221: a weaker patrol (two levels or more below him)
+                # far off on its loop is no reason to put off the fight in
+                # front of him; if it walks up, it is one more he beats.
                 why = 'patrol route passes the fight'
         if why:
             joiners.append(m)
