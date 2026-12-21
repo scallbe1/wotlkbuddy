@@ -23,7 +23,22 @@ def unwinnable_enemy(player,mob):
             or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
             # Orange (two levels up) normal creatures are fair fights; red ones are not.
             or isinstance(level,int) and (level<0 or level>player.level+2)
-            or isinstance(health,(int,float)) and health>3*player.max_health)
+            or isinstance(health,(int,float)) and health>3*player.max_health
+            or self_healer_above(player,mob))
+
+
+def self_healer_above(player,mob):
+    """A creature that heals itself, above his level and with more health than
+    he has: it heals faster than he hurts it until he can interrupt
+    (Counterspell, level 24). Live 20261221-043443: four deaths to level 19-20
+    Vile Fin Oracles (404-433 health, Healing Wave) at 18 with 307. A small
+    healer such as a Scarlet Friar is still sheeped or burned down."""
+    from wotlkbuddy.combat.mob_roles import heals_itself
+    level=getattr(mob,'level',None)
+    health=getattr(mob,'health',None)
+    entry=getattr(mob,'entry',getattr(mob,'entry_id',None))
+    return (isinstance(level,int) and level>player.level and isinstance(health,(int,float))
+            and health>player.max_health and heals_itself(entry))
 
 
 def hard_pack_rejection(plan,player):
