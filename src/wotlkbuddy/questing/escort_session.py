@@ -74,6 +74,9 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
             else:
                 real_sleep(.2)
             return
+        face = getattr(driver, 'face_combat_target', None)
+        if callable(face):
+            state = face(state)        # the worg runs at Erland: turn to it before each cast
         driver.cast_action_spell(state, ability.spell_id)
         log(f'Escort: {ability.name} at {threat.name or threat.entry} via verified action key {ability.key}')
         real_sleep(.3)

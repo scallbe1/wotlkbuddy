@@ -187,6 +187,12 @@ def reface_before_cast(state,driver,guard,guid,entry):
     if callable(face):
         state=face(state)
         guard(state)
+    fresh=getattr(getattr(driver,'awareness',None),'_fresh',None)
+    if callable(fresh) and state.player.target_guid==guid:
+        from wotlkbuddy.combat.close_in import follow_retreating
+        from wotlkbuddy.live.console_log import log_console
+        state=follow_retreating(state,driver=driver,fresh=fresh,log=log_console)
+        guard(state)
     t=state.combat_target
     return state if state.player.target_guid==guid and t and t.entry_id==entry else None
 

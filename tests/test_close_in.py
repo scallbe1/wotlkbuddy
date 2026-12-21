@@ -40,3 +40,26 @@ def test_not_into_a_crowd():
     close_on_shooter(frame(), driver=driver, fresh=lambda s, d: frame(), log=logs.append,
                      sleep=lambda s: None)
     assert not keys and any('not closing in' in line for line in logs)
+
+
+def test_a_target_walking_away_is_turned_to_and_followed():
+    from wotlkbuddy.combat import close_in
+    close_in._LAST_SEEN.clear()
+    driver, frame, keys, me = setup()
+    wizard = driver.awareness.survey(None, None, False)[1][0]
+    wizard.position = Vec3(29, 0, 0)
+    faced, logs = [], []
+    driver.face_combat_target = lambda s: faced.append(1) or s
+    clock = [0.]
+    kw = dict(driver=driver, fresh=lambda s: frame(), log=logs.append, sleep=lambda s: None,
+              now=lambda: clock[0])
+    close_in.follow_retreating(frame(), **kw)         # first look: nothing to compare
+    assert not keys
+    clock[0], wizard.position = 1., Vec3(31, 0, 0)    # two yards farther a second later
+    close_in.follow_retreating(frame(), **kw)
+    assert keys and faced and any('moving away' in line for line in logs)
+    assert me[0].distance_to(wizard.position) <= close_in.FOLLOW_FROM - 4
+    keys.clear()
+    clock[0] = 2.                                      # standing still now: no more following
+    close_in.follow_retreating(frame(), **kw)
+    assert not keys
