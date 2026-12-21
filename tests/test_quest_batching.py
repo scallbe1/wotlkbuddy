@@ -234,7 +234,20 @@ def test_work_here_comes_before_a_hand_in_for_the_next_region_whatever_its_level
     logs=[]
     assert choose_ready_turnin(args,profile,state,current,log=logs.append) is None
     assert any("Lowest level first: 'Deaths in the Family' (level 14)" in line
-               and 'not below his level' in line for line in logs)
+               and 'above his level' in line for line in logs)
+
+
+def test_a_hand_in_at_his_own_level_comes_before_harder_work():
+    # Live 20261221-010933: level 17 Arlan left Resting in Pieces and Rot Hide
+    # Origins (17, both done) for Beren's Peril (21).
+    profile,state,current,args=fixture()
+    family=replace(state.quests[0],level=14)
+    letter=replace(state.quests[1],level=11)
+    state=replace(state,quests=(family,letter))
+    logs=[]
+    ready=choose_ready_turnin(args,profile,state,current,log=logs.append)
+    assert ready is not None and ready.quest_id==letter.quest_id
+    assert not any('before handing in' in line for line in logs)
 
 
 def test_a_quest_object_receiver_is_a_local_hand_in():

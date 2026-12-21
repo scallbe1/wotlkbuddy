@@ -77,8 +77,28 @@ def test_active_journal_does_not_trigger_remote_opportunistic_pickup(monkeypatch
         cap=None,driver=None,nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),
         log=Mock(),memory={})
     assert result=={}
-    assert discovery.call_args.kwargs['radius']==160
+    # Searched wide, but a giver past 160 yards is kept only for a quest
+    # below everything in the journal (none here: levels unknown).
     assert plan.call_args.args[0]==()
+
+
+def test_a_far_giver_of_a_quest_below_the_journal_is_kept(monkeypatch):
+    # Live 20261221-010933: Escorting Erland (11), 1000 yards off, never
+    # fetched while the journal held quests of 15 to 22.
+    from wotlkbuddy.questing import missed_quests
+    state=NS(player=NS(guid='player',level=18),quests=[NS(quest_id=530,level=20),NS(quest_id=1961,level=15)])
+    where=NS(position=Vec3(0,0,0),map_id=0)
+    erland=NS(giver=NS(distance=1000),level_rank=11)
+    harder=NS(giver=NS(distance=900),level_rank=16)
+    monkeypatch.setattr(local_offers,'nearby_profile_quest_givers',lambda **kw:[])
+    monkeypatch.setattr(local_offers,'profile_object_givers',lambda **kw:[])
+    monkeypatch.setattr(missed_quests,'recovery_offers',Mock(return_value=[erland,harder]))
+    plan=Mock(return_value=None)
+    monkeypatch.setattr(local_offers,'plan_recovery_offer',plan)
+    local_offers.collect_profile_offers(profile=None,location=lambda:(state,where),
+        cap=None,driver=None,nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),
+        log=Mock(),memory={})
+    assert plan.call_args.args[0]==(erland,)
 
 
 def test_active_predecessor_is_a_temporary_discovery_hint():

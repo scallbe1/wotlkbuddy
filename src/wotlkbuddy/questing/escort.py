@@ -142,6 +142,9 @@ def journal_quest(state, quest_id):
     return next((q for q in state.quests if q.quest_id == quest_id), None)
 
 
+FRESH_ACCEPT_SECONDS = 60.  # an escort quest accepted this recently has started its walk
+
+
 def abandon(escort, *, cap, driver, log, sleep=real_sleep, now=monotonic):
     log(f'Escort {escort.title!r}: abandoning the journal copy so {escort.npc_name} '
         'can start the escort when it is accepted again')
@@ -225,6 +228,17 @@ def run_escort(escort, *, args, profile, cap, driver, nav, db, pid, log, visit, 
     key = (state.player.guid, escort.quest_id)
     started = memory.get(('started', *key))
     quest = journal_quest(state, escort.quest_id)
+    from wotlkbuddy.questing.quest_offers import ACCEPTED_AT
+    taken = ACCEPTED_AT.get(escort.quest_id)
+    if started is None and quest is not None and taken is not None and monotonic()-taken < FRESH_ACCEPT_SECONDS:
+        # Live 20261220-022244: the ordinary pickup accepted Escorting Erland
+        # (which starts his walk), then this abandoned it two seconds later
+        # as a stale copy, and Erland, already on his way, would not give it
+        # again. A quest accepted just now is a started escort.
+        log(f'Escort {escort.title!r}: accepted {monotonic()-taken:.0f}s ago, so {escort.npc_name} '
+            'has started; following him, not abandoning it')
+        started = memory[('started', *key)] = now() - (monotonic() - taken)
+        memory[key] = memory.get(key, 0) + 1
     if (started is not None and now()-started < ESCORT_SECONDS and quest is not None
             and not getattr(quest, 'failed', False)):
         # A fight or an interruption ended the last cycle mid-escort: the NPC

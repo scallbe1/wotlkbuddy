@@ -16,6 +16,15 @@ from wotlkbuddy.questing.aggro_recovery import guard_interaction_aggro
 from wotlkbuddy.questing.profile import QuestingProfile, condition_value
 from wotlkbuddy.questing.quest_metadata import character_tokens
 
+# quest id -> monotonic() when it was accepted from an NPC this run. Accepting
+# an escort quest starts the NPC walking (Escorting Erland, see escort.py).
+ACCEPTED_AT = {}
+
+
+def accepted_now(quest_id, what, log):
+    ACCEPTED_AT[quest_id] = monotonic()
+    log(f'Accepted {what}')
+
 
 def matching_direct_offer(profile, state, npc_id, npc_name, confirmed_completed=(), *, panel='detail'):
     """Resolve repeated titles using explicit ID or verified profile chain order."""
@@ -353,8 +362,7 @@ def accept_npc_offers(
                     f'{npc_name}: direct offer {observed_title!r} was not '
                     'confirmed in the journal after AcceptQuest()')
             accepted.append(step.quest_id)
-            log(f'Accepted {observed_title!r} (quest {step.quest_id}) — '
-                'journal confirmed from direct NPC detail')
+            accepted_now(step.quest_id, f'{observed_title!r} (quest {step.quest_id}) — journal confirmed from direct NPC detail', log)
             state = dismiss()
             # A direct detail is a single observed offer, not evidence of
             # another available quest. Rediscover later using a fresh journal.
@@ -431,7 +439,7 @@ def accept_npc_offers(
         if allowed_quest_ids is not None and result not in allowed_quest_ids:
             raise LiveControlError('Accepted quest outside verified recovery set')
         accepted.append(result)
-        log(f'Accepted {option.title!r} (quest {result}) — journal confirmed')
+        accepted_now(result, f'{option.title!r} (quest {result}) — journal confirmed', log)
         # Close any leftover quest/progress/gossip screen before trying the
         # next offer. Otherwise Interact can open an active quest progress panel
         # and leave that panel over a *different* NPC's gossip window.

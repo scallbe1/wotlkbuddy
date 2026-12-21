@@ -44,6 +44,15 @@ def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=N
         return ()
 
 
+def worth_the_walk(candidates,state,radius):
+    """Catch-up offers within the sweep, or beyond it for a quest below everything
+    in his journal (lowest level first): Escorting Erland (11), 1000 yards off,
+    was never fetched while he did quests of 15 to 22 (live 20261221-010933)."""
+    lowest=min((q.level for q in state.quests if (getattr(q,'level',0) or 0)>0),default=0)
+    return tuple(c for c in candidates if c.giver.distance<=radius
+                 or (lowest and c.level_rank<lowest))
+
+
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                            hud, set_native_status, log, memory=None, now=monotonic,
                            recovery_memory=None,on_accepted=None):
@@ -78,8 +87,8 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     from wotlkbuddy.questing.missed_quests import recovery_offers
     if local and not givers and not near_objects:
         radius = 160 if state.quests else DISCOVERY_RADIUS
-        candidates=recovery_offers(profile,state,current,db,memory,now=now(),radius=radius)
-        candidates=tuple(c for c in candidates if c.giver.distance<=radius)
+        candidates=worth_the_walk(recovery_offers(profile,state,current,db,memory,now=now(),
+                                                  radius=DISCOVERY_RADIUS),state,radius)
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,nav=nav,
                                      state=state,world=current,now=now,log=log)
     elif not local and not givers and not near_objects and recovery_memory is not None:
