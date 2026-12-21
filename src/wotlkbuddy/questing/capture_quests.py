@@ -41,6 +41,10 @@ class CaptureFailed(LiveControlError):
     pass
 
 
+class ObjectMissing(CaptureFailed):
+    """The object to click is not (or no longer) there."""
+
+
 @dataclass(frozen=True)
 class CaptureRule:
     item: int
@@ -397,7 +401,11 @@ def needs_rest(state):
     return state.player.health < REST_HEALTH * max(1, state.player.max_health) or low_mana
 
 
-FLEE_HEALTH = .35           # below this share of health an unseen attacker is escaped, not searched for
+# Below this share of health an unseen attacker is escaped, not searched for.
+# Live 20261221-005353: from 264 to 79 of 292 HP in ten seconds of looking
+# for one he could not see; it checked at 35% and he died on the way out.
+FLEE_HEALTH = .5
+UNSEEN_TICKS = 2            # checks with nothing to hit it with before he leaves
 
 
 def log_census(census, state, where, log):
@@ -427,7 +435,7 @@ def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep, spaw
     hp = state.player.health / max(1, state.player.max_health)
     if census is not None:
         census()
-    if flee is not None and (hp < FLEE_HEALTH or (tick > 3 and aoe is None)):
+    if flee is not None and hp < FLEE_HEALTH:
         log(f'Capture quest: an attacker he cannot see or target (HP {state.player.health}/'
             f'{state.player.max_health}); rooting it and getting away so it gives up')
         flee(state, spawns)
@@ -448,11 +456,30 @@ def unseen_attacker(state, *, tick, rule, log, look, use_item, flee, sleep, spaw
         # wears them down for capture.
         sleep(.3)
         return
+    if flee is not None and tick > UNSEEN_TICKS:
+        # No area spell on the bar (Arcane Explosion comes at 14 but may not
+        # be placed): nothing hurts it, so waiting only loses health.
+        log(f'Capture quest: nothing he can hit it with (HP {state.player.health}/'
+            f'{state.player.max_health}); rooting it and getting away so it gives up')
+        flee(state, spawns)
+        return True
     sleep(.5)
 
 
+CAPTURE_CLICKS = 3          # rounds of clicking the coffer, then the filled coffer
+FILLED_APPEAR_SECONDS = 6.  # the creature's 2 s 'Create Filled Containment Coffer' cast, and margin
+
+
 def capture_one(plan, target, *, cap, log, position, walk, have, use_item, click_object, sleep, now):
-    """Stand beside a worn-down creature and capture it."""
+    """Stand beside a worn-down creature and capture it.
+
+    The item puts a Containment Coffer down (0.5 s cast); clicking it pulls
+    the creature in, which casts the 2-second 'Create Filled Containment
+    Coffer'; the Filled Containment Coffer then has to be opened (a 1 s
+    Opening cast) and looted. Live 20261221-005353 clicked each once, did not
+    wait for the loot window and gave up. Now each step waits for the next
+    object and a step that did not take is clicked again.
+    """
     rule = plan.rule
     before = have(rule.item)
     deadline = now() + STUN_SECONDS
@@ -466,13 +493,28 @@ def capture_one(plan, target, *, cap, log, position, walk, have, use_item, click
     else:
         raise CaptureFailed(f'Could not reach the worn-down {rule.target_name} in time')
     use_item(rule.capture_item)
-    sleep(1.5)
-    click_object(rule.capture_object, rule.capture_object_name, target.position)
-    sleep(1.5)
-    click_object(rule.result_object, rule.result_object_name, target.position)
-    for _ in range(6):
-        if have(rule.item) > before:
-            log(f'Capture quest: captured; {plan.item_name} {have(rule.item)}/{plan.required}')
-            return
-        sleep(.5)
+    sleep(1.)
+    filled = False
+    for attempt in range(CAPTURE_CLICKS):
+        if not filled:
+            try:
+                click_object(rule.capture_object, rule.capture_object_name, target.position)
+            except ObjectMissing:
+                if attempt == 0:
+                    raise
+        try:
+            click_object(rule.result_object, rule.result_object_name, target.position,
+                         appear_seconds=FILLED_APPEAR_SECONDS, loot=True)
+        except ObjectMissing:
+            log(f'Capture quest: no {rule.result_object_name} after {FILLED_APPEAR_SECONDS:.0f} s; '
+                f'clicking the {rule.capture_object_name} again')
+            continue
+        filled = True
+        for _ in range(6):
+            if have(rule.item) > before:
+                log(f'Capture quest: captured; {plan.item_name} {have(rule.item)}/{plan.required}')
+                return
+            sleep(.5)
+        log(f'Capture quest: no {plan.item_name} in the bags yet; opening the '
+            f'{rule.result_object_name} again')
     raise CaptureFailed(f'The capture gave no {plan.item_name}')

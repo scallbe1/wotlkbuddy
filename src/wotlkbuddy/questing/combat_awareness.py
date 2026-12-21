@@ -35,8 +35,8 @@ def validate_linked_memory(driver,state,map_id):
 
 def bind_combat_clearance(driver,nav,map_id):
     """Shared mesh clearance for combat backsteps, including recovery."""
-    from wotlkbuddy.questing.ranged_pull import ranged_approach_clear
-    driver.direct_path_clear=lambda start,end:ranged_approach_clear(nav,map_id,start,end)
+    from wotlkbuddy.questing.ranged_pull import combat_step_clear
+    driver.direct_path_clear=lambda start,end:combat_step_clear(nav,map_id,start,end)
 
 
 def settle_with_clearance(args,driver,map_id,settle,state):

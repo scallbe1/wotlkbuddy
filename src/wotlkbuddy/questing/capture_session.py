@@ -1,8 +1,9 @@
 """Live wiring for capture quests (see capture_quests.py)."""
-from time import sleep as real_sleep
+from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.questing.capture_quests import CAPTURE_TRIES, CaptureFailed, pending_capture, run_capture
+from wotlkbuddy.questing.capture_quests import (CAPTURE_TRIES, CaptureFailed, ObjectMissing, pending_capture,
+                                                run_capture)
 
 OBJECT_REACH = 5.
 
@@ -366,14 +367,80 @@ def capture_walker(*, cap, driver, nav, live, stop_check, log, pid=None):
     return walk
 
 
+LOOT_OPEN_SECONDS = 3.      # a chest's 1-second Opening cast, plus the server's reply
+
+
+def object_clicker(*, cap, driver, live, pid, fresh, stop_check, mouse, log):
+    """click_object for run_capture: find, face, point at and right-click an object."""
+    from wotlkbuddy.live.gameobjects import verified_visible_gameobjects
+    from wotlkbuddy.live.world_position import WorldPositionError
+    from wotlkbuddy.live.world_mouse import world_mouse_probe_points
+    from wotlkbuddy.questing.gameobject_quests import collect_object_loot, face_object
+
+    def wait_for(entry, name, near, appear_seconds):
+        state, deadline = cap(), monotonic() + appear_seconds
+        while True:
+            try:
+                seen = verified_visible_gameobjects(state, pid=pid, entry=entry, allow_combat=True)
+            except WorldPositionError as exc:
+                raise CaptureFailed(f'Could not read the {name}: {exc}') from exc
+            found = [o for o in seen if o.position.distance_to(near) <= 8]
+            if found:
+                return state, found
+            if monotonic() > deadline:
+                raise ObjectMissing(f'The {name} did not appear')
+            state = fresh(state, .3)
+
+    def opened(state, name):
+        """Live 20261221-005353: the Filled Containment Coffer takes a 1 s
+        Opening cast; 0.9 s after the click the loot window was not open yet,
+        nothing was looted and the capture was given up."""
+        deadline = monotonic() + LOOT_OPEN_SECONDS
+        while state.loot_open is not True and monotonic() < deadline:
+            state = fresh(state, .2)
+        if state.loot_open is not True:
+            log(f'Capture quest: the {name} did not open within {LOOT_OPEN_SECONDS:.0f} s')
+            return False
+        collect_object_loot(state, driver=driver, fresh=fresh)
+        return True
+
+    def click_object(entry, name, near, *, appear_seconds=3., loot=False):
+        """Right-click the object of this entry beside `near`, tooltip-confirmed;
+        with loot, wait for its loot window and take everything."""
+        state, found = wait_for(entry, name, near, appear_seconds)
+        obj = min(found, key=lambda o: o.position.distance_to(live['position'](state).position))
+        where = live['position'](state)
+        if obj.position.distance_to(where.position) > OBJECT_REACH:
+            live['walk'](state, where, obj.position)
+            state = cap()
+        state = face_object(state, obj, capture=cap, driver=driver,
+                            world_position=lambda s: (pid, live['position'](s)),
+                            guard=lambda s: stop_check(), log=log)
+        for x, y in world_mouse_probe_points():
+            stop_check()
+            mouse.move(x, y)
+            first = fresh(state, .15)
+            if (first.mouse_world_name or '').casefold() != name.casefold():
+                state = first
+                continue
+            again = fresh(first, .15)
+            if (again.mouse_world_name or '').casefold() == name.casefold():
+                if again.spell_targeting is True:
+                    raise CaptureFailed(f'A targeting cursor is up; not clicking the {name}')
+                log(f'Capture quest: clicking the {name}')
+                mouse.right_click()
+                state = fresh(again, .3)
+                return opened(state, name) if loot else True
+            state = again
+        raise CaptureFailed(f'Could not point at the {name} to click it')
+    return click_object
+
+
 def live_primitives(*, cap, driver, nav, pid, log):
     """Item use, fighting and object clicks for run_capture."""
     from wotlkbuddy.combat.runtime import selected_action
-    from wotlkbuddy.live.gameobjects import verified_visible_gameobjects
-    from wotlkbuddy.live.world_position import WorldPositionError
-    from wotlkbuddy.live.world_mouse import WorldObjectMouse, world_mouse_probe_points
+    from wotlkbuddy.live.world_mouse import WorldObjectMouse
     from wotlkbuddy.questing.escort_session import live_follow_kwargs
-    from wotlkbuddy.questing.gameobject_quests import collect_object_loot
     from wotlkbuddy.questing.summon_quests import item_count
     live = live_follow_kwargs(cap=cap, driver=driver, nav=nav, pid=pid, log=log)
     mouse = WorldObjectMouse(pid=pid)
@@ -424,48 +491,8 @@ def live_primitives(*, cap, driver, nav, pid, log):
         driver.cast_action_spell(state, ability.spell_id)
         real_sleep(.6)
 
-    def click_object(entry, name, near):
-        """Right-click the object of this entry beside `near`, tooltip-confirmed, and loot it."""
-        state = cap()
-        found = ()
-        for _ in range(10):
-            try:
-                seen = verified_visible_gameobjects(state, pid=pid, entry=entry, allow_combat=True)
-            except WorldPositionError as exc:
-                raise CaptureFailed(f'Could not read the {name}: {exc}') from exc
-            found = [o for o in seen if o.position.distance_to(near) <= 8]
-            if found:
-                break
-            state = fresh(state, .3)
-        if not found:
-            raise CaptureFailed(f'The {name} did not appear')
-        obj = min(found, key=lambda o: o.position.distance_to(live['position'](state).position))
-        where = live['position'](state)
-        if obj.position.distance_to(where.position) > OBJECT_REACH:
-            live['walk'](state, where, obj.position)
-            state = cap()
-        from wotlkbuddy.questing.gameobject_quests import face_object
-        state = face_object(state, obj, capture=cap, driver=driver,
-                            world_position=lambda s: (pid, live['position'](s)),
-                            guard=lambda s: stop_check(), log=log)
-        for x, y in world_mouse_probe_points():
-            stop_check()
-            mouse.move(x, y)
-            first = fresh(state, .15)
-            if (first.mouse_world_name or '').casefold() != name.casefold():
-                state = first
-                continue
-            again = fresh(first, .15)
-            if (again.mouse_world_name or '').casefold() == name.casefold():
-                if again.spell_targeting is True:
-                    raise CaptureFailed(f'A targeting cursor is up; not clicking the {name}')
-                log(f'Capture quest: clicking the {name}')
-                mouse.right_click()
-                state = fresh(again, .9)
-                collect_object_loot(state, driver=driver, fresh=fresh)
-                return
-            state = again
-        raise CaptureFailed(f'Could not point at the {name} to click it')
+    click_object = object_clicker(cap=cap, driver=driver, live=live, pid=pid, fresh=fresh,
+                                  stop_check=stop_check, mouse=mouse, log=log)
 
     walk = capture_walker(cap=cap, driver=driver, nav=nav, live=live, stop_check=stop_check, log=log, pid=pid)
 

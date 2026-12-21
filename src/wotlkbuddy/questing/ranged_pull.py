@@ -100,6 +100,28 @@ def ranged_approach_clear(nav, map_id, start, end):
     return True
 
 
+STEP_CLIMB = 3.5     # how far up or down stairs a short combat step may end
+
+
+def combat_step_clear(nav, map_id, start, end):
+    """ranged_approach_clear for a short combat step, also on stairs.
+
+    A backstep is planned at his own height; on stairs (the Undercity shop,
+    live 20261221-005353) the floor behind him is a step or two higher or
+    lower, so the end is first put on the walking mesh beneath or above it.
+    """
+    if ranged_approach_clear(nav, map_id, start, end):
+        return True
+    snap = getattr(nav, 'nearest_point', None)
+    if not callable(snap) or start.distance_to(end) > 12:
+        return False
+    ground = snap(map_id, end)
+    if (ground is None or abs(ground.z - start.z) > STEP_CLIMB
+            or hypot(ground.x - end.x, ground.y - end.y) > 1.5):
+        return False
+    return ranged_approach_clear(nav, map_id, start, ground)
+
+
 def firing_geometry_hint(nav,map_id,start,end):
     """Conservative walk-mesh firing hint, never proof of spell line of sight.
 

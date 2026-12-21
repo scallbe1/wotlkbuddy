@@ -35,3 +35,38 @@ def test_defense_continues_at_10_percent_hp():
                                  driver=driver,sleep=lambda _:None)
     assert not result.player.in_combat
     driver.chat.assert_called_once_with('/cast Fireball')
+
+
+def test_a_combat_step_up_stairs_is_checked_on_the_stair_surface():
+    # Live 20261221-005353: the Frost Nova backstep on the Undercity shop
+    # stairs was refused every time; the spot behind him was a step higher.
+    from wotlkbuddy.questing.ranged_pull import combat_step_clear
+    a = Vec3(1413, 341, -66)
+    flat_end = Vec3(1413, 336, -66)
+    stair = Vec3(1413, 336, -64)
+
+    def find_path(m, s, e):
+        if abs(e.z - stair.z) < .1:
+            return [s, e]
+        return []                         # nothing reaches the point inside the stairs
+    nav = Mock()
+    nav.find_path.side_effect = find_path
+    nav.nearest_point.return_value = stair
+    assert combat_step_clear(nav, 0, a, flat_end)
+    nav.nearest_point.return_value = Vec3(1413, 336, -56)   # a ledge 10 yards up: not a step
+    assert not combat_step_clear(nav, 0, a, flat_end)
+
+
+def test_a_refused_retreat_says_why():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.combat.mage_tactics import retreat_geometry
+    me = NS(position=Vec3(0, 0, 0), facing_rad=0.)
+    target = NS(guid='t', entry=6492, position=Vec3(3, 0, 6))     # a floor above him
+    driver = NS(combat_position=lambda s: me, direct_path_clear=lambda a, b: True,
+                awareness=NS(survey=lambda s, w, probe: (None, [target], [])))
+    state = NS(player=NS(target_guid='t', health=100, max_health=300), target_auras=('Frost Nova',),
+               combat_target=NS(entry_id=6492, health=300, max_health=386))
+    assert retreat_geometry(state, driver) is None
+    assert 'above or below' in driver.retreat_refusal
+    target.position = Vec3(3, 0, 2.5)                              # a few stairs up: fine
+    assert retreat_geometry(state, driver) is not None
