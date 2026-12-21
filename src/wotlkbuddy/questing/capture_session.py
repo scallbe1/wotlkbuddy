@@ -170,13 +170,12 @@ AREA_SPELLS = ('Arcane Explosion',)
 
 
 _READ_POINTS = {}
-from wotlkbuddy.questing.capture_quests import MAX_REVEALED  # noqa: E402
 
 
 def reading_planner(*, nav, cap, live, log):
     def plan(spawns):
-        """isolated_read_points for these spawns on this map, worked out once per session."""
-        from wotlkbuddy.questing.capture_quests import isolated_read_points
+        """edge_read_points for these spawns on this map, worked out once per session."""
+        from wotlkbuddy.questing.capture_quests import edge_read_points
         where = live['position'](cap())
         map_id = where.map_id
         # Only this town's spots: the realm also has Rift Spawns in Stormwind.
@@ -189,9 +188,9 @@ def reading_planner(*, nav, cap, live, log):
             spawns = tuple(p for p in spawns if p.distance_to(nearest) <= 150)
         key = (map_id, spawns)
         if key not in _READ_POINTS:
-            _READ_POINTS[key] = isolated_read_points(nav, map_id, spawns)
-            log(f'Capture quest: {len(_READ_POINTS[key])} of {len(spawns)} spawn spots can be read '
-                f'from a point where at most {MAX_REVEALED - 1} other spot is in sight')
+            _READ_POINTS[key] = edge_read_points(nav, map_id, spawns)
+            log(f'Capture quest: reading beside each of the {len(spawns)} spawn spots, '
+                'on its outer side, least crowded spot first')
         return _READ_POINTS[key]
     return plan
 

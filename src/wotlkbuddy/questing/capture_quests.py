@@ -23,9 +23,9 @@ from wotlkbuddy.live.control import LiveControlError
 
 TABLE = Path(__file__).with_name('capture_mechanics.tsv')
 CAPTURE_TRIES = 3          # failed capture runs per quest per session
-# One Cantation reveals every Rift Spawn within 100 yards in sight for ten
-# minutes (spell 9095: area aura, radius index 12, duration index 6), so a
-# second read at the same spot reveals nothing new; the next spot might.
+# Spell 9095 says it reveals every Rift Spawn within 100 yards, but live
+# reads 15+ yards from a spot brought none (see edge_read_points); a second
+# read at the same spot reveals nothing new; the next spot might.
 REVEAL_TRIES = 1           # reveals with nothing appearing before trying another spot
 # How long after a read nothing must have come before the spot counts as
 # empty. Live 20261221-003158: every read was called empty 2.7-3.3 s after
@@ -197,78 +197,58 @@ def nearby_spawns(plan, where):
 
 
 RESPAWN_WAIT = 20.          # seconds between rounds of reads once every spot came up empty
-READ_RADII = (12., 16., 20., 24., 28., 32., 40., 48., 56.)
-READ_DIRECTIONS = 16
-
-
-def straight_view(nav, map_id, a, b):
-    """A straight, unobstructed navmesh line from a to b: the reading stands in for sight."""
-    try:
-        path = nav.find_path(map_id, a, b)
-    except (OSError, RuntimeError, ValueError, TimeoutError, LiveControlError):
-        return False
-    if not path or path[-1].distance_to(b) > 2:
-        return False
-    length = sum(x.distance_to(y) for x, y in zip(path, path[1:]))
-    return length <= a.distance_to(b) * 1.03 + .5
-
+EDGE_YARDS = 3.             # he reads this far outside a spot, on the side away from the others
+CROWD_YARDS = 15.           # other spots this close to where he reads may come with it
 
 MAX_REVEALED = 2   # Sean: two Rift Spawns are a fight he wins; more and he likely dies
 
 
-def isolated_read_points(nav, map_id, spawns, reach=100., most=MAX_REVEALED):
-    """For each spawn spot, a nearby point from which the fewest spots are in sight.
+def edge_read_points(nav, map_id, spawns, step=EDGE_YARDS):
+    """For each spawn spot, where to read: just outside it, away from the others.
 
-    One read of the Cantation reveals every Rift Spawn within 100 yards in
-    sight, and they all attack; four came at once (live 20261214-042432) and
-    six when read on a spawn spot (live 20261220-223658). Players read it
-    from the edge or back down the shop's hallway so one shows. Sight is
-    judged by the navmesh: a straight walkable line. A point that sees the
-    spot alone is taken first; one that sees it and one other (two to fight)
-    only when no such point exists; never more.
+    Reading from afar does not work: live 20261221-003158 and -004336, twelve
+    reads 15 to 50 yards off the spots (in sight of them by the realm's
+    collision data) brought nothing, while every read that brought Rift
+    Spawns was made on a spot (20261214-033152, -045115, -045401,
+    20261220-223658). So he reads beside one, on its outer side, starting
+    with the spot that has the fewest others near it, and still runs when
+    more than two come.
     """
-    from math import cos, pi, sin
+    from math import hypot
+    if not spawns:
+        return {}
+    cx = sum(p.x for p in spawns) / len(spawns)
+    cy = sum(p.y for p in spawns) / len(spawns)
     found = {}
     for spot in spawns:
-        best = None
-        for radius in READ_RADII:
-            for i in range(READ_DIRECTIONS):
-                angle = 2 * pi * i / READ_DIRECTIONS
-                try:
-                    point = nav.nearest_point(map_id, Vec3(spot.x + radius * cos(angle),
-                                                           spot.y + radius * sin(angle), spot.z + 2))
-                except (OSError, RuntimeError, ValueError, TimeoutError, LiveControlError):
-                    point = None
-                if point is None or abs(point.z - spot.z) > 6:
-                    continue
-                if not straight_view(nav, map_id, point, spot):
-                    continue
-                seen = 1 + sum(1 for other in spawns if other != spot
-                               and point.distance_to(other) <= reach
-                               and straight_view(nav, map_id, point, other))
-                if seen <= most and (best is None or seen < best[0]):
-                    best = (seen, point)
-                if best and best[0] == 1:
-                    break
-            if best and best[0] == 1:
-                break
-        if best is not None:
-            found[spot] = best[1]
+        point, d = spot, hypot(spot.x - cx, spot.y - cy)
+        if d >= 1:
+            try:
+                edge = nav.nearest_point(map_id, Vec3(spot.x + step * (spot.x - cx) / d,
+                                                      spot.y + step * (spot.y - cy) / d, spot.z + 2))
+            except (OSError, RuntimeError, ValueError, TimeoutError, LiveControlError, AttributeError):
+                edge = None
+            if (edge is not None and abs(edge.z - spot.z) <= 3
+                    and edge.distance_to(spot) <= step + 2):
+                point = edge
+        found[spot] = point
     return found
 
 
+def crowding(plan, spot, point):
+    """How many other spawn spots are close enough to where he reads to come with it."""
+    return sum(1 for other in plan.spawns if other != spot and point.distance_to(other) <= CROWD_YARDS)
+
+
 def choose_spot(plan, where, reading, tried_spots, *, log, sleep):
-    """The next spawn spot to try: readable-alone ones first, untried first."""
+    """The next spawn spot to try: the least crowded untried one, then the nearest."""
     rule = plan.rule
     local = nearby_spawns(plan, where.position)
-    # Only spots with a read point: reading beside the others brings them
-    # all (six at once, live 20261220-223658, and he died). Without a reveal
-    # item there is nothing to read; any spot will do.
     if rule.reveal_item:
         local = [p for p in local if p in reading]
     if not local:
-        raise CaptureFailed(f'No point to read the reveal item from where at most {MAX_REVEALED} '
-                            f'{rule.target_name} spots are in sight; not reading it among them')
+        raise CaptureFailed(f'No place planned to read the reveal item beside a '
+                            f'{rule.target_name} spot; not reading it among them')
     choices = [p for p in local if p not in tried_spots]
     if not choices:
         log(f'Capture quest: no {rule.target_name} at any spot here yet; '
@@ -276,10 +256,12 @@ def choose_spot(plan, where, reading, tried_spots, *, log, sleep):
         tried_spots.clear()
         choices = list(local)
         sleep(RESPAWN_WAIT)
-    spot = min(choices, key=lambda p: (p not in reading, p.distance_to(where.position)))
+    spot = min(choices, key=lambda p: (p not in reading,
+                                       crowding(plan, p, reading.get(p, p)),
+                                       p.distance_to(where.position)))
     if spot in reading:
-        log(f'Capture quest: reading from ({reading[spot].x:.0f}, {reading[spot].y:.0f}), '
-            f'where only the spawn spot at ({spot.x:.0f}, {spot.y:.0f}) is in sight')
+        log(f'Capture quest: reading beside the spawn spot at ({spot.x:.0f}, {spot.y:.0f}); '
+            f'{crowding(plan, spot, reading[spot])} other spots within {CROWD_YARDS:.0f} yards')
     return spot
 
 
@@ -295,7 +277,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
     reveals, last_reveal, spot, unseen, dragging = 0, -1e9, None, 0, False
     tried_spots = set()
     # Where to read the reveal item so it reaches one spawn spot only (see
-    # isolated_read_points); a spot without one is read beside, as before.
+    # edge_read_points); a spot without one is read on, as before.
     reading = read_points(plan.spawns) if (read_points and rule.reveal_item) else {}
     while True:
         count = have(rule.item)

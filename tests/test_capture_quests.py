@@ -231,21 +231,26 @@ def test_the_opening_hit_falls_back_to_tab_and_reports_whether_it_landed():
     assert not hit
 
 
-def test_a_read_point_sees_only_its_own_spawn_spot():
-    from wotlkbuddy.questing.capture_quests import isolated_read_points
-    a, b = Vec3(0, 0, 0), Vec3(10, 0, 0)
-
-    def find_path(m, s, e):
-        # A wall at y=5..20 east of x=5: from up there only spot a is in sight.
-        if s.y > 5 and e.x > 5:
-            return [s, Vec3(0, 3, 0), e]
-        return [s, e]
-    nav = NS(nearest_point=lambda m, p: p, find_path=find_path)
-    found = isolated_read_points(nav, 0, (a, b))
-    # a alone from up past the wall; b has no such point, so its read point
-    # sees both: two to fight, still allowed.
-    assert found[a].y > 5 and b in found
-    assert isolated_read_points(nav, 0, (a, b), most=1) == {a: found[a]}
+def test_he_reads_just_outside_a_spawn_spot_away_from_the_others():
+    # Live 20261221-003158 and -004336: reads 15-50 yards off the spots
+    # brought nothing; reads on a spot brought Rift Spawns.
+    from wotlkbuddy.questing.capture_quests import edge_read_points, choose_spot, EDGE_YARDS
+    six = tuple(Vec3(x, y, -66) for x, y in ((1412.97, 343.78), (1401.55, 365.92), (1420.45, 355.25),
+                                             (1418.05, 366.82), (1402.58, 342.87), (1406.46, 355.15)))
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: six)
+    reading = edge_read_points(NS(nearest_point=lambda m, p: p), 0, six)
+    assert set(reading) == set(six)
+    cx, cy = sum(p.x for p in six) / 6, sum(p.y for p in six) / 6
+    for spot, point in reading.items():
+        assert point.distance_to(spot) <= EDGE_YARDS + 2
+        assert point.distance_to(Vec3(cx, cy, -66)) > spot.distance_to(Vec3(cx, cy, -66))  # outward
+    # Standing on the middle spot, he still goes to a spot with fewer others near it.
+    middle = Vec3(1406.46, 355.15, -66)
+    logs = []
+    spot = choose_spot(plan, NS(position=middle), reading, set(), log=logs.append, sleep=lambda _: None)
+    assert spot != middle and 'reading beside the spawn spot' in logs[0]
+    # No mesh point near the edge: he reads on the spot itself.
+    assert edge_read_points(NS(nearest_point=lambda m, p: None), 0, six) == {p: p for p in six}
 
 
 def test_the_capture_walk_rides_the_elevator_the_route_needs(monkeypatch):
@@ -278,7 +283,7 @@ def test_read_points_are_planned_for_the_town_he_is_headed_to_not_around_him(mon
     from wotlkbuddy.questing import capture_session, capture_quests
     capture_session._READ_POINTS.clear()
     seen = []
-    monkeypatch.setattr(capture_quests, 'isolated_read_points',
+    monkeypatch.setattr(capture_quests, 'edge_read_points',
                         lambda nav, m, spawns: seen.append(spawns) or {})
     stormwind = Vec3(-9106.64, 838.22, 105.12)
     plan = capture_session.reading_planner(
