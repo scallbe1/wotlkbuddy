@@ -24,3 +24,17 @@ def test_unlearned_blizzard_leaves_the_bar_alone():
     said, logs = [], []
     after = place_blizzard_aux('state', NS(chat=said.append), lambda b, p: None, logs.append, [])
     assert after == 'state' and said == ['/wbtability Blizzard']
+
+
+def test_the_aux_command_passes_the_chat_allowlist():
+    # Live 20261221-223402: 'Only verified quest-targeting and fixed quest API
+    # commands are allowed' refused '/wbtbar aux' and stopped the run.
+    import re
+    from pathlib import Path
+    import wotlkbuddy.questing.interaction as interaction
+    source = Path(interaction.__file__).read_text()
+    pattern = re.search(r"re\.fullmatch\(r'(/wbtbar aux [^']+)'", source).group(1)
+    assert re.fullmatch(pattern, '/wbtbar aux 11 10')
+    assert re.fullmatch(pattern, '/wbtbar aux 12 10')
+    assert not re.fullmatch(pattern, '/wbtbar aux 13 10')
+    assert not re.fullmatch(pattern, '/wbtbar aux 11 10;/run X()')
