@@ -99,6 +99,9 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
             continue
         existing=next((r for r in state.visible_hotbar if r[1]=='spell' and r[3]==name and r[0] in bound(state)),None)
         empty=next((r[0] for r in state.visible_hotbar if r[1]=='empty' and r[0] in bound(state)),None)
+        if name=='Blizzard' and existing is None and empty is None:
+            state=place_blizzard_aux(state,driver,fresh,log,changed)
+            continue
         if existing is None and (not full(state) or empty is None) and name not in ESSENTIAL_REQUIRED_LEVELS:
             continue
         driver.chat('/wbtability '+name)
@@ -153,6 +156,36 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
         changed.append('added '+name)
         state=after
     return tuple(changed)
+
+
+AUX_BLIZZARD_SLOTS=(11,12)
+
+
+def place_blizzard_aux(state,driver,fresh,log,changed):
+    """Put Blizzard on main-bar slot 11 or 12 when the 1-0 keys are all taken.
+
+    Sean 20261221: at level 20 Blizzard was learned but never reached the
+    bar; the ten digit buttons held Fireball, Frostbolt, Fire Blast, Frost
+    Nova, Polymorph, Frost Armor, Arcane Intellect, Icy Veins, Blink and
+    Attack. Blizzard is cast with /cast and needs no key, only a slot the
+    addon reads (blizzard_bar_slot), so an empty 11 or 12 is enough.
+    """
+    driver.chat('/wbtability Blizzard')
+    observed=fresh(state,lambda s:s.spellbook_probe is not None and s.spellbook_probe.name=='Blizzard')
+    if observed is None:
+        log('Hotbar: Blizzard not confirmed in the spellbook; preserving bar')
+        return state
+    spell_id=observed.spellbook_probe.spell_id
+    for slot in AUX_BLIZZARD_SLOTS:
+        driver.chat(f'/wbtbar aux {slot} {spell_id}')
+        after=fresh(observed,lambda s:s.blizzard_bar_slot is not None)
+        if after is not None:
+            log(f'Hotbar: 1-0 are all taken; put Blizzard on action slot {after.blizzard_bar_slot} '
+                '(cast by name, no key needed)')
+            changed.append('added Blizzard')
+            return after
+    log('Hotbar: Blizzard learned but slots 11 and 12 are not empty; preserving bar')
+    return observed
 
 
 # Standard 3.3.5a damage rank chains, ordered by rank, NOT numeric spell ID.
