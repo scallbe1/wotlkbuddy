@@ -9,6 +9,8 @@ a few short forward steps toward it, only with no other enemy near it or him.
 """
 from __future__ import annotations
 
+from time import monotonic, sleep as real_sleep
+
 CLOSE_TO = 30.          # yards: inside Frostbolt's 30 and Fireball's 35
 STEP_SECONDS = .4       # one forward step
 MAX_STEPS = 8           # about 3 seconds, 20 yards at most
@@ -62,8 +64,58 @@ def close_on_shooter(state, *, driver, fresh, log, sleep):
     return state
 
 
+FOLLOW_FROM = 28.       # a target moving away beyond this is followed back into range
+LEAVING_YARDS = .8      # farther by at least this since the last look: moving away
+_LAST_SEEN = {}         # target guid -> (time, distance) of the last look
+
+
+def follow_retreating(state, *, driver, fresh, log, sleep=real_sleep, now=monotonic):
+    """Turn to and follow a target that walks or runs away near the edge of his range.
+
+    Sean: when an enemy starts to flee or walks away, turn to follow it or the
+    spell misses. Live 20261221-033956: the Dalaran Wizard walked off while
+    the Fireball was cast and was out of range when it landed.
+    """
+    me, at, others = target_and_others(state, driver)
+    guid = state.player.target_guid
+    if me is None or at is None:
+        return state
+    distance, seen = me.distance_to(at), now()
+    before = _LAST_SEEN.get(guid)
+    _LAST_SEEN[guid] = (seen, distance)
+    if (before is None or seen - before[0] > 3 or distance - before[1] < LEAVING_YARDS
+            or distance < FOLLOW_FROM):
+        return state
+    name = getattr(state.combat_target, 'name', None) or getattr(state.combat_target, 'entry_id', 'target')
+    if any(p.distance_to(me) <= ALONE_YARDS or p.distance_to(at) <= ALONE_YARDS for p in others):
+        log(f'{name} is moving away ({before[1]:.0f} -> {distance:.0f} yards), but other enemies '
+            'are near; not following')
+        return state
+    log(f'{name} is moving away ({before[1]:.0f} -> {distance:.0f} yards); turning and following '
+        'to keep it in range')
+    from wotlkbuddy.combat.mage_tactics import backward_pulse
+    face = getattr(driver, 'face_combat_target', None)
+    for _ in range(MAX_STEPS):
+        if callable(face):
+            state = face(state)
+        backward_pulse(driver, sleep, STEP_SECONDS, 'forward')
+        state = fresh(state)
+        if not state.player.in_combat and state.combat_target is None:
+            break
+        me, at, _ = target_and_others(state, driver)
+        if me is None or at is None or me.distance_to(at) <= FOLLOW_FROM - 4:
+            break
+    if callable(face):
+        state = face(state)
+    if me is not None and at is not None:
+        _LAST_SEEN[guid] = (now(), me.distance_to(at))
+    return state
+
+
 def close_then_health(state, *, driver, fresh, log, sleep):
-    """close_on_shooter, then the defence's range-checked target health."""
+    """Follow a retreating target, close on a shooter, then the defence's
+    range-checked target health."""
     from wotlkbuddy.questing.defense import verified_defensive_health
+    state = follow_retreating(state, driver=driver, fresh=fresh, log=log, sleep=sleep)
     state = close_on_shooter(state, driver=driver, fresh=fresh, log=log, sleep=sleep)
     return state, verified_defensive_health(state)
