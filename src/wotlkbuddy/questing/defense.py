@@ -15,6 +15,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
 from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
 from wotlkbuddy.combat.class_runtime import apply_tactics
+from wotlkbuddy.combat.close_in import close_then_health
 from wotlkbuddy.questing.attacker_diagnostics import observe_attacker_frames
 from wotlkbuddy.questing.activity_priority_hud import priority_text
 
@@ -568,7 +569,7 @@ def defend_against_aggro(
         if state.player.health/max(1,state.player.max_health) < .25 and not critical_logged:
             log('Critical health: continuing verified defensive combat; rest after combat')
             critical_logged = True
-        before_hp = verified_defensive_health(state)
+        state, before_hp = timed('closing in',close_then_health)(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
         from wotlkbuddy.combat.runtime import selected_action
         ability=timed('spell choice',selected_action)(state,log=log,incoming=bolt_in_flight(flying,state,target_guid),defending=True)
         cast_action=getattr(driver,'cast_action_spell',None)

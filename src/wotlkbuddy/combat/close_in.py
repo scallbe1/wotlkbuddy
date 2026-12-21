@@ -1,0 +1,69 @@
+"""Close on a caster that shoots him from beyond his own spell range.
+
+Live 20261221-033956: a level 19 Dalaran Wizard, opened on at 32 yards while
+it walked away, kept casting its 40-yard Frostbolt from beyond his 35-yard
+Fireball. The defence would not move ('unsafe combat pursuit is
+unavailable'), and he stood and took bolts from 307 health to death. A caster
+that is already hitting him is fought from closer, not from where it stands:
+a few short forward steps toward it, only with no other enemy near it or him.
+"""
+from __future__ import annotations
+
+CLOSE_TO = 30.          # yards: inside Frostbolt's 30 and Fireball's 35
+STEP_SECONDS = .4       # one forward step
+MAX_STEPS = 8           # about 3 seconds, 20 yards at most
+ALONE_YARDS = 20.       # another enemy this close to him or the caster: no closing
+
+
+def target_and_others(state, driver):
+    """(position of the selected attacker, other enemies' positions), or (None, ())."""
+    locate = getattr(driver, 'combat_position', None)
+    awareness = getattr(driver, 'awareness', None)
+    if not callable(locate) or awareness is None:
+        return None, None, ()
+    try:
+        where = locate(state)
+        _, enemies, unknown = awareness.survey(state, where, probe=False)
+    except (OSError, ValueError, RuntimeError, TimeoutError, AttributeError):
+        return None, None, ()
+    target = next((e.position for e in enemies if e.guid == state.player.target_guid), None)
+    others = tuple(e.position for e in (*enemies, *unknown) if e.guid != state.player.target_guid)
+    return where.position, target, others
+
+
+def close_on_shooter(state, *, driver, fresh, log, sleep):
+    """Step toward the selected attacker until it is in Fireball range; returns the state."""
+    target = state.combat_target
+    if target is None or target.fireball_in_range is not False:
+        return state
+    me, at, others = target_and_others(state, driver)
+    if me is None or at is None:
+        return state
+    crowd = [p for p in others if p.distance_to(me) <= ALONE_YARDS or p.distance_to(at) <= ALONE_YARDS]
+    if crowd:
+        log(f'Attacker beyond Fireball range ({me.distance_to(at):.0f} yards), but {len(crowd)} other '
+            'enemies are near; not closing in')
+        return state
+    log(f'{getattr(target, "name", None) or target.entry_id} hits him from {me.distance_to(at):.0f} yards, '
+        f'beyond Fireball range; closing to {CLOSE_TO:.0f}')
+    from wotlkbuddy.combat.mage_tactics import backward_pulse
+    face = getattr(driver, 'face_combat_target', None)
+    for _ in range(MAX_STEPS):
+        if callable(face):
+            state = face(state)
+        backward_pulse(driver, sleep, STEP_SECONDS, 'forward')
+        state = fresh(state, .05)
+        if (not state.player.in_combat or state.player.dead or state.combat_target is None
+                or state.combat_target.fireball_in_range is True):
+            break
+        me, at, _ = target_and_others(state, driver)
+        if me is not None and at is not None and me.distance_to(at) <= CLOSE_TO:
+            break
+    return state
+
+
+def close_then_health(state, *, driver, fresh, log, sleep):
+    """close_on_shooter, then the defence's range-checked target health."""
+    from wotlkbuddy.questing.defense import verified_defensive_health
+    state = close_on_shooter(state, driver=driver, fresh=fresh, log=log, sleep=sleep)
+    return state, verified_defensive_health(state)

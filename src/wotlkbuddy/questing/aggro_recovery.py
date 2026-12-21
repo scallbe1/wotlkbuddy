@@ -153,7 +153,7 @@ def settle_aggro(*, initial, capture, driver, defend,
                 raise
             log(f'Attacker not yet resolved: {exc}')
             far=far+1 if 'outside Fireball range' in str(exc) else 0
-            if far==OUT_OF_REACH_TRIES:
+            if far==OUT_OF_REACH_TRIES and state.player.health>=entered:
                 drop_unreachable_target(state,driver,log)
             if callable(look) and sweeps<LOOK_SWEEPS and state.player.health<entered:
                 # Health is below where recovery began and the attacker is not on
