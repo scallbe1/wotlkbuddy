@@ -132,6 +132,7 @@ def test_the_camp_pick_up_a_slope_is_not_refused_as_off_the_corridor():
 
 def test_low_mana_rests_out_of_reach_before_the_next_camp_pull():
     """Live 20261218-204542: walked on at 54% mana and was face-pulled by a Friar."""
-    # One weaker guard needs 45% mana in the one fight table; below it he rests.
+    # One weaker guard needs 30% mana in the one fight table (demo
+    # 20261221-125252); below it he rests.
     with pytest.raises(LiveControlError, match='resource-gated'):
-        run(CAMP, mana=200)
+        run(CAMP, mana=150)

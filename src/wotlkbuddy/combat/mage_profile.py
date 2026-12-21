@@ -9,23 +9,22 @@ MAGE = CharacterProfile(
     class_token='MAGE',
     rotation=Rotation('MAGE', (
         # Maintenance buffs remain a separate pre-combat behavior.
-        # Sean's doctrine (run 20261129-172314: unconditional Frostbolt
-        # outranked Fireball 10-to-20, so Fireball never fired): Frostbolt
-        # opens the pull to slow the melee attacker, Fireball is the filler
-        # while the target is healthy, Fire Blast executes a nearly-dead
-        # target.  Frostbolt re-applies only after the slow drops, ranked
-        # below Fireball so the filler wins otherwise.
+        # Sean's demo 20261221-125252 (level 19, 23 fights): Fireball opens
+        # at 30-35 yards and keeps going even with the mob at his side; a
+        # Rot Hide dies in 3-4 casts (~9 s, 20-75 damage taken). Frostbolt
+        # only finishes a nearly dead one (runtime NEARLY_DEAD), and Fire
+        # Blast executes. The Frostbolt chain (demo 20261219-222115, level
+        # 16) took 6-7 casts and 100-150 health a fight at level 19.
         RotationRule('Fire Blast', 5, max_target_health_fraction=.25),
-        RotationRule('Frostbolt', 10, required_target_debuff_absent='Frostbolt'),
-        RotationRule('Fireball', 15),
+        RotationRule('Fireball', 10),
         # Frostbolt before Fire Blast: a Fire Blast that does not kill only
         # spends the cooldown the finisher needs. It stays as the last resort
         # for when neither cast is usable (silence, mana).
         RotationRule('Frostbolt', 20),
         RotationRule('Fire Blast', 25),
     )),
-    opening=Rotation('MAGE',(RotationRule('Frostbolt',1),
-                             RotationRule('Fireball',2),RotationRule('Fire Blast',3))),
+    opening=Rotation('MAGE',(RotationRule('Fireball',1),
+                             RotationRule('Frostbolt',2),RotationRule('Fire Blast',3))),
     starter_attack='Fireball',
     talents=(
         ('Improved Frostbolt',5),

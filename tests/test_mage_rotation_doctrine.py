@@ -27,8 +27,9 @@ def chosen(abilities=FULL_BAR, **kw):
 
 
 class MageDoctrineTests(unittest.TestCase):
-    def test_frostbolt_opens_a_fresh_melee_target(self):
-        self.assertEqual(chosen(), 'Frostbolt')
+    def test_fireball_opens_a_fresh_melee_target(self):
+        # Sean's demo 20261221-125252.
+        self.assertEqual(chosen(), 'Fireball')
 
     def test_fireball_is_the_filler_while_the_slow_holds(self):
         # The exact gap from run 20261129-172314: with the slow verified on
@@ -41,8 +42,8 @@ class MageDoctrineTests(unittest.TestCase):
             chosen(target_health=0.20, debuffs=frozenset(('Frostbolt',))),
             'Fire Blast')
 
-    def test_frostbolt_reapplies_after_the_slow_drops(self):
-        self.assertEqual(chosen(debuffs=frozenset()), 'Frostbolt')
+    def test_fireball_stays_the_filler_after_the_slow_drops(self):
+        self.assertEqual(chosen(debuffs=frozenset()), 'Fireball')
 
     def test_frostbolt_covers_unusable_fireball(self):
         # A Fire Blast that does not kill only spends the finisher's cooldown.

@@ -19,9 +19,10 @@ def state(*, hp=100, frost_range=True, frost_usable=True, frost_cd=0,
               player_auras=(),target_auras=())
 
 
-def test_frostbolt_preferred_for_opening_and_sustained_damage():
-    assert selected_action(state(),opening=True).name=='Frostbolt'
-    assert selected_action(state()).name=='Frostbolt'
+def test_fireball_preferred_for_opening_and_sustained_damage():
+    # Sean's demo 20261221-125252: Fireball opens and keeps going.
+    assert selected_action(state(),opening=True).name=='Fireball'
+    assert selected_action(state()).name=='Fireball'
 
 
 def test_fire_blast_finishes_low_health_target():
