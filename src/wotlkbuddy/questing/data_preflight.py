@@ -154,7 +154,8 @@ def collect_checks(args):
         spawn_path = fallback.resolve()
         spawn = DataCheck('Creature spawns', spawn_path, True, str(exc), False)
     directory = spawn_path.parent
-    profiles = Path(args.profiles_root or Path.home()/'Questing-profiles').expanduser()
+    from wotlkbuddy.questing.profile import bundled_questing_profiles
+    profiles = Path(args.profiles_root or bundled_questing_profiles()).expanduser()
     dll = Path(args.nav_dll).expanduser() if args.nav_dll else None
     python = Path(args.python32).expanduser() if args.python32 else None
     missing = lambda flag: DataCheck(flag, Path('.'), True, 'argument not supplied', False)

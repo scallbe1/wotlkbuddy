@@ -183,11 +183,12 @@ For native navigation, install the package in your 32-bit Python environment as 
 
 Obtain compatible assets separately:
 
-- [Questing-profiles](https://github.com/Likon69/Questing-profiles): Horde and Alliance XML profiles.
 - [CopilotBuddy](https://github.com/Likon69/CopilotBuddy): compatible creature spawn data and reference implementation.
 - An x86 Navigation.dll and its matching mmaps directory.
 
 External binaries and terrain assets are not bundled; the DLL architecture and navmesh format must match.
+The Horde and Alliance quest profiles are: a copy of [Questing-profiles](https://github.com/Likon69/Questing-profiles)
+lives in `src/wotlkbuddy/questing_profiles` and is the default `--profiles-root`.
 
 ## Live usage
 
@@ -204,7 +205,6 @@ Attended continuous progression example (adjust the local paths):
 ```powershell
 py -3.12 -m wotlkbuddy run `
   --only continuous `
-  --profiles-root "$HOME\Questing-profiles" `
   --nav-dll "$HOME\CopilotNav\Navigation.dll" `
   --python32 "$HOME\Python312-32\python.exe" `
   --interact-key f `

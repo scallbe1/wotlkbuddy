@@ -501,6 +501,12 @@ def native_profiles_root() -> Path:
     return Path(__file__).resolve().parent.parent / 'profiles'
 
 
+def bundled_questing_profiles() -> Path:
+    """The Likon69/Questing-profiles tree, imported into this repository
+    (questing_profiles/README.md): the default --profiles-root."""
+    return Path(__file__).resolve().parent.parent / 'questing_profiles'
+
+
 def select_quest_profile(profiles_root: str | Path, *, level: int,
                          race: str, class_name: str = 'Mage') -> Path:
     """Prefer a bundled profile the native Auto-Loader assigns; else the user's."""

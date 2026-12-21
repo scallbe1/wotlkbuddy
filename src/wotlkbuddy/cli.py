@@ -9,6 +9,7 @@ import time
 from dataclasses import asdict
 
 from wotlkbuddy.live.console_log import log_console, elapsed_console
+from wotlkbuddy.questing.profile import bundled_questing_profiles
 from wotlkbuddy.bots.grind import GrindBot
 from wotlkbuddy.bots.quest import QuestBot
 from wotlkbuddy.engine.runner import BotRunner
@@ -313,8 +314,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         py32 = Path(args.python32).expanduser().resolve()
         if not dll.is_file() or not (dll.parent / 'mmaps').is_dir() or not py32.is_file():
             raise ValueError('NPC visits need Navigation.dll, adjacent mmaps and x86 Python')
-        profiles_root = str(Path(args.profiles_root or
-                                (Path.home() / 'Questing-profiles')).expanduser())
+        profiles_root = str(Path(args.profiles_root or bundled_questing_profiles()).expanduser())
         chosen = _choose_live_profile(profiles_root, first, log)
         quest_profile = load_questing_profile(chosen)
         from wotlkbuddy.questing.realm_profile import prepare_realm_profile
@@ -619,7 +619,6 @@ def _live_watch(args: argparse.Namespace) -> None:
     print(f'Received {count} unique real-client telemetry frames (read-only).', file=sys.stderr)
 
 def _register_live_status(sub):
-    from pathlib import Path
     status = sub.add_parser('live-status', help='Read one live player/quest summary (no input)')
     status.add_argument('--monitor', type=int, default=0,
                         help='0 = all displays; 1 = primary')
@@ -628,7 +627,7 @@ def _register_live_status(sub):
     status.set_defaults(func=_live_status)
     status.add_argument('--quest-audit',action='store_true',
                         help='Compare selected profile against observed quest history')
-    status.add_argument('--profiles-root',default=str(Path.home() / 'Questing-profiles'))
+    status.add_argument('--profiles-root',default=str(bundled_questing_profiles()))
 
 
 def _live_status(args: argparse.Namespace) -> None:
@@ -688,7 +687,7 @@ def _add_run_parser(sub):
                                                 'objectives','collect','objects','turnin','continuous','recover'],
                              default='all')
     progression.add_argument('--profiles-root',
-                             help='Quest profile root for either faction (defaults to ~/Questing-profiles)')
+                             help='Quest profile root for either faction (defaults to the copy in this repository)')
     progression.add_argument('--nav-dll', help='Navigation.dll + adjacent mmaps')
     progression.add_argument('--python32', help='Python 32-bit for nav worker')
     progression.add_argument('--corpse-world', nargs=4, type=float,
@@ -807,6 +806,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def execute_cli_command(args):
+    if hasattr(args, 'profiles_root') and not args.profiles_root and args.func is _run_progress:
+        args.profiles_root = str(bundled_questing_profiles())
     from wotlkbuddy.live.console_log import mirror_output, start_run_log
     if args.func is _run_progress:
         # Open the run log first, so the startup data check is in it too.
