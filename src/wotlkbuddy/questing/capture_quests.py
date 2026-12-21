@@ -244,27 +244,84 @@ def crowding(plan, spot, point):
     return sum(1 for other in plan.spawns if other != spot and point.distance_to(other) <= CROWD_YARDS)
 
 
+READ_SPOTS = Path(__file__).with_name('capture_read_spots.tsv')
+RECORD_YARDS = 6.           # a recorded read point belongs to the spawn spot this close to it
+# (target, spawn spot) read beside this session that brought attackers he
+# could not see or target: never read there again until the bot restarts.
+SHUNNED = set()
+
+
+@lru_cache(maxsize=2)
+def recorded_read_spots(path=READ_SPOTS):
+    """(target, map, point, verdict) rows of capture_read_spots.tsv."""
+    try:
+        lines = Path(path).read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return ()
+    rows = []
+    for line in lines:
+        if line and not line.startswith('#'):
+            r = line.split('\t')
+            rows.append((int(r[0]), int(r[1]), Vec3(float(r[2]), float(r[3]), float(r[4])), r[5]))
+    return tuple(rows)
+
+
+def recorded_reading(rule, reading, records=None):
+    """The planned read points with the recorded ones applied: a good point
+    replaces the spot's planned one, a bad spot is dropped."""
+    from math import hypot
+    reading = dict(reading)
+    for target, _map, point, verdict in (recorded_read_spots() if records is None else records):
+        if target != rule.target or not reading:
+            continue
+        spot = min(reading, key=lambda s: hypot(s.x - point.x, s.y - point.y))
+        if hypot(spot.x - point.x, spot.y - point.y) > RECORD_YARDS:
+            continue
+        if verdict == 'good':
+            reading[spot] = point
+        elif verdict == 'bad':
+            del reading[spot]
+    return reading
+
+
+def recorded_good(rule, point, records=None):
+    return any(t == rule.target and v == 'good' and p.distance_to(point) < .01
+               for t, _m, p, v in (recorded_read_spots() if records is None else records))
+
+
+def shun(rule, spot, tried_spots, log):
+    """Live 20261221-010933: the spots beside (1420, 355) and (1402, 366)
+    brought only attackers he could not see, each time; the third time he
+    died. A spot that does that once is not read beside again this session."""
+    tried_spots.add(spot)
+    if spot is not None and (rule.target, spot) not in SHUNNED:
+        SHUNNED.add((rule.target, spot))
+        log(f'Capture quest: reading beside the spawn spot at ({spot.x:.0f}, {spot.y:.0f}) brought '
+            'an attacker he could not see; not reading there again this session')
+
+
 def choose_spot(plan, where, reading, tried_spots, *, log, sleep):
-    """The next spawn spot to try: the least crowded untried one, then the nearest."""
+    """The next spawn spot: recorded good ones first, then the least crowded, then the nearest."""
     rule = plan.rule
     local = nearby_spawns(plan, where.position)
     if rule.reveal_item:
-        local = [p for p in local if p in reading]
+        local = [p for p in local if p in reading and (rule.target, p) not in SHUNNED]
     if not local:
-        raise CaptureFailed(f'No place planned to read the reveal item beside a '
-                            f'{rule.target_name} spot; not reading it among them')
+        raise CaptureFailed(f'No {rule.target_name} spot here is left to read the reveal item beside '
+                            '(recorded or seen this session to bring attackers he cannot see)')
     choices = [p for p in local if p not in tried_spots]
     if not choices:
-        log(f'Capture quest: no {rule.target_name} at any spot here yet; '
-            'waiting for them to come back')
+        log(f'Capture quest: no {rule.target_name} at the spots that work yet; waiting for them to '
+            f'come back (about 5 minutes after a capture)')
         tried_spots.clear()
         choices = list(local)
         sleep(RESPAWN_WAIT)
-    spot = min(choices, key=lambda p: (p not in reading,
+    spot = min(choices, key=lambda p: (not recorded_good(rule, reading.get(p, p)), p not in reading,
                                        crowding(plan, p, reading.get(p, p)),
                                        p.distance_to(where.position)))
     if spot in reading:
-        log(f'Capture quest: reading beside the spawn spot at ({spot.x:.0f}, {spot.y:.0f}); '
+        good = ' (a recorded spot that works)' if recorded_good(rule, reading[spot]) else ''
+        log(f'Capture quest: reading beside the spawn spot at ({spot.x:.0f}, {spot.y:.0f}){good}; '
             f'{crowding(plan, spot, reading[spot])} other spots within {CROWD_YARDS:.0f} yards')
     return spot
 
@@ -282,7 +339,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
     tried_spots = set()
     # Where to read the reveal item so it reaches one spawn spot only (see
     # edge_read_points); a spot without one is read on, as before.
-    reading = read_points(plan.spawns) if (read_points and rule.reveal_item) else {}
+    reading = recorded_reading(rule, read_points(plan.spawns)) if (read_points and rule.reveal_item) else {}
     while True:
         count = have(rule.item)
         if count >= plan.required:
@@ -358,7 +415,7 @@ def run_capture(plan, *, cap, log, position, census, walk, strike, defend, have,
                                    use_item=use_item, flee=flee, sleep=sleep, spawns=plan.spawns,
                                    census=lambda: log_census(census, state, where, log), aoe=aoe):
                     # Not straight back into the same invisible one.
-                    tried_spots.add(spot)
+                    shun(rule, spot, tried_spots, log)
                     spot, unseen = None, 0
             continue
         unseen = 0
