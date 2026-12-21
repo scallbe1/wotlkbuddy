@@ -106,6 +106,8 @@ def test_losing_sight_of_him_fails_after_a_grace_period():
 
 
 def test_an_escort_in_the_journal_is_abandoned_then_accepted_again():
+    from wotlkbuddy.questing.quest_offers import ACCEPTED_AT
+    ACCEPTED_AT.pop(435, None)
     clock = Clock()
     journal = [quest()]
     chat, logs = [], []
@@ -151,6 +153,32 @@ def test_a_running_escort_is_resumed_not_abandoned():
                                     engage=None, defend=None),
                  sleep=clock.sleep, now=clock)
     assert chat == [] and args._escort_memory[('me', 435)] == 1
+
+
+def test_an_escort_accepted_moments_ago_is_followed_not_abandoned():
+    # Live 20261220-022244: the ordinary pickup accepted Escorting Erland,
+    # which starts his walk; two seconds later the escort abandoned it as a
+    # stale copy and Erland, already walking, would not give it again.
+    from time import monotonic
+    from wotlkbuddy.questing.quest_offers import ACCEPTED_AT
+    ACCEPTED_AT[435] = monotonic() - 2
+    try:
+        clock = Clock()
+        chat, logs = [], []
+        args = NS()
+        journal = [quest()]
+        E.run_escort(erland(), args=args, profile=None, cap=lambda: state(journal),
+                     driver=NS(chat=chat.append), nav=None, db=None, pid=1, log=logs.append,
+                     visit=None, take=None,
+                     follow_kwargs=dict(position=lambda s: NS(position=Vec3(1400, 1083, 52)),
+                                        census=lambda s, w: [], enemies=None,
+                                        walk=lambda s, w, p: journal.__setitem__(0, quest(complete=True)),
+                                        engage=None, defend=None),
+                     sleep=clock.sleep, now=clock)
+    finally:
+        ACCEPTED_AT.pop(435, None)
+    assert chat == [] and args._escort_memory[('me', 435)] == 1
+    assert any('not abandoning' in line for line in logs)
 
 
 def test_only_an_exact_quest_id_abandon_is_an_allowed_chat_command():

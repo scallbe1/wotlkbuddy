@@ -76,3 +76,14 @@ def test_eligibility_cooldown_and_completed_reward_guards_remain(tmp_path):
     state.quests = ()
     state.player.level = 1
     assert not recovery_offers(profile, state, current, db, {}, now=1000)
+
+
+def test_a_lower_level_pickup_is_not_held_behind_a_higher_level_hand_in(tmp_path):
+    # Live 20261221-010933: Escorting Erland (11) was never fetched while two
+    # level 17 hand-ins sat in the journal.
+    _, profile, state, current, db = setup(tmp_path)
+    state.quests = (NS(quest_id=1, complete=True, level=17),)
+    offers = recovery_offers(profile, state, current, db, {}, now=1000)
+    assert offers and offers[0].quest_ids == frozenset({900001})
+    state.quests = (NS(quest_id=1, complete=True, level=3),)
+    assert not recovery_offers(profile, state, current, db, {}, now=1000)

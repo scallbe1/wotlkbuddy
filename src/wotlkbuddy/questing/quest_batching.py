@@ -319,11 +319,14 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     ceiling=levels.get(ready.quest_id,0)
     if ceiling<=0:
         return None
-    # A hand-in not below his level, farther off than other work, belongs to
+    # A hand-in above his level, farther off than other work, belongs to
     # the next, harder region: that nearer work comes first whatever its
     # level (the operator: Beren's Peril, level 21, before Hillsbrad's level
-    # 20 hand-in; 'travel to higher-level regions is low priority').
-    region=receiver_distance(profile,ready.quest_id,current.position) if ceiling>=player else -1.
+    # 20 hand-in at 19; 'travel to higher-level regions is low priority').
+    # One at his own level is not: live 20261221-010933, level 17, he left
+    # Resting in Pieces and Rot Hide Origins (17, both done) for Beren's
+    # Peril (21) and A Husband's Revenge (20); Sean: hand those in first.
+    region=receiver_distance(profile,ready.quest_id,current.position) if ceiling>player else -1.
     def qualifies(c):
         level=levels.get(c.quest_id,0)
         return level>0 and (level<ceiling or objective_distance(profile,c,current,state)<region)
@@ -378,8 +381,8 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
         levels={q.quest_id:q.level for q in state.quests}
         log(f'Lowest level first: {lower.title!r} (level {levels.get(lower.quest_id)}) '
             f'before handing in {first.title!r} (level {levels.get(first.quest_id)})'
-            +(f'; that hand-in is not below his level {state.player.level}, so work here comes first'
-              if levels.get(first.quest_id,0)>=state.player.level else ''))
+            +(f'; that hand-in is above his level {state.player.level}, so work here comes first'
+              if levels.get(first.quest_id,0)>state.player.level else ''))
         args._lower_first=lower.quest_id
         return None
     if resumed is not None and resumed.quest_id not in risky:

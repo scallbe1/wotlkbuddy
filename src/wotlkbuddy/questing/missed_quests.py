@@ -58,9 +58,14 @@ def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=C
         raise ValueError('Quest discovery radius outside travel budget')
     if (profile is None or db is None or state.truncated or state.player.dead
             or state.player.in_combat or not state.player.guid
-            or len(state.quests)>=23 or getattr(state,'resources',None) is None
-            or any(q.complete for q in state.quests)):
+            or len(state.quests)>=23 or getattr(state,'resources',None) is None):
         return ()
+    # A finished quest is handed in before picking up anything of its level
+    # or above; a lower-level pickup still comes first (lowest level first:
+    # Escorting Erland, 11, waited behind two level 17 hand-ins and three
+    # quests of 20-22 in live 20261221-010933 and was never fetched).
+    ready=[getattr(q,'level',None) or 0 for q in state.quests if q.complete]
+    below=min(ready) if ready else inf
     race,cls=character_tokens(state)
     if not race or not cls:
         return ()
@@ -77,7 +82,7 @@ def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=C
                 or step.quest_id in active|done or not step.npc_name or step.entry<=0):
             continue
         rank=candidate_rank(step,index,metadata,state,active,done,cutoff)
-        if rank is None or not earlier_same_giver_ready(profile,index,step,active,done):
+        if rank is None or (ready and rank[0]>=below) or not earlier_same_giver_ready(profile,index,step,active,done):
             continue
         if any(condition_value(expr,level=state.player.level,race=race,class_name=cls,
                                map_id=current.map_id,active_quests=active,completed_quests=done)
