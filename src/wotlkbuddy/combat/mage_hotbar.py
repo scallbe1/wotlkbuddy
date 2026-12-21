@@ -177,7 +177,11 @@ def place_blizzard_aux(state,driver,fresh,log,changed):
         return state
     spell_id=observed.spellbook_probe.spell_id
     for slot in AUX_BLIZZARD_SLOTS:
-        driver.chat(f'/wbtbar aux {slot} {spell_id}')
+        try:
+            driver.chat(f'/wbtbar aux {slot} {spell_id}')
+        except ValueError as exc:    # a refused command must not end the run
+            log(f'Hotbar: Blizzard placement refused ({exc}); preserving bar')
+            return observed
         after=fresh(observed,lambda s:s.blizzard_bar_slot is not None)
         if after is not None:
             log(f'Hotbar: 1-0 are all taken; put Blizzard on action slot {after.blizzard_bar_slot} '
