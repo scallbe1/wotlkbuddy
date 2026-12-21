@@ -370,6 +370,13 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
 def choose_ready_turnin(args,profile,state,current,*,log,db=None):
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
+    from wotlkbuddy.questing.escort import running_escort
+    escort=running_escort(args,state)
+    if escort is not None:
+        # Live 20261221-030551: a fight broke off the follow, and the next
+        # cycle went to hand in Rot Hide Origins, leaving Erland on his own.
+        log(f'Escort {escort.title!r} is under way; hand-ins wait until he gets there')
+        return None
     from wotlkbuddy.questing.death_hazards import risky_receivers
     risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)
     resumed=resume_ready_delivery(args,profile,state,log=log)
