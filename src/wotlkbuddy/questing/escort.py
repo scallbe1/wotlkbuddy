@@ -74,6 +74,19 @@ def escort_definition(node, routes=None):
     return None
 
 
+def running_escort(args, state, now=monotonic):
+    """The journal quest of an escort under way (NPC walking), or None."""
+    memory = getattr(args, '_escort_memory', None)
+    if not isinstance(memory, dict):
+        return None
+    for quest in state.quests:
+        started = memory.get(('started', state.player.guid, quest.quest_id))
+        if (started is not None and now() - started < ESCORT_SECONDS and not quest.complete
+                and not getattr(quest, 'failed', False)):
+            return quest
+    return None
+
+
 def escort_memory(args):
     memory = getattr(args, '_escort_memory', None)
     if not isinstance(memory, dict):

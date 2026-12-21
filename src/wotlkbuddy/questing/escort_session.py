@@ -6,6 +6,14 @@ from wotlkbuddy.questing.escort import (EscortFailed, escort_memory, pending_esc
                                         run_escort, ESCORT_TRIES)
 
 
+ESCORT_CAST_YARDS = 30.  # beyond this from the attacker he walks closer; within it he casts
+
+
+def casting(state):
+    return bool((getattr(state, 'current_cast_remaining_ms', 0) or 0)
+                or (getattr(state, 'fireball_cast_remaining_ms', 0) or 0))
+
+
 def live_follow_kwargs(*, cap, driver, nav, pid, log):
     from wotlkbuddy.live.world_position import (verified_live_position,
                                                 verified_nearby_creature_details)
@@ -52,14 +60,28 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
         state = driver.awareness.acquire(state, threat.guid, threat.entry)
         if state.player.in_combat or state.player.target_guid != threat.guid:
             return
+        if casting(state):
+            real_sleep(.15)
+            return
         ability = selected_action(state, opening=True)
         if ability is None:
-            # Out of range or no ready spell: close in on the fight.
-            walk(state, position(state), threat.position)
+            # No ready spell. Live 20261221-030551: during the Frostbolt's
+            # cast (and its cooldown) this walked him at the worg, which broke
+            # the cast; he ran up to every attacker. Only out of reach does he
+            # close in; otherwise he waits for the spell.
+            if position(state).position.distance_to(threat.position) > ESCORT_CAST_YARDS:
+                walk(state, position(state), threat.position)
+            else:
+                real_sleep(.2)
             return
         driver.cast_action_spell(state, ability.spell_id)
         log(f'Escort: {ability.name} at {threat.name or threat.entry} via verified action key {ability.key}')
-        real_sleep(.6)
+        real_sleep(.3)
+        for _ in range(12):            # stand still until the cast is out
+            state = cap()
+            if not casting(state):
+                break
+            real_sleep(.2)
 
     def defend(state):
         defend_against_aggro(initial=state, capture=cap, driver=driver, log=log)

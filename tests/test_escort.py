@@ -251,3 +251,50 @@ def test_the_offer_sweep_reports_accepted_quests_to_the_escort_follower():
     source = inspect.getsource(local_offers.collect_profile_offers)
     assert 'on_accepted(accepted[giver.name])' in source
     assert local_offers.escort_follower(NS(), db=None) is None
+
+
+def test_a_hand_in_waits_while_an_escort_is_under_way():
+    # Live 20261221-030551: a fight broke off the follow and the next cycle
+    # went to hand in Rot Hide Origins, leaving Erland on his own.
+    from argparse import Namespace
+    from wotlkbuddy.questing.escort import running_escort
+    from wotlkbuddy.questing.quest_batching import choose_ready_turnin
+    escort_quest = quest()
+    ready = NS(quest_id=444, complete=True, title='Rot Hide Origins', level=17)
+    st = NS(player=NS(guid='me'), quests=[escort_quest, ready])
+    args = Namespace(only='objectives', _continuous_training_check=True,
+                     _escort_memory={('started', 'me', 435): 100.})
+    assert running_escort(args, st, now=lambda: 160.) is escort_quest
+    assert running_escort(args, st, now=lambda: 100. + E.ESCORT_SECONDS + 1) is None
+    from time import monotonic
+    args._escort_memory[('started', 'me', 435)] = monotonic()
+    logs = []
+    assert choose_ready_turnin(args, None, st, None, log=logs.append) is None
+    assert any('under way' in line for line in logs)
+
+
+def test_the_escort_does_not_run_at_the_attacker_while_casting(monkeypatch):
+    # Live 20261221-030551: he started a Frostbolt, then walked at the worg
+    # (no spell ready during the cast), breaking the cast each time.
+    from wotlkbuddy.questing import escort_session
+    import wotlkbuddy.combat.runtime as runtime
+    import wotlkbuddy.live.world_position as wp
+    monkeypatch.setattr(escort_session, 'real_sleep', lambda s: None)
+    monkeypatch.setattr(wp, 'verified_live_position', lambda s, pid: (1, NS(position=Vec3(0, 0, 0), map_id=0)))
+    monkeypatch.setattr(runtime, 'selected_action', lambda s, opening: None)
+    frame = NS(player=NS(in_combat=False, target_guid='w'), current_cast_remaining_ms=0,
+               fireball_cast_remaining_ms=0)
+    driver = NS(awareness=NS(acquire=lambda s, g, e: s), emergency_stop_requested=lambda: False,
+                wow_is_foreground=lambda: True)
+    kw = escort_session.live_follow_kwargs(cap=lambda: frame, driver=driver, nav=None, pid=1, log=lambda _: None)
+    monkeypatch.setitem(kw['engage'].__globals__, 'real_sleep', lambda s: None)
+    near = NS(guid='w', entry=1766, name='Mottled Worg', position=Vec3(15, 0, 0))
+    engage = kw['engage']
+    # nav is None: any walk would raise, so getting through means he stood still.
+    frame.current_cast_remaining_ms = 900
+    engage(frame, near)              # mid-cast: waits
+    frame.current_cast_remaining_ms = 0
+    engage(frame, near)              # no spell ready, in reach: waits
+    far = NS(guid='w', entry=1766, name='Mottled Worg', position=Vec3(45, 0, 0))
+    with pytest.raises(AttributeError):
+        engage(frame, far)           # out of reach: he walks (here: into the missing nav)
