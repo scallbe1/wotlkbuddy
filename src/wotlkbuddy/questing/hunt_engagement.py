@@ -127,6 +127,18 @@ def clear_named_guard(state,plan,selected_guid,*,driver,fresh,defend,blocked,log
             # being able to click one slave says nothing about the camp.
             log('Camp guard: not targetable in range from here; looking again from here')
             return state
+    # Live 20261221-160137: he faced the quest target, the camp check named a
+    # guard off to the side, and every opener on it failed 'Target needs to
+    # be in front of you'. Four rounds of that at the keep gate, and the camp
+    # respawned on him. Turn to the guard first.
+    face=getattr(driver,'face_combat_target',None)
+    if callable(face):
+        state=face(state)
+        if state.player.in_combat:
+            return defend(state)
+        if state.player.target_guid!=guid:
+            log(f'Camp guard {guid}: lost while turning to it; looking again from here')
+            return state
     log(f'Clearing the camp first: pulling guard {guid} so the quest target can be fought; '
         'coming straight back to it')
     driver.isolation_choice=None

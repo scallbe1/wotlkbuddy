@@ -59,3 +59,14 @@ def test_a_same_name_enemy_that_does_get_selected_stands_in(monkeypatch):
     logs = []
     assert run(state, driver, PullPlan(False, (), 'isolation: 4 would fight, max 3'), logs) == 'after'
     assert pulled == ['other'] and 'cannot be selected' in logs[-2]
+
+
+def test_he_turns_to_the_named_guard_before_the_opener(monkeypatch):
+    # Live 20261221-160137: four openers on the named Plague Weaver failed
+    # 'Target needs to be in front of you'; he was still facing the Savage.
+    state, driver, pulled = setup(monkeypatch)
+    turned = []
+    driver.face_combat_target = lambda s: turned.append(s.player.target_guid) or s
+    plan = PullPlan(False, (), 'isolation: 4 would fight, max 3')
+    assert run(state, driver, plan, []) == 'after'
+    assert turned == ['slave'] and pulled == ['slave']
