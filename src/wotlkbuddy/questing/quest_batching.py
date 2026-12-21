@@ -367,6 +367,28 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     return None
 
 
+def ready_below(profile,state,current,below,*,excluded=()):
+    """The lowest ready hand-in under level `below` with a known receiver.
+
+    Live 20261221-153252: The Hidden Niche (18) was ready 180 yards away, but
+    Journey to Hillsbrad (20) ranked first, so 'lowest level first' compared
+    Beren's Peril (21) against that and sent him 1100 yards off. Lowest level
+    first counts hand-ins too: one at or below his level and below the work
+    picked goes first.
+    """
+    player=state.player.level
+    levels={q.quest_id:(q.level if q.level>0 else player) for q in state.quests}
+    # A hand-in above his own level still waits (the next region's errand).
+    low=tuple(q.quest_id for q in state.quests if levels[q.quest_id]>=min(below,player+1))
+    def rank(q):
+        distance=receiver_distance(profile,q.quest_id,current.position)
+        return (distance==inf,levels[q.quest_id],distance)
+    found=next_ready_profile_turnin(profile,state,excluded=(*excluded,*low),rank=rank)
+    if found is None or receiver_distance(profile,found.quest_id,current.position)==inf:
+        return None
+    return found
+
+
 def choose_ready_turnin(args,profile,state,current,*,log,db=None):
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
@@ -386,6 +408,13 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
         explain_lower_quests(args,profile,state,current,first,log)
     if lower is not None:
         levels={q.quest_id:q.level for q in state.quests}
+        below=ready_below(profile,state,current,levels.get(lower.quest_id) or state.player.level,
+                          excluded=(*risky,*active_delivery_deferrals(args,state)))
+        if below is not None:
+            log(f'Lowest level first: handing in {below.title!r} (level {levels.get(below.quest_id)}) '
+                f'before {lower.title!r} (level {levels.get(lower.quest_id)}); receiver '
+                f'{receiver_distance(profile,below.quest_id,current.position):.0f}y away')
+            return below
         log(f'Lowest level first: {lower.title!r} (level {levels.get(lower.quest_id)}) '
             f'before handing in {first.title!r} (level {levels.get(first.quest_id)})'
             +(f'; that hand-in is above his level {state.player.level}, so work here comes first'
