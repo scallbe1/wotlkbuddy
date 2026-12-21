@@ -52,6 +52,8 @@ def knows_blizzard(state):
     return any(a.name == 'Blizzard' for a in getattr(state, 'action_spells', ()) or ())
 RECOVERY_SPACING = 9.
 BACKPEDAL_SPEED = 4.5
+# Steps on stairs: the target or the spot behind him can be a few steps up or down.
+STEP_CLIMB = 3.5
 STRAFE_SPEED = 7.
 # Frost Nova roots everything within this radius, so geometry checks use it to
 # separate the mobs the spell actually covers from mobs it cannot reach.
@@ -65,38 +67,50 @@ def retreat_duration(distance,spacing=KITE_SPACING):
 
 
 def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
-    """Return measured origin/target/key for the first clear short retreat step."""
+    """Return measured origin/target/key for the first clear short retreat step.
+
+    When there is none, driver.retreat_refusal says why (live 20261221-005353:
+    'no verified retreat direction' three times on the shop stairs, no reason).
+    """
+    def refuse(reason):
+        try:
+            driver.retreat_refusal=reason
+        except AttributeError:
+            pass
+        return None
     position=getattr(driver,'combat_position',None)
     awareness=getattr(driver,'awareness',None)
     clear=getattr(driver,'direct_path_clear',None)
     if not callable(position) or not callable(clear) or awareness is None:
-        return None
+        return refuse('no position, awareness or mesh check bound')
     try:
         where=position(state)
         origin=where.position
         if not isfinite(where.facing_rad):
-            return None
+            return refuse('facing unknown')
         _,enemies,unknown=awareness.survey(state,where,probe=False)
         selected=[e for e in enemies if e.guid==state.player.target_guid
                   and e.entry==state.combat_target.entry_id]
         if len(selected)!=1:
-            return None
+            return refuse(f'the target is {len(selected)} of the enemies seen around him')
         target=selected[0].position
         if initial and not needs_first_aid(state):
             group=sum(abs(e.position.z-origin.z)<=2 and
                       e.position.distance_to(origin)<=7 for e in enemies)>=2
             if not group and (state.player.health>.85*state.player.max_health
                     or state.combat_target.health<=.25*state.combat_target.max_health):
-                return None
-        if abs(target.z-origin.z)>2 or not .5<=origin.distance_to(target)<= (7 if initial else 18):
-            return None
+                return refuse('no need to kite')
+        if abs(target.z-origin.z)>STEP_CLIMB:
+            return refuse(f'the target is {target.z-origin.z:+.1f} yards above or below him')
+        if not .5<=origin.distance_to(target)<= (7 if initial else 18):
+            return refuse(f'the target is {origin.distance_to(target):.1f} yards away')
         fx,fy=cos(where.facing_rad),sin(where.facing_rad)
         dx,dy=target.x-origin.x,target.y-origin.y
         dot=dx*fx+dy*fy
         # Committing to a kite demands the target in front; re-planned pulses
         # only demand the front hemisphere, so a flank step can be continued.
         if dot<0 or (initial and dot<.80*hypot(dx,dy)):
-            return None
+            return refuse('the target is not in front of him')
         if spacing is None:
             spacing=RECOVERY_SPACING if needs_first_aid(state) else KITE_SPACING
         step=BACKPEDAL_SPEED*retreat_duration(origin.distance_to(target),spacing)+.4
@@ -106,7 +120,7 @@ def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
         back_separates=retreat_separates_group(state,driver,origin,back,enemies,unknown,
                                                nova_planned=initial)
         if initial and not back_separates:
-            return None
+            return refuse('another enemy is in the way back')
         if back_separates and 'backward' not in excluded and clear(origin,back):
             return where,target,'backward'
         # Straight back is walled: a flank step may still separate. A crowd in
@@ -118,9 +132,10 @@ def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
                     and retreat_separates_group(state,driver,origin,dest,enemies,unknown,nova_planned=initial)
                     and clear(origin,dest)):
                 return where,target,key
-        return None
-    except (OSError,ValueError,RuntimeError,TimeoutError):
-        return None
+        return refuse('the walking mesh is blocked behind him and to both sides'
+                      if back_separates else 'another enemy is in the way back')
+    except (OSError,ValueError,RuntimeError,TimeoutError) as exc:
+        return refuse(f'could not check ({exc})')
 
 
 def retreat_separates_group(state,driver,origin,dest,enemies,unknown,*,nova_planned=False):
@@ -482,7 +497,8 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             return state
         geometry=retreat_geometry(state,driver,excluded=failed,spacing=spacing)
         if geometry is None:
-            log('Frost retreat skipped: no verified retreat direction')
+            log('Frost retreat skipped: no verified retreat direction ('
+                +str(getattr(driver,'retreat_refusal','reason unknown'))+')')
             break
         where,target,key=geometry
         distance=where.position.distance_to(target)

@@ -73,7 +73,7 @@ def test_reveal_wear_down_and_capture_three_times():
     def strike(state, target):
         world.spawn_hp = max(1, world.spawn_hp - 200)
 
-    def click(entry, name, near):
+    def click(entry, name, near, **opts):
         world.log.append(('click', name))
         if entry == 103574:
             world.items += 1
@@ -126,7 +126,7 @@ def test_a_stunned_creature_is_captured_while_still_in_combat():
         world.hp = 1          # worn down; the defence loses its target
         return False
 
-    def click(entry, name, near):
+    def click(entry, name, near, **opts):
         if entry == 103574:
             world.items += 1
             world.hp = 0
@@ -320,7 +320,7 @@ def test_more_than_two_revealed_at_once_are_escaped_not_fought():
                     position=lambda s: NS(position=SHOP[0], map_id=0), census=census,
                     walk=lambda *a: None, strike=lambda *a: fought.append('strike'),
                     defend=lambda s: fought.append('defend'), have=lambda item: 0, use_item=lambda i: None,
-                    click_object=lambda *a: None, flee=lambda s, spawns, **k: fled.append(list(fought)),
+                    click_object=lambda *a, **k: None, flee=lambda s, spawns, **k: fled.append(list(fought)),
                     sleep=lambda _: None, now=lambda: 0., read_points=lambda spawns: {p: p for p in spawns})
     except Done:
         pass
@@ -354,8 +354,83 @@ def test_a_read_is_not_called_empty_before_the_creature_can_arrive():
                     position=lambda s: NS(position=SHOP[0], map_id=0), census=census,
                     walk=lambda *a: None, strike=lambda *a: None, defend=lambda s: None,
                     have=lambda item: 0, use_item=lambda i: reads.append(clock[0]),
-                    click_object=lambda *a: None, sleep=sleep, now=lambda: clock[0],
+                    click_object=lambda *a, **k: None, sleep=sleep, now=lambda: clock[0],
                     read_points=lambda spawns: {p: p for p in spawns})
     except Done:
         pass
     assert len(reads) == 1 and not any('appeared here' in line for line in logs)
+
+
+def test_the_capture_clicks_again_until_the_filled_coffer_is_looted():
+    # Live 20261221-005353: one Rift Spawn worn down, each coffer clicked
+    # once, the loot window not waited for, and the capture given up.
+    from wotlkbuddy.questing.capture_quests import capture_one, ObjectMissing
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
+    world = NS(items=0, container_clicks=0, filled_clicks=0)
+    clicks, logs = [], []
+
+    def click(entry, name, near, *, appear_seconds=3., loot=False):
+        clicks.append(name)
+        if entry == 122088:
+            world.container_clicks += 1
+            return True
+        if world.container_clicks < 2:          # the first click did not take
+            raise ObjectMissing('The Filled Containment Coffer did not appear')
+        assert loot and appear_seconds >= 5
+        world.filled_clicks += 1
+        if world.filled_clicks == 2:            # the first Opening was interrupted
+            world.items += 1
+        return world.filled_clicks == 2
+
+    capture_one(plan, NS(position=SHOP[0]), cap=lambda: None, log=logs.append,
+                position=lambda s: NS(position=SHOP[0]), walk=lambda *a: None,
+                have=lambda item: world.items, use_item=lambda i: None, click_object=click,
+                sleep=lambda s: None, now=lambda: 0.)
+    assert world.items == 1
+    assert clicks == ['Containment Coffer', 'Filled Containment Coffer', 'Containment Coffer',
+                      'Filled Containment Coffer', 'Filled Containment Coffer']
+    assert any('opening the Filled Containment Coffer again' in line for line in logs)
+
+
+def test_the_filled_coffer_is_looted_once_its_opening_cast_ends(monkeypatch):
+    # The loot window opens about a second after the click (Opening cast).
+    import wotlkbuddy.live.gameobjects as go
+    import wotlkbuddy.live.world_mouse as wm
+    import wotlkbuddy.questing.gameobject_quests as gq
+    from wotlkbuddy.questing.capture_session import object_clicker
+    coffer = NS(position=SHOP[0])
+    monkeypatch.setattr(go, 'verified_visible_gameobjects', lambda s, **k: [coffer])
+    monkeypatch.setattr(wm, 'world_mouse_probe_points', lambda: [(1, 1)])
+    monkeypatch.setattr(gq, 'face_object', lambda s, o, **k: s)
+    looted = []
+    monkeypatch.setattr(gq, 'collect_object_loot', lambda s, **k: looted.append(s.sequence))
+    seq = [0]
+
+    def fresh(state, delay=.4):
+        seq[0] += 1
+        # The window is shown from the fifth frame after the click on.
+        return NS(sequence=seq[0], mouse_world_name='Filled Containment Coffer', spell_targeting=False,
+                  loot_open=seq[0] >= 7)
+    clicked = []
+    click = object_clicker(cap=lambda: NS(sequence=0), driver=None,
+                           live={'position': lambda s: NS(position=SHOP[0])}, pid=1, fresh=fresh,
+                           stop_check=lambda: None,
+                           mouse=NS(move=lambda x, y: None, right_click=lambda: clicked.append(1)),
+                           log=lambda _: None)
+    assert click(103574, 'Filled Containment Coffer', SHOP[0], loot=True) is True
+    assert clicked == [1] and looted == [7]
+
+
+def test_an_unseen_attacker_he_cannot_hurt_is_left_after_two_looks():
+    # Live 20261221-005353: an area spell was offered but none was on the
+    # bar, so he kept looking from 90% to 27% health and died leaving.
+    from wotlkbuddy.questing.capture_quests import unseen_attacker
+    done = []
+    kw = dict(rule=NS(reveal_item=7308), log=lambda _: None, look=lambda s: done.append('look'),
+              use_item=lambda i: None, flee=lambda s, spawns=(): done.append('flee'),
+              sleep=lambda s: None, aoe=lambda s: False)
+    healthy = NS(player=NS(health=264, max_health=292))
+    assert not unseen_attacker(healthy, tick=1, **kw)
+    assert not unseen_attacker(healthy, tick=2, **kw)
+    assert unseen_attacker(healthy, tick=3, **kw) is True and done == ['look', 'flee']
+    assert unseen_attacker(NS(player=NS(health=140, max_health=292)), tick=1, **kw) is True
