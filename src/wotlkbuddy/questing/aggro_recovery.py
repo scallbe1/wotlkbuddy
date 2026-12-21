@@ -42,6 +42,28 @@ def guard_interaction_aggro(state, *, owner, driver, capture, log):
     raise NpcInteractionInterrupted('NPC interaction combat cleared; refresh quest journal')
 
 
+OUT_OF_REACH_TRIES = 2     # recoveries with the attacker beyond Fireball range before it is dropped
+
+
+def drop_unreachable_target(state,driver,log):
+    """Stop holding on to a target that stays beyond Fireball range.
+
+    Live 20261221-010933, Beren's Peril: the planned kill, a Dalaran Protector
+    47 yards off, never came, and the fight stayed fixed on it while the
+    sheeped Apprentice sat in range: 16 recoveries, four times over, three
+    minutes. Dropping it lets the defence take an attacker in reach.
+    """
+    target=state.combat_target
+    log(f'{getattr(target,"entry_id","The target")} stays beyond Fireball range and is not coming; '
+        'dropping it and fighting an attacker in reach')
+    for name in ('engaged_target_guid','engaged_target_entry','linked_fight'):
+        if getattr(driver,name,None) is not None:
+            setattr(driver,name,None)
+    chat=getattr(driver,'chat',None)
+    if callable(chat):
+        chat('/cleartarget')
+
+
 def recoverable_aggro_error(exc):
     from wotlkbuddy.questing.hunt_telemetry import HuntSliceExpired
     from wotlkbuddy.questing.session_supervisor import SupervisedInterruption
@@ -108,7 +130,7 @@ def settle_aggro(*, initial, capture, driver, defend,
             raise LiveControlError('Aggro recovery interrupted by identity, telemetry, Escape or focus')
     state=initial
     entered=state.player.health
-    sweeps=0
+    sweeps=far=0
     deadline=now()+seconds
     for attempt in range(16):
         guard(state)
@@ -130,6 +152,9 @@ def settle_aggro(*, initial, capture, driver, defend,
             if not recoverable_aggro_error(exc):
                 raise
             log(f'Attacker not yet resolved: {exc}')
+            far=far+1 if 'outside Fireball range' in str(exc) else 0
+            if far==OUT_OF_REACH_TRIES:
+                drop_unreachable_target(state,driver,log)
             if callable(look) and sweeps<LOOK_SWEEPS and state.player.health<entered:
                 # Health is below where recovery began and the attacker is not on
                 # screen, where every defensive path would have to find it. Track

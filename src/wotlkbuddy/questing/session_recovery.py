@@ -9,14 +9,17 @@ from wotlkbuddy.questing.activity_priority_hud import priority_text
 LOOT_MIN_HEALTH=.25
 
 
-def loot_after_settled_aggro(state,*,cap,driver,pid,log):
-    """Loot in interaction range before another phase can change targets.
+def loot_after_settled_aggro(state,*,cap,driver,pid,log,args=None):
+    """Loot the fight's corpses before another phase can change targets.
 
-    This path needs no navigation DLL: nearby_only prevents movement.
-    Low-resource or interrupted encounters remain queued for the next phase.
+    With the navigation worker available he walks to them as after any other
+    fight. Without it only corpses in reach are looted: live 20261221-010933
+    left a Bloodsnout Worg 7.6 yards away and another kill unlooted, 'no
+    navigation available', because this path never had a mesh.
     """
     from wotlkbuddy.questing.session_inventory import bind_encounter_loot
     from wotlkbuddy.live.world_position import verified_live_position
+    from wotlkbuddy.questing.combat_awareness import with_navigation
     # Corpses in reach need no mana and no walk. Below 70% health or 45%
     # mana they were left for 'the next phase', which rested and walked on
     # (live 20261220-211022: no loot after four fights in a row).
@@ -27,9 +30,14 @@ def loot_after_settled_aggro(state,*,cap,driver,pid,log):
         snap=cap()
         _,where=verified_live_position(snap,pid=pid)
         return snap,where
-    bind_encounter_loot(cap=cap,location=location,driver=driver,nav=None,pid=pid,log=log)
-    log('Aggro recovery cleared; collecting nearby corpses before refreshing quest phase')
-    return driver.loot_nearby_corpses(state)
+
+    def loot(nav):
+        bind_encounter_loot(cap=cap,location=location,driver=driver,nav=nav,pid=pid,log=log)
+        log('Aggro recovery cleared; collecting '+('the fight\'s corpses' if nav is not None
+                                                  else 'corpses in reach (no navigation)')
+            +' before refreshing quest phase')
+        return driver.loot_nearby_corpses(state)
+    return with_navigation(args,loot)
 
 
 def settle_live_encounter(args,first,cap):
@@ -74,7 +82,7 @@ def settle_live_encounter(args,first,cap):
                 driver=recovery_driver,log=log_console),log=log_console,look=look)
     first=settle_with_clearance(args,recovery_driver,world.map_id,settle,first)
     first=loot_after_settled_aggro(first,cap=cap,driver=recovery_driver,
-                                   pid=recovery_pid,log=log_console)
+                                   pid=recovery_pid,log=log_console,args=args)
     if first.player.in_combat and not first.player.dead:
         first=settle_with_clearance(args,recovery_driver,world.map_id,settle,first)
     validate_linked_memory(recovery_driver,first,world.map_id)
