@@ -23,3 +23,12 @@ def test_gathering_materials_farms_the_lower_level_camps():
 def test_a_level_18_undead_mage_gets_a_profile_from_the_imported_tree():
     chosen = select_quest_profile(bundled_questing_profiles(), level=18, race='Undead')
     assert chosen.is_file() and bundled_questing_profiles() in chosen.parents
+
+
+def test_the_hidden_niche_is_handed_in_at_the_dusty_shelf():
+    silverpine = load_questing_profile(bundled_questing_profiles() / 'Profile v3' / 'Horde'
+                                       / 'Extra Zones_Silverpine Forest.xml')
+    step = next(s for s in silverpine.steps if s.kind == 'turnin' and s.quest_id == 461)
+    assert step.entry == 112888 and step.npc_name == 'Dusty Shelf'
+    assert step.giver_type == "object"
+    assert abs(step.world_position.x - 971.939) < .01 and abs(step.world_position.y - 704.891) < .01
