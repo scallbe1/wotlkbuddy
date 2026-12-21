@@ -23,7 +23,11 @@ from time import monotonic
 HOLD_REACH = 25.
 LOOK_YARDS = 50.
 PULL_RANGE = 33.
-HOLD_SECONDS = 30.
+HOLD_SECONDS = 20.
+# A patrol two or more levels below him is watched only this long: live
+# 20261221 (Rot Hide Brutes, 17, at 19) he stood 30 s for a 'clean pull' that
+# never came, then fought the same brutes anyway. Sean: resolve these faster.
+WEAKER_HOLD_SECONDS = 8.
 AHEAD_YARDS = 35.
 REHOLD_SECONDS = 25.
 
@@ -73,6 +77,14 @@ def release(driver, guid):
     memory[guid] = monotonic()
 
 
+def hold_seconds(player, patrol):
+    level = getattr(patrol, 'level', None)
+    mine = getattr(player, 'level', None)
+    if isinstance(level, int) and isinstance(mine, int) and level <= mine - 2:
+        return WEAKER_HOLD_SECONDS
+    return HOLD_SECONDS
+
+
 def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):
     """Stop and let a nearby patrol come to a clean pull. Returns the newest state."""
     from wotlkbuddy.questing.isolation import (engage_limit, forecast, note_positions,
@@ -106,7 +118,8 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
     name = getattr(patrol, 'name', None) or patrol.entry
     log(f'Patrol ahead: {name} {patrol.guid} {patrol.position.distance_to(origin):.0f}y away '
         f'crosses where he is walking; holding here to pull it as it comes, not walking into it')
-    deadline, last_gap, receding = now() + HOLD_SECONDS, None, 0
+    hold = hold_seconds(state.player, patrol)
+    deadline, last_gap, receding = now() + hold, None, 0
     while now() < deadline:
         state = fresh(state, .5)
         if state.player.in_combat:
@@ -157,7 +170,7 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
             log(f'Patrol {name} walking away from his route ({gap:.0f}y); carrying on')
             release(driver, patrol.guid)
             return state
-    log(f'Patrol {name}: no clean pull after {HOLD_SECONDS:.0f}s of watching; carrying on with defense armed')
+    log(f'Patrol {name}: no clean pull after {hold:.0f}s of watching; carrying on with defense armed')
     release(driver, patrol.guid)
     return state
 
