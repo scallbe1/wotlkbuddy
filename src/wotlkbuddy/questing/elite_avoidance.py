@@ -24,7 +24,13 @@ def unwinnable_enemy(player,mob):
             # Orange (two levels up) normal creatures are fair fights; red ones are not.
             or isinstance(level,int) and (level<0 or level>player.level+2)
             or isinstance(health,(int,float)) and health>3*player.max_health
-            or self_healer_above(player,mob))
+            or self_healer_above(player,mob)
+            or lost_before(player,mob))
+
+
+def lost_before(player,mob):
+    from wotlkbuddy.questing.lost_fights import lost_to
+    return lost_to(player,getattr(mob,'entry',getattr(mob,'entry_id',None)))
 
 
 def self_healer_above(player,mob):

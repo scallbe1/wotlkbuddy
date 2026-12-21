@@ -4,6 +4,20 @@ from __future__ import annotations
 from wotlkbuddy.live.codec import ClientTelemetry
 
 
+def above_him(mob, state):
+    """Levels a source creature stands above him; 0 at or below his level.
+
+    Sean: surely there are lower level mages to kill. Live 20261221-043443:
+    the nearest Dalaran gem carrier was a level 20 Wizard, picked three times
+    over the level 13-15 Apprentices further along; three deaths.
+    """
+    level = getattr(mob, 'level', None)
+    mine = getattr(state.player, 'level', None)
+    if not isinstance(level, int) or not isinstance(mine, int):
+        return 0
+    return max(0, level - mine)
+
+
 def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                         unhittable_guids, force_spawn_search, world_position,
                         fresh, log, creature_entry_from_guid, terrain=None, nav=None) -> ClientTelemetry:
@@ -55,6 +69,7 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                 # mob standing farthest from its own kind, and one on this floor
                 # over one that has to be climbed to.
                 return (not summoners_of(m.entry),m.guid!=current_choice(driver),recent_rejection(driver,where,m),
+                        above_him(m,s),
                         nearby_threat_count(m,rows,s), -nearest_ally_yards(m,rows,s),
                         abs(m.position.z-where.position.z)>FLOOR_APPROACH_HEIGHT,
                         distance > 35,

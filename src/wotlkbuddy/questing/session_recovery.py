@@ -107,6 +107,9 @@ def record_assault_death(args,state,where):
     memory=getattr(args,'_death_hazards',None)
     if memory is not None and memory.record(state.player.guid,where.map_id,where.position):
         log_console('Recorded verified death location for temporary geographic backoff')
+    from wotlkbuddy.questing.lost_fights import record_death
+    from wotlkbuddy.combat.mob_roles import realm_names
+    record_death(state.player.guid,state.player.level,log_console,names=realm_names())
     terrain=getattr(args,'_hunt_memory',{}).get(state.player.guid,{}).get('hunt_terrain')
     if terrain is not None:
         terrain.record_assault_loss(where,log_console)
