@@ -139,3 +139,14 @@ def test_no_shot_into_an_elite_patrol_zone():
     with patch('wotlkbuddy.questing.elite_avoidance.route_patrols', return_value=(zone,)):
         v = verdict(GUARD, (GUARD,))
     assert v.kind == 'wait' and 'elite patrol' in v.reason
+
+
+def test_the_keep_gate_savage_pair_is_a_pull():
+    # Sean 20261221: two Rot Hide Savages (18, 417 each) at the Fenris keep
+    # gate, level 19 with 312 health; pull them, do not look elsewhere.
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing.fight_verdict import too_much_health
+    me = NS(level=19, max_health=312)
+    savage = NS(level=18, health=417)
+    assert not too_much_health(me, (savage, savage))
+    assert too_much_health(me, (NS(level=19, health=417), savage))

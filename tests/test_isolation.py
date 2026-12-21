@@ -47,10 +47,14 @@ def driver(moving=('pa', 'pb')):
 
 
 def test_realm_route_through_the_fight_counts_a_far_patrol():
-    far = foe('far', 3070., -540., 1538, name='Scarlet Friar')
+    far = foe('far', 3070., -540., 1538, level=12, name='Scarlet Friar')
     d = driver(moving=())
     d.guard_routes = {(0, 1538): [(Vec3(3070., -540., 120.), Vec3(3010., -540., 120.))]}
     f = forecast(GUARD, (GUARD, far), SPOT, player=state('guard').player, driver=d, map_id=0)
     assert f.count == 2 and 'patrol route passes the fight' in f.reasons[0]
+    # Sean 20261221: a far patrol two levels or more below him is not counted.
+    weak = foe('far', 3070., -540., 1538, level=8, name='Scarlet Friar')
+    f = forecast(GUARD, (GUARD, weak), SPOT, player=state('guard').player, driver=d, map_id=0)
+    assert f.count == 1
 
 

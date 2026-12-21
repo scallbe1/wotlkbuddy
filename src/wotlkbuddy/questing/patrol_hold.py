@@ -116,6 +116,15 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         # holding, no stepping back; the camp boundary picks the pulls.
         return state
     name = getattr(patrol, 'name', None) or patrol.entry
+    from wotlkbuddy.questing.isolation import weaker
+    gap = patrol.position.distance_to(origin)
+    if weaker(state.player, patrol) and gap > PULL_RANGE + 8 and patrol.position.distance_to(spots[-1]) >= gap:
+        # Sean 20261221: at the keep he kept stopping for Rot Hide Brutes
+        # (16-17, he was 19) on their loops far behind him, and fought them
+        # instead of going on. A weaker patrol that far off and not ahead
+        # does not stop him; the next scan handles it if it comes close
+        # (Melrache's friar was 23 yards away).
+        return state
     log(f'Patrol ahead: {name} {patrol.guid} {patrol.position.distance_to(origin):.0f}y away '
         f'crosses where he is walking; holding here to pull it as it comes, not walking into it')
     hold = hold_seconds(state.player, patrol)

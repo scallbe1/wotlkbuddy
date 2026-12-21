@@ -24,14 +24,14 @@ class Awareness:
         return state, frame, ()
 
 
-def run(frames, extra=()):
-    d = NS(guard_routes={}, stationary_guards=set(),
+def run(frames, extra=(), level=13, routes=None):
+    d = NS(guard_routes=routes or {}, stationary_guards=set(),
            camp_sightings={'friar': (monotonic(), Vec3(0, 0, 0), True)})
     d.awareness = Awareness([(*f, *extra) for f in frames])
     d.withdraw_before_rest = lambda s: (logs.append('WITHDREW'), s)[1]
     logs = []
     clock = iter(range(1000))
-    state = NS(player=NS(in_combat=False, level=13, health=222, max_health=222))
+    state = NS(player=NS(in_combat=False, level=level, health=222, max_health=222))
     hold_for_patrol(state, driver=d, player_position=NS(position=HERE, map_id=0, z=120.),
                     path_ahead=AHEAD, fresh=lambda s, delay=.15: s, log=logs.append,
                     now=lambda: next(clock))
@@ -84,3 +84,14 @@ def test_a_weaker_patrol_is_watched_only_briefly():
     from wotlkbuddy.questing.patrol_hold import hold_seconds, WEAKER_HOLD_SECONDS, HOLD_SECONDS
     assert hold_seconds(NS(level=19), NS(level=17)) == WEAKER_HOLD_SECONDS <= 10
     assert hold_seconds(NS(level=19), NS(level=19)) == HOLD_SECONDS <= 20
+
+
+def test_a_far_weaker_patrol_does_not_stop_him():
+    # Sean 20261221: Rot Hide Brutes (16-17) far behind him on their loops at 19.
+    loop = {(0, 1538): [(Vec3(2955., -560., 120.), Vec3(3020., -560., 120.))]}
+    d, logs = run([[friar(2955., -560.)]], level=11, routes=loop)
+    assert any('holding here' in line for line in logs)          # not weaker: holds
+    d, logs = run([[friar(2955., -560.)]], level=12, routes=loop)
+    assert not any('holding here' in line for line in logs)
+    d, logs = run([[friar(3040., -575.)], [friar(3035., -570.)], [friar(3028., -566.)]], level=12)
+    assert 'holding here' in logs[0]            # ahead of him, on his way (Melrache)

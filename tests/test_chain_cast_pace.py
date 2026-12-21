@@ -6,14 +6,9 @@ from wotlkbuddy.combat import mage_tactics
 from wotlkbuddy.game.types import Vec3
 
 
-def test_one_melee_attacker_above_the_threshold_gets_no_nova(monkeypatch):
-    monkeypatch.setattr(mage_tactics, 'melee_hostile_in_nova', lambda *a, **kw: False)
-    full = NS(player=NS(health=300, max_health=317))
-    assert mage_tactics.lone_melee_fight(full, NS())
-    hurt = NS(player=NS(health=150, max_health=317))
-    assert not mage_tactics.lone_melee_fight(hurt, NS())
-    monkeypatch.setattr(mage_tactics, 'melee_hostile_in_nova', lambda *a, **kw: True)
-    assert not mage_tactics.lone_melee_fight(full, NS())      # a second one close by
+def test_one_melee_attacker_now_gets_a_nova():
+    # Sean 20261221: Frost Nova and back up a few steps even against one.
+    assert not hasattr(mage_tactics, 'lone_melee_fight')
 
 
 def test_the_same_frame_is_surveyed_once():
