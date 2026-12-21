@@ -67,6 +67,24 @@ def is_healer(entry: object) -> bool:
     return role_of(entry) == 'healer'
 
 
+SELF_HEALS = ('heal', 'renew', 'rejuvenation', 'regrowth', 'holy light', 'flash of light')
+
+
+def heals_itself(entry: object) -> bool:
+    """A healer that casts a heal on itself (Healing Wave, Heal, Renew...), not a ward or totem.
+
+    Live 20261221-043443: Vile Fin Oracles (Healing Wave) healed 180 of their
+    433 health back again and again; four deaths in one run. The Lakestalker's
+    Healing Ward, a totem he can outlast, was beaten.
+    """
+    record = _roster().get(_as_entry(entry))
+    if not record or record[0] != 'healer':
+        return False
+    abilities = [a.split(':', 1)[-1].strip().casefold() for a in record[2].split(';')]
+    return any(any(word in a for word in SELF_HEALS) and 'ward' not in a and 'totem' not in a
+               for a in abilities)
+
+
 def is_caster(entry: object) -> bool:
     """True for any mob whose role threatens an in-progress cast."""
     return role_of(entry) in ('healer', 'caster')
