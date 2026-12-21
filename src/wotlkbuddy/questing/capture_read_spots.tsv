@@ -1,0 +1,8 @@
+# Where reading a capture quest's reveal item has worked or gone wrong, recorded by hand
+# from live logs (exact positions he stood at). A 'good' point is used as the read point of
+# the spawn spot nearest it (within 6 yards) and tried first; a 'bad' spot is never read beside.
+# target	map	x	y	z	verdict	evidence
+6492	0	1413.66	340.86	-65.46	good	beside spawn (1413,344): a visible Rift Spawn each read; all 3 captures of 20261221-010933, and 20261221-005353
+6492	0	1400.96	340.34	-65.91	good	beside spawn (1403,343): a visible Rift Spawn, worn down and coffered (20261221-005353 3m38)
+6492	0	1423.45	355.33	-65.59	bad	beside spawn (1420,355): attackers he could not see or target (20261221-010933 5m55, 7m25; 20261214-023035, -024823)
+6492	0	1399.67	368.26	-65.91	bad	beside spawn (1402,366): attackers he could not see or target (20261221-005353 4m27 and death; 20261221-010933 8m24 and death)

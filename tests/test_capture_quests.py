@@ -2,14 +2,27 @@
 from pathlib import Path
 from types import SimpleNamespace as NS
 
+import pytest
+
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import QuestObjective, QuestRecord
 from wotlkbuddy.questing.capture_quests import (capture_plan_for, capture_rules, run_capture,
                                                 with_capture_objectives)
+from wotlkbuddy.questing.capture_quests import recorded_read_spots as recorded_rows
 from wotlkbuddy.questing.profile import ObjectiveSpec, QuestSpec, Source
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOP = (Vec3(1412.97, 343.78, -65.9), Vec3(1401.55, 365.92, -66.0))
+
+
+@pytest.fixture(autouse=True)
+def no_recorded_spots(monkeypatch):
+    """The loop tests plan their own read points; the recorded ones have their own test."""
+    from wotlkbuddy.questing import capture_quests
+    monkeypatch.setattr(capture_quests, 'recorded_read_spots', lambda path=None: ())
+    capture_quests.SHUNNED.clear()
+    yield
+    capture_quests.SHUNNED.clear()
 
 
 def catalog():
@@ -297,7 +310,7 @@ def test_without_a_safe_read_point_he_does_not_read_it_among_them():
     import pytest
     from wotlkbuddy.questing.capture_quests import choose_spot, CaptureFailed
     plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: SHOP)
-    with pytest.raises(CaptureFailed, match='not reading it among them'):
+    with pytest.raises(CaptureFailed, match='left to read the reveal item'):
         choose_spot(plan, NS(position=SHOP[0]), {}, set(), log=lambda _: None, sleep=lambda _: None)
 
 
@@ -434,3 +447,30 @@ def test_an_unseen_attacker_he_cannot_hurt_is_left_after_two_looks():
     assert not unseen_attacker(healthy, tick=2, **kw)
     assert unseen_attacker(healthy, tick=3, **kw) is True and done == ['look', 'flee']
     assert unseen_attacker(NS(player=NS(health=140, max_health=292)), tick=1, **kw) is True
+
+
+def test_recorded_spots_are_read_first_and_bad_ones_never():
+    from wotlkbuddy.questing import capture_quests
+    from wotlkbuddy.questing.capture_quests import choose_spot, edge_read_points, recorded_reading, shun
+    records = recorded_rows()
+    capture_quests.recorded_read_spots = lambda path=None: records   # undone by the fixture
+    six = tuple(Vec3(x, y, -66) for x, y in ((1412.97, 343.78), (1401.55, 365.92), (1420.45, 355.25),
+                                             (1418.05, 366.82), (1402.58, 342.87), (1406.46, 355.15)))
+    plan = capture_plan_for(journal(), catalog().records[1960], capture_rules(), lambda e: six)
+    reading = recorded_reading(plan.rule, edge_read_points(NS(nearest_point=lambda m, p: p), 0, six),
+                               records)
+    # The two spots that brought only unseen attackers are gone; the two that
+    # worked read from exactly where he stood.
+    assert Vec3(1420.45, 355.25, -66) not in reading and Vec3(1401.55, 365.92, -66) not in reading
+    assert reading[six[0]] == Vec3(1413.66, 340.86, -65.46)
+    assert reading[six[4]] == Vec3(1400.96, 340.34, -65.91)
+    # From the middle spot he goes to a recorded spot first, not the nearest.
+    logs = []
+    spot = choose_spot(plan, NS(position=six[5]), reading, set(), log=logs.append, sleep=lambda _: None)
+    assert spot in (six[0], six[4]) and 'recorded spot that works' in logs[0]
+    # A spot that brought an unseen attacker this session is not read again.
+    shun(plan.rule, six[5], set(), logs.append)
+    assert 'not reading there again this session' in logs[-1]
+    for _ in range(6):
+        assert choose_spot(plan, NS(position=six[5]), reading, set(), log=logs.append,
+                           sleep=lambda _: None) != six[5]
