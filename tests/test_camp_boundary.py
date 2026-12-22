@@ -101,8 +101,11 @@ def test_three_clearly_weaker_melee_are_pulled_when_nothing_smaller_is_on_offer(
 
 def test_a_weak_group_is_walked_past_as_before():
     pack = tuple(foe(g, 3020. + i, -540., level=9) for i, g in enumerate('abc'))
-    d, logs = run(pack, moving=())
+    d, logs = run(pack[:2], moving=())
     assert not logs
+    # Three are opened on from range, not walked into (the operator, 20261222).
+    d, logs = run(pack, moving=())
+    assert d.camp_pull_pending in ('a', 'b', 'c')
 
 
 def test_the_scan_must_actually_open_on_the_camp_pick():

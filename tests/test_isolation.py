@@ -51,9 +51,14 @@ def test_realm_route_through_the_fight_counts_a_far_patrol():
     d = driver(moving=())
     d.guard_routes = {(0, 1538): [(Vec3(3070., -540., 120.), Vec3(3010., -540., 120.))]}
     f = forecast(GUARD, (GUARD, far), SPOT, player=state('guard').player, driver=d, map_id=0)
-    assert f.count == 2 and 'patrol route passes the fight' in f.reasons[0]
-    # The operator 20261221: a far patrol two levels or more below him is not counted.
+    assert f.count == 2 and 'walks past' in f.reasons[0]
+    # Live 20261222-200459: a patrol three levels below him came down the stairs
+    # into the fight and he died. Its level does not matter, its route does.
     weak = foe('far', 3070., -540., 1538, level=8, name='Scarlet Friar')
+    f = forecast(GUARD, (GUARD, weak), SPOT, player=state('guard').player, driver=d, map_id=0)
+    assert f.count == 2
+    # The operator 20261221: one whose loop stays far off is no reason to put off the fight.
+    d.guard_routes = {(0, 1538): [(Vec3(3070., -540., 120.), Vec3(3130., -540., 120.))]}
     f = forecast(GUARD, (GUARD, weak), SPOT, player=state('guard').player, driver=d, map_id=0)
     assert f.count == 1
 

@@ -110,7 +110,7 @@ def exact_hostile(state, enemy):
 
 def control_candidate(state,enemy,rules):
     """Skip known immune creature types before touching the current target."""
-    kind=getattr(enemy,'creature_type','')
+    kind=getattr(enemy,'creature_type','') or mob_roles.creature_type(enemy.entry)
     target=state.combat_target
     if target is not None and target.entry_id==enemy.entry:
         kind=getattr(target,'creature_type','') or kind

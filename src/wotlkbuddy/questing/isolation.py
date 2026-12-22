@@ -15,8 +15,9 @@ enemies that would join are forecast:
 * the chosen enemy;
 * anything standing close enough to answer its call for help;
 * anything within aggro reach of where he stands to fight;
-* any patrol now within PATROL_REACH of him or the target, or whose realm
-  route passes within ROUTE_REACH of either: it walks in mid-fight.
+* any patrol whose realm loop brings it into sight of him before the fight is
+  over, whichever floor it is on now (patrol_walk), and whoever stands where
+  it sees him; one with no known loop when it is within PATROL_REACH.
 
 Gray enemies do not notice him (the fight check adds the ones that answer a
 call for help). When too many would come, the enemy that can be fought alone
@@ -82,7 +83,6 @@ def engage_limit(player, mobs):
     return fight_limit(player, tuple(mobs))
 AGGRO_YARDS = 15.
 PATROL_REACH = 30.
-ROUTE_REACH = 20.
 SCAN_YARDS = 48.
 CHOICE_SECONDS = 60.
 MOVED_YARDS = 1.5
@@ -113,11 +113,13 @@ def _sightings(driver):
 
 def note_positions(driver, enemies, *, now=monotonic):
     """Remember where each GUID was first seen and how far it has strayed."""
+    from wotlkbuddy.questing.patrol_walk import note_heading
     memory = _sightings(driver)
     stamp = now()
     for key in [k for k, v in memory.items() if stamp - v[0] > 180]:
         memory.pop(key, None)
     for m in enemies:
+        note_heading(driver, m, stamp)
         first = memory.get(m.guid)
         if first is None:
             memory[m.guid] = (stamp, m.position, False, 0.)
@@ -256,12 +258,6 @@ def leg_point(p, a, b):
     return Vec3(a.x + t * dx, a.y + t * dy, a.z + t * (b.z - a.z))
 
 
-def route_passes(legs, points, reach, map_id=None):
-    from wotlkbuddy.questing.sight import walled
-    return any(floor_segment_gap(p, a, b) <= reach and not walled(map_id, p, leg_point(p, a, b))
-               for a, b in legs for p in points)
-
-
 WEAKER_LEVELS = 2
 
 
@@ -271,14 +267,42 @@ def weaker(player, m):
     return isinstance(level, int) and isinstance(mine, int) and level <= mine - WEAKER_LEVELS
 
 
+def notice_yards(player, m):
+    """How close this one may come before it attacks him, never less than AGGRO_YARDS."""
+    from wotlkbuddy.questing.safe_rest import aggro_radius
+    if not isinstance(getattr(player, 'level', None), int):
+        return AGGRO_YARDS
+    return max(AGGRO_YARDS, aggro_radius(player, m))
+
+
+def walks_in(m, enemies, spot, *, player, driver, map_id, company):
+    """Why this patrol ends up in the fight: its realm route brings it past him in time.
+
+    Whatever its level and whichever floor it is on now. Those standing where
+    it first sees him answer its call and are added to `company`.
+    """
+    from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.questing.patrol_walk import RISE, coming, fight_window
+    from wotlkbuddy.questing.sight import walled
+    soon = coming(driver, map_id, m, spot, notice_yards(player, m) + 1., within=fight_window(driver))
+    if soon is None:
+        return None
+    seconds, place = soon
+    company.extend((o, 'stands where that patrol sees him') for o in enemies
+                   if o.guid != m.guid and not gray_to(player, o) and abs(o.position.z - place.z) <= RISE
+                   and o.position.distance_to(place) <= ASSIST_YARDS and not walled(map_id, o.position, place))
+    return f'patrol, walks past {place.distance_to(spot):.0f}y away in {seconds:.0f}s'
+
+
 def forecast(chosen, enemies, spot, *, player, driver, map_id):
     """Who fights if he pulls `chosen` while standing at `spot`."""
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.questing.patrol_walk import on_its_loop
     from wotlkbuddy.questing.sight import visible_gap, walled
     # Social aggro at the pull, not the flee-for-help radius: that call goes
     # out at low health, and Fire Blast finishes him before he runs.
     reach = ASSIST_YARDS
-    joiners, reasons = [], []
+    joiners, reasons, company = [], [], []
     for m in enemies:
         if m.guid == chosen.guid or gray_to(player, m):
             continue
@@ -291,20 +315,24 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
         # (the operator's Fenris Keep climb, demo 20261221-182902; see sight.py).
         if same_floor and flat <= reach and not walled(map_id, m.position, chosen.position):
             why = f'{flat:.0f}y from it'
-        elif (floor_distance(m.position, spot) <= AGGRO_YARDS + stray
+        elif (floor_distance(m.position, spot) <= notice_yards(player, m) + stray
               and not walled(map_id, m.position, spot)):
             why = f'{m.position.distance_to(spot):.0f}y from where he fights'
-        elif is_patrol(driver, map_id, m):
+        elif is_patrol(driver, map_id, m) and not on_its_loop(driver, map_id, m):
             near = visible_gap(map_id, m.position, (spot, chosen.position))
             if near <= PATROL_REACH:
                 why = f'patrol {near:.0f}y away'
-            elif (not weaker(player, m) and
-                  route_passes(route_legs(driver, map_id, m.entry), (spot, chosen.position), ROUTE_REACH, map_id)):
-                # The operator 20261221: a weaker patrol (two levels or more below him)
-                # far off on its loop is no reason to put off the fight in
-                # front of him; if it walks up, it is one more he beats.
-                why = 'patrol route passes the fight'
+        if not why:
+            # A patrol on its own realm loop is followed along it (patrol_walk),
+            # not judged by every route that shares its name.
+            why = walks_in(m, enemies, spot, player=player, driver=driver, map_id=map_id, company=company)
         if why:
+            joiners.append(m)
+            reasons.append(f'{getattr(m, "name", None) or m.entry} ({why})')
+    have = {chosen.guid, *(m.guid for m in joiners)}
+    for m, why in company:
+        if m.guid not in have:
+            have.add(m.guid)
             joiners.append(m)
             reasons.append(f'{getattr(m, "name", None) or m.entry} ({why})')
     return Forecast(chosen, tuple(joiners), tuple(reasons))
