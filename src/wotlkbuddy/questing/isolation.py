@@ -127,6 +127,50 @@ def note_positions(driver, enemies, *, now=monotonic):
         memory[m.guid] = (first[0], first[1], first[2] or gap > MOVED_YARDS, farthest)
 
 
+TRAIL_STEP, TRAIL_POINTS, TRAIL_GAP = 2., 40, 12.
+
+
+def note_trail(driver, map_id, position):
+    """The ground he has just walked, for falling back over."""
+    trail = getattr(driver, 'trail', None)
+    if not isinstance(trail, list):
+        trail = []
+        try:
+            driver.trail = trail
+        except AttributeError:
+            return
+    # Back at a place he passed before (after a rest or a fight): drop the loop.
+    again = next((i for i, (m, p) in enumerate(trail[:-1]) if m == map_id and p.distance_to(position) <= 3.), None)
+    if again is not None:
+        del trail[again + 1:]
+    if trail and (trail[-1][0] != map_id or trail[-1][1].distance_to(position) > TRAIL_GAP):
+        trail.clear()        # a death, a flight or a hearthstone: not one walk
+    if not trail or trail[-1][1].distance_to(position) >= TRAIL_STEP:
+        trail.append((map_id, position))
+        del trail[:-TRAIL_POINTS]
+
+
+def quiet_trail(driver, map_id, origin, enemies, distance_wanted):
+    """[origin, ... a point] back over his own steps to where nobody left alive reaches him."""
+    from wotlkbuddy.questing.sight import visible_gap
+    trail = [p for m, p in getattr(driver, 'trail', None) or () if m == map_id]
+    if not trail or trail[-1].distance_to(origin) > TRAIL_GAP:
+        return None
+    path, walked = [origin], 0.
+    for point in reversed(trail):
+        gap = path[-1].distance_to(point)
+        if gap < .5:
+            continue
+        walked += gap
+        if gap > TRAIL_GAP or walked > 45.:
+            return None
+        path.append(point)
+        if walked >= 5. and all(visible_gap(map_id, m.position, (point,))
+                                >= distance_wanted(m) + (wanderer(driver, m) or 0.) for m in enemies):
+            return path
+    return None
+
+
 def wanderer(driver, mob, *, now=monotonic):
     """Yards a creature strays around its spawn, when it only wanders.
 

@@ -87,10 +87,31 @@ def hold_seconds(player, patrol):
     return HOLD_SECONDS
 
 
+def pull_at_once(driver, state, patrol, enemies, origin, map_id, log):
+    """In range, in sight, and with whoever joins it a fight he takes: open now.
+
+    Live 20261222-170712: he stood in the keep watching a Raging Rot Hide 18
+    yards off until it walked into him.
+    """
+    from wotlkbuddy.questing.isolation import engage_limit, forecast, remember_choice
+    from wotlkbuddy.questing.sight import walled
+    gap = patrol.position.distance_to(origin)
+    if gap > PULL_RANGE or walled(map_id, patrol.position, origin):
+        return False
+    fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+    if fight.count > engage_limit(state.player, (patrol, *fight.joiners)):
+        return False
+    remember_choice(driver, patrol)
+    log(f'Patrol {getattr(patrol, "name", None) or patrol.entry} {gap:.0f}y away in the open '
+        f'({fight.count} in that fight); pulling it now, not waiting for it')
+    return True
+
+
 def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):
     """Stop and let a nearby patrol come to a clean pull. Returns the newest state."""
     from wotlkbuddy.questing.isolation import (engage_limit, forecast, note_positions,
                                                remember_choice)
+    from wotlkbuddy.questing.defense import note_opened
     from wotlkbuddy.questing.fight_verdict import fits
     awareness = getattr(driver, 'awareness', None)
     if (awareness is None or state.player.in_combat or not path_ahead
@@ -138,16 +159,18 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         now_fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
         if fits(state.player, (patrol, *now_fight.joiners)):
             return state
+    if role_of(patrol.entry) != 'healer' and pull_at_once(driver, state, patrol, enemies, origin, map_id, log):
+        return state
     log(f'Patrol ahead: {name} {patrol.guid} {patrol.position.distance_to(origin):.0f}y away '
         f'crosses where he is walking; holding here to pull it as it comes, not walking into it')
     hold = hold_seconds(state.player, patrol)
     deadline, last_gap, receding = now() + hold, None, 0
     while now() < deadline:
         state = fresh(state, .5)
+        if not state.player.in_combat:
+            state, enemies, _ = awareness.survey(state, where, probe=False)
         if state.player.in_combat:
-            return state
-        state, enemies, _ = awareness.survey(state, where, probe=False)
-        if state.player.in_combat:
+            note_opened(driver, patrol.guid)     # the one he waited for has come
             return state
         note_positions(driver, enemies)
         current = next((e for e in enemies if e.guid == patrol.guid), None)
@@ -471,6 +494,8 @@ def before_advance(driver, state, player_position, path_ahead, fresh, log):
     """Realm route gate, patrol hold, then the camp boundary: checks before a step."""
     driver.corner_step = ()
     driver.camp_pull_pending = None
+    from wotlkbuddy.questing.isolation import note_trail
+    note_trail(driver, player_position.map_id, player_position.position)
     from wotlkbuddy.questing.elite_avoidance import gate_realm_route
     gate_realm_route(driver, state, player_position, path_ahead)
     state = hold_for_patrol(state, driver=driver, player_position=player_position,
