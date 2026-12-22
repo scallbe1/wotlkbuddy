@@ -6,15 +6,23 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 
 
+CLOSE_YARDS=15.
+
+
 def firing_step(origin, facing, target, company):
-    """Stay inside base Frostbolt range with a small movement margin."""
+    """One step back from an enemy close enough to be on him within a cast.
+
+    From CLOSE_YARDS out he casts at once. Backing up to full range from 20
+    yards cost 55 walks and several seconds each at the keep (live
+    20261221-224123); Sean opens from where he stands (demo 20261221-182902).
+    """
     distance=origin.distance_to(target)
-    if not isfinite(facing) or not 8<=distance<28.5 or abs(origin.z-target.z)>3:
+    if not isfinite(facing) or not 8<=distance<CLOSE_YARDS or abs(origin.z-target.z)>3:
         return None
     dx,dy=cos(facing),sin(facing)
     if (target.x-origin.x)*dx+(target.y-origin.y)*dy<.9*distance:
         return None
-    length=min(3.,29.5-distance)
+    length=min(3.,CLOSE_YARDS+1.-distance)
     end=Vec3(origin.x-length*dx,origin.y-length*dy,origin.z)
     for other in company:
         before=origin.distance_to(other.position)

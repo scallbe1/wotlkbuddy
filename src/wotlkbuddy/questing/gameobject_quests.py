@@ -189,6 +189,25 @@ def can_clear(driver):
     return isinstance(getattr(driver,'awareness',None),ObjectAwareness)
 
 
+def camp_here(driver,world,destination,tries):
+    """Near enough to clear the objective's guards from outside, and in sight of it.
+
+    Under the same roof with walls between (the keep's Dusty Shelf from its
+    gate), there is nothing to clear from here: the walk in deals with what
+    he meets, one fight at a time.
+    """
+    from wotlkbuddy.questing.sight import walled
+    return (tries<3 and can_clear(driver) and world.position.distance_to(destination)<=CAMP_REACH
+            and not walled(world.map_id,world.position,destination))
+
+
+def leave_for_potions(state,driver,blocked):
+    from wotlkbuddy.questing.fight_verdict import potions_wanted
+    if blocked and potions_wanted(state,driver):
+        raise EncounterRouteUnavailable('Two enemies at once hold the way and there is no healing '
+                                        'potion for that fight; buying some first')
+
+
 def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,goal,sleep,now,log,fresh):
     """Pull the objective's guards one at a time from outside their camp."""
     from wotlkbuddy.questing.camp_clearing import clear_camp
@@ -673,7 +692,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         guard(s)
         if hypot(world.x-destination.x,world.y-destination.y)<=2.8 and abs(world.z-destination.z)<=5:
             return s
-        if not firing and camp_due and camp_tries<3 and world.position.distance_to(destination)<=CAMP_REACH:
+        if not firing and camp_due and camp_here(driver,world,destination,camp_tries):
             camp_due=False; camp_tries+=1  # again after a block: one guard left must not end the visit
             clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
                 travel=travel,capture=capture,goal=goal,sleep=sleep,now=now,log=log,fresh=fresh)
@@ -745,7 +764,8 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 guard(s); s,world=sample()
                 log(f'Replanning GameObject route from live XYZ ({world.x:.2f},{world.y:.2f},{world.z:.2f}) after resting')
                 continue
-            if blocked and camp_tries<3 and can_clear(driver) and world.position.distance_to(destination)<=CAMP_REACH:
+            leave_for_potions(s,driver,blocked)
+            if blocked and camp_here(driver,world,destination,camp_tries):
                 continue  # clear the camp before any detour or deferral (camp_due is set)
             if blocked or retreating:
                 retreating=False

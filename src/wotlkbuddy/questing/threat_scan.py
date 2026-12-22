@@ -945,6 +945,23 @@ def only_low(player,enemies,candidates,behind):
     return bool(ids) and all(g in by_guid and low(by_guid[g]) for g in ids)
 
 
+def planned_step(driver,candidates,choice,enemies):
+    """What the camp boundary decided a moment ago, or None: carry it out.
+
+    Live 20261221-224123, the keep gate: the boundary named the pull, then
+    this scan watched the same enemies again for up to 13 seconds and as
+    often as not refused it. Deciding twice cost 57 pulls. Sean opens within
+    two seconds of stopping.
+    """
+    if choice is not None and getattr(driver,'camp_pull_pending',None)==choice:
+        row=next((c for c in candidates if c[1]==choice),None)
+        if row is not None:
+            return [row],[e.position for e in enemies if e.guid==choice]
+    if getattr(driver,'corner_step',()) and not candidates:
+        return [],[]     # stepping round a corner to where he can see them
+    return None
+
+
 def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fresh,
                                blocked,detection_yards,corridor_yards,direct_path_clear,log):
     """Keep the current route while recovering or observing a patrol at a bend."""
@@ -952,6 +969,7 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
     from wotlkbuddy.combat.crowd_control import is_caster
     origin=position.position
     from wotlkbuddy.questing.isolation import current_choice
+    from wotlkbuddy.questing.sight import in_view,shot_clear
     choice=current_choice(driver)
     relevant=lambda mob:corridor_relevant(mob,origin,path_ahead) or patrol_relevant(state.player,mob,origin) or mob.guid==choice
     previous={}
@@ -969,6 +987,8 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
         if state.player.in_combat or patrol_scan_gate(driver,state.player,enemies,unknown,
                 origin,path_ahead,log,map_id=position.map_id):
             return state,enemies,unknown,[],[],[],True
+        enemies=in_view(position.map_id,enemies,(origin,*path_ahead),keep=choice)
+        unknown=in_view(position.map_id,unknown,(origin,*path_ahead))
         if safe_departure(driver,origin,path_ahead,enemies,unknown):
             log('Verified retreat corridor increases hostile separation; continuing with reactive defense')
             return state,enemies,unknown,[],[],[],True
@@ -978,7 +998,10 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
                         (e.guid!=goal or abs(e.position.z-origin.z)<=4)))
         candidates,behind,points=spatial_corridor_candidates(pullable,origin,path_ahead,
             blocked=blocked,detection_yards=detection_yards,corridor_yards=corridor_yards,
-            direct_path_clear=direct_path_clear,log=log,choice=choice)
+            direct_path_clear=lambda a,b:shot_clear(position.map_id,a,b,direct_path_clear),log=log,choice=choice)
+        planned=planned_step(driver,candidates,choice,enemies)
+        if planned is not None:
+            return state,enemies,unknown,planned[0],[],planned[1],False
         if watch and not unknown and (candidates or behind) and not only_low(state.player,enemies,candidates,behind):
             if watch.observe(enemies,candidates,behind,sample):
                 if sample==59:
@@ -1068,7 +1091,8 @@ def verified_corridor_position(state,driver,guid,entry,where,path,detection,corr
         log(f'Scanned hostile {guid} moved outside the verified travel corridor '
             f'({measured:.0f}y, {actual.z-origin.z:+.0f}y height); deferring pull and continuing Detour')
         return None
-    if not corridor_geometry_clear(clear,origin,actual,guid,log):
+    from wotlkbuddy.questing.sight import shot_clear
+    if not corridor_geometry_clear(lambda a,b:shot_clear(getattr(where,'map_id',None),a,b,clear),origin,actual,guid,log):
         return None
     return measured
 
@@ -1396,10 +1420,12 @@ def execute_preemptive_pull(state,chosen_guid,chosen_entry,*,driver,fresh,defend
     before_quests = state.quests
     error_before=getattr(state,'ui_error',None)
     from wotlkbuddy.combat.runtime import selected_action
+    from wotlkbuddy.questing.defense import note_opened
     ability=selected_action(state, opening=True)
     cast_action=getattr(driver,'cast_action_spell',None)
     if ability is not None and callable(cast_action):
         cast_action(state,ability.spell_id)
+        note_opened(driver,chosen_guid)
         log(f'Preemptive {ability.name} via verified action key {ability.key}')
     elif callable(cast_action):
         log('No verified ready damage spell; deferring proactive pull')

@@ -54,6 +54,7 @@ def reach_to_route(driver, map_id, mob, spots):
 def patrols_in_the_way(driver, map_id, enemies, origin, spots, player=None):
     from wotlkbuddy.questing.isolation import apart, is_patrol
     from wotlkbuddy.questing.encounter import gray_to
+    from wotlkbuddy.questing.sight import in_view
     recent = getattr(driver, 'patrol_hold_released', None) or {}
     out = []
     for m in enemies:
@@ -62,6 +63,7 @@ def patrols_in_the_way(driver, map_id, enemies, origin, spots, player=None):
         if (m.position.distance_to(origin) > LOOK_YARDS or apart(m.position, origin)
                 or not is_patrol(driver, map_id, m)
                 or (player is not None and gray_to(player, m))
+                or not in_view(map_id, (m,), (origin, *spots))
                 or monotonic() - recent.get(m.guid, -1e9) < REHOLD_SECONDS):
             continue
         if reach_to_route(driver, map_id, m, (origin, *spots)) <= HOLD_REACH:
@@ -89,6 +91,7 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
     """Stop and let a nearby patrol come to a clean pull. Returns the newest state."""
     from wotlkbuddy.questing.isolation import (engage_limit, forecast, note_positions,
                                                remember_choice)
+    from wotlkbuddy.questing.fight_verdict import fits
     awareness = getattr(driver, 'awareness', None)
     if (awareness is None or state.player.in_combat or not path_ahead
             or getattr(driver, 'hunt_travel_kind', None) == 'retreat'
@@ -125,6 +128,16 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         # does not stop him; the next scan handles it if it comes close
         # (Melrache's friar was 23 yards away).
         return state
+    from wotlkbuddy.combat.mob_roles import role_of
+    if weaker(state.player, patrol) and role_of(patrol.entry) != 'healer':
+        # Sean's climb (demo 20261221-182902) never waits for a patrol: he
+        # opens within two seconds of stopping. When this fight is one he
+        # takes with whoever comes along, the camp boundary pulls it as soon
+        # as it is in reach; watching it adds nothing. A healer
+        # patrol (Melrache's Scarlet Friars) is still waited for.
+        now_fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+        if fits(state.player, (patrol, *now_fight.joiners)):
+            return state
     log(f'Patrol ahead: {name} {patrol.guid} {patrol.position.distance_to(origin):.0f}y away '
         f'crosses where he is walking; holding here to pull it as it comes, not walking into it')
     hold = hold_seconds(state.player, patrol)
@@ -250,10 +263,10 @@ def camp_plan(driver, state, enemies, origin, map_id):
             'mana out of reach between pulls')
 
 
-def blockers(driver, state, enemies, origin, spots):
+def blockers(driver, state, enemies, origin, spots, map_id=None):
     """Live enemies that walking the next stretch would pull, outside the target group."""
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
-    from wotlkbuddy.questing.isolation import floor_distance
+    from wotlkbuddy.questing.sight import visible_gap
     quest = set(getattr(driver, 'active_quest_entries', ()) or ())
     targets = [e for e in enemies if e.entry in quest]
     out = []
@@ -262,12 +275,35 @@ def blockers(driver, state, enemies, origin, spots):
             continue
         if any(t.position.distance_to(m.position) <= ASSIST_YARDS for t in targets):
             continue   # the objective's own guard: its pull plan (with a sheep) handles it
-        if min(floor_distance(m.position, p) for p in (origin, *spots)) < SAFE_GAP:
+        # Behind a wall or under the floor of this stretch: not in the way.
+        if visible_gap(map_id, m.position, (origin, *spots)) < SAFE_GAP:
             out.append(m)
     return out
 
 
 PULL_REACH = 33.
+
+
+def round_the_corner(state, blocking, origin, spots, map_id, log):
+    """Step to where he can see them when what waits there is a fight he takes.
+
+    Indoors Sean opens from 3 to 23 yards, as soon as he comes round the
+    corner. Standing before it, nothing can be pulled, so waiting there for
+    'a pull of two or fewer' could only time out.
+    """
+    from wotlkbuddy.questing.fight_verdict import fits, limit_now, rested_for
+    from wotlkbuddy.questing.isolation import AGGRO_YARDS
+    from wotlkbuddy.questing.sight import visible_gap, walled
+    if not blocking or not all(walled(map_id, m.position, origin) for m in blocking):
+        return False
+    close = tuple(m for m in blocking if visible_gap(map_id, m.position, tuple(spots[:1])) <= AGGRO_YARDS)
+    if close and not (fits(state.player, close) and len(close) <= limit_now(state, close)
+                      and rested_for(state.player, state.resources, close)):
+        return False
+    log('Camp ahead: ' + ', '.join(getattr(m, 'name', None) or str(m.entry) for m in blocking)
+        + ' round the corner, out of sight from here; '
+        + (f'stepping out to fight {len(close)}' if close else 'taking the next step, outside their reach'))
+    return True
 
 
 def not_yet_in_reach(driver, blocking, origin, spots, log):
@@ -327,7 +363,8 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
     a weak group (four or more levels below him) is walked past as before.
     """
     from wotlkbuddy.questing.isolation import (isolated_choice, note_positions, floor_distance,
-                                               remember_choice, is_patrol, engage_limit)
+                                               remember_choice, is_patrol)
+    from wotlkbuddy.questing.fight_verdict import limit_now, want_potions
     from wotlkbuddy.live.control import LiveControlError
     awareness = getattr(driver, 'awareness', None)
     if (awareness is None or state.player.in_combat or not path_ahead
@@ -348,15 +385,16 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         if state.player.in_combat:
             return state
         note_positions(driver, enemies)
-        blocking = blockers(driver, state, enemies, origin, spots)
+        blocking = blockers(driver, state, enemies, origin, spots, map_id)
         if not blocking or weak(state.player, blocking):
             return state
         failed = {g for g, (n, t) in (getattr(driver, 'camp_pull_failures', None) or {}).items()
                   if n >= 3 and now() - t < 120}
         reachable = [e for e in enemies if floor_distance(e.position, origin) <= 33
                      and e.guid not in failed]
+        limit = lambda group: limit_now(state, group)
         pick = isolated_choice(reachable, origin, player=state.player, driver=driver, map_id=map_id,
-                               exclude=()) if reachable else None
+                               limit=limit) if reachable else None
         if pick is not None:
             # Forecast against everything seen, not only what is in range.
             from wotlkbuddy.questing.isolation import forecast
@@ -368,7 +406,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         # Rest for the fight he is about to take, not for everyone in the crypt.
         fight = (pick.chosen, *pick.joiners) if pick is not None else blocking
         need_hp, need_mana = camp_levels(state.player, fight)
-        most = engage_limit(state.player, fight)
+        most = limit_now(state, fight)
         if (res is None or state.player.health < need_hp * state.player.max_health
                 or res.mana < need_mana * res.max_mana):
             log(f'Camp ahead: {state.player.health}/{state.player.max_health} health, '
@@ -376,12 +414,17 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
                 f'reach to {need_hp:.0%}/{need_mana:.0%} before the next pull')
             raise LiveControlError('Unsafe encounter: resource-gated corridor pack; '
                                    'recover and re-approach same objective')
-        if (pick is None or pick.count > most) and not_yet_in_reach(driver, blocking, origin, spots, log):
-            return state
+        if pick is None or pick.count > most:
+            if round_the_corner(state, blocking, origin, spots, map_id, log):
+                driver.corner_step = tuple(m.guid for m in blocking)
+                return state
+            if not_yet_in_reach(driver, blocking, origin, spots, log):
+                return state
         if pick is not None and pick.count <= most:
             remember_choice(driver, pick.chosen)
             driver.camp_pull_pending = pick.chosen.guid
             driver.camp_pull_step = (spots[0] if spots else origin, tuple(blocking))
+            driver.camp_pull_map = map_id
             log(f'Camp ahead: not walking on with {len(blocking)} in the way; pulling '
                 f'{getattr(pick.chosen, "name", None) or pick.chosen.entry} from here '
                 f'({pick.count} in that fight)')
@@ -398,12 +441,14 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
                 remember_choice(driver, trio.chosen)
                 driver.camp_pull_pending = trio.chosen.guid
                 driver.camp_pull_step = (spots[0] if spots else origin, tuple(blocking))
+                driver.camp_pull_map = map_id
                 log(f'Camp ahead: smallest pull here is {trio.count} melee, {WEAK_GAP_TEXT}; rested, '
                     f'pulling {getattr(trio.chosen, "name", None) or trio.chosen.entry} from here')
                 return state
         from wotlkbuddy.questing.isolation import wanderer
         moving = any(is_patrol(driver, map_id, m) or wanderer(driver, m) for m in enemies)
         if now() >= deadline or not moving:
+            want_potions(state, driver, pull_groups(reachable, enemies, origin, state.player, driver, map_id))
             raise LiveControlError(
                 f'Unsafe encounter: camp ahead has no pull of {most} or fewer from here ('
                 + ', '.join(getattr(m, 'name', None) or str(m.entry) for m in blocking) + ')')
@@ -412,8 +457,20 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             return state
 
 
+def pull_groups(reachable, enemies, origin, player, driver, map_id):
+    """The smallest fight on offer here, whoever comes along included."""
+    from wotlkbuddy.questing.isolation import forecast
+    from wotlkbuddy.questing.sight import walled
+    fights = [forecast(m, enemies, origin, player=player, driver=driver, map_id=map_id)
+              for m in reachable if not walled(map_id, m.position, origin)]
+    best = min(fights, key=lambda f: f.count, default=None)
+    return (best.chosen, *best.joiners) if best else ()
+
+
 def before_advance(driver, state, player_position, path_ahead, fresh, log):
     """Realm route gate, patrol hold, then the camp boundary: checks before a step."""
+    driver.corner_step = ()
+    driver.camp_pull_pending = None
     from wotlkbuddy.questing.elite_avoidance import gate_realm_route
     gate_realm_route(driver, state, player_position, path_ahead)
     state = hold_for_patrol(state, driver=driver, player_position=player_position,
@@ -446,9 +503,10 @@ def require_camp_pull(driver, state, log):
     count, _ = failures.get(guid, (0, 0.))
     failures[guid] = (count + 1, monotonic())
     step, blocking = getattr(driver, 'camp_pull_step', None) or (None, ())
-    from wotlkbuddy.questing.isolation import AGGRO_YARDS, floor_distance
-    from wotlkbuddy.questing.isolation import step_fight_ok
-    close = [m for m in blocking if step is not None and floor_distance(m.position, step) <= AGGRO_YARDS]
+    from wotlkbuddy.questing.isolation import AGGRO_YARDS, step_fight_ok
+    from wotlkbuddy.questing.sight import visible_gap
+    close = [m for m in blocking if step is not None
+             and visible_gap(getattr(driver, 'camp_pull_map', None), m.position, (step,)) <= AGGRO_YARDS]
     # Live 20261219-031047: five times 'could not open ... not walking into
     # the camp' beside level 11 Ancestors, two floors above Dargol. A step
     # that brings a fight he would take as a pull anyway is taken.

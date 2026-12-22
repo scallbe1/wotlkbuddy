@@ -33,6 +33,27 @@ def verified_attacker(snapshot):
                 == t.entry_id)
 
 
+OPENED_SECONDS = 20.
+
+
+def note_opened(driver, guid):
+    """He just cast at this enemy to start the fight."""
+    from time import monotonic
+    driver.opened_on = (guid, monotonic())
+
+
+def opened_on(driver, guid):
+    """The enemy he opened on is his fight while it is still running at him.
+
+    Live 20261221-224123: seven keep fights stopped after the first hit with
+    'no exact living attacker', because the enemy had not swung yet; he
+    pressed /targetenemy instead of casting for 2-7 seconds each time.
+    """
+    from time import monotonic
+    mark = getattr(driver, 'opened_on', None)
+    return isinstance(mark, tuple) and mark[0] == guid and monotonic() - mark[1] <= OPENED_SECONDS
+
+
 def proven_fight_attacker(snapshot, driver):
     """A mob that already damaged us this fight, even while it is not swinging.
 
@@ -43,7 +64,7 @@ def proven_fight_attacker(snapshot, driver):
     proven = getattr(driver, '_encounter_attackers', None)
     target = snapshot.combat_target
     guid = snapshot.player.target_guid
-    return bool(proven and guid in proven and target is not None
+    return bool(((proven and guid in proven) or opened_on(driver, guid)) and target is not None
                 and target.entry_id > 0 and target.attackable
                 and not target.dead and target.health > 0
                 and creature_entry_from_guid(guid) == target.entry_id)
@@ -132,7 +153,8 @@ def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,tar
                   and proven_fight_attacker(state,driver))
         if retained:
             log(f'Defensive focus: keeping attacker {state.combat_target.entry_id}, '
-                'which damaged us earlier this fight; it is rooted or out of reach this frame')
+                + ('which he opened on; it is on its way' if opened_on(driver, state.player.target_guid) else
+                   'which damaged us earlier this fight; it is rooted or out of reach this frame'))
         if (controlled_focus or retained or (not protected_control_target(state,driver) and
                 (verified_attacker(state) or fleeing_target(state,target_guid,target_entry)))):
             from wotlkbuddy.questing.emergency_disengage import disengage_if_overmatched

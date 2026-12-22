@@ -48,11 +48,18 @@ def _flat(a, b):
     return ((a.x - b.x) ** 2 + (a.y - b.y) ** 2) ** .5
 
 
-def camp_guards(enemies, objective, player_level):
-    """Ordinary mobs that would notice the character standing at the objective."""
+def camp_guards(enemies, objective, player_level, map_id=None):
+    """Ordinary mobs that would notice the character standing at the objective.
+
+    Not one behind a wall or on another floor: at the keep's Dusty Shelf that
+    was the whole building.
+    """
+    from wotlkbuddy.questing.isolation import apart
+    from wotlkbuddy.questing.sight import walled
     return [e for e in enemies
             if e.classification in ('normal', 'unknown') and e.level
-            and _flat(e.position, objective) <= notice_range(player_level, e.level) + 2]
+            and _flat(e.position, objective) <= notice_range(player_level, e.level) + 2
+            and not apart(e.position, objective) and not walled(map_id, e.position, objective)]
 
 
 def neighbours(enemy, enemies):
@@ -162,20 +169,25 @@ def lone_guard_in_reach(guard, position, enemies, player_level):
             and outside_everyone(position, enemies, player_level, 0., except_guid=guard.guid))
 
 
-def potion_safe_guards(state, guards, camp, log):
+def potion_safe_guards(state, guards, camp, log, driver=None):
     """Leave out guards whose neighbours would come too, when there is no potion.
 
     Sean 20261221: two at once needs a healing potion or he dies.
     """
-    from wotlkbuddy.questing.fight_verdict import pair_needs_potion
+    from wotlkbuddy.questing.fight_verdict import pair_needs_potion, want_potions
+    from wotlkbuddy.questing.isolation import apart
     kept = []
     for guard in guards:
-        near = tuple(o for o in camp if o.guid != guard.guid and _flat(o.position, guard.position) <= ASSIST)
+        near = tuple(o for o in camp if o.guid != guard.guid and _flat(o.position, guard.position) <= ASSIST
+                     and not apart(o.position, guard.position))
         if near and pair_needs_potion(state, state.player, (guard, *near)):
             log(f'Camp clearing: {guard.name} would bring {len(near)} more and there is no '
                 'healing potion in the bags; not pulling two at once')
             continue
         kept.append(guard)
+    if guards and not kept:
+        want_potions(state, driver, (guards[0], *(o for o in camp if o.guid != guards[0].guid
+                                                  and _flat(o.position, guards[0].position) <= ASSIST)))
     return kept
 
 
@@ -268,12 +280,12 @@ def clear_camp(state, objective, *, map_id, sample, driver, nav, capture, fresh,
             continue
         _, enemies, _ = awareness.survey(state, where, probe=False)
         camp = [e for e in enemies if _flat(e.position, objective) <= CAMP_RADIUS]
-        guards = camp_guards(camp, objective, state.player.level)
+        guards = camp_guards(camp, objective, state.player.level, map_id)
         if not guards:
             if pulls:
                 log(f'Camp clearing: nothing left that would notice the objective ({pulls} pulls)')
             return True
-        guards = potion_safe_guards(state, guards, camp, log)
+        guards = potion_safe_guards(state, guards, camp, log, driver)
         if not guards:
             return None
         plan, why = plan_next_pull(nav, map_id, where.position, guards, camp, state.player.level, refused)

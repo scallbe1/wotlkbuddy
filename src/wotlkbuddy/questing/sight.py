@@ -1,0 +1,99 @@
+"""Can they see each other: the realm's own wall data, used to plan pulls.
+
+Sean 20261222: "time attacks like I do and plan your encounters and get to
+the dusty shelf on your own". In his Fenris Keep climb (demo
+20261221-182902, 28 fights) 79 other enemies stood within reach of a fight
+on a map. Four joined. The bot counted by distance alone, so indoors it
+expected four to eight and refused ten of his last fourteen pulls. The keep's
+walls and floors decide it: with them, 78 of the 79 come out right.
+
+The data is the vmap export in datadb/geography, the same files the realm
+uses for line of sight. It holds buildings and objects, not hills, so open
+ground always reads as visible. Without the files, or with
+WOTLKBUDDY_WALLS=0, nothing is ever called walled and the planner falls back
+to distance and floor height.
+"""
+from functools import lru_cache
+import os
+
+from wotlkbuddy.game.types import Vec3
+
+EYE_HEIGHTS = (2., 1., 3.)   # a crate at one height is not a wall
+MAX_YARDS = 80.
+
+
+@lru_cache(maxsize=1)
+def wall_atlas():
+    from wotlkbuddy.navigation.realm_vmap import geography_atlas
+    return None if os.environ.get('WOTLKBUDDY_WALLS') == '0' else geography_atlas()
+
+
+_unreadable = set()
+
+
+def _tiles(map_id, *points):
+    from wotlkbuddy.navigation.realm_terrain import grid_coordinates
+    return (map_id, *((grid_coordinates(p.x, p.y) or ())[:2] for p in points))
+
+
+def _raised(p, height):
+    return Vec3(p.x, p.y, p.z + height)
+
+
+@lru_cache(maxsize=8192)
+def _sight(map_id, ax, ay, az, bx, by, bz):
+    a, b = Vec3(ax, ay, az), Vec3(bx, by, bz)
+    tiles = _tiles(map_id, a, b)
+    if tiles in _unreadable:
+        return None
+    for height in EYE_HEIGHTS:
+        clear = wall_atlas().clear(map_id, _raised(a, height), _raised(b, height))
+        if clear is None:
+            _unreadable.add(tiles)   # do not read a bad or missing tile again
+            return None
+        if clear:
+            return True
+    return False
+
+
+def sight(map_id, a, b):
+    """True or False from the wall data; None when it does not say."""
+    if type(map_id) is not int or wall_atlas() is None or not 0 < a.distance_to(b) <= MAX_YARDS:
+        return None
+    half = lambda v: round(v * 2) / 2
+    return _sight(map_id, half(a.x), half(a.y), round(a.z, 1), half(b.x), half(b.y), round(b.z, 1))
+
+
+def walled(map_id, a, b):
+    """A wall, floor or ceiling is known to stand between the two."""
+    return sight(map_id, a, b) is False
+
+
+def visible_gap(map_id, position, points):
+    """Distance to the nearest of `points` it could be seen from; infinity if none."""
+    from wotlkbuddy.questing.isolation import floor_distance
+    gaps = sorted((floor_distance(position, p), i) for i, p in enumerate(points))
+    return next((gap for gap, i in gaps
+                 if gap == float('inf') or not walled(map_id, position, points[i])), float('inf'))
+
+
+def in_view(map_id, enemies, points, keep=None):
+    """Enemies that could see, or be seen from, any part of this stretch."""
+    near = [p for p in points if p.distance_to(points[0]) <= 40.]
+    return tuple(e for e in enemies if e.guid == keep
+                 or not all(walled(map_id, e.position, p) for p in near))
+
+
+def shot_clear(map_id, a, b, mesh_check):
+    """Line of fire: wall data on one level, the walkable-mesh ray otherwise.
+
+    The mesh ray says whether he could walk straight there. A railing or a
+    gap in the floor stops a walk but not a Fireball (demo 20261221-182902,
+    174 s). Between levels a hill may be in the way, which wall data lacks.
+    """
+    seen = sight(map_id, a, b)
+    if seen is False:
+        return False
+    if seen and abs(a.z - b.z) <= 6.:
+        return True
+    return mesh_check is None or mesh_check(a, b)

@@ -192,11 +192,7 @@ def floor_distance(p, q):
 
 def floor_segment_gap(p, a, b):
     """Flat gap from p to a route leg, ignoring the parts on another floor."""
-    dx, dy = b.x - a.x, b.y - a.y
-    length = dx * dx + dy * dy
-    t = 0. if length == 0 else max(0., min(1., ((p.x - a.x) * dx + (p.y - a.y) * dy) / length))
-    from wotlkbuddy.game.types import Vec3
-    q = Vec3(a.x + t * dx, a.y + t * dy, a.z + t * (b.z - a.z))
+    q = leg_point(p, a, b)
     return float('inf') if apart(p, q) else hypot(p.x - q.x, p.y - q.y)
 
 
@@ -207,8 +203,19 @@ def _segment_gap(p, a, b):
     return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 
 
-def route_passes(legs, points, reach):
-    return any(floor_segment_gap(p, a, b) <= reach for a, b in legs for p in points)
+def leg_point(p, a, b):
+    """The point of leg a-b nearest to p on the map, at the leg's own height."""
+    from wotlkbuddy.game.types import Vec3
+    dx, dy = b.x - a.x, b.y - a.y
+    length = dx * dx + dy * dy
+    t = 0. if length == 0 else max(0., min(1., ((p.x - a.x) * dx + (p.y - a.y) * dy) / length))
+    return Vec3(a.x + t * dx, a.y + t * dy, a.z + t * (b.z - a.z))
+
+
+def route_passes(legs, points, reach, map_id=None):
+    from wotlkbuddy.questing.sight import walled
+    return any(floor_segment_gap(p, a, b) <= reach and not walled(map_id, p, leg_point(p, a, b))
+               for a, b in legs for p in points)
 
 
 WEAKER_LEVELS = 2
@@ -223,6 +230,7 @@ def weaker(player, m):
 def forecast(chosen, enemies, spot, *, player, driver, map_id):
     """Who fights if he pulls `chosen` while standing at `spot`."""
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.questing.sight import visible_gap, walled
     # Social aggro at the pull, not the flee-for-help radius: that call goes
     # out at low health, and Fire Blast finishes him before he runs.
     reach = ASSIST_YARDS
@@ -235,16 +243,19 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
         # It strays about half its observed spread either side of its spawn.
         stray = (wanderer(driver, m) or 0.) / 2
         why = None
-        if same_floor and flat <= reach:
+        # A wall or floor between them: it neither sees him nor hears the call
+        # (Sean's Fenris Keep climb, demo 20261221-182902; see sight.py).
+        if same_floor and flat <= reach and not walled(map_id, m.position, chosen.position):
             why = f'{flat:.0f}y from it'
-        elif floor_distance(m.position, spot) <= AGGRO_YARDS + stray:
+        elif (floor_distance(m.position, spot) <= AGGRO_YARDS + stray
+              and not walled(map_id, m.position, spot)):
             why = f'{m.position.distance_to(spot):.0f}y from where he fights'
         elif is_patrol(driver, map_id, m):
-            near = min(floor_distance(m.position, spot), floor_distance(m.position, chosen.position))
+            near = visible_gap(map_id, m.position, (spot, chosen.position))
             if near <= PATROL_REACH:
                 why = f'patrol {near:.0f}y away'
             elif (not weaker(player, m) and
-                  route_passes(route_legs(driver, map_id, m.entry), (spot, chosen.position), ROUTE_REACH)):
+                  route_passes(route_legs(driver, map_id, m.entry), (spot, chosen.position), ROUTE_REACH, map_id)):
                 # Sean 20261221: a weaker patrol (two levels or more below him)
                 # far off on its loop is no reason to put off the fight in
                 # front of him; if it walks up, it is one more he beats.
@@ -263,22 +274,24 @@ def describe(m, driver, map_id, origin):
             f'{kind} {m.position.distance_to(origin):.0f}y')
 
 
-def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=(), fair=False):
+def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=(), fair=False, limit=None):
     """The enemy he can fight alone (or with one partner) from here, or None.
 
     fair: instead the smallest pull of up to WEAK_ENGAGED that is a fair fight.
+    limit(group): how many he takes now (fight_verdict.limit_now), if known.
     """
+    from wotlkbuddy.questing.sight import walled
     from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     options = []
     for m in enemies:
         if (m.guid in exclude or gray_to(player, m) or unwinnable_enemy(player, m)
-                or apart(m.position, spot)):
+                or apart(m.position, spot) or walled(map_id, m.position, spot)):
             continue
         f = forecast(m, enemies, spot, player=player, driver=driver, map_id=map_id)
         group = (m, *f.joiners)
         if (f.count <= WEAK_ENGAGED and fair_fight(player, group) if fair
-                else f.count <= engage_limit(player, group)):
+                else f.count <= (limit(group) if limit else engage_limit(player, group))):
             options.append((f.count, not is_patrol(driver, map_id, m),
                             m.position.distance_to(spot), m.guid, f))
     return min(options)[-1] if options else None
