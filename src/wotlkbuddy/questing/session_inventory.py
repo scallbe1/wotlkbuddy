@@ -155,6 +155,26 @@ class SessionInventory:
         if spent:
             self.report['potion_purchase_copper']=self.report.get('potion_purchase_copper',0)+spent
 
+    def potions_for_a_fight(self,*,cap,driver,log,**where):
+        """The current goal is stuck behind a pair he will not fight without a potion.
+
+        This errand is part of the goal, so it does not wait for it.
+        """
+        from wotlkbuddy.questing.fight_verdict import healing_potions,potions_wanted
+        state=cap()
+        if not potions_wanted(state,driver):
+            return
+        guid=state.player.guid
+        if healing_potions(state)==0:
+            log('Potions first: the way to the goal is held by two enemies at once, and he has no '
+                'healing potion for that fight')
+            self.replenish_potions(cap=cap,driver=driver,log=log,town=True,start=True,**where)
+            if healing_potions(cap())==0:
+                driver.potion_need[guid]=time.monotonic()
+                log('Potions first: none bought (money, stock or the road there); trying again in 15 minutes')
+                return
+        driver.potion_need.pop(guid,None)
+
     def replenish_armor(self,**kwargs):
         """Buy cloth upgrades a vendor in reach sells. An optional errand never ends the run."""
         from wotlkbuddy.questing.gear_procurement import replenish_gear
@@ -218,6 +238,7 @@ class SessionInventory:
                 self.report['vendor']={'status':'bag space verified',
                                        'free_slots':cap().resources.free_bag_slots}
         self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
+        self.potions_for_a_fight(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,profile=quest_profile)
         from wotlkbuddy.questing.goal_commitment import errand_waits
         if errand_waits(args,cap(),'Repairs and potion restock',log):
             return

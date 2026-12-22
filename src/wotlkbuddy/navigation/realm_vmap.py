@@ -324,6 +324,11 @@ def default_vmap_atlas():
     if override:
         source=Path(override).expanduser()
         return VmapAtlas(source) if source.is_file() or (source/'vmaps').is_dir() else None
+    return geography_atlas()
+
+
+def geography_atlas():
+    """The realm export in datadb/geography, or None when it is not there."""
     root=geography_directory()
     if root is not None and (root/'vmaps').is_dir() and (root/'mmaps').is_dir():
         return VmapAtlas(root)

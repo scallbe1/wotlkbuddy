@@ -49,7 +49,7 @@ class Spacing(TestCase):
         self.assertIsNone(firing_step(self.origin,0,Vec3(31,0,0),[]))
 
     @patch('wotlkbuddy.questing.elite_avoidance.route_patrols',return_value=())
-    def test_back_up_and_resurvey_until_near_max_range(self,_):
+    def test_one_step_back_when_close_then_he_casts(self,_):
         s=NS(player=NS(in_combat=False,target_guid='a',level=21),resources=NS(class_token='MAGE'),
              combat_target=NS(entry_id=1939,attackable=True,dead=False,reaction=2,fireball_in_range=True),
              action_spells=[NS(name='Frostbolt',in_range=True)])
@@ -61,10 +61,12 @@ class Spacing(TestCase):
         def move(seconds):
             where.position=Vec3(where.position.x-4.5*seconds,0,0)
         make_range(s,d,awareness,'a',1939,lambda s,t:s,Mock(),sleep=move)
-        self.assertAlmostEqual(where.position.distance_to(enemy.position),28.9)
-        self.assertEqual(d.keyboard.key_down.call_count,5)
-        self.assertEqual(d.keyboard.key_up.call_count,5)
-        self.assertGreaterEqual(awareness.survey.call_count,5)
+        self.assertAlmostEqual(where.position.distance_to(enemy.position),16.)
+        self.assertEqual(d.keyboard.key_down.call_count,1)
+        self.assertEqual(d.keyboard.key_up.call_count,1)
+        # From 15 yards out he does not back up at all (Sean opens there).
+        self.assertIsNone(firing_step(self.origin,0,Vec3(15,0,0),[]))
+        self.assertIsNone(firing_step(self.origin,0,Vec3(26,0,0),[]))
 
     @patch('wotlkbuddy.questing.hunt_routes.remember_pack')
     def test_blocked_brute_is_not_a_blind_advance(self,remember):

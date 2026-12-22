@@ -195,6 +195,7 @@ def attach_hunt_memory(driver,guid,memory):
     record.setdefault('gear_retry_after',{})
     record.setdefault('empty_trainer_audits',{})
     record.setdefault('potion_procurement_memory',{})
+    record.setdefault('potion_need',{})
     from wotlkbuddy.combat.encounter_reserve import EncounterReserve
     record.setdefault('encounter_reserve',EncounterReserve())
     for name,value in record.items():

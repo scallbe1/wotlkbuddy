@@ -130,6 +130,37 @@ def pair_needs_potion(state, player, group):
     return healing_potions(state) == 0
 
 
+def limit_now(state, group):
+    """fight_limit, or one when a pair needs a healing potion he does not have."""
+    group = tuple(group)
+    limit = fight_limit(state.player, group)
+    return 1 if limit > 1 and pair_needs_potion(state, state.player, group) else limit
+
+
+def want_potions(state, driver, group):
+    """Note that only a missing potion stops him from fighting this group.
+
+    The next errand check then buys some instead of trying the same pair
+    again (live 20261221-224123: half an hour of 'no healing potion in the
+    bags' at the keep gate and not one trip to buy any).
+    """
+    if not fits(state.player, group) or not pair_needs_potion(state, state.player, tuple(group)):
+        return
+    need = getattr(driver, 'potion_need', None)
+    if isinstance(need, dict) and state.player.guid not in need:
+        need[state.player.guid] = 0.      # when the last try to buy some ended
+
+
+def potions_wanted(state, driver, *, now=None):
+    """A pair was refused for want of a potion and a buying trip is due."""
+    from time import monotonic
+    need = getattr(driver, 'potion_need', None)
+    if not isinstance(need, dict) or state.player.guid not in need:
+        return False
+    last = need[state.player.guid]
+    return not last or (monotonic() if now is None else now) - last >= 900.
+
+
 def one_with_weak_pair(player, group):
     """One enemy not above his level with two gray ones beside it.
 
@@ -238,13 +269,11 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
         return Verdict('wait', group, 'an unclassified creature is close to the fight: '
                        + ', '.join(str(getattr(u, 'entry', '?')) for u in near))
     memory, key = waits(driver, chosen)
-    limit = fight_limit(player, group)
-    if limit > 1 and pair_needs_potion(state, player, group):
-        limit = 1
+    limit = limit_now(state, group)
     if len(group) > limit and memory.get(key, 0) >= PATIENCE:
         settled = (f.chosen, *(m for m, why in zip(f.joiners, f.reasons) if 'patrol' not in why))
-        if len(settled) <= fight_limit(player, settled):
-            group, limit = settled, fight_limit(player, settled)
+        if len(settled) <= limit_now(state, settled):
+            group, limit = settled, limit_now(state, settled)
             log(f'Fight check: waited {PATIENCE} times and the patrol has not moved off; '
                 'it no longer counts')
     if len(group) <= limit and not too_much_health(player, group):
@@ -262,11 +291,12 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
            if len(group) > limit else
            f'{", ".join(map(label, group))} have more health together than he can burn through')
     alternative = isolated_choice(tuple(enemies), spot, player=player, driver=driver, map_id=map_id,
-                                  exclude=(chosen.guid,))
+                                  exclude=(chosen.guid,), limit=lambda g: limit_now(state, g))
     if alternative is not None:
         remember_choice(driver, alternative.chosen)
         return Verdict('clear_first', group, f'{why}; clear {label(alternative.chosen)} first '
                        f'({alternative.count} in that fight)', first=alternative.chosen)
+    want_potions(state, driver, group)
     if any(is_patrol(driver, map_id, m) for m in f.joiners):
         return Verdict('wait', group, f'{why}; waiting for the patrol '
                        f'({memory.get(key, 0) + 1}/{PATIENCE})')
