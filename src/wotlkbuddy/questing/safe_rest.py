@@ -92,6 +92,13 @@ def rest_spot(state, where, threats, *, driver, nav, log):
     return None
 
 
+def patrol_due(driver, where, mob, player, seconds=30.):
+    """Its realm route brings it into sight of him before the meal is over."""
+    from wotlkbuddy.questing.patrol_walk import coming
+    return coming(driver, getattr(where, 'map_id', None), mob, where.position,
+                  aggro_radius(player, mob) + 1., within=seconds) is not None
+
+
 def withdraw_to_rest(state, *, location, driver, nav, log):
     """Walk out of reach of every live hostile before sitting down."""
     if state.player.in_combat or state.player.dead or nav is None:
@@ -100,8 +107,9 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
     _, where = location()
     threats = live_threats(state, where, driver)
     near = [m for m in threats
-            if floor_distance(m.position, where.position) < clearance(state.player, m)
-            and not walled(getattr(where, 'map_id', None), where.position, m.position)]
+            if (floor_distance(m.position, where.position) < clearance(state.player, m)
+                and not walled(getattr(where, 'map_id', None), where.position, m.position))
+            or patrol_due(driver, where, m, state.player)]
     if not near:
         weak = [m for m in threats if floor_distance(m.position, where.position) < REST_CLEARANCE]
         if weak:

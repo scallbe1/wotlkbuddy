@@ -58,6 +58,21 @@ def known_capabilities(entry: object) -> tuple[str, float, str] | None:
     return _roster().get(_as_entry(entry))
 
 
+@lru_cache(maxsize=1)
+def _types() -> dict[int, str]:
+    try:
+        lines = _DATA.with_name('creature_types.tsv').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return {}
+    return {int(entry): kind for entry, kind in
+            (line.split('\t') for line in lines if line[:1].isdigit())}
+
+
+def creature_type(entry: object) -> str:
+    """'Undead', 'Humanoid'... from the realm, before he has targeted one; '' if unlisted."""
+    return _types().get(_as_entry(entry), '')
+
+
 def role_of(entry: object) -> str:
     record = _roster().get(_as_entry(entry))
     return record[0] if record else 'melee'

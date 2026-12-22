@@ -300,5 +300,9 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
     driver.rest_threats = lambda state, center, radius: verified_nearby_creature_details(
         state, pid=pid, center=center, radius=radius)
     driver.rest_location = location
+    from wotlkbuddy.live.world_travel import follow_world_path
+    from wotlkbuddy.questing.capture_session import smooth_walk
+    driver.walk_ground = lambda path: follow_world_path(path, sample=location, max_seconds=20, **{
+        **smooth_walk(driver=driver, nav=nav, map_id=location()[1].map_id, log=log), 'on_threat': None})
     driver.withdraw_before_rest = lambda state: withdraw_to_rest(
         state, location=location, driver=driver, nav=nav, log=log)
