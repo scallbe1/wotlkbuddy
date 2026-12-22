@@ -66,6 +66,10 @@ def retreat_duration(distance,spacing=KITE_SPACING):
     return max(.35,min(1.,(spacing-distance+.4)/BACKPEDAL_SPEED))
 
 
+NO_WAY_BACK='another enemy is in the way back'
+WALLED_IN='the walking mesh is blocked behind him and to both sides'
+
+
 def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
     """Return measured origin/target/key for the first clear short retreat step.
 
@@ -89,6 +93,9 @@ def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
         if not isfinite(where.facing_rad):
             return refuse('facing unknown')
         _,enemies,unknown=awareness.survey(state,where,probe=False)
+        # Enemies behind a wall or on another floor are not in his way (live
+        # 20261222-170712: three of the four that refused the open sidestep).
+        enemies,unknown=reachable_mobs(where,enemies,state.player.target_guid),reachable_mobs(where,unknown)
         selected=[e for e in enemies if e.guid==state.player.target_guid
                   and e.entry==state.combat_target.entry_id]
         if len(selected)!=1:
@@ -120,7 +127,7 @@ def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
         back_separates=retreat_separates_group(state,driver,origin,back,enemies,unknown,
                                                nova_planned=initial)
         if initial and not back_separates:
-            return refuse('another enemy is in the way back')
+            return refuse(NO_WAY_BACK)
         if back_separates and 'backward' not in excluded and clear(origin,back):
             return where,target,'backward'
         # Straight back is walled: a flank step may still separate. A crowd in
@@ -132,10 +139,49 @@ def retreat_geometry(state,driver,*,initial=False,excluded=(),spacing=None):
                     and retreat_separates_group(state,driver,origin,dest,enemies,unknown,nova_planned=initial)
                     and clear(origin,dest)):
                 return where,target,key
-        return refuse('the walking mesh is blocked behind him and to both sides'
-                      if back_separates else 'another enemy is in the way back')
+        return refuse(WALLED_IN if back_separates and not clear(origin,back) else NO_WAY_BACK)
     except (OSError,ValueError,RuntimeError,TimeoutError) as exc:
         return refuse(f'could not check ({exc})')
+
+
+def reachable_mobs(where,mobs,keep=None):
+    from wotlkbuddy.combat.retreat_room import in_play
+    return tuple(m for m in mobs if m.guid==keep
+                 or in_play(getattr(where,'map_id',None),m,where.position))
+
+
+def way_out(state,driver,spacing=None):
+    """(where, target position, Escape) when the plain steps back are blocked, or None."""
+    from wotlkbuddy.combat.retreat_room import escape
+    locate,awareness,clear=(getattr(driver,k,None) for k in
+                            ('combat_position','awareness','direct_path_clear'))
+    if not callable(locate) or awareness is None or not callable(clear) or state.combat_target is None:
+        return None
+    try:
+        where=locate(state)
+        if not isfinite(where.facing_rad):
+            return None
+        _,enemies,unknown=awareness.survey(state,where,probe=False)
+        target=next((e for e in enemies if e.guid==state.player.target_guid),None)
+        if (target is None or abs(target.position.z-where.position.z)>STEP_CLIMB
+                or target.position.distance_to(where.position)>NOVA_RADIUS):
+            return None
+        way=escape(where,target.position,(*enemies,*unknown),clear,spacing or KITE_SPACING,
+                   rooted_radius=NOVA_RADIUS)
+    except (OSError,ValueError,RuntimeError,TimeoutError):
+        return None
+    return None if way is None else (where,target.position,way)
+
+
+def leave_by(state,driver,*,spacing,fresh,log,sleep,still):
+    """Take the way out of a tight place; None when there is none."""
+    from wotlkbuddy.combat.retreat_room import describe,take_escape
+    found=way_out(state,driver,spacing)
+    if found is None:
+        return None
+    log(f'Frost retreat: no room straight back ({getattr(driver,"retreat_refusal","blocked")}); '
+        +describe(found[2]))
+    return take_escape(state,found[2],driver=driver,fresh=fresh,log=log,sleep=sleep,still=still)
 
 
 def retreat_separates_group(state,driver,origin,dest,enemies,unknown,*,nova_planned=False):
@@ -181,7 +227,11 @@ def nova_geometry(state,driver):
     """For a linked fight, protect the healer and confirm the active group."""
     fight=getattr(driver,'linked_fight',None)
     if not isinstance(fight,LinkedFight):
-        return retreat_geometry(state,driver,initial=True)
+        plain=retreat_geometry(state,driver,initial=True)
+        if plain is not None or getattr(driver,'retreat_refusal',None) not in (NO_WAY_BACK,WALLED_IN):
+            return plain
+        found=way_out(state,driver)      # a corner: root them and leave sideways or round
+        return None if found is None else (*found[:2],found[2].key)
     if fight.primary is None or fight.secondary is None or fight.primary_dead:
         return None
     locate=getattr(driver,'combat_position',None)
@@ -422,9 +472,17 @@ def measured_melee_retreat(state,*,driver,fresh,log,sleep):
     if not callable(getattr(driver,'combat_position',None)) or getattr(driver,'awareness',None) is None:
         log('Frost Nova root not confirmed; no position data to retreat by')
         return state
-    _,close=melee_distances(state,driver)
+    where,close=melee_distances(state,driver)
     if not close:
         return state
+    clear=getattr(driver,'direct_path_clear',None)
+    back=Vec3(where.position.x-2.7*cos(where.facing_rad),where.position.y-2.7*sin(where.facing_rad),
+              where.position.z)
+    if callable(clear) and not clear(where.position,back):
+        moved=leave_by(state,driver,spacing=KITE_SPACING,fresh=fresh,log=log,sleep=sleep,
+                       still=lambda s:s.player.in_combat and not s.player.dead)
+        if moved is not None:
+            return moved
     for _ in range(3):
         backward_pulse(driver,sleep,.6)
         state=fresh(state,.12)
@@ -481,6 +539,11 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             return state
         geometry=retreat_geometry(state,driver,excluded=failed,spacing=spacing)
         if geometry is None:
+            moved=leave_by(state,driver,spacing=spacing,fresh=fresh,log=log,sleep=sleep,
+                           still=lambda s:same_rooted_target(s,owner,target_guid,entry,driver))
+            if moved is not None:
+                state=moved
+                break
             log('Frost retreat skipped: no verified retreat direction ('
                 +str(getattr(driver,'retreat_refusal','reason unknown'))+')')
             break

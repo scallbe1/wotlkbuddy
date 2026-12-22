@@ -113,7 +113,14 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
                 'resting here, defense armed')
         return state
     names = ', '.join(f'{m.entry} at {m.position.distance_to(where.position):.0f}y' for m in near)
-    spot = rest_spot(state, where, threats, driver=driver, nav=nav, log=log)
+    from wotlkbuddy.questing.isolation import quiet_trail
+    back = quiet_trail(driver, getattr(where, 'map_id', None), where.position, threats,
+                       lambda m: clearance(state.player, m))
+    # Back the way he came first: it is cleared, and on the way (live
+    # 20261222-170712: no spot found in the keep, so he drank in the open 12
+    # yards from two Raging Rot Hides, and died there).
+    spot = ((where.map_id, back[-1], tuple(back)) if back
+            else rest_spot(state, where, threats, driver=driver, nav=nav, log=log))
     if spot is None:
         log(f'Rest: {len(near)} live hostile(s) within {REST_CLEARANCE:.0f}y ({names}) and no '
             'validated spot clear of them; resting here with defense armed')
