@@ -87,13 +87,32 @@ def hold_seconds(player, patrol):
     return HOLD_SECONDS
 
 
+def pull_at_once(driver, state, patrol, enemies, origin, map_id, log):
+    """In range, in sight, and with whoever joins it a fight he takes: open now.
+
+    Live 20261222-170712: he stood in the keep watching a Raging Rot Hide 18
+    yards off until it walked into him.
+    """
+    from wotlkbuddy.questing.isolation import engage_limit, forecast, remember_choice
+    from wotlkbuddy.questing.sight import walled
+    gap = patrol.position.distance_to(origin)
+    if gap > PULL_RANGE or walled(map_id, patrol.position, origin):
+        return False
+    fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+    if fight.count > engage_limit(state.player, (patrol, *fight.joiners)):
+        return False
+    remember_choice(driver, patrol)
+    log(f'Patrol {getattr(patrol, "name", None) or patrol.entry} {gap:.0f}y away in the open '
+        f'({fight.count} in that fight); pulling it now, not waiting for it')
+    return True
+
+
 def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):
     """Stop and let a nearby patrol come to a clean pull. Returns the newest state."""
     from wotlkbuddy.questing.isolation import (engage_limit, forecast, note_positions,
                                                remember_choice)
     from wotlkbuddy.questing.defense import note_opened
     from wotlkbuddy.questing.fight_verdict import fits
-    from wotlkbuddy.questing.sight import walled
     awareness = getattr(driver, 'awareness', None)
     if (awareness is None or state.player.in_combat or not path_ahead
             or getattr(driver, 'hunt_travel_kind', None) == 'retreat'
@@ -140,17 +159,8 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         now_fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
         if fits(state.player, (patrol, *now_fight.joiners)):
             return state
-    if gap <= PULL_RANGE and role_of(patrol.entry) != 'healer':
-        # Live 20261222-170712: he stood in the keep watching a Raging Rot
-        # Hide 18 yards off until it walked into him. It is in range and in
-        # sight, and with whoever joins it a fight he takes: open now.
-        now_fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
-        if (not walled(map_id, patrol.position, origin)
-                and now_fight.count <= engage_limit(state.player, (patrol, *now_fight.joiners))):
-            remember_choice(driver, patrol)
-            log(f'Patrol {name} {gap:.0f}y away in the open ({now_fight.count} in that fight); '
-                'pulling it now, not waiting for it')
-            return state
+    if role_of(patrol.entry) != 'healer' and pull_at_once(driver, state, patrol, enemies, origin, map_id, log):
+        return state
     log(f'Patrol ahead: {name} {patrol.guid} {patrol.position.distance_to(origin):.0f}y away '
         f'crosses where he is walking; holding here to pull it as it comes, not walking into it')
     hold = hold_seconds(state.player, patrol)
