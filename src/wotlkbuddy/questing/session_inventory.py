@@ -25,6 +25,24 @@ def enough_potions_to_start(state):
     return counts is not None and counts.get('health', 0) >= START_HEALING_POTIONS
 
 
+HAND_IN_HERE_YARDS=15.
+
+
+def ready_hand_in_here(state,profile,pid):
+    """Title of a finished quest whose receiver is within 15 yards, or None."""
+    from wotlkbuddy.live.control import LiveControlError
+    from wotlkbuddy.live.world_position import verified_live_position
+    from wotlkbuddy.questing.quest_batching import receiver_distance
+    if profile is None or pid is None:
+        return None
+    try:
+        _,coords=verified_live_position(state,pid=pid)
+    except (LiveControlError,OSError,ValueError):
+        return None
+    return next((q.title for q in state.quests if q.complete
+                 and receiver_distance(profile,q.quest_id,coords.position)<=HAND_IN_HERE_YARDS),None)
+
+
 @dataclass
 class SessionInventory:
     report: dict
@@ -99,7 +117,14 @@ class SessionInventory:
         # Armor upgrades are worth the run-start walk on their own, even when
         # the potion stack is not (the operator: buying them protects him).
         armor_trip=start
-        if start and enough_potions_to_start(state):
+        here=start and ready_hand_in_here(state,profile,pid)
+        if here:
+            # Sean 20261221: he fought to the top of Fenris Keep and stood at
+            # the Dusty Shelf for the bot to hand The Hidden Niche in. A walk
+            # to town from there throws the climb away: hand in first.
+            log(f"Run start: {here!r} hands in right here; town errands wait until it is done")
+            start=armor_trip=False
+        elif start and enough_potions_to_start(state):
             # The operator: with three or more healing potions the run starts
             # where he stands; selling and topping up wait for the next time
             # questing brings him past a merchant (only one nearby is used now).
