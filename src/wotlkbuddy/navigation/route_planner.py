@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from math import cos, hypot, pi, sin
+from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
@@ -375,9 +376,9 @@ NO_LONG_ROUTE = set()
 LONG_ROUTE_TIMEOUTS = {}
 
 
-def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, log):
+def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, log, budget=None):
     """A long trip over safe ground (navigation.long_route), as a RoutePlan."""
-    from wotlkbuddy.navigation.long_route import INCOMPLETE, long_route
+    from wotlkbuddy.navigation.long_route import INCOMPLETE, QUICK_LOOK, SHIFTS, long_route, plan_budget
 
     def refuse(path):
         points = [p for p, _ in samples(path)]
@@ -393,12 +394,21 @@ def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, lo
         return crowd.cost([p for p, _ in samples(path)]) if crowd is not None else 0.0
 
     key = (map_id, round(origin.x/200), round(origin.y/200), round(destination.x/10),
-           round(destination.y/10), player_level)
+           round(destination.y/10), player_level, len(getattr(crowd, 'closed', None) or ()) > 0)
     if key in NO_LONG_ROUTE:
         log(f'Long route: no safe way to this destination at level {player_level} '
             f'(the search already covered all reachable ground); not searching again')
         return None
-    found = long_route(nav, map_id, origin, destination, refuse=refuse, cost=cost, log=log)
+    short_trip = {} if budget is None else {'max_expansions': QUICK_LOOK}
+    limit = budget or plan_budget(origin.distance_to(destination))
+    ends = monotonic()+limit
+    found = None
+    for shift in SHIFTS:
+        left = ends-monotonic()
+        if left < 1 or found is not None:
+            break
+        found = long_route(nav, map_id, origin, destination, refuse=refuse, cost=cost, log=log,
+                           budget=left, shift=shift, **short_trip)
     if found is INCOMPLETE:
         # An unfinished search says nothing about the ground, so it is not
         # remembered as unreachable. Twice from the same spot is enough: the
@@ -466,7 +476,7 @@ def recorded_candidate(nav, map_id, origin, destination, points):
 
 
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
-               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race='', local_only=False):
+               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race='', local_only=False, search_seconds=None):
     """The quickest safe route, or None when every option comes within an elite's range."""
     if crowd is None and race:
         from wotlkbuddy.navigation.crowd_model import Crowd
@@ -508,7 +518,7 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     if best is None and not local_only and not _lookout and (threats or (crowd is not None and direct
                                                        and crowd.blocked([p for p, _ in samples(direct)]))):
         best = long_plan(nav, map_id, origin, destination, player_level=player_level, race=race,
-                         crowd=crowd, log=log)
+                         crowd=crowd, log=log, budget=search_seconds)
     if best is None and not local_only and threats and not _lookout:
         best = lookout_plan(nav, map_id, origin, destination, threats, player_level=player_level,
                             sightings=sightings, now=now, corridors=corridors, crowd=crowd, race=race)

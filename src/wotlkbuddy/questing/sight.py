@@ -19,6 +19,7 @@ import os
 from wotlkbuddy.game.types import Vec3
 
 EYE_HEIGHTS = (2., 1., 3.)   # a crate at one height is not a wall
+CAST_HEIGHT = 2.
 MAX_YARDS = 80.
 
 
@@ -64,6 +65,35 @@ def sight(map_id, a, b):
     return _sight(map_id, half(a.x), half(a.y), round(a.z, 1), half(b.x), half(b.y), round(b.z, 1))
 
 
+@lru_cache(maxsize=8192)
+def _shot(map_id, ax, ay, az, bx, by, bz):
+    a, b = Vec3(ax, ay, az), Vec3(bx, by, bz)
+    tiles = _tiles(map_id, a, b)
+    if tiles in _unreadable:
+        return None
+    clear = wall_atlas().clear(map_id, _raised(a, CAST_HEIGHT), _raised(b, CAST_HEIGHT))
+    if clear is None:
+        _unreadable.add(tiles)
+    return clear
+
+
+def no_shot(map_id, a, b):
+    """A spell from a at b would fail with 'Target not in line of sight'.
+
+    Stricter than walled(), on purpose. walled() asks whether an enemy could
+    possibly notice him, so one clear height out of three is enough. A cast
+    needs the one line the realm checks, at about two yards. Live
+    20261222-174555, the last landing before the Dusty Shelf: from the stairs
+    only the line at three yards cleared the lip of the floor, so he picked
+    that Raging Rot Hide again and again, four casts failed, and it came down
+    on him with its neighbour. From two steps higher the shot is open.
+    """
+    if type(map_id) is not int or wall_atlas() is None or not 0 < a.distance_to(b) <= MAX_YARDS:
+        return False
+    fine = lambda v: round(v * 4) / 4
+    return _shot(map_id, fine(a.x), fine(a.y), round(a.z, 1), fine(b.x), fine(b.y), round(b.z, 1)) is False
+
+
 def walled(map_id, a, b):
     """A wall, floor or ceiling is known to stand between the two."""
     return sight(map_id, a, b) is False
@@ -91,9 +121,9 @@ def shot_clear(map_id, a, b, mesh_check):
     gap in the floor stops a walk but not a Fireball (demo 20261221-182902,
     174 s). Between levels a hill may be in the way, which wall data lacks.
     """
-    seen = sight(map_id, a, b)
-    if seen is False:
+    if no_shot(map_id, a, b):
         return False
+    seen = sight(map_id, a, b)
     if seen and abs(a.z - b.z) <= 6.:
         return True
     return mesh_check is None or mesh_check(a, b)

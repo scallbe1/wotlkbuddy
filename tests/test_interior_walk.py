@@ -16,6 +16,7 @@ from wotlkbuddy.questing.resurrection_site import plan_rest_site
 def fresh_walls():
     from wotlkbuddy.questing import sight
     sight._sight.cache_clear()
+    sight._shot.cache_clear()
     sight._unreadable.clear()
 
 

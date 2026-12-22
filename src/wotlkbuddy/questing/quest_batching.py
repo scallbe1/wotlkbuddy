@@ -552,5 +552,7 @@ def deliver_with_deferral(args,deliver,**kwargs):
             # (Repeated deaths near the receiver are handled by risky_receivers.)
             if state.player.dead or blocked:
                 kwargs['log'](f'Quest {qid}: hand-in trip stopped ({exc}); reward kept, trying again from here')
+                from wotlkbuddy.questing.stuck_exit import note_stuck_trip
+                note_stuck_trip(state,exc,deferrals=memory,**kwargs)
         raise
 

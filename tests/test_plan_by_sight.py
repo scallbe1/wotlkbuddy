@@ -38,9 +38,11 @@ class Wall:
 def wall(monkeypatch):
     built = Wall()
     sight._sight.cache_clear()
+    sight._shot.cache_clear()
     monkeypatch.setattr(sight, 'wall_atlas', lambda: built)
     yield built
     sight._sight.cache_clear()
+    sight._shot.cache_clear()
 
 
 def hide(guid, x, y=0., z=60., level=18, entry=1942):
@@ -105,11 +107,13 @@ def test_no_target_is_chosen_through_a_wall(wall):
 def test_a_missing_tile_is_unknown_and_read_once(monkeypatch):
     reads = []
     sight._sight.cache_clear()
+    sight._shot.cache_clear()
     monkeypatch.setattr(sight, '_unreadable', set())
     monkeypatch.setattr(sight, 'wall_atlas', lambda: NS(clear=lambda *a: reads.append(a)))
     assert sight.sight(0, HERE, Vec3(5., 0., 60.)) is None
     assert not sight.walled(0, HERE, Vec3(6., 0., 60.)) and len(reads) == 1
     sight._sight.cache_clear()
+    sight._shot.cache_clear()
 
 
 def test_a_shot_over_a_gap_is_clear_but_a_hill_is_left_to_the_mesh(wall):

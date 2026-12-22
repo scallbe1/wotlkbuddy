@@ -40,6 +40,14 @@ def plan_budget(yards):
     return min(MAX_PLAN_SECONDS, max(MIN_PLAN_SECONDS, PLAN_SHARE * yards / RUN_YARDS))
 
 
+# The grid is laid out from where he stands, so a gap between two camps can fall
+# between its points. Beside Fenris Keep (live 20261222-174555) a 600-yard way
+# round was found from four of six spots and 'no safe chain' from the other two,
+# ten yards away. These are tried in turn before the ground is called closed.
+SHIFTS = ((0., 0.), (STEP/2, STEP/2), (STEP/2, 0.), (0., STEP/2))
+QUICK_LOOK = 1000           # grid points for each when a short trip needs a way round
+
+
 def refused_tally(refused):
     """The blockers, most frequent first: what actually stopped the search.
 
@@ -56,7 +64,8 @@ def flat(a, b):
 
 
 class Grid:
-    def __init__(self, nav, map_id, origin, destination):
+    def __init__(self, nav, map_id, origin, destination, shift=(0., 0.)):
+        self.shift = shift
         self.nav, self.map_id, self.origin, self.destination = nav, map_id, origin, destination
         self.points, self.edges = {}, {}
 
@@ -64,7 +73,8 @@ class Grid:
         """The navmesh point for a grid cell, snapped near the height he came from."""
         if cell in self.points:
             return self.points[cell]
-        want_x, want_y = self.origin.x+cell[0]*STEP, self.origin.y+cell[1]*STEP
+        want_x = self.origin.x+self.shift[0]+cell[0]*STEP
+        want_y = self.origin.y+self.shift[1]+cell[1]*STEP
         found = None
         snap = getattr(self.nav, 'nearest_point', None)
         if callable(snap):
@@ -95,7 +105,7 @@ class Grid:
 
 
 def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions=6000,
-               budget=None, now=None, log=lambda _: None):
+               budget=None, now=None, log=lambda _: None, shift=(0., 0.)):
     """The quickest chain of safe navmesh steps, None, or INCOMPLETE.
 
     refuse(path) -> reason string when a step may not be walked; cost(path) ->
@@ -109,7 +119,7 @@ def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions
     started = last_report = clock()
     log(f'Long route: searching safe ground toward ({destination.x:.0f}, '
         f'{destination.y:.0f}, {destination.z:.0f}), {span:.0f} yards away')
-    grid = Grid(nav, map_id, origin, destination)
+    grid = Grid(nav, map_id, origin, destination, shift)
     start = (0, 0)
     grid.points[start] = origin
     queue = [(span/RUN_YARDS, 0.0, start)]

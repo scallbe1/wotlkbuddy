@@ -23,6 +23,7 @@ from wotlkbuddy.navigation.patrol_model import aggro_radius
 
 CELL = 64.0
 FIGHT_SECONDS = 12.0        # a normal fight plus looting, as a travel-time cost
+CLOSED_YARDS = 12.0         # a live enemy this near a spawn point is that spawn
 GOLD_RANKS = {1, 3}         # elites are the patrol planner's business
 
 
@@ -82,6 +83,7 @@ class Crowd:
         self.templates, self.grid = load_crowd()
         self.hostile = hostile or (lambda t: hostile_template(t.faction, race_token))
         self._radius = {}
+        self.closed = ()        # positions of enemies he found no pull past
 
     def radius(self, template):
         """Aggro range for this character, or None if the creature never starts a fight."""
@@ -134,8 +136,15 @@ class Crowd:
             out.append(other)
         return out
 
+    def refused(self, spawn):
+        """He stood in front of this one lately and found no pull he could take."""
+        return any(hypot(c.x-spawn[1], c.y-spawn[2]) <= CLOSED_YARDS and abs(c.z-spawn[3]) <= 8
+                   for c in self.closed)
+
     def unwinnable(self, spawn):
         """A camp beyond the Mage's pull budget (encounter.assess_encounter's rules)."""
+        if self.refused(spawn):
+            return True
         key = ('camp', spawn)
         if key not in self._radius:
             levels = [self.templates[o[0]].maxlevel for o in self.camp(spawn)

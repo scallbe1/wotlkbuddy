@@ -1,0 +1,94 @@
+"""Do something else when a hand-in trip keeps stopping at the same place.
+
+Live 20261222-174555: 69 trips in a row to the Dusty Shelf stopped beside the
+same two Rot Hides 96 yards from the keep gate, about 65 minutes, while the
+Hearthstone was ready the whole time. From the inn he had walked to that gate
+without trouble half an hour earlier. Going round the camp comes first
+(planned_route.crowd_route); this is for when that did not work either.
+"""
+from __future__ import annotations
+
+from time import monotonic
+
+from wotlkbuddy.live.control import LiveControlError
+
+SAME_PLACE_YARDS = 60.
+TRIES = 3                   # stops at one place before he leaves it
+NEARLY_THERE_YARDS = 70.    # this close he stays: the inn would undo the trip
+SET_ASIDE_SECONDS = 600.
+
+
+def note_stuck_trip(state, exc, *, driver, quest_id, capture, log, pid=None, spawns=None, profile=None,
+                    deferrals=None, position=None, now=monotonic, **_):
+    """Count a stopped hand-in trip; at TRIES in one place, leave it. True when he did."""
+    trips = getattr(driver, 'stuck_trips', None)
+    if not isinstance(trips, dict) or profile is None or state.player.dead or state.player.in_combat:
+        return False
+    from wotlkbuddy.live.world_position import verified_live_position
+    from wotlkbuddy.questing.quest_batching import receiver_position
+    from wotlkbuddy.questing.return_turnin import turnin_destination
+    position = position or (lambda snap: verified_live_position(snap, pid=pid))
+    try:
+        _, where = position(state)
+        # receiver_position also knows objects: the Dusty Shelf takes a hand-in.
+        goal = receiver_position(profile, quest_id) or turnin_destination(
+            profile, spawns, quest_id, where.map_id, where.position)[1]
+    except (LiveControlError, OSError, ValueError, RuntimeError):
+        return False
+    count, place = trips.get(quest_id, (0, where.position))
+    count = count + 1 if place.distance_to(where.position) <= SAME_PLACE_YARDS else 1
+    trips[quest_id] = (count, where.position)
+    if count < TRIES or goal.distance_to(where.position) <= NEARLY_THERE_YARDS:
+        return False
+    trips.pop(quest_id)
+    log(f'Quest {quest_id}: {count} trips in a row stopped within {SAME_PLACE_YARDS:.0f} yards of here; '
+        'leaving this spot')
+    if start_over_from_the_inn(state, where, goal, driver=driver, spawns=spawns, capture=capture,
+                               position=position, log=log):
+        return True
+    return set_aside(state, quest_id, deferrals, log, now)
+
+
+def start_over_from_the_inn(state, where, goal, *, driver, spawns, capture, position, log):
+    from wotlkbuddy.questing.hearth import HearthRideUnavailable, ride_hearthstone
+    from wotlkbuddy.questing.hearth_travel import bound_anchor
+    memory = getattr(driver, 'hearth_memory', None)
+    hearth = getattr(state, 'hearth', None)
+    if not isinstance(memory, dict) or hearth is None or hearth.cooldown_remaining != 0:
+        log('Hearthstone not ready: cannot start over from the inn')
+        return False
+    resolved = bound_anchor(state, where, memory, spawns)
+    if resolved is None or resolved[1].distance_to(where.position) <= SAME_PLACE_YARDS:
+        log('Hearthstone: no known inn elsewhere on this map to start over from')
+        return False
+    entry, anchor = resolved
+    memory.update(bind_entry=entry, bind_map=where.map_id)
+    try:
+        ride_hearthstone(dest=anchor, memory=memory, capture=capture, driver=driver,
+                         world_position=position, log=log, blocked_route=True,
+                         planned_bind=(hearth.bind_name or '').strip().casefold())
+    except HearthRideUnavailable as exc:
+        log(f'Starting over from the inn: {exc}')
+        return False
+    except LiveControlError as exc:
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise
+        log(f'Starting over from the inn: {exc}')
+        return False
+    terrain = getattr(driver, 'hunt_terrain', None)
+    if hasattr(terrain, 'anchors'):
+        terrain.anchors.clear()
+    log('Starting over from the inn, by the way he knows')
+    return True
+
+
+def set_aside(state, quest_id, deferrals, log, now):
+    """Another ready hand-in goes first for a while. Never leaves him with none."""
+    owner = state.player.guid
+    others = [q for q in state.quests if q.complete and q.quest_id != quest_id
+              and (not isinstance(deferrals, dict) or deferrals.get((owner, q.quest_id), 0) <= now())]
+    if not isinstance(deferrals, dict) or not others:
+        return False
+    deferrals[(owner, quest_id)] = now() + SET_ASIDE_SECONDS
+    log(f'Quest {quest_id}: {others[0].title!r} goes first for {SET_ASIDE_SECONDS/60:.0f} minutes')
+    return True

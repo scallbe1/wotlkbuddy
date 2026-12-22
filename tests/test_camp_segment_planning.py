@@ -24,7 +24,8 @@ class CampSegmentPlanning(TestCase):
         crowd.cost.return_value = float('inf')
         crowd.fights.return_value = [1]
         crowd.unwinnable.return_value = True
-        crowd.blocked.return_value = [1]
+        crowd.blocked.return_value = [(1, 100., 900., 100.)]
+        crowd.refused.return_value = False
         with (patch('wotlkbuddy.questing.elite_avoidance.route_patrols',return_value=()),
               patch('wotlkbuddy.navigation.crowd_model.Crowd',return_value=crowd),
               patch.object(planner,'threats_on',return_value=[]),
