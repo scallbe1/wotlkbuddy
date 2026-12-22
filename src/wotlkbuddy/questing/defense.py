@@ -64,6 +64,8 @@ def proven_fight_attacker(snapshot, driver):
     proven = getattr(driver, '_encounter_attackers', None)
     target = snapshot.combat_target
     guid = snapshot.player.target_guid
+    if monotonic() - _unseen.get(guid, -99.) <= 4. and beside_him(snapshot, driver, guid):
+        return False      # it went behind a wall and another one is hitting him
     return bool(((proven and guid in proven) or opened_on(driver, guid)) and target is not None
                 and target.entry_id > 0 and target.attackable
                 and not target.dead and target.health > 0
@@ -329,6 +331,10 @@ def settle_previous_cast(state, pending, no_damage, *, log):
         log(f'Defensive {spell_name}: observed target HP {hp_before}->{checked.health}')
         return 0
     blocked = blocked_cast(state, check_guid)
+    if blocked and OUT_OF_SIGHT in blocked.lower():
+        # Live 20261222-174555: two such casts ended the whole keep trip twice
+        # with one Rot Hide on him and the target still coming round a corner.
+        _unseen[check_guid] = monotonic()
     if blocked:
         log(f'Defensive {spell_name}: did not go off ("{blocked}"); not counted as a miss, '
             'casting again when he can')
@@ -410,7 +416,24 @@ def note_cast_pace(state, ability, log, *, now):
 # casts answered "Can't do that while stunned", and the two-miss rule ended
 # the trip and the quest attempt; at 9m18s an "Interrupted" Frostbolt did
 # the same to Arugal's Folly.
-BLOCKING_ERRORS = ('while stunned', 'interrupted', 'while silenced', 'while fleeing',
+OUT_OF_SIGHT = 'line of sight'
+_unseen = {}                  # target GUID -> when a cast at it last failed for sight
+
+
+def beside_him(snapshot, driver, guid):
+    """Another living hostile within reach of him, while his target is out of sight."""
+    locate, awareness = getattr(driver, 'combat_position', None), getattr(driver, 'awareness', None)
+    if not callable(locate) or awareness is None:
+        return False
+    try:
+        where = locate(snapshot)
+        _, enemies, _ = awareness.survey(snapshot, where, probe=False)
+    except (OSError, ValueError, RuntimeError, TimeoutError, AttributeError):
+        return False
+    return any(m.guid != guid and m.position.distance_to(where.position) <= 6. for m in enemies)
+
+
+BLOCKING_ERRORS = (OUT_OF_SIGHT, 'while stunned', 'interrupted', 'while silenced', 'while fleeing',
                    'while confused', 'while pacified', 'while horrified', 'can\'t do that while')
 MAX_BLOCKED_IN_A_ROW = 8      # then misses count again: something else is wrong
 _error_before = {}            # player GUID -> client error sequence when the cast was sent

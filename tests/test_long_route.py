@@ -83,7 +83,7 @@ def test_a_destination_found_unreachable_is_not_searched_again():
         assert route_planner.long_plan(Nav(),0,Vec3(0,0,0),Vec3(900,0,0),player_level=19,
                                        race='Scourge',crowd=None,log=logs.append) is None
     assert any('not searching again' in line for line in logs)
-    assert sum('searching safe ground' in line for line in logs)==1
+    assert sum('searching safe ground' in line for line in logs)==4   # one grid, three shifted ones
 
 
 def test_the_plan_budget_is_a_part_of_walking_the_trip_and_never_open_ended():

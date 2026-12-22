@@ -18,6 +18,7 @@ def mob(guid,x,y=0):
 def fresh_walls():
     from wotlkbuddy.questing import sight
     sight._sight.cache_clear()
+    sight._shot.cache_clear()
     sight._unreadable.clear()
 
 

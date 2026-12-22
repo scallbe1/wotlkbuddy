@@ -94,9 +94,9 @@ def pull_at_once(driver, state, patrol, enemies, origin, map_id, log):
     yards off until it walked into him.
     """
     from wotlkbuddy.questing.isolation import engage_limit, forecast, remember_choice
-    from wotlkbuddy.questing.sight import walled
+    from wotlkbuddy.questing.sight import no_shot
     gap = patrol.position.distance_to(origin)
-    if gap > PULL_RANGE or walled(map_id, patrol.position, origin):
+    if gap > PULL_RANGE or no_shot(map_id, origin, patrol.position):
         return False
     fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
     if fight.count > engage_limit(state.player, (patrol, *fight.joiners)):
@@ -316,8 +316,8 @@ def round_the_corner(state, blocking, origin, spots, map_id, log):
     """
     from wotlkbuddy.questing.fight_verdict import fits, limit_now, rested_for
     from wotlkbuddy.questing.isolation import AGGRO_YARDS
-    from wotlkbuddy.questing.sight import visible_gap, walled
-    if not blocking or not all(walled(map_id, m.position, origin) for m in blocking):
+    from wotlkbuddy.questing.sight import no_shot, visible_gap
+    if not blocking or not all(no_shot(map_id, origin, m.position) for m in blocking):
         return False
     close = tuple(m for m in blocking if visible_gap(map_id, m.position, tuple(spots[:1])) <= AGGRO_YARDS)
     if close and not (fits(state.player, close) and len(close) <= limit_now(state, close)
@@ -471,6 +471,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         from wotlkbuddy.questing.isolation import wanderer
         moving = any(is_patrol(driver, map_id, m) or wanderer(driver, m) for m in enemies)
         if now() >= deadline or not moving:
+            note_closed(driver, map_id, blocking, now=monotonic)
             want_potions(state, driver, pull_groups(reachable, enemies, origin, state.player, driver, map_id))
             raise LiveControlError(
                 f'Unsafe encounter: camp ahead has no pull of {most} or fewer from here ('
@@ -480,12 +481,24 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             return state
 
 
+CLOSED_SECONDS = 600.
+
+
+def note_closed(driver, map_id, blocking, *, now=monotonic):
+    """No pull was possible past these: the next route plan goes round them."""
+    closed = getattr(driver, 'closed_camps', None)
+    if isinstance(closed, list):
+        stamp = now()
+        closed[:] = [c for c in closed if stamp - c[0] < CLOSED_SECONDS]
+        closed.extend((stamp, map_id, m.position) for m in blocking)
+
+
 def pull_groups(reachable, enemies, origin, player, driver, map_id):
     """The smallest fight on offer here, whoever comes along included."""
     from wotlkbuddy.questing.isolation import forecast
-    from wotlkbuddy.questing.sight import walled
+    from wotlkbuddy.questing.sight import no_shot
     fights = [forecast(m, enemies, origin, player=player, driver=driver, map_id=map_id)
-              for m in reachable if not walled(map_id, m.position, origin)]
+              for m in reachable if not no_shot(map_id, origin, m.position)]
     best = min(fights, key=lambda f: f.count, default=None)
     return (best.chosen, *best.joiners) if best else ()
 

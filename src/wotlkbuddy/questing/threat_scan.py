@@ -215,10 +215,55 @@ def assess_alternate_guard(state,driver,company,entry,log):
     return True
 
 
+def forget_miss(awareness,guid,here):
+    """A miss from the bottom of the stairs says nothing about the top."""
+    if awareness is None:
+        return
+    spots=getattr(awareness,'pick_spots',None)
+    if not isinstance(spots,dict):
+        spots=awareness.pick_spots={}
+    missed=getattr(awareness,'missed',None)
+    before=spots.get(guid)
+    if isinstance(missed,dict) and guid in missed and before is not None and before.distance_to(here)>3.:
+        missed.pop(guid)
+    if not isinstance(missed,dict) or guid not in missed:
+        spots[guid]=here
+
+
+def face_pick(state,guid,enemies,driver,fresh,log,awareness=None):
+    """Turn to the chosen enemy before selecting it.
+
+    Tab only finds what is in front of him, and he must face it to cast
+    anyway. Live 20261222-174555: on the keep stairs both the name and Tab
+    kept giving a Raging Rot Hide nine yards below.
+    """
+    from math import atan2,pi
+    from wotlkbuddy.live.face_point import face_point
+    locate=getattr(driver,'combat_position',None)
+    mob=next((e for e in enemies if e.guid==guid),None)
+    if mob is None or not callable(locate) or getattr(driver,'keyboard',None) is None:
+        return state
+    where=locate(state)
+    forget_miss(awareness,guid,where.position)
+    off=(atan2(mob.position.y-where.position.y,mob.position.x-where.position.x)-where.facing_rad+pi)%(2*pi)-pi
+    if abs(off)<=.6:
+        return state
+    try:
+        return face_point(mob.position,capture=lambda:fresh(state,.05),keyboard=driver.keyboard,position=locate,
+                          stop_requested=lambda:driver.emergency_stop_requested() or not driver.wow_is_foreground())
+    except LiveControlError as exc:
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise
+        log(f'Could not turn to the chosen enemy first ({exc}); selecting it from here')
+        return fresh(state)
+
+
 def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, candidates, driver, fresh, max_targets, pack_positions, log, remember_failure=True, enemies=()):
     from wotlkbuddy.questing.hunt_routes import remember_pack
     from time import monotonic
     # Reacquire the exact GUID after cycling: never select by ambiguous name.
+    if awareness is not None and state.player.target_guid!=chosen_guid:
+        state=face_pick(state,chosen_guid,enemies,driver,fresh,log,awareness)
     if state.player.target_guid!=chosen_guid:
         if awareness is not None:
             state=awareness.acquire(state,chosen_guid,chosen_entry)

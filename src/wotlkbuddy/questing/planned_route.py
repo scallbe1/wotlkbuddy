@@ -126,6 +126,25 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, now=mono
     return tuple(plan.path)
 
 
+AT_THE_GOAL = 30.            # a camp this near the goal is there whichever way he comes
+WAY_ROUND_SECONDS = 90.      # standing still to find a way round what he cannot fight
+
+
+def rest_of_plan(nav, world, dest, driver, stamp):
+    """The remainder of the way round he is already on, after a fight or a segment."""
+    plan = getattr(driver, 'route_plan', None)
+    if (not isinstance(plan, ActivePlan) or plan.map_id != world.map_id or stamp >= plan.expires
+            or plan.path[-1].distance_to(dest) > 3):
+        return None
+    i = min(range(len(plan.path)), key=lambda k: plan.path[k].distance_to(world.position))
+    if i+1 >= len(plan.path) or plan.path[i].distance_to(world.position) > 25:
+        return None
+    join = nav.find_path(world.map_id, world.position, plan.path[i+1])
+    if not join or join[-1].distance_to(plan.path[i+1]) > 3:
+        return None
+    return (*join, *plan.path[i+2:])
+
+
 def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=monotonic, segment_only=False):
     """A route that skirts crowds when that beats fighting through them; or None.
 
@@ -145,17 +164,32 @@ def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=mono
     if not isinstance(level, int) or not race:
         return None
     crowd = Crowd(world.map_id, level, race)
+    crowd.closed = tuple(p for stamp, m, p in getattr(driver, 'closed_camps', None) or ()
+                         if m == world.map_id and now()-stamp < 600.)
     fights = crowd.cost([p for p, _ in samples(legs)])
     if fights <= 0:
         return None   # nothing to fight on the direct route: nothing to save
     direct = length(legs)/RUN_YARDS+fights
+    ahead = [s for s in crowd.blocked([p for p, _ in samples(legs)])
+             if hypot(s[1]-dest.x, s[2]-dest.y) > AT_THE_GOAL]
+    if ahead:
+        onward = rest_of_plan(nav, world, dest, driver, now())
+        if onward:
+            log('Route planner: carrying on along the way round')
+            return onward
     # This is an optional cost comparison over an already connected route.
     # A nearby quest camp can itself be the static crowd. Searching the
     # entire zone cannot remove the last encounter. Mandatory elite bypass
     # planning remains separate in plan_hunt_legs.
-    local = segment_only or hypot(world.position.x-dest.x, world.position.y-dest.y) <= 160.
+    # A camp that refused him on the way there, not at the goal, is worth a
+    # real search however short the trip. Live 20261222-174555: 96 yards from the
+    # keep gate with a level 22 Bruiser and two casters between, 'no clear
+    # local shortcut' about 70 times in 65 minutes; the way round is 600 yards.
+    refused = [s for s in ahead if crowd.refused(s)]
+    local = segment_only or (not refused and hypot(world.position.x-dest.x, world.position.y-dest.y) <= 160.)
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
                       sightings=sightings(driver, world.map_id), now=now(), crowd=crowd, race=race, local_only=local,
+                      search_seconds=WAY_ROUND_SECONDS if refused else None,
                       log=supervised_search_log(capture, guard, log))
     if plan is None or plan.lookout or plan.via == 'direct' or plan.wait > 0 or plan.seconds >= direct:
         return None

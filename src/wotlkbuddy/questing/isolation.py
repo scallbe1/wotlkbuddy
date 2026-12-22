@@ -324,13 +324,13 @@ def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=(), fair=F
     fair: instead the smallest pull of up to WEAK_ENGAGED that is a fair fight.
     limit(group): how many he takes now (fight_verdict.limit_now), if known.
     """
-    from wotlkbuddy.questing.sight import walled
+    from wotlkbuddy.questing.sight import no_shot
     from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     options = []
     for m in enemies:
         if (m.guid in exclude or gray_to(player, m) or unwinnable_enemy(player, m)
-                or apart(m.position, spot) or walled(map_id, m.position, spot)):
+                or apart(m.position, spot) or no_shot(map_id, spot, m.position)):
             continue
         f = forecast(m, enemies, spot, player=player, driver=driver, map_id=map_id)
         group = (m, *f.joiners)
