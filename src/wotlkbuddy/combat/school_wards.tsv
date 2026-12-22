@@ -1,0 +1,25 @@
+# Creatures that ward one school (realm SmartAI spells, Spell.dbc), built by tools/extract_school_wards.py. Columns: entry, name, school, spell.
+701	Bloodscalp Mystic	fire	4979:Quick Flame Ward
+780	Skullsplitter Mystic	frost	4980:Quick Frost Ward
+785	Skeletal Warder	fire	4979:Quick Flame Ward
+1096	Venture Co. Geologist	fire	4979:Quick Flame Ward
+1165	Stonesplinter Geomancer	fire	4979:Quick Flame Ward
+1174	Tunnel Rat Geomancer	fire	4979:Quick Flame Ward
+1729	Defias Evoker	fire	4979:Quick Flame Ward
+1732	Defias Squallshaper	fire	4979:Quick Flame Ward
+1768	Vile Fin Tidehunter	frost	4980:Quick Frost Ward
+1832	Scarlet Magus	fire	15041:Fire Ward
+1889	Dalaran Wizard	frost	4980:Quick Frost Ward
+1914	Dalaran Mage	fire	4979:Quick Flame Ward
+2417	Grel'borg the Miser	fire	4979:Quick Flame Ward
+3263	Bristleback Geomancer	fire	4979:Quick Flame Ward
+3717	Wrathtail Sorceress	frost	4980:Quick Frost Ward
+4282	Scarlet Magician	fire	8457:Fire Ward
+4418	Defias Wizard	fire	4979:Quick Flame Ward
+4723	Foreman Cozzle	fire	4979:Quick Flame Ward
+4805	Blackfathom Sea Witch	frost	6143:Frost Ward
+9024	Pyromancer Loregrain	fire	15041:Fire Ward
+9038	Seeth'rel	frost	15044:Frost Ward
+9041	Warder Stilgiss	frost	15044:Frost Ward
+18693	Speaker Mar'grom	fire	37844:Fire Ward
+28988	Akali Subduer	fire	57843:Mojo Empowered Fire Ward

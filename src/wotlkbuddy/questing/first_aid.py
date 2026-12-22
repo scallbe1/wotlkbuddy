@@ -412,7 +412,7 @@ def first_aid_trainer(*, spawns, map_id, origin, radius=FIRST_AID_VISIT_RADIUS,
 
 def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
                     set_native_status, report, log,
-                    memory_root=None, clock=time):
+                    memory_root=None, clock=time, hand_in=lambda distance: None):
     """Learn First Aid once from a verified trainer; never break questing."""
     try:
         state, current = location()
@@ -449,6 +449,11 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
         # 20261218-045852 reached skill 42 (Heavy Linen Bandage at 40) and
         # deferred the visit at 437y and then 1124y, run after run.
         news = memory is not None and trainer_has_more(memory.skill, skill)
+        waiting = hand_in(distance) if news and distance > FIRST_AID_LOCAL_DETOUR_YARDS else None
+        if waiting:
+            log(f'First Aid priority: a new rank waits at {trainer.name}, {distance:.0f}y away; '
+                f'handing in {waiting!r} first, it is nearer')
+            return
         if news:
             log(f'First Aid priority: skill {skill} has passed a new trainer rank since the '
                 f'audit at {memory.skill}; visiting {trainer.name} {distance:.0f}y away to learn it')

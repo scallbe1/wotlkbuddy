@@ -611,7 +611,30 @@ def waypoints_or_pocket_exit(raw,world,target,staging,log,driver,nav,check,exits
         return target,leg,leg,True
 
 
-def object_route(nav,world,destination,alternate,interior,check,log):
+def skirt_camps(driver,nav,sample,log):
+    """Price an object trip's fights like an NPC or hunt trip, and go round a camp.
+
+    Live 20261222-014157: the walk to the Dusty Shelf took the straight mesh
+    path through a dozen level 12-13 Vile Fins on the lake shore: no XP, two
+    deaths. Trips to NPCs and hunts already compare a way round.
+    """
+    def skirt(world,target,raw):
+        from wotlkbuddy.questing.planned_route import crowd_route
+        far=hypot(world.position.x-target.x,world.position.y-target.y)>60
+        if not far or not raw or hypot(raw[-1].x-target.x,raw[-1].y-target.y)>3:
+            return raw
+        def calm(state):
+            if state.player.in_combat:
+                raise EncounterRouteUnavailable('Combat while planning the object route')
+        try:
+            return crowd_route(nav,world,target,raw,driver,lambda:sample()[0],calm,log) or raw
+        except (OSError,ValueError,RuntimeError,TimeoutError) as exc:
+            log(f'Route planner skipped for this object trip: {exc}')
+            return raw
+    return skirt
+
+
+def object_route(nav,world,destination,alternate,interior,check,log,skirt=lambda world,target,raw:raw):
     if alternate:
         return destination,False,alternate
     section=recorded_section(nav,world,destination,check,log)
@@ -621,7 +644,7 @@ def object_route(nav,world,destination,alternate,interior,check,log):
         return section[-1],True,section
     approach=interior and min(world.position.distance_to(p) for p in interior)>30 and world.z<interior[0].z+2
     target=interior[0] if approach else destination
-    return target,False,nav.find_path(world.map_id,world.position,target)
+    return target,False,skirt(world,target,nav.find_path(world.map_id,world.position,target))
 
 
 def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
@@ -659,7 +682,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         if remaining<15:
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
         target,section,raw=object_route(nav,world,destination,alternate,interior,
-            object_planning_guard(driver,sample,guard),log); alternate=None
+            object_planning_guard(driver,sample,guard),log,skirt_camps(driver,nav,sample,log)); alternate=None
         endpoint,route,waypoints,escaping=waypoints_or_pocket_exit(raw,world,target,
             retreating or firing or bool(section),log,driver,nav,object_planning_guard(driver,sample,guard),pocket_exits)
         pocket_exits+=escaping
