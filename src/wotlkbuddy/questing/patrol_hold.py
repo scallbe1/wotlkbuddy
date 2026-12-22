@@ -26,7 +26,7 @@ PULL_RANGE = 33.
 HOLD_SECONDS = 20.
 # A patrol two or more levels below him is watched only this long: live
 # 20261221 (Rot Hide Brutes, 17, at 19) he stood 30 s for a 'clean pull' that
-# never came, then fought the same brutes anyway. Sean: resolve these faster.
+# never came, then fought the same brutes anyway. The operator: resolve these faster.
 WEAKER_HOLD_SECONDS = 8.
 AHEAD_YARDS = 35.
 REHOLD_SECONDS = 25.
@@ -122,7 +122,7 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
     from wotlkbuddy.questing.isolation import weaker
     gap = patrol.position.distance_to(origin)
     if weaker(state.player, patrol) and gap > PULL_RANGE + 8 and patrol.position.distance_to(spots[-1]) >= gap:
-        # Sean 20261221: at the keep he kept stopping for Rot Hide Brutes
+        # The operator 20261221: at the keep he kept stopping for Rot Hide Brutes
         # (16-17, he was 19) on their loops far behind him, and fought them
         # instead of going on. A weaker patrol that far off and not ahead
         # does not stop him; the next scan handles it if it comes close
@@ -130,7 +130,7 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         return state
     from wotlkbuddy.combat.mob_roles import role_of
     if weaker(state.player, patrol) and role_of(patrol.entry) != 'healer':
-        # Sean's climb (demo 20261221-182902) never waits for a patrol: he
+        # The operator's climb (demo 20261221-182902) never waits for a patrol: he
         # opens within two seconds of stopping. When this fight is one he
         # takes with whoever comes along, the camp boundary pulls it as soon
         # as it is in reach; watching it adds nothing. A healer
@@ -287,7 +287,7 @@ PULL_REACH = 33.
 def round_the_corner(state, blocking, origin, spots, map_id, log):
     """Step to where he can see them when what waits there is a fight he takes.
 
-    Indoors Sean opens from 3 to 23 yards, as soon as he comes round the
+    Indoors the operator opens from 3 to 23 yards, as soon as he comes round the
     corner. Standing before it, nothing can be pulled, so waiting there for
     'a pull of two or fewer' could only time out.
     """

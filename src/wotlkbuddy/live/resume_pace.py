@@ -1,6 +1,6 @@
 """How long he stands after a fight before moving again, and on what.
 
-Sean (20261220): 'this takes too long' about five seconds between the last
+The operator (20261220): 'this takes too long' about five seconds between the last
 Fire Blast and walking on after a one-Worg fight. The steps after a fight
 are timed here and the first movement key afterwards logs the breakdown,
 so the next slow resume names its cause instead of being guessed at.

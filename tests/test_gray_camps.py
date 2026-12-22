@@ -1,5 +1,5 @@
-"""Sean 20261221: 'why are you pulling so many low level vilefins? they dont give
-you xp' (live 20261222-014157, level 20, Vile Fins 12-13, two deaths)."""
+"""Far weaker mobs give no experience and are not worth a pull (live 20261222-014157,
+level 20, Vile Fins 12-13, two deaths)."""
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.game.types import Vec3

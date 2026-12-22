@@ -7,7 +7,7 @@ from wotlkbuddy.live.codec import ClientTelemetry
 def above_him(mob, state):
     """Levels a source creature stands above him; 0 at or below his level.
 
-    Sean: surely there are lower level mages to kill. Live 20261221-043443:
+    The operator: surely there are lower level mages to kill. Live 20261221-043443:
     the nearest Dalaran gem carrier was a level 20 Wizard, picked three times
     over the level 13-15 Apprentices further along; three deaths.
     """

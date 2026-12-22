@@ -17,7 +17,7 @@ def planning_status(label, log, *, interval=5.0, quiet_below=QUIET_PLANNING_SECO
 
     Every Detour query printed 'movement paused' and a return time, which put
     twenty-nine lines of white coordinates on the console in a run where
-    nothing was wrong -- Sean's reading of that wall was 'the bot doesn't know
+    nothing was wrong -- the operator's reading of that wall was 'the bot doesn't know
     where to walk safely'. Silence is the honest signal for a query that
     answers in a tenth of a second; a slow one still speaks.
     """

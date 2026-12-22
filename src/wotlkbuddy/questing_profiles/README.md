@@ -17,5 +17,5 @@ Edit these files here; the original tree is not consulted unless `--profiles-roo
   three deaths to one level 20 Wizard there and four to Vile Fin Oracles on the way, at level 18.
 - `Profile v3/Horde/Extra Zones_Silverpine Forest.xml`, The Hidden Niche (461): the hand-in at the Dusty
   Shelf (game object 112888, 971.9 704.9 85.0; map 65.4, 24.8) was left out as "not in 3.3.5a"; the realm
-  has it (gameobject_questender), and Sean stood there and clicked it. Without it the quest sat in the
+  has it (gameobject_questender), and the operator stood there and clicked it. Without it the quest sat in the
   journal as "missing_turnin".

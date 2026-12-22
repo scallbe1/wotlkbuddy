@@ -1,4 +1,4 @@
-"""Sean: 'this takes too long' -- five seconds from the last Fire Blast to walking on."""
+"""The operator: 'this takes too long' -- five seconds from the last Fire Blast to walking on."""
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.live import resume_pace

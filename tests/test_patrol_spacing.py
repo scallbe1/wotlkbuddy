@@ -64,7 +64,7 @@ class Spacing(TestCase):
         self.assertAlmostEqual(where.position.distance_to(enemy.position),16.)
         self.assertEqual(d.keyboard.key_down.call_count,1)
         self.assertEqual(d.keyboard.key_up.call_count,1)
-        # From 15 yards out he does not back up at all (Sean opens there).
+        # From 15 yards out he does not back up at all (The operator opens there).
         self.assertIsNone(firing_step(self.origin,0,Vec3(15,0,0),[]))
         self.assertIsNone(firing_step(self.origin,0,Vec3(26,0,0),[]))
 

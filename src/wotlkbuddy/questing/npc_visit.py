@@ -496,7 +496,7 @@ def open_object_giver_dialog(capture, driver, sleep, now, log,
     follows is the identity proof (the accept pass matches quest ids).
     Interact only aims inside the facing cone, so a direct miss is retried
     as one full turn with interact taps sweeping every direction; when the
-    keys still fail, the cursor itself aims and clicks (Sean's client does
+    keys still fail, the cursor itself aims and clicks (the operator's client does
     not let the poster's interact key land at all)."""
     sweep = getattr(driver, 'sweep_turn_and_interact', None)
     for attempt in (1, 2):

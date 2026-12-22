@@ -37,7 +37,7 @@ def outclassed(player, mobs):
     Live 20261219-015956, the Agamand crypt: Ancestors of level 9-11 against a
     level 14 mage. He won every fight with health to spare, yet stood at the
     stairs refusing a pull of three ('no pull of two or fewer') while they
-    wandered. Sean: 'we are higher level than the monsters'. Against such a
+    wandered. The operator: 'we are higher level than the monsters'. Against such a
     group a third enemy is fine: openers from range, Frost Nova, Fire Blast.
     """
     if not fair_fight(player, mobs):
@@ -244,7 +244,7 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
         stray = (wanderer(driver, m) or 0.) / 2
         why = None
         # A wall or floor between them: it neither sees him nor hears the call
-        # (Sean's Fenris Keep climb, demo 20261221-182902; see sight.py).
+        # (the operator's Fenris Keep climb, demo 20261221-182902; see sight.py).
         if same_floor and flat <= reach and not walled(map_id, m.position, chosen.position):
             why = f'{flat:.0f}y from it'
         elif (floor_distance(m.position, spot) <= AGGRO_YARDS + stray
@@ -256,7 +256,7 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
                 why = f'patrol {near:.0f}y away'
             elif (not weaker(player, m) and
                   route_passes(route_legs(driver, map_id, m.entry), (spot, chosen.position), ROUTE_REACH, map_id)):
-                # Sean 20261221: a weaker patrol (two levels or more below him)
+                # The operator 20261221: a weaker patrol (two levels or more below him)
                 # far off on its loop is no reason to put off the fight in
                 # front of him; if it walks up, it is one more he beats.
                 why = 'patrol route passes the fight'

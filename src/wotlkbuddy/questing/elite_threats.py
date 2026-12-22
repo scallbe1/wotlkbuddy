@@ -153,7 +153,7 @@ def gap(point, zones, level=20):
 def behind_wall(zone, point):
     """A standing elite with a wall or floor between it and this point.
 
-    Sean, twice: Thule Ravenclaw 'is not a problem unless you enter his
+    The operator, twice: Thule Ravenclaw 'is not a problem unless you enter his
     throne room and he gets line of sight on you'. Live 20261222-135258: 14
     minutes standing in the keep, refused 66 times for Thule 27 yards off
     through the walls. Only an elite that stands still qualifies; a patrol

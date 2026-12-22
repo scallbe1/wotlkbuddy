@@ -72,7 +72,7 @@ _LAST_SEEN = {}         # target guid -> (time, distance) of the last look
 def follow_retreating(state, *, driver, fresh, log, sleep=real_sleep, now=monotonic):
     """Turn to and follow a target that walks or runs away near the edge of his range.
 
-    Sean: when an enemy starts to flee or walks away, turn to follow it or the
+    The operator: when an enemy starts to flee or walks away, turn to follow it or the
     spell misses. Live 20261221-033956: the Dalaran Wizard walked off while
     the Fireball was cast and was out of range when it landed.
     """

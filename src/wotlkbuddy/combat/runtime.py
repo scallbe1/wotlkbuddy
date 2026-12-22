@@ -98,7 +98,7 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
 def harder_bolt_first(rotation,observed,level):
     """Put Frostbolt ahead of Fireball when his ranks make it the harder hitter.
 
-    The profile lists Fireball first (Sean's level 19 demo 20261221-125252);
+    The profile lists Fireball first (the operator's level 19 demo 20261221-125252);
     at level 20 Frostbolt rank 4 out-damages Fireball rank 4 per second of
     casting, and so on as the ranks leapfrog (combat/bolt_choice.py). The
     level 16 demo 20261219-222115 chained Frostbolt for the same reason.

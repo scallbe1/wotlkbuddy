@@ -14,7 +14,7 @@ def firing_step(origin, facing, target, company):
 
     From CLOSE_YARDS out he casts at once. Backing up to full range from 20
     yards cost 55 walks and several seconds each at the keep (live
-    20261221-224123); Sean opens from where he stands (demo 20261221-182902).
+    20261221-224123); the operator opens from where he stands (demo 20261221-182902).
     """
     distance=origin.distance_to(target)
     if not isfinite(facing) or not 8<=distance<CLOSE_YARDS or abs(origin.z-target.z)>3:

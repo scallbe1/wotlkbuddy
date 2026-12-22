@@ -20,7 +20,7 @@ def state(*, hp=100, frost_range=True, frost_usable=True, frost_cd=0,
 
 
 def test_fireball_preferred_for_opening_and_sustained_damage():
-    # Sean's demo 20261221-125252: Fireball opens and keeps going.
+    # The operator's demo 20261221-125252: Fireball opens and keeps going.
     assert selected_action(state(),opening=True).name=='Fireball'
     assert selected_action(state()).name=='Fireball'
 

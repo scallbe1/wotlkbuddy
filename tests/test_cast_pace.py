@@ -1,4 +1,4 @@
-"""Sean: compare how fast I cast (demo 20261219-222115: 0.2-0.5 s between casts)."""
+"""The operator: compare how fast I cast (demo 20261219-222115: 0.2-0.5 s between casts)."""
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.questing import defense

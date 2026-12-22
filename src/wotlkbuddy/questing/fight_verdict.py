@@ -1,6 +1,6 @@
 """One decision for every pull: take it, clear a guard first, rest, wait or avoid.
 
-Sean: "Too much shitty code talking us out of doing our quests." Live
+Too many separate checks were talking the bot out of its quests. Live
 20261220-022244 shows why. Around Ivar the Foul three separate checks said
 take the fight (a fair group, patience spent, a clearly weaker group of
 three) and a fourth, the camp check, counted one more Ravenclaw Slave and
@@ -120,7 +120,7 @@ def healing_potions(state):
 def pair_needs_potion(state, player, group):
     """Two at once that are not a walkover, with no healing potion in the bags.
 
-    Sean 20261221 (demo 20261221-125252): 'if I am fighting 2 at once then I
+    The operator 20261221 (demo 20261221-125252): 'if I am fighting 2 at once then I
     need a potion or I'll die'. His three fights against two Rot Hides went to
     63 and 90 health, with a potion, and the third killed him.
     """
@@ -192,7 +192,7 @@ def needs(player, group):
                                 in ('normal', 'unknown') for m in group)))
     if weaker:
         return (.75, .65) if len(group) >= 3 else (.60, .30) if len(group) == 1 else (.60, .45)
-    # Sean's demo 20261221-125252 (level 19, Rot Hides 16-18): he pulls the
+    # The operator's demo 20261221-125252 (level 19, Rot Hides 16-18): he pulls the
     # next one with as little as a quarter of his mana (three or four
     # Fireballs kill one) and eats only below about 70% health. One ordinary
     # enemy: 70/30. An enemy of unknown level keeps the old 80/65.
@@ -207,7 +207,7 @@ def too_much_health(player, group):
         return False
     total = sum(max(0, getattr(m, 'health', 0) or 0) for m in group)
     if len(group) == 2:
-        # Sean 20261221: the two Rot Hide Savages (18, 834 health together)
+        # The operator 20261221: the two Rot Hide Savages (18, 834 health together)
         # at the keep gate, at 19 with 312 health, are a pull to make, not a
         # reason to look for other fights. A pair below his level gets 3x.
         below = all(isinstance(getattr(m, 'level', None), int) and m.level < player.level for m in group)

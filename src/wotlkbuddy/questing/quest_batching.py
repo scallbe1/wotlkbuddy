@@ -330,7 +330,7 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     # 20 hand-in at 19; 'travel to higher-level regions is low priority').
     # One at his own level is not: live 20261221-010933, level 17, he left
     # Resting in Pieces and Rot Hide Origins (17, both done) for Beren's
-    # Peril (21) and A Husband's Revenge (20); Sean: hand those in first.
+    # Peril (21) and A Husband's Revenge (20); the operator: hand those in first.
     region=receiver_distance(profile,ready.quest_id,current.position) if ceiling>player else -1.
     def qualifies(c):
         level=levels.get(c.quest_id,0)

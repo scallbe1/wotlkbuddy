@@ -1,4 +1,4 @@
-"""Sean recorded the way to Ivar the Foul's house (demo 20261219-222115) after
+"""The operator recorded the way to Ivar the Foul's house (demo 20261219-222115) after
 the bot circled the house with the wall between them (run 20261220-040351)."""
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.recorded_corridors import recorded_corridors, track_toward

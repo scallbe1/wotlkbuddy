@@ -9,13 +9,13 @@ MAGE = CharacterProfile(
     class_token='MAGE',
     rotation=Rotation('MAGE', (
         # Maintenance buffs remain a separate pre-combat behavior.
-        # Sean's demo 20261221-125252 (level 19, 23 fights): Fireball opens
+        # The operator's demo 20261221-125252 (level 19, 23 fights): Fireball opens
         # at 30-35 yards and keeps going even with the mob at his side; a
         # Rot Hide dies in 3-4 casts (~9 s, 20-75 damage taken). Frostbolt
         # only finishes a nearly dead one (runtime NEARLY_DEAD), and Fire
         # Blast executes. The Frostbolt chain (demo 20261219-222115, level
         # 16) took 6-7 casts and 100-150 health a fight at level 19.
-        # Sean: that is a level 18-19 tactic. runtime.harder_bolt_first puts
+        # The operator: that is a level 18-19 tactic. runtime.harder_bolt_first puts
         # Frostbolt ahead whenever his ranks make it the harder hitter per
         # second (level 20 with Frostbolt rank 4, 26 with rank 5, ...).
         RotationRule('Fire Blast', 5, max_target_health_fraction=.25),

@@ -1,6 +1,6 @@
 """An operator demonstration has to reach the router, or it teaches nothing.
 
-Sean recorded the way around Captain Vachon's tower after the bot had stalled on
+The operator recorded the way around Captain Vachon's tower after the bot had stalled on
 the north-east side (run 20261217-041231: fourteen reobservations, no progress).
 `record-demo` writes a trail of samples and `recorded_corridors` reads a
 resampled polyline; with nothing in between, the next run planned the same

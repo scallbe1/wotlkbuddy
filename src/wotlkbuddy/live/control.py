@@ -68,7 +68,7 @@ class KeyboardDriver(Protocol):
 
 
 # How long a run waits for the user to click back into WoW before it gives up.
-FOCUS_GRACE_SECONDS = 15.0  # Sean: 15 s, with a countdown in the console
+FOCUS_GRACE_SECONDS = 15.0  # The operator: 15 s, with a countdown in the console
 FOCUS_POLL_SECONDS = 0.25
 
 

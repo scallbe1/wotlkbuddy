@@ -325,7 +325,7 @@ def test_a_ready_hand_in_below_the_lower_work_goes_first(monkeypatch):
 
 
 def test_a_rare_on_the_floor_below_the_receiver_does_not_make_the_road_unsafe():
-    # Sean, 20261221: Snarlmane (23) is in the room under the Dusty Shelf;
+    # The operator, 20261221: Snarlmane (23) is in the room under the Dusty Shelf;
     # stay out of his room and he never sees you.
     from wotlkbuddy.questing.quest_batching import safe_road
     base=snap()

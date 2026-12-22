@@ -34,7 +34,7 @@ record as an accepted quest.
 The character should remain within interaction range of the NPC:
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 git fetch origin
 git switch --track origin/feature/untagged-profile-pickup-v0.18.1
 py -3.12 -m pip install -e ".[live,dev]"

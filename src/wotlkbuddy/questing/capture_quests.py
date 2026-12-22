@@ -204,7 +204,7 @@ RESPAWN_WAIT = 20.          # seconds between rounds of reads once every spot ca
 EDGE_YARDS = 3.             # he reads this far outside a spot, on the side away from the others
 CROWD_YARDS = 15.           # other spots this close to where he reads may come with it
 
-MAX_REVEALED = 2   # Sean: two Rift Spawns are a fight he wins; more and he likely dies
+MAX_REVEALED = 2   # The operator: two Rift Spawns are a fight he wins; more and he likely dies
 
 
 def edge_read_points(nav, map_id, spawns, step=EDGE_YARDS):

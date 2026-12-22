@@ -1,4 +1,4 @@
-"""Sean: as bags get upgraded, sell the smaller ones; once all four worn bags are
+"""The operator: as bags get upgraded, sell the smaller ones; once all four worn bags are
 a size, sell extra bags of that size. And sell gemstones."""
 from types import SimpleNamespace as NS
 

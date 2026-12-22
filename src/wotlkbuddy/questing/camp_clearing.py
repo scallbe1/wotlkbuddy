@@ -172,7 +172,7 @@ def lone_guard_in_reach(guard, position, enemies, player_level):
 def potion_safe_guards(state, guards, camp, log, driver=None):
     """Leave out guards whose neighbours would come too, when there is no potion.
 
-    Sean 20261221: two at once needs a healing potion or he dies.
+    The operator 20261221: two at once needs a healing potion or he dies.
     """
     from wotlkbuddy.questing.fight_verdict import pair_needs_potion, want_potions
     from wotlkbuddy.questing.isolation import apart

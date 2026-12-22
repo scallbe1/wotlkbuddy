@@ -87,7 +87,7 @@ def test_a_weaker_patrol_is_watched_only_briefly():
 
 
 def test_a_far_weaker_patrol_does_not_stop_him():
-    # Sean 20261221: Rot Hide Brutes (16-17) far behind him on their loops at 19.
+    # The operator 20261221: Rot Hide Brutes (16-17) far behind him on their loops at 19.
     loop = {(0, 1538): [(Vec3(2955., -560., 120.), Vec3(3020., -560., 120.))]}
     d, logs = run([[friar(2955., -560.)]], level=11, routes=loop)
     assert any('holding here' in line for line in logs)          # not weaker: holds

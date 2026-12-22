@@ -21,7 +21,7 @@ the trainer window. The old training driver assumed Interact always opened train
 
 This changes the Lua addon and Python; reinstall the addon and reload WoW:
 
-    cd C:\Users\seanc\wotlkbuddy-v05
+    cd C:\Users\<you>\wotlkbuddy-v05
     git switch main
     git pull --ff-only
     py -3.12 -m pip install -e ".[live,dev]"

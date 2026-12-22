@@ -390,7 +390,7 @@ def timed(name, step):
 def note_cast_pace(state, ability, log, *, now):
     """Say when the gap from the last cast ending to this one was long.
 
-    Sean: compare how fast I cast. Demo 20261219-222115 restarts Frostbolt
+    The operator: compare how fast I cast. Demo 20261219-222115 restarts Frostbolt
     0.2-0.5 s after each one ends; the bot's gaps were 0.6-1.0 s. This names
     the gap so a slow step between casts shows up in the log.
     """

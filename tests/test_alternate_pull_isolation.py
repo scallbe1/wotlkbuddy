@@ -89,7 +89,7 @@ def _guard(entry, x, level=11, health=150, classification='normal'):
 
 
 def test_two_guards_at_his_level_are_not_memoed_as_a_route_obstacle():
-    """Sean: target more enemies and pull them. A refused pair used to be
+    """The operator: target more enemies and pull them. A refused pair used to be
     remembered as a hazard, so the planner routed around the very fight the
     encounter budget already allows (live 20261217-144900: nine replans, no
     close, and the pull assessment never ran)."""

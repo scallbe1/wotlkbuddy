@@ -142,7 +142,7 @@ def test_no_shot_into_an_elite_patrol_zone():
 
 
 def test_the_keep_gate_savage_pair_is_a_pull():
-    # Sean 20261221: two Rot Hide Savages (18, 417 each) at the Fenris keep
+    # The operator 20261221: two Rot Hide Savages (18, 417 each) at the Fenris keep
     # gate, level 19 with 312 health; pull them, do not look elsewhere.
     from types import SimpleNamespace as NS
     from wotlkbuddy.questing.fight_verdict import too_much_health
@@ -153,7 +153,7 @@ def test_the_keep_gate_savage_pair_is_a_pull():
 
 
 def test_two_at_once_needs_a_healing_potion(monkeypatch):
-    # Sean 20261221 (demo 20261221-125252): 'if I am fighting 2 at once then
+    # The operator 20261221 (demo 20261221-125252): 'if I am fighting 2 at once then
     # I need a potion or I'll die'.
     from types import SimpleNamespace as NS
     from wotlkbuddy.questing import fight_verdict as fv

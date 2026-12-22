@@ -140,7 +140,7 @@ def recorded_section(nav,world,destination,check,log):
         check()
         if a==b or nav.segment_clear(world.map_id,a,b) is True:
             continue
-        # Sean 20261221: 'how is it that I can get to the top floor of
+        # The operator 20261221: 'how is it that I can get to the top floor of
         # Fenris Keep at level 19 but you can't at 20?' The navmesh ray is
         # blocked at the keep gate (945, 689), 8 yards from the start of
         # his recorded walk; this refused the walk 249 times in one run.
@@ -153,7 +153,7 @@ def recorded_section(nav,world,destination,check,log):
         log(f'Recorded interior blocked near {b}, requesting fresh mesh route')
         return None
     if trusted:
-        log('Recorded interior: the navmesh ray says blocked, but Sean walked it; following his walk')
+        log('Recorded interior: the navmesh ray says blocked, but the recorded walk goes through here; following it')
     log(f'Recorded interior from point {index+1}/{len(points)}, next elevation {path[-1].z:.1f}')
     return path
 

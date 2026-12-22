@@ -1,6 +1,6 @@
 """Can they see each other: the realm's own wall data, used to plan pulls.
 
-Sean 20261222: "time attacks like I do and plan your encounters and get to
+The operator 20261222: "time attacks like I do and plan your encounters and get to
 the dusty shelf on your own". In his Fenris Keep climb (demo
 20261221-182902, 28 fights) 79 other enemies stood within reach of a fight
 on a map. Four joined. The bot counted by distance alone, so indoors it

@@ -40,7 +40,7 @@ verified on the live client yet.
 ## Retry from Sarvis (no navigation)
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 git fetch origin
 git switch --track origin/feature/sarvis-untagged-reward-v0.17.2
 py -3.12 -m pip install -e ".[live,dev]"

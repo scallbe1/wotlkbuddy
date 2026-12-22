@@ -34,7 +34,7 @@ button-selection coverage is simulated.
 ## Install and retry from the current location
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 git fetch origin
 git switch --track origin/feature/sarvis-verified-ui-click-v0.17.1
 py -3.12 -m pip install -e ".[live,dev]"
