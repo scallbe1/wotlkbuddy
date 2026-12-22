@@ -177,6 +177,21 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
 
 
 
+def nearer_hand_in(args, profile, location, distance):
+    """Title of a finished quest, not above his level, handed in nearer than `distance`.
+
+    Live 20261222-014157: with The Hidden Niche ready 1050 yards away he
+    walked 2229 yards to the Undercity for a First Aid rank, and the way back
+    from there led through a Vile Fin camp that killed him twice.
+    """
+    from wotlkbuddy.questing.quest_batching import active_delivery_deferrals, receiver_distance
+    state, current = location()
+    parked = active_delivery_deferrals(args, state)
+    return next((q.title for q in state.quests
+                 if q.complete and q.level <= state.player.level and q.quest_id not in parked
+                 and receiver_distance(profile, q.quest_id, current.position) < distance), None)
+
+
 def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
                         location, pid, nav, db, hud, set_native_status,
                         serialize_vendor_sale, report, log):
@@ -197,7 +212,8 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
     from wotlkbuddy.questing.first_aid import first_aid_phase
     first_aid_phase(args, cap=cap, driver=driver, location=location,
         pid=pid, nav=nav, db=db, hud=hud,
-        set_native_status=set_native_status, report=report, log=log)
+        set_native_status=set_native_status, report=report, log=log,
+        hand_in=lambda distance: nearer_hand_in(args, quest_profile, location, distance))
     # The hearth bind must not depend on a town service existing this
     # cycle: once First Aid is known and no ranks are outstanding, no
     # visit would ever walk past the innkeeper again.

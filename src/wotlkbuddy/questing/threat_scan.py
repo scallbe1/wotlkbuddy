@@ -927,6 +927,24 @@ def ignore_gray(player,enemies,log=lambda _:None,*,quest_entries=(),origin=None,
     return kept
 
 
+LOW_LEVELS=6  # this far below him counts as gray here: a camp of 13s has 14s in it
+
+
+def only_low(player,enemies,candidates,behind):
+    """Everything on the route gives next to no XP: no watching for a clean pull.
+
+    Live 20261222-014157: level 20, he stood 85 seconds beside a camp of level
+    12-14 Vile Fins 'waiting for patrol separation'.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    by_guid={e.guid:e for e in enemies}
+    ids={row[1] for row in candidates}|{guid for _,guid in behind}
+    def low(m):
+        return gray_to(player,m) or (isinstance(m.level,int) and 0<m.level<=player.level-LOW_LEVELS
+                                     and m.classification in ('normal','unknown'))
+    return bool(ids) and all(g in by_guid and low(by_guid[g]) for g in ids)
+
+
 def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fresh,
                                blocked,detection_yards,corridor_yards,direct_path_clear,log):
     """Keep the current route while recovering or observing a patrol at a bend."""
@@ -961,7 +979,7 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
         candidates,behind,points=spatial_corridor_candidates(pullable,origin,path_ahead,
             blocked=blocked,detection_yards=detection_yards,corridor_yards=corridor_yards,
             direct_path_clear=direct_path_clear,log=log,choice=choice)
-        if watch and not unknown and (candidates or behind):
+        if watch and not unknown and (candidates or behind) and not only_low(state.player,enemies,candidates,behind):
             if watch.observe(enemies,candidates,behind,sample):
                 if sample==59:
                     log('Patrol still present, refreshing from this position')

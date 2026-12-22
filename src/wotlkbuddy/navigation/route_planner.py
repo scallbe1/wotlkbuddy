@@ -298,6 +298,50 @@ def side_routes(nav, map_id, origin, destination):
     return out
 
 
+CAMP_LINK = 30.0                # fights this close together on the path are one camp
+
+
+def camp_side_routes(nav, map_id, origin, destination, crowd, direct):
+    """Routes past either end of the first camp the direct path walks into.
+
+    side_routes bends at fixed shares of the trip, which on a long walk can
+    be hundreds of yards from the camp. Live 20261222-014157: a line of Vile
+    Fins on the Lordamere shore, 40 yards wide, a third of the way along.
+    """
+    hits, camp = set(), []
+    points = [p for p, _ in samples(direct)]
+    for index, point in enumerate(points):
+        for spawn in set(crowd.fights([point]))-hits:
+            if camp and min(hypot(spawn[1]-c[1], spawn[2]-c[2]) for c in camp) > CAMP_LINK:
+                continue
+            hits.add(spawn)
+            camp.append(spawn)
+            here = index
+    if len(camp) < 2:
+        return []
+    cx, cy = (sum(c[k] for c in camp)/len(camp) for k in (1, 2))
+    before, after = points[max(0, here-15)], points[min(len(points)-1, here+15)]
+    dx, dy = after.x-before.x, after.y-before.y
+    span = hypot(dx, dy)
+    if span < 1:
+        return []
+    nx, ny = -dy/span, dx/span
+    along = [(c[1]-cx)*nx+(c[2]-cy)*ny for c in camp]
+    snap = getattr(nav, 'nearest_point', None)
+    out = []
+    for edge, side, word in ((max(along), 1, 'left'), (min(along), -1, 'right')):
+        for clear in (20., 40.):
+            shift = edge+side*clear
+            want = Vec3(cx+nx*shift, cy+ny*shift, points[here].z)
+            point = snap(map_id, want) if callable(snap) else want
+            if point is None or hypot(point.x-want.x, point.y-want.y) > 12:
+                continue
+            route = _route(nav, map_id, [origin, point, destination])
+            if route:
+                out.append((f'{word}-side', route))
+    return out
+
+
 def lookout_plan(nav, map_id, origin, destination, threats, *, player_level, sightings, now, corridors,
                  crowd=None, race=''):
     """A route to a safe spot near the destination, to see the patrol from.
@@ -448,7 +492,8 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
             if route:
                 candidates.append((f'way round {threat.name}', route))
     if crowd is not None and direct:
-        for via, route in side_routes(nav, map_id, origin, destination):
+        for via, route in (*side_routes(nav, map_id, origin, destination),
+                           *camp_side_routes(nav, map_id, origin, destination, crowd, direct)):
             candidates.append((via, route))
     candidates.sort(key=lambda c: length(c[1]))
     pick = lambda slack: best_candidate(candidates, threats, map_id, player_level, race, sightings, now,
