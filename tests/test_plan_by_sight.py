@@ -262,18 +262,18 @@ def test_a_melee_mob_with_a_curse_is_not_a_caster_to_control():
     assert mob_roles.role_of(1942) == 'caster'
 
 
-def test_he_rests_where_he_is_when_a_wall_hides_the_neighbours(wall):
+def test_he_rests_where_he_is_when_a_wall_hides_the_neighbours(wall, monkeypatch):
     """Live 20261222-135258: 51 yards back out of the keep for two mobs behind walls."""
-    from wotlkbuddy.questing.safe_rest import withdraw_to_rest
+    from wotlkbuddy.questing import safe_rest
     looked = []
+    monkeypatch.setattr(safe_rest, 'rest_spot', lambda *a, **k: looked.append(a))
     s = NS(player=PLAYER, resources=NS(race_token='Scourge'))
     rows = [hide('w', 14.)]
     d = driver(rest_threats=lambda st, p, reach: rows)
-    nav = NS(find_path=lambda *a: looked.append(a))
-    rest = lambda log: withdraw_to_rest(s, location=lambda: (s, NS(position=HERE, map_id=0)),
-                                        driver=d, nav=nav, log=log)
+    rest = lambda log: safe_rest.withdraw_to_rest(s, location=lambda: (s, NS(position=HERE, map_id=0)),
+                                        driver=d, nav=NS(), log=log)
     logs = []
-    assert rest(logs.append) is s and not any('walking' in line or 'no validated' in line for line in logs)
+    assert rest(logs.append) is s and not looked
     rows[:] = [hide('o', 10.)]          # on his side of the wall: too close to sit down
     rest(logs.append)
-    assert 'live hostile(s) within' in logs[-1]
+    assert looked and 'live hostile(s) within' in logs[-1]
