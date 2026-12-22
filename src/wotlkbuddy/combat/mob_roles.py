@@ -90,6 +90,26 @@ def is_caster(entry: object) -> bool:
     return role_of(entry) in ('healer', 'caster')
 
 
+@lru_cache(maxsize=1)
+def _brawlers():
+    try:
+        lines = _DATA.with_name('brawlers.tsv').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return frozenset()
+    return frozenset(int(line.split('\t')[0]) for line in lines if line[:1].isdigit())
+
+
+def casts_at_range(entry: object) -> bool:
+    """A healer, or a caster whose spells can hurt or hold him from a distance.
+
+    Live 20261222-135258: Rot Hides count as casters for a -3 Stamina curse.
+    With two on him he left the one he was killing to 'focus the uncontrolled
+    healer', tried to sheep undead, and held Frost Nova against a brawler
+    already hitting him. brawlers.tsv (Spell.dbc) lists such creatures.
+    """
+    return is_caster(entry) and _as_entry(entry) not in _brawlers()
+
+
 def detection_yards(entry: object) -> float | None:
     """Realm ``creature_template.detection_range`` for rostered entries."""
     record = _roster().get(_as_entry(entry))
@@ -109,7 +129,7 @@ def _as_entry(entry: object) -> int:
 
 def holds_nova_for_casts(entry):
     """A curse alongside a melee attack or enrage still leaves a rootable brawler."""
-    if not is_caster(entry):
+    if not casts_at_range(entry):
         return False
     record=known_capabilities(entry)
     if not record or record[0]!='caster' or not record[2]:

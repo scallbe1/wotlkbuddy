@@ -96,10 +96,12 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
     """Walk out of reach of every live hostile before sitting down."""
     if state.player.in_combat or state.player.dead or nav is None:
         return state
+    from wotlkbuddy.questing.sight import walled
     _, where = location()
     threats = live_threats(state, where, driver)
     near = [m for m in threats
-            if floor_distance(m.position, where.position) < clearance(state.player, m)]
+            if floor_distance(m.position, where.position) < clearance(state.player, m)
+            and not walled(getattr(where, 'map_id', None), where.position, m.position)]
     if not near:
         weak = [m for m in threats if floor_distance(m.position, where.position) < REST_CLEARANCE]
         if weak:

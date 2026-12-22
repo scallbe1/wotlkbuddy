@@ -17,7 +17,7 @@ from wotlkbuddy.questing.patrol_hold import camp_boundary, hold_for_patrol
 from wotlkbuddy.questing.threat_scan import planned_step
 
 HERE = Vec3(0., 0., 60.)
-PLAYER = NS(level=20, health=367, max_health=367, in_combat=False, guid='me')
+PLAYER = NS(level=20, health=367, max_health=367, in_combat=False, dead=False, guid='me')
 
 
 class Wall:
@@ -216,3 +216,64 @@ def test_the_shelf_is_not_cleared_through_walls(wall, monkeypatch):
     assert not g.camp_here(None, at(0.), shelf, 0) and g.camp_here(None, at(15.), shelf, 0)
     near, outside = hide('n', 18.), hide('o', 9.)
     assert camp_guards((near, outside), shelf, 20, 0) == [near]
+
+
+def thule(x=20.):
+    from wotlkbuddy.questing.elite_threats import Zone
+    return Zone(x, 0., 60., 30., 'Thule Ravenclaw', 0)
+
+
+def test_a_standing_elite_behind_a_wall_does_not_close_the_way(wall):
+    """Live 20261222-135258: refused 66 times inside the keep for Thule, 27 yards off."""
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear, route_patrol_offenders
+    from wotlkbuddy.questing.elite_threats import gap
+    past = (HERE, Vec3(4., -6., 60.), Vec3(9., -10., 60.))
+    assert patrol_path_clear(past, [thule()]) and not route_patrol_offenders(past, [thule()])
+    assert gap(HERE, [thule()]) == float('inf')
+    # Round the end of the wall, into his sight: refused, as before.
+    into = (HERE, Vec3(9., 9., 60.), Vec3(14., 10., 60.))
+    assert not patrol_path_clear(into, [thule()])
+    assert gap(Vec3(14., 0., 60.), [thule()]) < 0
+
+
+def test_a_patrolling_elite_behind_a_wall_still_counts(wall):
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear
+    from wotlkbuddy.questing.elite_threats import Zone
+    walker = Zone(20., 0., 60., 30., 'Son of Arugal')
+    assert not patrol_path_clear((HERE, Vec3(4., -6., 60.)), [walker])
+
+
+def test_the_route_planner_uses_the_same_rule(wall):
+    from wotlkbuddy.navigation.patrol_model import Standing
+    stands = Standing(1, 1947, 0, 'Thule', 24, 20., Vec3(20., 0., 60.), 0.)
+    assert stands.clearance(HERE) == float('inf') and stands.clearance(Vec3(14., 0., 60.)) == 6.
+    roams = Standing(1, 1947, 0, 'Thule', 24, 20., Vec3(20., 0., 60.), 8.)
+    assert roams.clearance(HERE) == 20.
+
+
+def test_a_melee_mob_with_a_curse_is_not_a_caster_to_control():
+    """Live 20261222-135258: 'focus the uncontrolled healer' with two Rot Hides on him."""
+    from wotlkbuddy.combat import mob_roles
+    for rot_hide in (1939, 1940, 1942):
+        assert not mob_roles.casts_at_range(rot_hide) and not mob_roles.holds_nova_for_casts(rot_hide)
+    for real in (1538, 1539, 1867):     # Scarlet Friar and Neophyte, Dalaran mage
+        assert mob_roles.casts_at_range(real)
+    # How many he fights at once goes by mob_roles.role_of, which is unchanged.
+    assert mob_roles.role_of(1942) == 'caster'
+
+
+def test_he_rests_where_he_is_when_a_wall_hides_the_neighbours(wall):
+    """Live 20261222-135258: 51 yards back out of the keep for two mobs behind walls."""
+    from wotlkbuddy.questing.safe_rest import withdraw_to_rest
+    looked = []
+    s = NS(player=PLAYER, resources=NS(race_token='Scourge'))
+    rows = [hide('w', 14.)]
+    d = driver(rest_threats=lambda st, p, reach: rows)
+    nav = NS(find_path=lambda *a: looked.append(a))
+    rest = lambda log: withdraw_to_rest(s, location=lambda: (s, NS(position=HERE, map_id=0)),
+                                        driver=d, nav=nav, log=log)
+    logs = []
+    assert rest(logs.append) is s and not any('walking' in line or 'no validated' in line for line in logs)
+    rows[:] = [hide('o', 10.)]          # on his side of the wall: too close to sit down
+    rest(logs.append)
+    assert 'live hostile(s) within' in logs[-1]

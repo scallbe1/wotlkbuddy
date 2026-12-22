@@ -29,7 +29,9 @@ def threat_zones(driver,map_id):
 
 
 def threatened_at(driver,point,map_id):
-    return any(hypot(point.x-p.x,point.y-p.y)<radius for p,radius in threat_zones(driver,map_id))
+    from wotlkbuddy.questing.elite_threats import behind_wall
+    return any(hypot(point.x-p.x,point.y-p.y)<radius and not behind_wall(p,point)
+               for p,radius in threat_zones(driver,map_id))
 
 
 def threatened(driver,where):

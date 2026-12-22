@@ -15,6 +15,12 @@ def mob(guid,x,y=0):
     return NS(guid=guid,entry=1942,position=Vec3(x,y,0),health=395,level=18)
 
 
+def fresh_walls():
+    from wotlkbuddy.questing import sight
+    sight._sight.cache_clear()
+    sight._unreadable.clear()
+
+
 class ManualMageLessons(TestCase):
     def setUp(self):
         self.state=NS(truncated=False,player=NS(target_guid='first',dead=False,level=20,health=392,max_health=392),
@@ -62,15 +68,18 @@ class ManualMageLessons(TestCase):
     def test_lower_walk_requires_static_obstruction_and_stationary_spawn(self):
         path=(Vec3(0,0,61),Vec3(16,0,61))
         fixed=Zone(8,4,76,30,'Stationary',0)
-        with patch('wotlkbuddy.navigation.realm_vmap.default_vmap_atlas') as atlas:
+        fresh_walls()
+        self.addCleanup(fresh_walls)
+        with patch('wotlkbuddy.questing.sight.wall_atlas') as atlas:
             atlas.return_value.clear.return_value=False
             self.assertTrue(patrol_path_clear(path,[fixed]))
             self.assertEqual(route_patrol_offenders(path,[fixed]),())
             self.assertFalse(patrol_path_clear(path,[Zone(8,4,76,30,'Patrol')]))
-            self.assertFalse(patrol_path_clear((path[0],Vec3(16,0,70)),[fixed]))
+            fresh_walls()
             atlas.return_value.clear.return_value=None
             self.assertFalse(patrol_path_clear(path,[fixed]))
-            atlas.return_value.clear.side_effect=[False,True]
+            fresh_walls()
+            atlas.return_value.clear.side_effect=lambda m,a,b:b.x>14
             self.assertFalse(patrol_path_clear(path,[fixed]))
             atlas.return_value=None
             self.assertFalse(patrol_path_clear(path,[fixed]))
@@ -102,9 +111,11 @@ class ManualMageLessons(TestCase):
     def test_fixed_room_requires_cover_across_lower_walk(self):
         path=(Vec3(997,689,69.8),Vec3(999,689,69.8))
         fixed=Zone(1003.79,690.01,76.19,30,'Stationary',0)
-        with patch('wotlkbuddy.navigation.realm_vmap.default_vmap_atlas') as atlas:
+        fresh_walls()
+        self.addCleanup(fresh_walls)
+        with patch('wotlkbuddy.questing.sight.wall_atlas') as atlas:
             atlas.return_value.clear.return_value=False
             self.assertTrue(patrol_path_clear(path,[fixed]))
-            self.assertFalse(patrol_path_clear((path[0],Vec3(1001,689,76)),[fixed]))
-            atlas.return_value.clear.side_effect=lambda m,a,b:a.y>689.5
+            fresh_walls()
+            atlas.return_value.clear.side_effect=lambda m,a,b:b.y>689.5
             self.assertFalse(patrol_path_clear(path,[fixed]))

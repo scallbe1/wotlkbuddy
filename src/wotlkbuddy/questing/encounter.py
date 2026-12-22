@@ -433,9 +433,9 @@ def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries
     The one exception is a healer that must be sheeped (Sean: sheep the healer
     among two or more) and could not be: that waits for another look.
     """
-    from wotlkbuddy.combat.crowd_control import (is_caster, is_healer, prepare_linked_pull,
+    from wotlkbuddy.combat.crowd_control import (casts_at_range, is_healer, prepare_linked_pull,
                                                  select_exact, exact_hostile)
-    if len(plan.enemies)>=2 and not any(is_healer(m) or is_caster(m) for m in plan.enemies):
+    if len(plan.enemies)>=2 and not any(is_healer(m) or casts_at_range(m) for m in plan.enemies):
         return state,plan   # melee: Frost Nova and reactive Polymorph handle the second one
     if len(plan.enemies)>=2:
         controlled,control=prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,

@@ -13,8 +13,15 @@ from wotlkbuddy.questing.recovery_rest import approaching_rest_threat
 from wotlkbuddy.questing.resurrection_site import plan_rest_site
 
 
+def fresh_walls():
+    from wotlkbuddy.questing import sight
+    sight._sight.cache_clear()
+    sight._unreadable.clear()
+
+
 class InteriorWalk(TestCase):
     def setUp(self):
+        self.addCleanup(fresh_walls)
         self.goal=Vec3(971.9,704.9,85)
         self.world=NS(map_id=0,position=KEEP[0],z=KEEP[0].z)
         self.nav=NS(segment_clear=Mock(return_value=True),find_path=lambda _,a,b:(a,b))
@@ -93,11 +100,12 @@ class InteriorWalk(TestCase):
         settle_late_hit(state,pending,1,fresh)
         self.assertEqual(fresh.call_count,5)
 
-    @patch('wotlkbuddy.navigation.realm_vmap.default_vmap_atlas')
+    @patch('wotlkbuddy.questing.sight.wall_atlas')
     def test_recorded_stair_requires_cover_when_atlas_present(self,atlas):
         from wotlkbuddy.questing.elite_threats import separated_floor
         stairs=KEEP[36:44]
         self.assertTrue(demonstrated_passage(self.zone,stairs))
         for sight,allowed in ((False,True),(None,False),(True,False)):
+            fresh_walls()
             atlas.return_value.clear.return_value=sight
             self.assertEqual(separated_floor(self.zone,stairs,21),allowed)

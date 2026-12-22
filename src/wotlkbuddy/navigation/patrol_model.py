@@ -24,6 +24,7 @@ from wotlkbuddy.game.types import Vec3
 MIN_AGGRO, MAX_AGGRO = 5.0, 45.0
 MARGIN = 6.0                # yards kept beyond the aggro range
 MATCH_YARDS = 6.0           # a sighting this close to the path fixes its phase
+SIGHT_YARDS = 51.0          # the largest aggro range plus margin
 PHASE_STEP = 0.5            # seconds
 MAX_WANDER = 60.0           # yards; the largest real wander distance in the data
 
@@ -100,7 +101,13 @@ class Standing:
         return aggro_radius(self.detection, self.level, player_level)+min(self.wander, MAX_WANDER)+MARGIN
 
     def clearance(self, point):
-        return hypot(*_xy(self.position, point))
+        gap = hypot(*_xy(self.position, point))
+        if self.wander == 0 and gap <= SIGHT_YARDS:
+            # One that stands still behind a wall does not notice him at all.
+            from wotlkbuddy.questing.sight import walled
+            if walled(self.map_id, self.position, point):
+                return float('inf')
+        return gap
 
 
 def _xy(a, b):
