@@ -1,0 +1,142 @@
+# Creatures listed as casters that only hurt in melee (Spell.dbc), built by tools/extract_brawlers.py. Columns: entry, name, abilities.
+315	Stalvan Mistmantle	3105:Curse of Stalvan
+1063	Jade	12533:Acid Breath
+1130	Bjarn	3130:Ice Claw; 3147:Rend Flesh
+1134	Young Wendigo	3131:Frost Breath
+1135	Wendigo	3131:Frost Breath
+1137	Edan the Howler	3129:Frost Breath
+1157	Cursed Sailor	10651:Curse of the Eye; 3360:Curse of the Eye
+1158	Cursed Marine	10651:Curse of the Eye; 3360:Curse of the Eye
+1159	First Mate Snellig	10651:Curse of the Eye; 3360:Curse of the Eye; 6713:Disarm
+1196	Ice Claw Bear	3130:Ice Claw
+1674	Rot Hide Gnoll	3237:Curse of Thule
+1675	Rot Hide Mongrel	3237:Curse of Thule
+1753	Maggot Eye	3237:Curse of Thule; 3243:Life Harvest
+1772	Rot Hide Gladerunner	3237:Curse of Thule
+1812	Rotting Behemoth	3256:Plague Cloud
+1845	High Protector Tarsen	8258:Devotion Aura; 10833:Arcane Blast; 8242:Shield Slam; 13953:Holy Strike
+1865	Ravenclaw Raider	5271:Cursed Blade
+1939	Rot Hide Brute	11971:Sunder Armor; 3237:Curse of Thule
+1940	Rot Hide Plague Weaver	3256:Plague Cloud; 3237:Curse of Thule
+1941	Rot Hide Graverobber	3237:Curse of Thule
+1942	Rot Hide Savage	3258:Savage Rage; 3237:Curse of Thule
+2002	Rascal Sprite	6950:Faerie Fire
+2167	Blackwood Pathfinder	6950:Faerie Fire; 3242:Ravage
+2175	Shadowclaw	17227:Curse of Weakness
+2250	Mountain Yeti	3131:Frost Breath
+2251	Giant Yeti	3131:Frost Breath
+2261	Syndicate Watchman	3602:Torch Burst
+2694	Highvale Ranger	6950:Faerie Fire
+2726	Scorched Guardian	8873:Flame Breath
+3127	Venomtail Scorpid	5416:Venom Sting
+3762	Felmusk Felsworn	6942:Overwhelming Stench; 6205:Curse of Weakness
+3834	Crazed Ancient	6909:Curse of Thorns
+3886	Razorclaw the Butcher	7485:Butcher Drain
+3919	Withered Ancient	6909:Curse of Thorns
+4030	Vengeful Ancient	6909:Curse of Thorns
+4114	Gravelsnout Forager	8245:Corrosive Acid
+4469	Emerald Ooze	8245:Corrosive Acid
+4541	Blood of Agamaggan	8282:Curse of Blood
+4696	Scorpashi Snapper	5416:Venom Sting
+4699	Scorpashi Venomlash	5416:Venom Sting
+5244	Zukk'ash Stinger	5416:Venom Sting; 17170:Fatal Sting
+5314	Phantim	20667:Corrosive Acid Breath
+5400	Zekkis	8282:Curse of Blood; 7102:Contagion of Rot
+5424	Scorpid Dunestalker	5416:Venom Sting
+5823	Death Flayer	5416:Venom Sting
+5852	Inferno Elemental	10733:Flame Spray
+5937	Vile Sting	8257:Venom Sting
+5974	Dreadmaul Ogre	11960:Curse of the Dreadmaul
+5976	Dreadmaul Brute	11960:Curse of the Dreadmaul
+5988	Scorpok Stinger	5416:Venom Sting
+6118	Varo'then's Ghost	21007:Curse of Weakness
+6184	Timbermaw Pathfinder	16498:Faerie Fire
+6508	Venomhide Ravasaur	14792:Venomhide Poison
+6555	Gorishi Tunneler	14120:Tunneler Acid
+7022	Venomlash Scorpid	8257:Venom Sting
+7044	Black Drake	9573:Flame Breath
+7045	Scalding Drake	9573:Flame Breath
+7046	Searscale Drake	9573:Flame Breath
+7052	Defias Tower Patroller	5679:Torch Burn
+7269	Scarab	3256:Plague Cloud
+7370	Restless Shade	18267:Curse of Weakness; 12531:Chilling Touch
+7449	Chillwind Ravager	3132:Chilling Breath; 8599:Enrage
+7458	Ice Thistle Yeti	15878:Ice Blast; 3604:Tendon Rip
+8196	Occulus	10833:Arcane Blast; 20717:Sand Breath; 18144:Swoop
+8212	The Reak	7279:Black Sludge; 21062:Putrid Breath
+8301	Clack the Reaver	5416:Venom Sting; 16790:Knockdown
+8479	Kalaran Windblade	19797:Conjure Torch of Retribution
+8565	Pathstrider	16498:Faerie Fire
+8976	Hematos	9573:Flame Breath
+9042	Verek	15042:Curse of Blood; 8599:Enrage
+9098	Scarshield Spellbinder	15123:Resist Fire
+9518	Rakaiah	17227:Curse of Weakness; 15968:Lash of Pain
+9537	Hurley Blackbreath	14872:Drunken Rage; 9573:Flame Breath; 26211:Hamstring; 16856:Mortal Strike
+9695	Deathlash Scorpid	5416:Venom Sting
+10405	Plague Ghoul	16458:Ghoul Plague; 40505:Cleave; 8599:Enrage
+10661	Spell Eater	16340:Frost Breath
+10901	Lorekeeper Polkelt	18149:Volatile Infection; 8245:Corrosive Acid; 18151:Noxious Catalyst
+11320	Earthborer	18070:Earthborer Acid
+11453	Wildspawn Trickster	3609:Paralyzing Poison; 12493:Curse of Weakness; 22371:Curse of Impotence
+11735	Stonelash Scorpid	5416:Venom Sting
+11736	Stonelash Pincer	3604:Tendon Rip; 5416:Venom Sting
+11787	Rock Borer	14120:Tunneler Acid
+13160	Carrion Swarmer	5416:Venom Sting
+14272	Snarlflare	8873:Flame Breath
+14388	Rogue Black Drake	8873:Flame Breath
+14445	Lord Captain Wyrmak	15496:Cleave; 12533:Acid Breath
+14532	Razzashi Venombrood	24596:Intoxicating Venom
+14661	Stinglasher	5416:Venom Sting; 6607:Lash
+15648	Manawraith	25602:Faerie Fire; 29109:Arcane Residue
+15966	Mana Serpent	25602:Faerie Fire
+15980	Naxxramas Cultist	53850:Shadow Burst; 53851:Shadow Burst
+16302	Risen Stalker	8282:Curse of Blood
+16347	Starving Ghostclaw	32918:Chilling Howl
+16354	Vampiric Mistbat	29363:Draining Touch
+16407	Spectral Servant	29540:Curse of Past Burdens
+16521	Blood Elf Scout	25602:Faerie Fire
+16593	Shattered Hand Brawler	36020:Curse of the Shattered Hand; 36033:Kick
+18086	Darkcrest Taskmaster	34811:Tail Lash; 34812:Curse of Nazjatar
+18670	Ironjaw	32918:Chilling Howl; 32919:Snarl; 32962:Iron Bite
+18717	Shadowy Laborer	47069:Who Are They: Shadowy Laborer Kill Credit
+18720	Shadowmaster Grieve	32916:Shadow Cleave; 32736:Mortal Strike
+18975	Wrathguard	33804:Flame Wave
+19285	Invading Infernal	8873:Flame Breath
+19740	Wrathwalker	33804:Flame Wave
+19986	Ruuan'ok Skyfury	37681:Lightning Fury
+19987	Ruuan'ok Ravenguard	37581:Thundercleave
+20088	Bloodscale Overseer	9080:Hamstring; 34812:Curse of Nazjatar
+20221	Sunfury Flamekeeper	35857:Torch; 33731:Judgement of the Flame; 8599:Enrage
+20332	Nether Dragon	36513:Intangible Presence; 36631:Netherbreath
+21389	Maxnar the Ashmaw	37638:Flame Breath; 15284:Cleave; 32736:Mortal Strike
+21908	Spellbound Terrorguard	31553:Hamstring; 37488:Fel Flames
+21923	Terrorguard Protector	15496:Cleave; 37488:Fel Flames
+22099	Wyrmcult Provisioner	35857:Torch; 34802:Kick
+22100	Scorpid Bonecrawler	5416:Venom Sting; 33962:Toughen
+23687	Scorchscale Drake	8873:Flame Breath
+23834	Amani Dragonhawk	43294:Flame Breath
+23967	Deranged Explorer	11971:Sunder Armor; 35857:Torch
+24546	Rotgill	49956:Searing Wound; 8599:Enrage
+24770	Nexus Watcher	36513:Intangible Presence; 36631:Netherbreath
+25687	Gorloc Steam Belcher	50538:Belch Blast
+25709	Glacial Ancient	50505:Frost Breath
+25867	Sunblade Dragonhawk	47251:Flame Breath
+26316	Crystalline Ice Elemental	51878:Ice Slash
+26446	Ice Serpent	51878:Ice Slash
+27004	Icefist	51878:Ice Slash; 50410:Tusk Strike
+27005	Chilltusk	51878:Ice Slash; 50410:Tusk Strike
+27363	Smoldering Geist	51500:Burning Blaze
+27611	Plague Eruptor	49350:Plague Cloud
+27941	Drakkari Plague Spreader	52230:Plague Infected
+28111	Sparktouched Warrior	54429:Lightning Whirl; 18501:Enrage
+28467	Broodmother Slivina	51772:Claw; 51768:Flame Breath
+28603	Blightguard	33914:Shadowstrike
+29237	Gundrak Fire-eater	54682:Flame Breath
+29380	Stormforged War Golem	56352:Storm Punch
+30063	Stormforged Decimator	56352:Storm Punch; 35238:War Stomp
+30842	Wandering Shadow	38240:Chilling Touch; 18267:Curse of Weakness
+31150	Plagued Fiend	60678:Plague Bite
+31314	Ebon Blade Veteran	50688:Plague Strike
+36808	Deathspeaker Zealot	69492:Shadow Cleave
+36891	Iceborn Proto-Drake	69527:Frost Breath
+40419	Charscale Assaulter	15284:Cleave; 75417:Shockwave; 75418:Shockwave

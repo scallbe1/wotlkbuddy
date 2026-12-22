@@ -91,7 +91,7 @@ def linked_firing_stages(nav,world,center,escorts,options,hazards,guard):
     ordinary live encounter assessment must still verify both exact targets,
     Polymorph readiness, resources and the confirmed aura.
     """
-    if len(escorts)!=1 or not mob_roles.is_caster(escorts[0].entry):
+    if len(escorts)!=1 or not mob_roles.casts_at_range(escorts[0].entry):
         return []
     escort=escorts[0].position
     viable=[]
@@ -155,12 +155,12 @@ def plan_approach(nav, world, goal, enemies, unknown, *, visited, guard, player=
         return min(ranked,key=lambda a:a.length)
     # A caster-linked pair needs a common firing line and space to kite
     # before it is sensible to offer the boss firing stage.
-    if target is not None and mob_roles.is_caster(target.entry) and len(escorts)==1:
+    if target is not None and mob_roles.casts_at_range(target.entry) and len(escorts)==1:
         # For a selected healer, the live assessment controls the healer
         # while the partner is the damage focus. Reverse the geometry roles.
         pair_options=linked_firing_stages(nav,world,escorts[0].position,
             (target,),direct,hazards,guard)
-    elif len(escorts)==1 and mob_roles.is_caster(escorts[0].entry):
+    elif len(escorts)==1 and mob_roles.casts_at_range(escorts[0].entry):
         pair_options=linked_firing_stages(nav,world,center,escorts,direct,hazards,guard)
     else:
         pair_options=direct

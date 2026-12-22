@@ -65,17 +65,19 @@ def elite_radius(entry, map_id, player_level):
     return aggro_radius(20.0, player_level+2, player_level)+MARGIN
 
 
-def live_threats(driver, map_id, player_level, *, now=monotonic):
-    """(position, radius) for each fresh live sighting of a gold elite."""
-    stamp = now()
-    return [(position, elite_radius(entry, map_id, player_level))
-            for entry, position, seen in sightings(driver, map_id) if stamp-seen <= FRESH_SECONDS]
-
-
 def plan_clear(driver, map_id, points, player_level, *, now=monotonic):
     """True when no fresh live elite is inside its range of any of the points."""
-    return all(hypot(p.x-q.x, p.y-q.y) >= radius for q, radius in
-               live_threats(driver, map_id, player_level, now=now) for p in points)
+    from wotlkbuddy.questing.elite_threats import fixed_spawns
+    from wotlkbuddy.questing.sight import walled
+    stamp = now()
+    for entry, q, seen in sightings(driver, map_id):
+        if stamp-seen > FRESH_SECONDS:
+            continue
+        radius = elite_radius(entry, map_id, player_level)
+        stands = any(spawn.distance_to(q) <= .4 for spawn in fixed_spawns(map_id, entry))
+        if any(hypot(p.x-q.x, p.y-q.y) < radius and not (stands and walled(map_id, q, p)) for p in points):
+            return False
+    return True
 
 
 def supervised_search_log(capture, guard, log):

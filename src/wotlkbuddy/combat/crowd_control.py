@@ -48,16 +48,21 @@ def is_caster(enemy):
     return mob_roles.is_caster(enemy.entry)
 
 
+def casts_at_range(enemy):
+    """Worth sheeping or killing first for its spells (not a melee mob with a curse)."""
+    return mob_roles.casts_at_range(enemy.entry)
+
+
 def healer_order(enemies, chosen):
     """Control one healer (preferred) or caster; kill order is any second
     healer, remaining casters, then melee."""
-    control=sorted((e for e in enemies if is_caster(e)),
+    control=sorted((e for e in enemies if casts_at_range(e)),
                    key=lambda e:(not is_healer(e),e.guid==chosen.guid,e.guid))
     if not control or len(enemies) not in (2,3):
         return None
     escort=control[0]
     active=sorted((e for e in enemies if e.guid!=escort.guid),
-                  key=lambda e:(not is_healer(e),not is_caster(e),
+                  key=lambda e:(not is_healer(e),not casts_at_range(e),
                                 e.guid!=chosen.guid,e.guid))
     return active[0],escort,tuple(active[1:])
 
@@ -362,7 +367,7 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
     """Only authorize a healer pack with verified control and bounded active damage."""
     from dataclasses import replace
     from wotlkbuddy.questing.encounter import PullPlan
-    denied=PullPlan(False,plan.enemies,'healer pack requires verified control' if any(is_caster(e) for e in plan.enemies) else 'three-enemy pack requires verified control')
+    denied=PullPlan(False,plan.enemies,'healer pack requires verified control' if any(casts_at_range(e) for e in plan.enemies) else 'three-enemy pack requires verified control')
     from wotlkbuddy.combat.class_runtime import combat_tactics
     tactics=combat_tactics(state)
     pair=tactics.healer_pair(plan.enemies) if tactics is not None else None
@@ -420,7 +425,7 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
 def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries, log):
     """Attempt control on a required objective or verified travel-corridor pair."""
     from wotlkbuddy.questing.encounter import PullPlan
-    if any(is_caster(e) for e in plan.enemies) or len(plan.enemies)==3:
+    if any(casts_at_range(e) for e in plan.enemies) or len(plan.enemies)==3:
         return prepare_healer_pull(state,plan,chosen,driver=driver,awareness=awareness,
                                    quest_entries=quest_entries,log=log)
     denied=PullPlan(False,plan.enemies,'prefer isolated enemy; nearby linked group')
@@ -814,7 +819,7 @@ def sheep_the_healer(state,primary,candidates,rules,*,driver,fresh,log):
         return None
     healer=primary if is_healer(primary) else healers[0]
     # Keep the current target when it is the one to kill: switching costs a cast.
-    order=sorted(others,key=lambda e:(e.guid!=primary.guid,is_caster(e)))
+    order=sorted(others,key=lambda e:(e.guid!=primary.guid,casts_at_range(e)))
     for damage in order:
         if damage.guid!=state.player.target_guid:
             state=select_exact(state,damage,driver=driver,fresh=fresh,max_tabs=3)
@@ -842,9 +847,9 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
     handled=sheep_the_healer(state,primary,candidates,rules,driver=driver,fresh=fresh,log=log)
     if handled is not None:
         return handled
-    if is_caster(primary):
+    if casts_at_range(primary):
         # Verify an actual second attacker before controlling the current target.
-        for damage in sorted(candidates,key=lambda e:(is_caster(e),is_healer(e)))[:2]:
+        for damage in sorted(candidates,key=lambda e:(casts_at_range(e),is_healer(e)))[:2]:
             state=select_exact(state,damage,driver=driver,fresh=fresh,max_tabs=3)
             if not state.player.in_combat:
                 return state
@@ -857,12 +862,12 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
                 if control_action(state,primary,rule,driver) is not None and state.combat_target.attacks_player is True:
                     log(f'Reactive healer priority: control {primary.guid}; kill {damage.guid}')
                     return reactive_cast(state,damage,primary,rule,driver=driver,fresh=fresh,
-                        log=log,remaining=tuple(e for e in candidates if is_caster(e)
+                        log=log,remaining=tuple(e for e in candidates if casts_at_range(e)
                                                 and e.guid not in (primary.guid,damage.guid)))
             log('Healer control unavailable; focus the uncontrolled healer')
             return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
         return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
-    for control_mob in sorted((e for e in candidates if is_caster(e)),
+    for control_mob in sorted((e for e in candidates if casts_at_range(e)),
                               key=lambda e:not is_healer(e)):
         state=select_exact(state,control_mob,driver=driver,fresh=fresh,max_tabs=3)
         if not state.player.in_combat:
@@ -872,7 +877,7 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
                 if control_action(state,control_mob,rule,driver) is not None:
                     log(f'Reactive healer priority: control {control_mob.guid}; kill {primary.guid}')
                     return reactive_cast(state,primary,control_mob,rule,driver=driver,fresh=fresh,
-                        log=log,remaining=tuple(e for e in candidates if is_caster(e)
+                        log=log,remaining=tuple(e for e in candidates if casts_at_range(e)
                                                 and e.guid not in (primary.guid,control_mob.guid)))
     return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
 
@@ -913,11 +918,11 @@ def reactive_control(state, *, driver, fresh, log):
     # target. Known eligible adds and caster threats still qualify.
     immune=not control_candidate(state,primary,rules)
     candidates=[e for e in candidates if control_candidate(state,e,rules)
-                and (not immune or getattr(e,'creature_type','') or is_caster(e))]
+                and (not immune or getattr(e,'creature_type','') or casts_at_range(e))]
     # Only an enemy at his side, or a caster, is checked: an attacking melee
     # add stands in melee, and selecting idle neighbours every five seconds
     # in a single-target fight would only cost casts.
-    candidates=[e for e in candidates if is_caster(e) or e.position.distance_to(origin)<=MELEE_ADD_YARDS]
+    candidates=[e for e in candidates if casts_at_range(e) or e.position.distance_to(origin)<=MELEE_ADD_YARDS]
     # Sean: once an enemy is targeted, switch only to sheep an add. A
     # neighbour already found idle is not selected again for a while: every
     # check is a target swap and frames lost from the fight.
@@ -930,7 +935,7 @@ def reactive_control(state, *, driver, fresh, log):
             say_once(driver,'no-candidate',log,f'Reactive control: {len(enemies)-1} other enemies seen, '
                      'none at his side (or casting) that Polymorph can hold')
         return state
-    if is_caster(primary) or any(is_caster(e) for e in candidates):
+    if casts_at_range(primary) or any(casts_at_range(e) for e in candidates):
         return reactive_healer_pull(state,primary,candidates,rules,driver=driver,fresh=fresh,log=log)
     for escort in candidates[:2]:
         state=select_exact(state,escort,driver=driver,fresh=fresh,max_tabs=2)

@@ -26,7 +26,8 @@ class TestGuardedObject(TestCase):
     def test_melee_curse_and_cloud_are_different(self):
         self.assertFalse(holds_nova_for_casts(1939))
         self.assertFalse(holds_nova_for_casts(1942))
-        self.assertTrue(holds_nova_for_casts(1940))
+        # Plague Weaver: its cloud and curse only lower stats (Spell.dbc).
+        self.assertFalse(holds_nova_for_casts(1940))
         self.assertTrue(holds_nova_for_casts(1867))
 
     def test_elite_uses_planner_even_without_remembered_pack(self):

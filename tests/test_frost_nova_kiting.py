@@ -569,7 +569,7 @@ def test_bandage_during_remaining_root_after_first_brute_dies():
 
 
 def test_second_guard_recovery_requires_safe_root():
-    for a in (second_guard(1940),second_guard(1939,extra=True)):
+    for a in (second_guard(1867),second_guard(1939,extra=True)):
         a.run()
         assert not a.used
     a=second_guard(1939,lose_root=True)

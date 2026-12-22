@@ -146,8 +146,22 @@ def live_zones(map_id, level, sightings):
 
 def gap(point, zones, level=20):
     """How far outside the nearest zone a point is (negative inside)."""
-    return min((hypot(point.x-z.x, point.y-z.y)-radius_of(z, level) for z in zones),
-               default=float('inf'))
+    gaps = ((hypot(point.x-z.x, point.y-z.y)-radius_of(z, level), z) for z in zones)
+    return min((d for d, z in gaps if d >= 0 or not behind_wall(z, point)), default=float('inf'))
+
+
+def behind_wall(zone, point):
+    """A standing elite with a wall or floor between it and this point.
+
+    Sean, twice: Thule Ravenclaw 'is not a problem unless you enter his
+    throne room and he gets line of sight on you'. Live 20261222-135258: 14
+    minutes standing in the keep, refused 66 times for Thule 27 yards off
+    through the walls. Only an elite that stands still qualifies; a patrol
+    may come round the corner.
+    """
+    from wotlkbuddy.questing.sight import walled
+    map_id = getattr(zone, 'stationary_map', None)
+    return map_id is not None and walled(map_id, zone, point)
 
 
 def nearest(point, zones, level=20):
@@ -170,52 +184,32 @@ def near_path(zones, path, reach=None):
 
 
 def separated_floor(zone, path, level):
-    """Require an observed passage or collision evidence across the exposed route.
+    """A standing elite that sees no part of this path from inside its range.
 
-    Only fixed spawns and matching sightings can qualify. An
-    altitude difference alone is insufficient on a ramp or an open ledge.
+    The realm's wall data answers, at the height he walks and a step to each
+    side of it. Without the data (another PC, a missing tile) only the
+    operator's recorded passage past this very elite counts.
     """
-    map_id=getattr(zone,'stationary_map',None)
-    if map_id is None or len(path)<2:
-        return False
-    from wotlkbuddy.questing.interior_routes import demonstrated_passage
     from math import ceil
-    from wotlkbuddy.navigation.realm_vmap import default_vmap_atlas
+    from wotlkbuddy.questing.interior_routes import demonstrated_passage
     from wotlkbuddy.questing.relay_routes import distance_xy
-    radius=radius_of(zone,level)+2
-    collision=default_vmap_atlas()
-    if collision is None:
-        return demonstrated_passage(zone,path)
-    # A recording cannot override visible or uncertain sight lines
-    # when the local collision atlas is available.
-    recorded=demonstrated_passage(zone,path)
-    flat=max(p.z for p in path)-min(p.z for p in path)<=1.5
-    checked=0
-    for a,b in zip(path,path[1:]):
-        if distance_xy(zone,a,b)>radius:
+    from wotlkbuddy.questing.sight import sight, wall_atlas
+    map_id = getattr(zone, 'stationary_map', None)
+    if map_id is None or not path:
+        return False
+    if wall_atlas() is None:
+        return demonstrated_passage(zone, path)
+    radius = radius_of(zone, level)
+    for a, b in list(zip(path, path[1:])) or [(path[0], path[0])]:
+        if distance_xy(zone, a, b) > radius:
             continue
-        steps=max(1,ceil(a.distance_to(b)/(1 if flat else 2)))
-        if steps>100:
-            return False
+        steps = max(1, ceil(a.distance_to(b)))
         for i in range(steps+1):
-            f=i/steps
-            x,y,z=a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f
-            if hypot(zone.x-x,zone.y-y)>radius:
+            f = i/steps
+            p = Vec3(a.x+(b.x-a.x)*f, a.y+(b.y-a.y)*f, a.z+(b.z-a.z)*f)
+            if hypot(zone.x-p.x, zone.y-p.y) > radius:
                 continue
-            if (zone.z-z<4 and not recorded) or checked>=100:
+            if any(sight(map_id, zone, Vec3(p.x+dx, p.y+dy, p.z)) is not False
+                   for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
                 return False
-            start=Vec3(x,y,z+1.6)
-            end=Vec3(zone.x,zone.y,zone.z+1.6)
-            if collision.clear(map_id,start,end) is not False:
-                return False
-            if zone.z-z<12:
-                # Close below a room, insist on cover across the width of
-                # a flat walk. Keep stair climbs and open doorways blocked.
-                if not flat and not recorded:
-                    return False
-                for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
-                    edge=Vec3(x+dx,y+dy,z+2)
-                    if collision.clear(map_id,edge,end) is not False:
-                        return False
-            checked+=1
-    return checked>0
+    return True
