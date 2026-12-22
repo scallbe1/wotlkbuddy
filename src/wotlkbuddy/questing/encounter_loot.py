@@ -106,7 +106,7 @@ def settled_frame(state,fresh):
 
     Telemetry is written every 0.15 s, so the first new frame can still be
     from before the move. Judging the spot by it, the probe moved on while
-    the loot cursor was showing on the corpse (Sean watched it happen; live
+    the loot cursor was showing on the corpse (The operator watched it happen; live
     20261220-122215: 85 points tried twice, the corpse never seen).
     """
     state,where=fresh(state)

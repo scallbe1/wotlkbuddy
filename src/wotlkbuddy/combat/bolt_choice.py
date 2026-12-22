@@ -1,6 +1,6 @@
 """Which bolt hits harder per second of casting, from his learned ranks.
 
-Sean 20261221: Fireball at level 18-19, because there it does far more
+The operator 20261221: Fireball at level 18-19, because there it does far more
 damage (demo 20261221-125252); 'at level 20 he gets other spells'. The ranks
 leapfrog: Fireball rank 4 comes at 18, Frostbolt rank 4 at 20, Fireball
 rank 5 at 24, Frostbolt rank 5 at 26. So the choice is worked out from the

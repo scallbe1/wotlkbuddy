@@ -57,7 +57,7 @@ Quest references:
 
 Reinstall **both Python and WoW addon** and use `/reload` in-game:
 
-    cd C:\Users\seanc\wotlkbuddy-v05
+    cd C:\Users\<you>\wotlkbuddy-v05
     git switch main
     git pull --ff-only
     py -3.12 -m pip install -e ".[live,dev]"

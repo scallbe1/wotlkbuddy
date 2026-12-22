@@ -19,10 +19,10 @@ behaviors. WotLKBuddy never evaluates arbitrary C#/Lua from these files.
 ## On Windows: install real leveling profiles and audit
 
 ```powershell
-cd C:\Users\seanc
+cd C:\Users\<you>
 # Clone if not already present; this does not edit your WoW installation.
 git clone https://github.com/Likon69/Questing-profiles.git
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 py -3.12 -m wotlkbuddy profile-audit --profiles-root "$HOME\Questing-profiles" --race Undead --level 8
 ```
 

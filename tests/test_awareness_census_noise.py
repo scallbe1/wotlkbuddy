@@ -2,7 +2,7 @@
 
 Live Arlan 20261217-020620: 136 of 1,108 log lines (12%) were
 'Object awareness: 5 nearby objects, 1 confirmed hostile, ...' restating the
-same scene, and Sean could not see the problem behind it. The 15-second
+same scene, and the operator could not see the problem behind it. The 15-second
 heartbeat existed but any nearby creature skipped it entirely.
 """
 from types import SimpleNamespace as NS

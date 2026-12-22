@@ -136,7 +136,7 @@ def safe_sale_candidates(
 def spare_bag(state, item):
     """A carried bag no bigger than every worn bag, with all four bag slots filled.
 
-    Sean: as bags get upgraded, sell the smaller ones, and once all four worn
+    The operator: as bags get upgraded, sell the smaller ones, and once all four worn
     bags are a size, sell extra bags of that size. The addon used to leave
     every container out of the sale list, so replaced bags piled up in the
     bags they were taking room from. A bag whose size is not reported (a

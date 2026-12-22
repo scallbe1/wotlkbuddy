@@ -164,7 +164,7 @@ AUX_BLIZZARD_SLOTS=(11,12)
 def place_blizzard_aux(state,driver,fresh,log,changed):
     """Put Blizzard on main-bar slot 11 or 12 when the 1-0 keys are all taken.
 
-    Sean 20261221: at level 20 Blizzard was learned but never reached the
+    The operator 20261221: at level 20 Blizzard was learned but never reached the
     bar; the ten digit buttons held Fireball, Frostbolt, Fire Blast, Frost
     Nova, Polymorph, Frost Armor, Arcane Intellect, Icy Veins, Blink and
     Attack. Blizzard is cast with /cast and needs no key, only a slot the

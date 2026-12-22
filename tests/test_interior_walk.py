@@ -44,7 +44,7 @@ class InteriorWalk(TestCase):
 
     def test_keep_gate_step_onto_the_walk_is_trusted(self):
         # Live 20261221 (level 20): the ray from (941.8, 687.2) through the
-        # keep gate is blocked; 8 yards from the start of Sean's walk.
+        # keep gate is blocked; 8 yards from the start of the operator's walk.
         self.nav.segment_clear.return_value=False
         self.world.position=Vec3(941.76,687.15,59.28)
         logs=[]
@@ -52,13 +52,13 @@ class InteriorWalk(TestCase):
                    return_value=[self.world.position,Vec3(945.26,688.92,59.51),KEEP[0]]):
             path=recorded_section(self.nav,self.world,self.goal,Mock(),logs.append)
         self.assertIsNotNone(path)
-        self.assertTrue(any('Sean walked it' in line for line in logs))
+        self.assertTrue(any('the recorded walk goes through here' in line for line in logs))
 
     def test_reject_wrong_floor_blocked_segment_and_room_entry(self):
         self.assertFalse(interior_trace(1,self.goal))
         self.assertFalse(interior_trace(0,Vec3(971.53,706.74,61.11)))
         self.nav.segment_clear.return_value=False
-        # Sean 20261221: a blocked navmesh ray on his own walk does not refuse it.
+        # The operator 20261221: a blocked navmesh ray on his own walk does not refuse it.
         self.assertIsNotNone(recorded_section(self.nav,self.world,self.goal,Mock(),Mock()))
         # A blocked step onto the walk from farther than 12 yards still does.
         self.world.position=Vec3(KEEP[0].x-20,KEEP[0].y,KEEP[0].z)

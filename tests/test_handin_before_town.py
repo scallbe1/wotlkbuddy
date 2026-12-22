@@ -1,4 +1,4 @@
-"""Sean 20261221: he climbed Fenris Keep and stood at the Dusty Shelf for the
+"""The operator 20261221: he climbed Fenris Keep and stood at the Dusty Shelf for the
 bot to hand The Hidden Niche in; a run-start walk to town would waste it."""
 from pathlib import Path
 from types import SimpleNamespace as NS

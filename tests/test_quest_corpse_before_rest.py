@@ -1,4 +1,4 @@
-"""Sean: loot a named mob's body before doing anything else (live 20261220-043231:
+"""The operator: loot a named mob's body before doing anything else (live 20261220-043231:
 Ivar the Foul died, the next cycle ate and drank first, and the head despawned)."""
 from types import SimpleNamespace as NS
 

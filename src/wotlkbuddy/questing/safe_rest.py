@@ -134,7 +134,7 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
 def quest_corpse_first(state, driver, capture):
     """Loot a quest kill's corpse before any meal, walk or rest.
 
-    Sean: 'you absolutely need to loot a named mob's body before doing
+    The operator: 'you absolutely need to loot a named mob's body before doing
     anything else.' Live 20261220-043231: Ivar the Foul died, the next cycle
     ate and drank first, and the head despawned with the corpse.
     """
@@ -203,7 +203,7 @@ def camp_ready(driver, state, log):
         return True
     # The next pull is one of them, not all at once: rest for the toughest
     # single one. Live 20261221: 'resting to 90% health / 85% mana' after
-    # nearly every fight because four camp mobs stood within 60 yards; Sean
+    # nearly every fight because four camp mobs stood within 60 yards; the operator
     # fights the next one at a quarter of his mana (demo 20261221-125252).
     need_hp, need_mana = max(camp_levels(state.player, (m,)) for m in near)
     if (state.player.health >= need_hp * state.player.max_health

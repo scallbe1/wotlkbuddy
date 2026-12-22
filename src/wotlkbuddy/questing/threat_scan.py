@@ -161,7 +161,7 @@ def group_is_fightable(state, group):
     """Two ordinary enemies at or below the Mage are a pull, not an obstacle.
 
     A refused group is remembered so the Detour planner stops offering that
-    corridor. Right for a pack he cannot win; wrong for the pair of guards Sean
+    corridor. Right for a pack he cannot win; wrong for the pair of guards the operator
     says he should simply take -- the memo routed him away from the fight the
     encounter budget already allows, so the pull assessment never ran and the
     run produced nine replans and no close (live 20261217-144900). Unknown
@@ -950,7 +950,7 @@ def planned_step(driver,candidates,choice,enemies):
 
     Live 20261221-224123, the keep gate: the boundary named the pull, then
     this scan watched the same enemies again for up to 13 seconds and as
-    often as not refused it. Deciding twice cost 57 pulls. Sean opens within
+    often as not refused it. Deciding twice cost 57 pulls. The operator opens within
     two seconds of stopping.
     """
     if choice is not None and getattr(driver,'camp_pull_pending',None)==choice:

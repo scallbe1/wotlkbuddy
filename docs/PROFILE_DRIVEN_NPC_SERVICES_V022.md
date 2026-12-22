@@ -42,7 +42,7 @@ This is Python-only: no addon reinstall is needed.
 
 In PowerShell:
 
-    cd C:\Users\seanc\wotlkbuddy-v05
+    cd C:\Users\<you>\wotlkbuddy-v05
     git switch main
     git pull --ff-only
     py -3.12 -m pip install -e ".[live,dev]"

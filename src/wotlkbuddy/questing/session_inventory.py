@@ -119,7 +119,7 @@ class SessionInventory:
         armor_trip=start
         here=start and ready_hand_in_here(state,profile,pid)
         if here:
-            # Sean 20261221: he fought to the top of Fenris Keep and stood at
+            # The operator 20261221: he fought to the top of Fenris Keep and stood at
             # the Dusty Shelf for the bot to hand The Hidden Niche in. A walk
             # to town from there throws the climb away: hand in first.
             log(f"Run start: {here!r} hands in right here; town errands wait until it is done")

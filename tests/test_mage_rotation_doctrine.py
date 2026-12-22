@@ -1,4 +1,4 @@
-"""Mage combat doctrine (Sean, 20261129 debrief): Frostbolt opens to slow,
+"""Mage combat doctrine (The operator, 20261129 debrief): Frostbolt opens to slow,
 Fireball is the filler, Fire Blast executes — and the slow re-applies only
 after it drops.  Run 20261129-172314 proved the old table wrong: an
 unconditional Frostbolt at priority 10 beat Fireball at 20, so a full-HP
@@ -28,7 +28,7 @@ def chosen(abilities=FULL_BAR, **kw):
 
 class MageDoctrineTests(unittest.TestCase):
     def test_fireball_opens_a_fresh_melee_target(self):
-        # Sean's demo 20261221-125252.
+        # The operator's demo 20261221-125252.
         self.assertEqual(chosen(), 'Fireball')
 
     def test_fireball_is_the_filler_while_the_slow_holds(self):

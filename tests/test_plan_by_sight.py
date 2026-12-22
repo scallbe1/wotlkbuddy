@@ -1,4 +1,4 @@
-"""Sean 20261222: time attacks and plan encounters as he does, and reach the Dusty Shelf.
+"""The operator 20261222: time attacks and plan encounters as he does, and reach the Dusty Shelf.
 
 Shapes from his Fenris Keep climb (demo 20261221-182902): walls decide who
 joins, a decided pull is made at once, a corner is stepped round, and a pair

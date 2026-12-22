@@ -1,4 +1,4 @@
-"""Startup knowledge audit (Sean's ask): state spell/hotbar/First-Aid truth
+"""Startup knowledge audit (the operator's ask): state spell/hotbar/First-Aid truth
 at start, from verified telemetry and completed audits only — never by
 walking to a trainer, and never assuming an unproven ability is held."""
 import tempfile
@@ -72,7 +72,7 @@ class KnowledgeAuditTests(unittest.TestCase):
         self.assertIn('aged out; recheck due', text)
 
     def test_a_clean_trainer_audit_ages_out_with_levels(self):
-        # Sean's log: the memo read 'no ranks outstanding per level 14 audit'
+        # The operator's log: the memo read 'no ranks outstanding per level 14 audit'
         # while the character stood at 16.  Mage ranks arrive at even levels, so
         # a clean sheet two levels old proves nothing and must not read as clear.
         training_goals.save_goal('GUID-1', 'Aarr', clean_audit_at(14), self.tmp)

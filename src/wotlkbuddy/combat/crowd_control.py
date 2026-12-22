@@ -923,7 +923,7 @@ def reactive_control(state, *, driver, fresh, log):
     # add stands in melee, and selecting idle neighbours every five seconds
     # in a single-target fight would only cost casts.
     candidates=[e for e in candidates if casts_at_range(e) or e.position.distance_to(origin)<=MELEE_ADD_YARDS]
-    # Sean: once an enemy is targeted, switch only to sheep an add. A
+    # The operator: once an enemy is targeted, switch only to sheep an add. A
     # neighbour already found idle is not selected again for a while: every
     # check is a target swap and frames lost from the fight.
     idle=getattr(driver,'reactive_idle',None)

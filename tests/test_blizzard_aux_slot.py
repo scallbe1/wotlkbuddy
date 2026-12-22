@@ -1,4 +1,4 @@
-"""Sean 20261221: at level 20 Blizzard never reached the bar (1-0 all taken)."""
+"""The operator 20261221: at level 20 Blizzard never reached the bar (1-0 all taken)."""
 from types import SimpleNamespace as NS
 
 from wotlkbuddy.combat.mage_hotbar import place_blizzard_aux

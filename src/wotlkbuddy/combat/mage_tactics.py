@@ -365,7 +365,7 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     # seconds idled the spell through most of a multi-mob fight.
     if isinstance(previous,(int,float)) and stamp-previous<9:
         return state
-    # Sean 20261221: even against one melee enemy, Frost Nova and a few
+    # The operator 20261221: even against one melee enemy, Frost Nova and a few
     # steps back cut the damage he takes; with more than one it matters more.
     # (Replaces the 20261220 rule that chain-cast through a lone melee.)
     planned=nova_geometry(state,driver)

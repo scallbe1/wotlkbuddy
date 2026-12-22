@@ -430,7 +430,7 @@ def decide_and_open(state,chosen,enemies,unknown,*,driver,awareness,position,pla
 def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries,log,unknown=()):
     """Sheep a healer or caster first; a taken fight is never turned down here.
 
-    The one exception is a healer that must be sheeped (Sean: sheep the healer
+    The one exception is a healer that must be sheeped (The operator: sheep the healer
     among two or more) and could not be: that waits for another look.
     """
     from wotlkbuddy.combat.crowd_control import (casts_at_range, is_healer, prepare_linked_pull,

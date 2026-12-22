@@ -1,4 +1,4 @@
-"""Sean: once an enemy is targeted, switch only to sheep an add; chain-cast and
+"""The operator: once an enemy is targeted, switch only to sheep an add; chain-cast and
 finish (demo 20261219-222115 against live 20261220-045740)."""
 from types import SimpleNamespace as NS
 
@@ -7,7 +7,7 @@ from wotlkbuddy.game.types import Vec3
 
 
 def test_one_melee_attacker_now_gets_a_nova():
-    # Sean 20261221: Frost Nova and back up a few steps even against one.
+    # The operator 20261221: Frost Nova and back up a few steps even against one.
     assert not hasattr(mage_tactics, 'lone_melee_fight')
 
 

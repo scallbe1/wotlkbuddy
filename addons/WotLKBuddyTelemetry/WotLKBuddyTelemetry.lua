@@ -687,7 +687,7 @@ SlashCmdList['WOTLKBUDDYBAR'] = function(message)
     local button, spellId = tonumber(b), tonumber(sid)
     if op == 'aux' then
         -- Blizzard is cast with /cast and needs no key, only an action slot
-        -- the addon can read (Sean 20261221: with 1-0 full it was never
+        -- the addon can read (The operator 20261221: with 1-0 full it was never
         -- placed). Only into an empty main-bar slot 11 or 12, only Blizzard.
         if not barEditEnabled or (button~=11 and button~=12) or not spellId
                 or not GetCursorInfo or GetCursorInfo() or GetActionInfo(button) then return end
@@ -898,7 +898,7 @@ function demo.combat(kind,src,dst,id,name,school,amount)
     end
 end
 
--- The header goes in right after the player line (Sean 20261221: at level 20
+-- The header goes in right after the player line (The operator 20261221: at level 20
 -- a full frame of spells, auras and quests left no room for it at the end,
 -- and every recording failed with 'Missing demonstration data'). Events fill
 -- whatever room is left at the end; the recorder counts any it misses.
@@ -2453,7 +2453,7 @@ end
 -- bounded fixed phase using allowlisted slash commands. Live action text
 -- (combat, loot, walking, casting) comes from the game itself.
 -- Three lines, always shown: Goal (why), Action (what now), Destination
--- (where, how far). Sean: show those consistently, in less screen space.
+-- (where, how far). The operator: show those consistently, in less screen space.
 local HUD_WIDTH = 300
 local statusFrame = CreateFrame('Frame', 'WotLKBuddyStatusHUD', UIParent)
 statusFrame:SetWidth(HUD_WIDTH)

@@ -41,7 +41,7 @@ spell_id, target_type -- with the last two NULL for a mob that casts nothing:
     LEFT JOIN smart_scripts ss ON ss.source_type = 0 \\
          AND ss.entryorguid = ct.entry AND ss.action_type = 11 \\
          AND ss.action_param1 > 0 ORDER BY ct.entry;" \\
-  | ssh seanflix 'sudo docker exec -i ac-database sh -c \\
+  | ssh <realm-host> 'sudo docker exec -i ac-database sh -c \\
       "mysql -Nuroot -p\\"$MYSQL_ROOT_PASSWORD\\" acore_world"' > casts.tsv
 
 The query carries no coordinate filter on purpose: covering every zone is the

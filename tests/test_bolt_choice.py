@@ -1,4 +1,4 @@
-"""Sean 20261221: Fireball is a level 18-19 tactic; at 20 he gets other spells."""
+"""The operator 20261221: Fireball is a level 18-19 tactic; at 20 he gets other spells."""
 from wotlkbuddy.combat.bolt_choice import harder_bolt, improved_frostbolt_points
 
 

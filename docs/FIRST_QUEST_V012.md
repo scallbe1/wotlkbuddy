@@ -24,7 +24,7 @@ quest ID or a name from the local client.
 ## Run
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 py -3.12 -m wotlkbuddy horde-quest-pickup --profiles-root "$HOME\Questing-profiles" --interact-key f --enable-input --countdown 5
 ```
 

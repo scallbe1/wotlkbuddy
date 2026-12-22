@@ -417,7 +417,7 @@ def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample
                           goal,map_id,remaining,sleep,now,log,held=True,trust_short=False,recorded=False):
     # A short path returned by Detour may still end across blocked geometry.
     # Reject it before dispatch so the caller can try a different object/hotspot.
-    # Sean's recorded walk (interior_routes) was checked leg by leg already.
+    # The operator's recorded walk (interior_routes) was checked leg by leg already.
     from wotlkbuddy.questing.interior_routes import near_walk
     def clear(a,b):
         return (recorded and near_walk(a) and near_walk(b)) or nav.segment_clear(map_id,a,b)
