@@ -25,6 +25,8 @@ _MOVEMENT_SCANCODES = {
     'strafe-right': 0x12, # E, default strafe right
 }
 
+JUMP_SCANCODE = 0x39    # Space
+
 KEYEVENTF_SCANCODE = 0x0008
 KEYEVENTF_KEYUP = 0x0002
 INPUT_KEYBOARD = 1

@@ -120,8 +120,15 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     # a previous recovery stopped at a good spot while a patrol was nearby.
     from wotlkbuddy.questing.resurrection_site import water_check
     from wotlkbuddy.questing.recorded_clear import climbed
-    wet, cleared = water_check(corpse_map), climbed(corpse_map, corpse)
-    if (not cleared and in_reclaim_ring(position.position,corpse) and not wet(position.position)
+    wet = water_check(corpse_map)
+    # Dead on a recorded route: up again on the part of it he had cleared.
+    cleared = tuple(p for p in climbed(corpse_map, corpse) if in_reclaim_ring(p,corpse))
+    if cleared:
+        chosen = quietest_moment(observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,nav=nav,
+            read_hazards=read_hazards,places=cleared,wet=wet,sleep=sleep,log=log)
+        if chosen is not None:
+            return chosen,LAST_RESORT
+    if (in_reclaim_ring(position.position,corpse) and not wet(position.position)
             and acceptable_site(position.position,corpse,tuple(read_hazards(state,corpse)))):
         local = local_reclaim_threats(nav,corpse_map,position.position,tuple(read_hazards(state,corpse)))
         log(f'Current site: {len(local)} potential attackers; checking patrol opening')
@@ -148,13 +155,12 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         # local observations once the ghost actually arrives, including
         # candidates that look crowded from across a cave wall.
         sites = plan_resurrection_sites(nav,corpse_map,position.position,corpse,
-            hazards,spawn_hints=hints,route_points=(*breadcrumbs,*reclaim_route_samples(route_points,corpse)),scout=True,
-            cleared=cleared)
+            hazards,spawn_hints=hints,route_points=(*breadcrumbs,*reclaim_route_samples(route_points,corpse)),scout=True)
         # Compare actual terrain-aware local counts before moving to a site.
         ranked = [(len(local_reclaim_threats(nav,corpse_map,point,hazards)),point,path)
                   for point,path in sites]
         ranked.sort(key=lambda item: reclaim_site_rank(item[1],position.position,corpse,hazards,
-            spawn_hints=hints,threat_count=item[0],cleared=cleared))
+            spawn_hints=hints,threat_count=item[0]))
         sites = [(point,path) for _,point,path in ranked]
         log(f'Resurrection search {search+1}/8: {len(hazards)} mapped creatures, '
             f'{len(sites)} reachable scouting candidates; ranked attacker counts '
@@ -211,15 +217,19 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     if chosen is not None:
         return chosen,True
     return quietest_moment(observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,nav=nav,
-        read_hazards=read_hazards,scouted=scouted,wet=wet,sleep=sleep,log=log),LAST_RESORT
+        read_hazards=read_hazards,places=(observe()[1].position,*scouted),wet=wet,sleep=sleep,log=log),LAST_RESORT
 
 
-def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, scouted, wet, sleep, log):
+def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, places, wet, sleep, log):
     """No empty place exists: take the best one when the fewest are near, rather than wait for ever."""
-    count=lambda state,point: len(local_reclaim_threats(nav,corpse_map,point,tuple(read_hazards(state,corpse))))
+    threats=lambda state,point: local_reclaim_threats(nav,corpse_map,point,tuple(read_hazards(state,corpse)))
+    count=lambda state,point: len(threats(state,point))
+    def crowd(point):
+        near=threats(state,point)
+        return len(near),-min((point.distance_to(h) for h in near),default=0.),position.position.distance_to(point)
     state,position=observe()
-    places=[p for p in (position.position,*scouted) if in_reclaim_ring(p,corpse) and not wet(p)]
-    for point in sorted(places,key=lambda p:(count(state,p),position.position.distance_to(p))):
+    places=[p for p in places if in_reclaim_ring(p,corpse) and not wet(p)]
+    for point in sorted(places,key=crowd):
         if position.position.distance_to(point)<=1.5:
             break
         try:
@@ -239,7 +249,7 @@ def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, sco
             return None
         near=count(state,position.position)
         if state.death_state.retrieve_ready and (near==0 or tick>=60 and near<=fewest or tick==179):
-            log(f'No empty place to resurrect; taking the quietest one with {near} near enough to notice him')
+            log(f'Resurrecting at the quietest place, with {near} near enough to notice him')
             return position.position
         fewest=near if fewest is None else min(fewest,near)
         sleep(.5)

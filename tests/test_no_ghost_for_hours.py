@@ -39,25 +39,46 @@ def test_with_no_empty_place_he_takes_the_quietest_moment(monkeypatch):
     clock, here = [0.], Vec3(30., 0., 0.)
 
     def hazards(state, corpse):     # one always there, a second most of the time
-        stands = [hide(38.)] + ([hide(24.)] if int(clock[0]) % 20 > 3 else [])
+        stands = [hide(38.)] + ([hide(24., guid='h')] if int(clock[0]) % 20 > 3 else [])
         return rs.hazards_of(PLAYER, 0, stands)
 
     def sleep(seconds):
         clock[0] += seconds
     state = NS(player=PLAYER, death_state=NS(ghost=True, retrieve_ready=True))
     spot = quietest_moment(observe=lambda: (state, NS(position=here, map_id=0)), walk=None, corpse=Vec3(0., 0., 0.),
-                           corpse_map=0, nav=NAV, read_hazards=hazards, scouted=(), wet=lambda p: False,
+                           corpse_map=0, nav=NAV, read_hazards=hazards, places=(here,), wet=lambda p: False,
                            sleep=sleep, log=lambda m: None)
     assert spot == here and 30. <= clock[0] <= 45. and int(clock[0]) % 20 <= 3
     assert rs.reclaim_window_ok(NAV, 0, here, hazards(None, None), fallback=rs.LAST_RESORT)
     assert not rs.reclaim_window_ok(NAV, 0, here, hazards(None, None))
 
 
-def test_he_gets_up_on_the_climb_below_where_he_died():
-    died = Vec3(1000.825, 683.694, 69.797)
+def test_dead_on_a_recorded_route_he_gets_up_on_the_part_he_had_cleared(monkeypatch):
+    """Not in the gully beside it (live 20261223-162310), and as far from anyone as the choice allows."""
+    from wotlkbuddy.questing.death_recovery import scout_reclaim_site
+    monkeypatch.setattr(sight, 'wall_atlas', lambda: None)
+    died = Vec3(-325., 984., 129.6)
     cleared = recorded_clear.climbed(0, died)
-    assert cleared and cleared[-1].distance_to(died) < 12.
-    below, beside = cleared[-12], Vec3(975.6, 698.4, 75.)
-    ranked = sorted([beside, below], key=lambda p: rs.reclaim_site_rank(p, died, died, (), cleared=cleared))
-    assert ranked[0] == below
+    assert cleared and cleared[-1].distance_to(died) < 4.
     assert not recorded_clear.climbed(0, Vec3(500., 500., 40.)) and not recorded_clear.climbed(1, died)
+    ghost = [died]
+
+    def walk(path, label):
+        ghost[0] = path[-1]
+        return True
+    state = NS(player=PLAYER, death_state=NS(ghost=True, retrieve_ready=True))
+    where = lambda: (state, NS(position=ghost[0], map_id=0))
+    guards = [hide(-317.5, 973.8, 133.2, guid='a'), hide(-314.7, 944.9, 131.9, guid='b')]
+    spot, how = scout_reclaim_site(
+        observe=where, walk=walk, corpse=died, corpse_map=0, nav=NAV,
+        read_hazards=lambda s, c: rs.hazards_of(PLAYER, 0, guards), read_spawn_hints=None, scout_surroundings=None,
+        sleep=lambda s: None, now=lambda: 0., log=lambda m: None, breadcrumbs=[])
+    assert how == rs.LAST_RESORT and spot in cleared
+    assert min(spot.distance_to(g.position) for g in guards) > 8.
+
+
+def test_a_patrol_is_one_enemy_however_long_its_way(monkeypatch):
+    monkeypatch.setattr(sight, 'wall_atlas', lambda: None)
+    loop = [(Vec3(30., 0., 0.), Vec3(0., 0., 0.)), (Vec3(0., 0., 0.), Vec3(30., 0., 0.))]
+    found = rs.hazards_of(PLAYER, 0, [hide(15.)], NS(guard_routes={(0, 1943): loop}))
+    assert len(found) > 3 and len(rs.nearby_threats(Vec3(0., 5., 0.), found)) == 1
