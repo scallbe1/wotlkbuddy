@@ -121,9 +121,10 @@ def recover_death(args: argparse.Namespace, *, original_error=None) -> dict:
     from wotlkbuddy.questing.interaction import KeyboardQuestInput
     from wotlkbuddy.live.capture import capture_monitor
     from wotlkbuddy.live.control import LiveControlError
-    from wotlkbuddy.live.world_position import verified_live_position, verified_nearby_creatures, fast_ghost_position
+    from wotlkbuddy.live.world_position import verified_live_position, verified_nearby_hostiles, fast_ghost_position
     from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, resolve_creature_spawns
-    from wotlkbuddy.questing.resurrection_site import plan_rest_site
+    from wotlkbuddy.questing.resurrection_site import hazards_around, plan_rest_site
+    from wotlkbuddy.questing.realm_patrols import bind_realm_patrols
     from wotlkbuddy.questing.ghost_scout import GhostScout
     from wotlkbuddy.questing.ranged_pull import face_target_in_place
     from wotlkbuddy.live.world_position import verified_target_position
@@ -204,15 +205,11 @@ def recover_death(args: argparse.Namespace, *, original_error=None) -> dict:
 
     scout = GhostScout(sample=sample,driver=driver,log=log)
     with CreatureSpawnDatabase(resolve_creature_spawns(args.spawns_db)) as db, NavigationProxy(py32, dll) as nav:
+        bind_realm_patrols(driver,args.spawns_db,log)
         def hazards(state, corpse):
-            _, where = verified_live_position(state,pid=pid)
-            local=verified_nearby_creatures(state,pid=pid,center=where.position,
-                ignored_guids=scout.ignored_guids())
-            if where.position.distance_to(corpse)<2:
-                return local
-            around_corpse=verified_nearby_creatures(state,pid=pid,center=corpse,
-                ignored_guids=scout.ignored_guids())
-            return tuple(dict.fromkeys((*local,*around_corpse)))
+            return hazards_around(state,verified_live_position(state,pid=pid)[1],corpse,driver=driver,
+                scan=lambda center: verified_nearby_hostiles(state,pid=pid,center=center,
+                                                             ignored_guids=scout.ignored_guids()))
 
         def spawn_hints(state, corpse):
             _, where = verified_live_position(state,pid=pid)

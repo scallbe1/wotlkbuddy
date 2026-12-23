@@ -408,6 +408,19 @@ def verified_nearby_creature_details(snapshot: ClientTelemetry, *, pid: int,
                                                center=center,radius=radius)
 
 
+def verified_nearby_hostiles(snapshot: ClientTelemetry, *, pid: int, center: Vec3, radius: float = 80,
+                             ignored_guids=()) -> tuple[NearbyCreature, ...]:
+    """Everyone alive who is not neutral or friendly, with entry and level."""
+    from wotlkbuddy.game.win32 import ProcessMemory
+    if snapshot.truncated or not snapshot.player.guid:
+        raise WorldPositionError('Verified character required for creature scan')
+    race = observed_race_token(snapshot)
+    with ProcessMemory(pid, writable=False) as memory:
+        return tuple(mob for mob in observe_nearby_creature_details(
+            memory, expected_guid=snapshot.player.guid, center=center, radius=radius,
+            ignored_guids=ignored_guids) if not passive_creature(mob, race_token=race))
+
+
 def verified_nearby_creatures(snapshot: ClientTelemetry, *, pid: int,
                               center: Vec3, radius: float = 80,
                               ignored_guids=()) -> tuple[Vec3, ...]:

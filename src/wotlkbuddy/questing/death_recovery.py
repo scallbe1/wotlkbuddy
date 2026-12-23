@@ -14,7 +14,7 @@ from wotlkbuddy.live.codec import TelemetryError
 
 from wotlkbuddy.live.world_travel import report_needs_replan, follow_world_path, validate_nav_path
 from wotlkbuddy.questing.resurrection_site import (
-    APPROACH_DISTANCE, MAX_OFFSET, acceptable_site, approach_path, alternate_approach_path, clearance,
+    APPROACH_DISTANCE, LAST_RESORT, MAX_OFFSET, acceptable_site, approach_path, alternate_approach_path, clearance,
     in_reclaim_ring, local_reclaim_threats, plan_resurrection_sites,
     watch_reclaim_window, reclaim_window_ok, reclaim_escape_path, reclaim_site_rank, reclaim_route_samples)
 from wotlkbuddy.live.faction_catalog import faction_of
@@ -119,8 +119,9 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     # the navmesh to move us elsewhere. This is especially important when
     # a previous recovery stopped at a good spot while a patrol was nearby.
     from wotlkbuddy.questing.resurrection_site import water_check
-    wet = water_check(corpse_map)
-    if (in_reclaim_ring(position.position,corpse) and not wet(position.position)
+    from wotlkbuddy.questing.recorded_clear import climbed
+    wet, cleared = water_check(corpse_map), climbed(corpse_map, corpse)
+    if (not cleared and in_reclaim_ring(position.position,corpse) and not wet(position.position)
             and acceptable_site(position.position,corpse,tuple(read_hazards(state,corpse)))):
         local = local_reclaim_threats(nav,corpse_map,position.position,tuple(read_hazards(state,corpse)))
         log(f'Current site: {len(local)} potential attackers; checking patrol opening')
@@ -147,12 +148,13 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         # local observations once the ghost actually arrives, including
         # candidates that look crowded from across a cave wall.
         sites = plan_resurrection_sites(nav,corpse_map,position.position,corpse,
-            hazards,spawn_hints=hints,route_points=(*breadcrumbs,*reclaim_route_samples(route_points,corpse)),scout=True)
+            hazards,spawn_hints=hints,route_points=(*breadcrumbs,*reclaim_route_samples(route_points,corpse)),scout=True,
+            cleared=cleared)
         # Compare actual terrain-aware local counts before moving to a site.
         ranked = [(len(local_reclaim_threats(nav,corpse_map,point,hazards)),point,path)
                   for point,path in sites]
         ranked.sort(key=lambda item: reclaim_site_rank(item[1],position.position,corpse,hazards,
-            spawn_hints=hints,threat_count=item[0]))
+            spawn_hints=hints,threat_count=item[0],cleared=cleared))
         sites = [(point,path) for _,point,path in ranked]
         log(f'Resurrection search {search+1}/8: {len(hazards)} mapped creatures, '
             f'{len(sites)} reachable scouting candidates; ranked attacker counts '
@@ -206,7 +208,42 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     chosen=find_fallback_site(observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,
         nav=nav,read_hazards=read_hazards,scouted=scouted,scout_surroundings=scout_surroundings,
         breadcrumbs=breadcrumbs,sleep=sleep,now=now,log=log,work=work)
-    return chosen,chosen is not None
+    if chosen is not None:
+        return chosen,True
+    return quietest_moment(observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,nav=nav,
+        read_hazards=read_hazards,scouted=scouted,wet=wet,sleep=sleep,log=log),LAST_RESORT
+
+
+def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, scouted, wet, sleep, log):
+    """No empty place exists: take the best one when the fewest are near, rather than wait for ever."""
+    count=lambda state,point: len(local_reclaim_threats(nav,corpse_map,point,tuple(read_hazards(state,corpse))))
+    state,position=observe()
+    places=[p for p in (position.position,*scouted) if in_reclaim_ring(p,corpse) and not wet(p)]
+    for point in sorted(places,key=lambda p:(count(state,p),position.position.distance_to(p))):
+        if position.position.distance_to(point)<=1.5:
+            break
+        try:
+            path=validate_nav_path(nav.find_path(corpse_map,position.position,point),
+                                   position.position,point,max_step=9)
+        except (OSError,RuntimeError,ValueError,TimeoutError):
+            continue
+        if path and walk(path,'Ghost, quietest place'):
+            break
+        state,position=observe()
+    else:
+        return None
+    fewest=None
+    for tick in range(180):         # half a minute to learn how quiet it gets, a minute to catch it
+        state,position=observe()
+        if not state.player.dead or not in_reclaim_ring(position.position,corpse):
+            return None
+        near=count(state,position.position)
+        if state.death_state.retrieve_ready and (near==0 or tick>=60 and near<=fewest or tick==179):
+            log(f'No empty place to resurrect; taking the quietest one with {near} near enough to notice him')
+            return position.position
+        fewest=near if fewest is None else min(fewest,near)
+        sleep(.5)
+    return None
 
 
 def find_fallback_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
@@ -518,7 +555,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                     tuple(read_hazards(state,corpse)),fallback=fallback)):
             raise LiveControlError('Reclaim window changed during retreat planning; remaining ghost')
         chosen = position.position
-    if fallback:
+    if fallback is True:
         escape=reclaim_escape_path(nav,corpse_map,position.position,
             tuple(read_hazards(state,corpse)),route_hints=breadcrumbs)
         if escape is None:

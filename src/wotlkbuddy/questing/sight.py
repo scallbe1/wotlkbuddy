@@ -99,12 +99,15 @@ def walled(map_id, a, b):
     return sight(map_id, a, b) is False
 
 
-def visible_gap(map_id, position, points):
-    """Distance to the nearest of `points` it could be seen from; infinity if none."""
+def visible_gap(map_id, position, points, reach=float('inf')):
+    """Distance to the nearest of `points` it could be seen from; infinity if none.
+
+    Beyond `reach` nobody asks who sees whom: the distance alone comes back.
+    """
     from wotlkbuddy.questing.isolation import floor_distance
     gaps = sorted((floor_distance(position, p), i) for i, p in enumerate(points))
     return next((gap for gap, i in gaps
-                 if gap == float('inf') or not walled(map_id, position, points[i])), float('inf'))
+                 if gap > reach or gap == float('inf') or not walled(map_id, position, points[i])), float('inf'))
 
 
 def in_view(map_id, enemies, points, keep=None):

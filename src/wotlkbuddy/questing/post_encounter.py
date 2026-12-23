@@ -32,6 +32,8 @@ def finish_encounter(state, *, recover, defend, driver, log):
     drain = timed('corpse check', drain) if callable(drain) else drain
     immediate = timed('looting', immediate) if callable(immediate) else immediate
     recover = timed('rest check', recover)
+    if getattr(driver, 'rests_for_himself', False):
+        recover = lambda current: current   # recorded_clear picks the place and the time to eat
 
     def safe(current):
         return (not current.truncated and not current.player.dead and
