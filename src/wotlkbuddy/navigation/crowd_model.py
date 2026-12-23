@@ -160,6 +160,11 @@ class Crowd:
                                  or (len(levels) == 2 and min(deficits) < 0))
         return self._radius[key]
 
+    def killers_at(self, point):
+        """Red creatures (three or more levels above him) that notice him standing there."""
+        return [s for s in self.fights([point])
+                if self.templates[s[0]].maxlevel-self.level > 2]
+
     def blocked(self, points):
         """Spawns on the path whose whole camp he could not survive."""
         return [s for s in self.fights(points) if self.unwinnable(s)]

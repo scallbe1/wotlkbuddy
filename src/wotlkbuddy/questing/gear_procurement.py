@@ -227,10 +227,11 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
     plans = vendor_plans(offers, state, db, origin=where.position, map_id=where.map_id,
                          radius=TRIP_RADIUS if start else LOCAL_RADIUS, budget=budget,
                          skip=skip, friendly=friendly)
+    from wotlkbuddy.questing import vendor_roads
+    plans = vendor_roads.not_among_enemies(plans, state=state, map_id=where.map_id, log=log)
     if not plans:
         return 0
     if start:
-        from wotlkbuddy.questing import vendor_roads
         plans = vendor_roads.open_only(plans, level=level, log=log)
         if not plans:
             return 0

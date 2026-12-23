@@ -16,6 +16,7 @@ class PotionVendor:
     required_level: int
     price: int
     stock: int
+    faction: int = 0        # realm faction template; 0 when the export has none
 
 
 def catalog_path(db):
@@ -33,11 +34,12 @@ def load_catalog(path):
     rows={}
     with path.open(encoding='utf-8-sig',newline='') as stream:
         reader=csv.DictReader(stream,delimiter='\t')
-        if set(reader.fieldnames or ())!={'entry','name','item','required_level','price','stock'}:
+        if set(reader.fieldnames or ())-{'faction'}!={'entry','name','item','required_level','price','stock'}:
             raise ValueError('Unexpected potion catalog columns')
         for row in reader:
             record=PotionVendor(int(row['entry']),row['name'].strip(),int(row['item']),
-                                int(row['required_level']),int(row['price']),int(row['stock']))
+                                int(row['required_level']),int(row['price']),int(row['stock']),
+                                int(row.get('faction') or 0))
             if (record.entry<=0 or not record.name or record.item not in POTION_IDS
                     or not 0<=record.required_level<=80 or record.price<=0 or record.stock<0):
                 raise ValueError('Invalid potion vendor row')
