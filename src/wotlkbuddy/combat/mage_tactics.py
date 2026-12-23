@@ -7,6 +7,7 @@ from math import cos, sin, hypot, isfinite
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.combat.blink import blink_past
 from wotlkbuddy.combat.mob_roles import holds_nova_for_casts
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
 from wotlkbuddy.combat.controlled_recovery import recovery_needed, recover_rooted, bandage_slot, recover_controlled
@@ -49,7 +50,12 @@ BLIZZARD_SPACING = 12.      # room to aim Blizzard at the rooted group
 
 
 def knows_blizzard(state):
-    return any(a.name == 'Blizzard' for a in getattr(state, 'action_spells', ()) or ())
+    """On a 1-0 key, or anywhere else once the addon reports it ready to cast.
+
+    Only the keys were looked at, so on button 11 it was never tried once.
+    """
+    return (any(a.name == 'Blizzard' for a in getattr(state, 'action_spells', ()) or ())
+            or bool(getattr(state, 'blizzard_observation', None)))
 RECOVERY_SPACING = 9.
 BACKPEDAL_SPEED = 4.5
 # Steps on stairs: the target or the spot behind him can be a few steps up or down.
@@ -750,6 +756,7 @@ def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
             or 'Frost Nova' in state.target_auras):
         return state
     state=timed('sheep check',reactive_control)(state,driver=driver,fresh=fresh,log=log)
+    state=timed('Blink check',blink_past)(state,driver=driver,fresh=fresh,log=log)
     state=timed('Icy Veins check',haste_hard_fight)(state,driver=driver,fresh=fresh,log=log)
     state=timed('backing off',back_off_behind_control)(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
     return timed('bandage check',sheep_for_first_aid)(state,driver=driver,fresh=fresh,log=log)

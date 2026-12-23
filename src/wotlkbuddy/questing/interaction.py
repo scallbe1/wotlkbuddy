@@ -32,6 +32,7 @@ _LETTERS = dict(zip('qwertyuiopasdfghjklzxcvbnm',
                      0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32]))
 _DIGITS = dict(zip('1234567890', [0x02, 0x03, 0x04, 0x05, 0x06,
                                    0x07, 0x08, 0x09, 0x0a, 0x0b]))
+_AUX_KEYS = {11: 0x0c, 12: 0x0d}    # '-' and '=', the operator's bindings (20261223)
 _SPECIAL = {' ': (0x39, False), '/': (0x35, False), ',': (0x33, False),
             '(': (0x0a, True), ')': (0x0b, True),
             "'": (0x28, False), '"': (0x28, True), ';': (0x27, False),
@@ -460,12 +461,23 @@ class KeyboardQuestInput:
             raise LiveControlError('Icy Veins readiness or binding changed')
         self._tap(_DIGITS[action.key])
 
+    def cast_blink(self, snapshot):
+        from wotlkbuddy.combat.blink import ready_blink
+        action=ready_blink(snapshot)
+        if action is None:
+            raise LiveControlError('Blink is no longer ready')
+        self._tap(_DIGITS[action.key])
+
     def aim_blizzard(self, snapshot, action):
-        from wotlkbuddy.combat.blizzard import ready_blizzard
+        from wotlkbuddy.combat.blizzard import BAR_SLOT, ready_blizzard
         if action is None or ready_blizzard(snapshot)!=action:
             raise LiveControlError('Blizzard is no longer ready')
         if action=='spellbook':
-            self.chat('/cast Blizzard')
+            key=_AUX_KEYS.get(BAR_SLOT.get(snapshot.player.guid))
+            if key is not None:
+                self._tap(key)
+            else:
+                self.chat('/cast Blizzard')
         else:
             self._tap(_DIGITS[action.key])
 

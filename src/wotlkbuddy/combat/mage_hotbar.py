@@ -2,6 +2,7 @@
 from time import sleep as real_sleep
 from wotlkbuddy.live.control import LiveControlError
 
+from wotlkbuddy.combat.blizzard import BAR_SLOT
 from wotlkbuddy.combat.mage_profile import MAGE
 
 MAGE_ACTIONS = MAGE.managed_actions
@@ -108,11 +109,13 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
         state=after
     for name in eligible_mage_actions(state.player.level):
         if name=='Blizzard' and getattr(state,'blizzard_bar_slot',None):
+            BAR_SLOT[guid]=state.blizzard_bar_slot
             continue
         existing=next((r for r in state.visible_hotbar if r[1]=='spell' and r[3]==name and r[0] in bound(state)),None)
         empty=next((r[0] for r in state.visible_hotbar if r[1]=='empty' and r[0] in bound(state)),None)
         if name=='Blizzard' and existing is None and empty is None:
             state=place_blizzard_aux(state,driver,fresh,log,changed)
+            BAR_SLOT[guid]=getattr(state,'blizzard_bar_slot',None)
             continue
         if existing is None and (not full(state) or empty is None) and name not in ESSENTIAL_REQUIRED_LEVELS:
             continue
