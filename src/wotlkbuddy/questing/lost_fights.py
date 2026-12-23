@@ -42,6 +42,35 @@ def record_death(player_guid, player_level, log=lambda _: None, now=monotonic, n
     return entry
 
 
+TOO_FAR_ABOVE = 3        # levels: red, not a fair fight (elite_avoidance.unwinnable_enemy)
+
+
+def worth_hunting(player, entries, log=lambda _: None):
+    """The creatures of a quest he can beat; all of them when he can beat none.
+
+    Live 20261223-190419: Gray Bear Tongues drop from level 21-26 bears. He
+    climbed after a level 25 Elder Gray Bear, died, and set off for the same
+    bear again, with level 21 bears around the same town.
+    """
+    from wotlkbuddy.navigation.crowd_model import GOLD_RANKS, load_crowd
+    templates = load_crowd()[0]
+    def fair(entry):
+        t = templates.get(entry)
+        return not lost_to(player, entry) and (t is None or (
+            t.rank not in GOLD_RANKS and t.minlevel < player.level+TOO_FAR_ABOVE))
+    kept = tuple(e for e in entries if fair(e))
+    if kept and len(kept) < len(entries):
+        said = _SAID.setdefault((player.guid, player.level), set())
+        left = tuple(e for e in entries if e not in kept)
+        if left not in said:
+            said.add(left)
+            log(f'Leaving out creatures {left}: too strong for level {player.level}; hunting {kept} for the same item')
+    return kept or tuple(entries)
+
+
+_SAID = {}
+
+
 def lost_to(player, entry):
     """True when this creature beat him alone at his current level this run."""
     return entry in _LOST.get((getattr(player, 'guid', None), getattr(player, 'level', None)), {})

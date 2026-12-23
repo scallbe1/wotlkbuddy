@@ -7,6 +7,9 @@ from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
 from wotlkbuddy.live.control import _MOVEMENT_SCANCODES,LiveControlError
 
 
+SHOOT_FROM=10.   # yards: out of its reach, with room to spare when the root ends
+
+
 def escape_candidates(where,selected,enemies,unknown):
     """Score short forward/strafe/back steps by increasing threat separation."""
     origin=where.position
@@ -139,6 +142,11 @@ def disengage_if_overmatched(state,*,driver,fresh,log,sleep=real_sleep):
         if observation is None:
             return state,True
     state,rooted=root_if_ready(state,driver,selected,where,fresh,log)
+    if rooted and where.position.distance_to(selected.position)>=SHOOT_FROM:
+        # The operator: Frost Nova, back up a few steps, then shoot. Live
+        # 20261223-190419: he walked off for the whole root twice, 18 seconds
+        # without a cast, never got away, and died to a bear with 417 health left.
+        return state,False
     if not rooted:
         # Your rule: root, then run the other way. Without the root the step
         # only spreads the same damage over more seconds, so the defensive
