@@ -9,23 +9,30 @@ trainer/First-Aid audits already prove, and says UNCONFIRMED out loud for
 anything they do not prove — an unproven ability is never assumed held
 and never called missing from memory either.
 """
-from wotlkbuddy.combat.mage_hotbar import eligible_mage_actions
+from wotlkbuddy.combat.mage_hotbar import bar_text, eligible_mage_actions
 from wotlkbuddy.questing import first_aid, training_goals
 
 
 def _hotbar_line(state) -> str:
     names = {name for row in (state.visible_hotbar or ())
              if len(row) == 4 and (name := row[3])}
-    slot=getattr(state,'blizzard_bar_slot',None)
-    if slot:
+    if getattr(state,'blizzard_bar_slot',None):
         names.add('Blizzard')
     expected = eligible_mage_actions(state.player.level)
     missing = [spell for spell in expected if spell not in names]
     held = len(expected) - len(missing)
     return (f'Startup audit (level {state.player.level}): hotbar {held}/'
-            f'{len(expected)} combat spells on verified buttons'
-            + (f' (Blizzard on action slot {slot})' if slot else '')
+            f'{len(expected)} combat spells on the bar: {bar_text(state)}'
             + ('' if not missing else f'; MISSING: {", ".join(missing)}'))
+
+
+def _wand_line(state) -> str:
+    """Shoot is cast by name when no spell is ready; it only needs a wand worn."""
+    wand = next((item for item in getattr(state, 'equipped_armor', ()) or ()
+                 if item.inventory_slot == 18), None)
+    if wand is None:
+        return 'Startup audit: Shoot unavailable, no wand equipped; he swings his weapon instead'
+    return f'Startup audit: Shoot ready with {wand.name or "the equipped wand"} (cast by name, needs no button)'
 
 
 def _first_aid_line(state, memory_root) -> str:
@@ -70,6 +77,7 @@ def startup_audit(state, *, log, memory_root=None) -> None:
     """Log the three startup facts; never raise into the session."""
     try:
         log(_hotbar_line(state))
+        log(_wand_line(state))
         log(_first_aid_line(state, memory_root))
         log(_trainer_line(state, memory_root))
     except Exception as exc:  # noqa: BLE001 - an audit must never block a run

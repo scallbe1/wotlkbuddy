@@ -25,7 +25,7 @@ class Spacing(TestCase):
         bar=tuple((i,'spell',1,name) for i,name in enumerate(eligible_mage_actions(21),1) if name!='Blizzard')
         s=NS(visible_hotbar=bar,blizzard_bar_slot=slot,player=NS(level=21))
         self.assertIn('10/10',_hotbar_line(s))
-        self.assertIn('slot 11',_hotbar_line(s))
+        self.assertIn('11 Blizzard',_hotbar_line(s))
         for value,prior in [('0',None),('121',None),('11',slot),('bad',None)]:
             with self.assertRaises(TelemetryError):
                 _parse_blizzard_slot(['BX',value],prior)

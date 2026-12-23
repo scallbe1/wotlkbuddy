@@ -39,6 +39,19 @@ def verified_empty(state,button):
     return len(raw)==1 and raw[0].kind=='empty' and raw[0].action_id==0
 
 
+def bar_text(state):
+    """The whole main bar in one line, as the operator sees it.
+
+    Only the 1-0 keys come with the spell ids the bot edits by; Attack and the
+    slot Blizzard sits in (11 or 12) are reported separately by the addon.
+    """
+    names={a.slot:a.name for a in getattr(state,'action_spells',()) or ()}
+    names.update({b:n or k for b,k,_,n in state.visible_hotbar or ()})
+    if getattr(state,'blizzard_bar_slot',None):
+        names[state.blizzard_bar_slot]='Blizzard'
+    return ', '.join(f'{slot} {names[slot]}' for slot in sorted(names))
+
+
 def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
     first=capture()
     driver.missing_frost_spells=set()
@@ -75,7 +88,7 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
         return ()
     state=stable
     changed=[]
-    log('Hotbar verified buttons: '+str([(b,n or k,sid) for b,k,sid,n in state.visible_hotbar]))
+    log('Action bar: '+bar_text(state))
     def bound(s):
         return {r.button for r in s.raw_action_slots if r.view=='base' and r.digit_bound}
     for _ in range(10):
@@ -95,7 +108,6 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
         state=after
     for name in eligible_mage_actions(state.player.level):
         if name=='Blizzard' and getattr(state,'blizzard_bar_slot',None):
-            log(f'Blizzard verified on action slot {state.blizzard_bar_slot}, preserving hotbar')
             continue
         existing=next((r for r in state.visible_hotbar if r[1]=='spell' and r[3]==name and r[0] in bound(state)),None)
         empty=next((r[0] for r in state.visible_hotbar if r[1]=='empty' and r[0] in bound(state)),None)
