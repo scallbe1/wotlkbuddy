@@ -1,6 +1,6 @@
 """Startup knowledge audit: expected versus proven, with zero walks.
 
-Sean's debrief ask (run 20261129-172314): before questing begins, state
+The operator's debrief ask (run 20261129-172314): before questing begins, state
 whether the character holds the Mage and First Aid abilities it should at
 this level, and whether every combat button is on the verified hotbar.
 Deliberate limits: this audit never walks to a trainer and never casts.

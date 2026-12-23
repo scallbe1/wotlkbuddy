@@ -55,7 +55,7 @@ Manual visibility controls inside WoW:
 
 This update **does** change Lua addon code. After merging PR #47:
 
-    cd C:\Users\seanc\wotlkbuddy-v05
+    cd C:\Users\<you>\wotlkbuddy-v05
     git switch main
     git pull --ff-only
     py -3.12 -m pip install -e ".[live,dev]"

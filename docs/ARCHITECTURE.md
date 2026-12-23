@@ -1,6 +1,6 @@
 # Combat Architecture: Three Layers
 
-Design principle established 2026-11-29 (Sean): the combat framework is
+Design principle established 2026-11-29 (the operator): the combat framework is
 class-independent, but the tactics are class-specific. A Priest should
 never be made to behave like a Mage merely because both wear cloth
 armor; they survive in fundamentally different ways.

@@ -13,7 +13,7 @@ World position is read from the client using Windows `ReadProcessMemory`, with *
 With one WoW 3.3.5a client running and the WotLKBuddy telemetry addon enabled:
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 py -3.12 -m wotlkbuddy world-position --countdown 5
 ```
 

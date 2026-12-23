@@ -54,7 +54,7 @@ flag before assuming the earlier GetQuestReward failed.
 
 This update changes both Python and WoW addon telemetry. After merging:
 
-    cd C:\Users\seanc\wotlkbuddy-v05
+    cd C:\Users\<you>\wotlkbuddy-v05
     git switch main
     git pull --ff-only
     py -3.12 -m pip install -e ".[live,dev]"

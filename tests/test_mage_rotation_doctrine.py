@@ -1,4 +1,4 @@
-"""Mage combat doctrine (Sean, 20261129 debrief): Frostbolt opens to slow,
+"""Mage combat doctrine (the operator, 20261129 debrief): Frostbolt opens to slow,
 Fireball is the filler, Fire Blast executes — and the slow re-applies only
 after it drops.  Run 20261129-172314 proved the old table wrong: an
 unconditional Frostbolt at priority 10 beat Fireball at 20, so a full-HP

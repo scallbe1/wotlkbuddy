@@ -534,7 +534,7 @@ class BindLocationName(unittest.TestCase):
 
     def test_expected_town_reported_means_no_walk(self):
         # The realm reports Renee's bind as "Gallows' End Tavern" — a
-        # subzone name no prose of mine contains (Sean's naming
+        # subzone name no prose of mine contains (the operator's naming
         # correction).  The stone reporting the expected town is proof to
         # stand still AND settle the entry, so the next town service does
         # not walk here again.

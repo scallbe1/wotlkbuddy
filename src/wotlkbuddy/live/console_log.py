@@ -121,7 +121,7 @@ def set_run_log_identity(name, player_class, level):
         _run_log['handle'] = open(target, 'a', encoding='utf-8')
         _run_log['path'] = target
         # Re-print the path: the startup line named the pre-rename file, and
-        # a stale path sent both Sean and me hunting for a missing log.
+        # a stale path sent the operator hunting for a missing log.
         log_console(f'Run log file: {target}')
     except OSError:
         try:

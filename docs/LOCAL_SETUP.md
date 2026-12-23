@@ -8,7 +8,7 @@ disk is lost.
 ## Which folder to run from
 
 Run commands from your clone of this repository. Nothing in the code depends
-on the folder name. Older milestone docs say `cd C:\Users\seanc\wotlkbuddy-v05`
+on the folder name. Older milestone docs say `cd C:\Users\<you>\wotlkbuddy-v05`
 only because that was the clone used during v0.5; any clone works. Run logs
 are written to `logs\` inside whatever folder you start from.
 

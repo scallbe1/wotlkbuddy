@@ -1,6 +1,6 @@
 """First aid: one-shot learn visit, persistent knowledge and visit throttling.
 
-Sean supplies linen cloth; the bot must hold First Aid as a standing
+The operator supplies linen cloth; the bot must hold First Aid as a standing
 capability so bandages exist for the low-health healing window that the
 Polymorph recontrol policy creates. This module owns only the learn side;
 crafting and bandage use read the supplies telemetry directly.

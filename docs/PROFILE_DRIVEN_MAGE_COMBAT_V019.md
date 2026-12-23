@@ -11,7 +11,7 @@ not a finished unattended leveler.
 ## Install and bottom-left telemetry
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 git fetch origin
 git switch --track origin/feature/profile-mage-combat-v0.19
 py -3.12 -m pip install -e ".[live,dev]"
@@ -115,7 +115,7 @@ For a **quest already complete** in the journal, such as Aarr's
 repeating the hunting session:
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 git switch main
 git pull --ff-only
 py -3.12 -m pip install -e ".[live,dev]"

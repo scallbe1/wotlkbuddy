@@ -12,7 +12,7 @@ First validate the existing `live-heading` test on this client and confirm
 turn-right increases apparent map bearing and forward moves reliably. Then:
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 py -3.12 -m wotlkbuddy live-waypoint --enable-input --offset-x -0.0004 --offset-y 0.0005 --countdown 5
 ```
 

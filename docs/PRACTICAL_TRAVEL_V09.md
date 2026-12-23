@@ -9,7 +9,7 @@ This is *not yet full autonomous questing*: the WoW telemetry addon reports norm
 In PowerShell, with WoW visible in windowed/fullscreen-windowed mode:
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 py -3.12 -m wotlkbuddy live-record --seconds 90 --output darkshore-trail.jsonl
 ```
 

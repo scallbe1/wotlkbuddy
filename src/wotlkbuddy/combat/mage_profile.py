@@ -9,7 +9,7 @@ MAGE = CharacterProfile(
     class_token='MAGE',
     rotation=Rotation('MAGE', (
         # Maintenance buffs remain a separate pre-combat behavior.
-        # Sean's doctrine (run 20261129-172314: unconditional Frostbolt
+        # The operator's doctrine (run 20261129-172314: unconditional Frostbolt
         # outranked Fireball 10-to-20, so Fireball never fired): Frostbolt
         # opens the pull to slow the melee attacker, Fireball is the filler
         # while the target is healthy, Fire Blast executes a nearly-dead

@@ -44,7 +44,7 @@ mappings if the installed XML does not provide them.
 
 This update changes Python **and Lua addon telemetry**, so reinstall both:
 
-    cd C:\Users\seanc\wotlkbuddy-v05
+    cd C:\Users\<you>\wotlkbuddy-v05
     git switch main
     git pull --ff-only
     py -3.12 -m pip install -e ".[live,dev]"

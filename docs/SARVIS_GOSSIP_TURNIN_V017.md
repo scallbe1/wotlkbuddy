@@ -15,7 +15,7 @@ The v0.16.1 live delivery reached Shadow Priest Sarvis successfully (30/30 Detou
 Update the branch, reinstall the revised addon, then use `/reload` in WoW (the display box should appear in the bottom-right).
 
 ```powershell
-cd C:\Users\seanc\wotlkbuddy-v05
+cd C:\Users\<you>\wotlkbuddy-v05
 git fetch origin
 git switch --track origin/feature/sarvis-gossip-bottom-right-v0.17
 py -3.12 -m pip install -e ".[live,dev]"

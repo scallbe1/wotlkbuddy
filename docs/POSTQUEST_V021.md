@@ -35,7 +35,7 @@ No talent points are spent; talent choices will be implemented separately.
 
 In PowerShell:
 
-    cd C:\Users\seanc\wotlkbuddy-v05
+    cd C:\Users\<you>\wotlkbuddy-v05
     git switch main
     git pull --ff-only
     py -3.12 -m pip install -e ".[live,dev]"
