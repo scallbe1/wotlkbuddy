@@ -555,6 +555,24 @@ def measured_spawn_move(capture,guard,world_position,pid,world):
         return False
 
 
+def in_the_open(nav,map_id,staging,spawn):
+    """The stand-off point, or the spawn itself when rock or a wall lies between the two.
+
+    Live 20261223-153853: a Ravenclaw Guardian stands in a cave. The point 32
+    yards short of it was inside the hill, so no route was ever found, and he
+    went to the foot of the hill instead of to the mouth on the other side.
+    """
+    try:
+        path=nav.find_path(map_id,staging,spawn)
+        if (path and path[0].distance_to(staging)<=8 and path[-1].distance_to(spawn)<=4 and
+                sum(a.distance_to(b) for a,b in zip(path,path[1:]))<=2.5*staging.distance_to(spawn)+10):
+            return staging
+        ground=nav.nearest_point(map_id,spawn)
+    except (AttributeError,OSError,RuntimeError,TimeoutError,TypeError,ValueError):
+        return staging
+    return spawn if ground is not None and ground.distance_to(spawn)<=4 else staging
+
+
 @watch_spawn_route
 def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_camp,
                     allowed_sources, driver, nav, now, rest, fresh,
@@ -610,7 +628,7 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
         return
     stand_off=min(32.,max(0.,d-12.)) if getattr(driver,'awareness',None) else min(10.,max(0.,d-12.))
     staging = (goal.position if reference_only and remote_camp else
-               Vec3(goal.x+dx/d*stand_off,goal.y+dy/d*stand_off,goal.z))
+               in_the_open(nav,world.map_id,Vec3(goal.x+dx/d*stand_off,goal.y+dy/d*stand_off,goal.z),goal.position))
     if (not remote_camp and not hazards and meaningful_hunt_staging(world.position,staging,())
             and staging_needs_recovery(nav,world,staging)):
         log('Generated stand-off is not connected; checking actual mesh firing positions before contour planning')
