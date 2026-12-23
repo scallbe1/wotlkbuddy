@@ -359,6 +359,48 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
         return False
     log(f'Hearthstone unbound: walking to {inn["name"]} (entry '
         f'{inn["entry"]}) to set the hearthstone')
+    return walk_and_bind(inn, here, memory, cap=cap, driver=driver, nav=nav, spawns=spawns,
+                         pid=pid, log=log, now=now, sleep=sleep)
+
+
+NEAR_INN = 400.         # a quest handed in this near an inn belongs to its town
+OTHER_TOWN = 500.
+
+
+def move_hearth_to_quests(*, profile, cap, driver, nav, spawns, location, pid, log,
+                          now=monotonic, sleep=real_sleep):
+    """Set the stone at the inn he is beside once more of his quests end here.
+
+    Live 20261223-182326: he reached Tarren Mill and took four quests there with
+    the stone still at the Sepulcher, 2,500 yards and a zone behind him; only
+    an unset stone was ever set.
+    """
+    memory = getattr(driver, 'hearth_memory', None)
+    if memory is None or now()-memory.get('bind_attempt', -BIND_RETRY_SECONDS) < BIND_RETRY_SECONDS:
+        return False
+    state, here = location()
+    if state.hearth is None or state.player.in_combat or state.player.dead:
+        return False
+    inn = town_innkeeper(spawns, origin=here.position, map_id=here.map_id, radius=TOWN_BIND_RADIUS)
+    if (inn is None or memory.get('bind_entry') == inn['entry'] or bind_matches_inn(state.hearth, inn['entry'])
+            or inn_too_low(inn['entry'], state.player.level) is not None):
+        return False
+    from wotlkbuddy.questing.hearth_travel import bound_anchor
+    from wotlkbuddy.questing.quest_batching import receiver_position
+    bound = bound_anchor(state, here, memory, spawns)
+    ends = [p for p in (receiver_position(profile, q.quest_id) for q in state.quests) if p is not None]
+    ours = sum(p.distance_to(inn['position']) <= NEAR_INN for p in ends)
+    theirs = sum(p.distance_to(bound[1]) <= NEAR_INN for p in ends) if bound else 0
+    if ours < 2 or ours <= theirs or (bound and bound[1].distance_to(inn['position']) < OTHER_TOWN):
+        return False
+    log(f'Hearthstone: {ours} of his quests end near {inn["name"]}, {theirs} near '
+        f'"{state.hearth.bind_name or "where it is set"}"; setting it here')
+    return walk_and_bind(inn, here, memory, cap=cap, driver=driver, nav=nav, spawns=spawns,
+                         pid=pid, log=log, now=now, sleep=sleep)
+
+
+def walk_and_bind(inn, here, memory, *, cap, driver, nav, spawns, pid, log, now, sleep):
+    """Walk to the inn and set the stone there; a failure waits, and never ends a run."""
     try:
         from wotlkbuddy.questing.npc_visit import visit_npc
         with activity_priority(driver, 'hearth',
@@ -453,5 +495,6 @@ def bind_hearth_at_innkeeper(*, npc_name: str, npc_id: int, map_id: int, memory:
     memory['bind_map'] = bound_map
     if getattr(state.hearth,'bind_name',None):
         memory['observed_bind_name']=state.hearth.bind_name.strip().casefold()
-    log(f'{npc_name}: hearthstone now bound to map {bound_map}')
+    log(f'{npc_name}: hearthstone now bound to map {bound_map} '
+        f'({getattr(state.hearth, "bind_name", "") or "no name reported"})')
     return state
