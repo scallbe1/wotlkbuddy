@@ -95,3 +95,85 @@ def test_with_no_way_to_the_start_the_ordinary_hunt_goes_on(monkeypatch):
     services.navigate = escape
     with pytest.raises(LiveControlError):
         run()
+
+
+def test_the_cave_route_keeps_away_from_the_gully_that_has_no_way_out():
+    """Live 20261223-162310: the route led to a Drudger down there; he could not walk out again."""
+    route = rc.route_past(0, [GUARDIAN])
+    assert route.hole and route.out
+    gap = min(s.point.distance_to(h) for s in route for h in route.hole)
+    assert gap >= 4.
+    clear = rc.Clear(route, driver=NS(), nav=None, travel=None, sample=None, sleep=None, log=None)
+    assert clear.in_the_hole(Vec3(-308.16, 967.10, 127.09)) and clear.in_the_hole(Vec3(-301.87, 968.68, 128.21))
+    assert not any(clear.in_the_hole(s.point) for s in route) and not clear.in_the_hole(route.out[-1])
+
+
+class Ledge:
+    """A keyboard and a hole: W walks where he last faced, and only a jump gets him over the edge."""
+
+    def __init__(self, me, edge):
+        self.me, self.edge, self.aim, self.down, self.jumped = me, edge, me, set(), False
+        self.events = []
+
+    def key_down(self, scan):
+        self.down.add(scan)
+        self.events.append(scan)
+
+    def key_up(self, scan):
+        self.down.discard(scan)
+
+    def sleep(self, seconds):
+        from wotlkbuddy.live.control import JUMP_SCANCODE, _MOVEMENT_SCANCODES
+        self.jumped = self.jumped or JUMP_SCANCODE in self.down
+        if _MOVEMENT_SCANCODES['forward'] in self.down:
+            there = self.me.step_towards(self.aim, min(7. * seconds, self.me.distance_to(self.aim)))
+            self.me = there if there.x <= self.edge or self.jumped else Vec3(self.edge, self.me.y, self.me.z)
+
+
+def in_a_hole(monkeypatch):
+    route = rc.Route([rc.Stop(Vec3(30., 0., 2.)), rc.Stop(Vec3(34., 0., 2.))])
+    route.hole = tuple(Vec3(2. * i, 0., 0.) for i in range(11))
+    route.out = (Vec3(0., 0., 0.), Vec3(10., 0., 0.), Vec3(18., 0., 0.), Vec3(26., 0., 2.))
+    game = Ledge(Vec3(3., 0., 0.), 20.5)
+    seq = [0]
+
+    def sample():
+        seq[0] += 1
+        return NS(sequence=seq[0], player=NS(in_combat=False)), NS(position=game.me, map_id=0)
+
+    def face(point, **k):
+        game.aim = point
+    monkeypatch.setattr('wotlkbuddy.live.face_point.face_point', face)
+    driver = NS(keyboard=game, combat_position=None, emergency_stop_requested=lambda: False,
+                wow_is_foreground=lambda: True)
+    return game, rc.Clear(route, driver=driver, nav=None, travel=None, sample=sample, sleep=game.sleep,
+                          log=lambda m: None)
+
+
+def test_he_walks_to_the_ledge_and_jumps_out(monkeypatch):
+    game, clear = in_a_hole(monkeypatch)
+    clear.climb_out(game.me)
+    assert game.me.x > 22. and not clear.in_the_hole(game.me) and not game.down
+
+
+def test_a_ledge_he_cannot_jump_is_said_so_and_no_key_stays_down(monkeypatch):
+    game, clear = in_a_hole(monkeypatch)
+    monkeypatch.setattr(clear, 'jump_to', lambda point: None)
+    with pytest.raises(LiveControlError, match='jump out'):
+        clear.climb_out(game.me)
+    assert not game.down
+
+
+def test_running_at_a_wall_ends_the_climb_and_not_the_evening(monkeypatch):
+    """The walk breaks off a few yards on, again and again; each looked like progress."""
+    scene = Scene(monkeypatch, [], route=CORRIDOR)
+    walks = []
+
+    def shuffle(path, **k):
+        walks.append(1)
+        scene.me = Vec3(8. + len(walks) % 2 * 3., 0., 0.)
+        return NS(stopped_reason='Backtracked but fresh Detour route unavailable')
+    scene.clear.travel = shuffle
+    with pytest.raises(LiveControlError, match='no further'):
+        scene.clear.run(0)
+    assert len(walks) <= rc.STUCK_WALKS + 3

@@ -30,6 +30,7 @@ QUIET_YARDS = 45.       # and to eat
 MEAL_SECONDS = 35.
 AT_HOME = 10.           # a recorded target wanders this far from where it was shot
 PAIR_SECONDS = 42.
+STUCK_WALKS = 12        # in a row that got him no further along the route; fights and corpses break some off too
 HEALTH, MANA = .90, .45     # the operator pulled at full health and about half mana
 
 
@@ -40,18 +41,29 @@ class Stop:
     target: Vec3 | None = None
 
 
+class Route(tuple):
+    """The stops, and beside them a place he can fall into: its floor, and the way out of it."""
+    hole: tuple = ()
+    out: tuple = ()
+
+
 @lru_cache(maxsize=1)
 def routes():
     found = []
     for path in sorted((Path(__file__).parent / 'recorded_clears').glob('*.tsv')):
-        stops = []
+        stops, beside = [], {'hole': [], 'out': []}
         for line in path.read_text(encoding='utf-8').splitlines():
             if not line or line.startswith('#'):
                 continue
             cells = line.split('\t')
+            if cells[0] in beside:
+                beside[cells[0]].append(Vec3(*map(float, cells[1:])))
+                continue
             x, y, z, *rest = map(float, cells)
             stops.append(Stop(Vec3(x, y, z), int(rest[0]), Vec3(*rest[1:])) if rest else Stop(Vec3(x, y, z)))
-        found.append(tuple(stops))
+        route = Route(stops)
+        route.hole, route.out = tuple(beside['hole']), tuple(beside['out'])
+        found.append(route)
     return tuple(found)
 
 
@@ -73,7 +85,7 @@ def climbed(map_id, corpse):
     """The recorded points up to where he died: the ground behind him, already cleared."""
     for route in routes():
         gap, i = min((s.point.distance_to(corpse), i) for i, s in enumerate(route))
-        if map_id == 0 and gap <= 12.:
+        if map_id == 0 and gap <= 16.:
             return tuple(s.point for s in route[:i + 1])
     return ()
 
@@ -233,21 +245,24 @@ class Clear:
 
     # --- fighting -----------------------------------------------------------
 
+    def turn_to(self, point, state):
+        from wotlkbuddy.live.face_point import face_point
+        driver = self.driver
+        face_point(point, capture=lambda: self.fresh(state, .05), keyboard=driver.keyboard,
+                   position=driver.combat_position,
+                   stop_requested=lambda: driver.emergency_stop_requested() or not driver.wow_is_foreground())
+
     def run_to(self, path):
         """Turn and run, point by point, whatever is chasing him."""
         from wotlkbuddy.combat.mage_tactics import backward_pulse
-        from wotlkbuddy.live.face_point import face_point
-        driver = self.driver
-        stop = lambda: driver.emergency_stop_requested() or not driver.wow_is_foreground()
         for point in corners(path):
             for _ in range(3):
                 state, where = self.sample()
                 gap = where.position.distance_to(point)
                 if gap < .7:
                     break
-                face_point(point, capture=lambda: self.fresh(state, .05), keyboard=driver.keyboard,
-                           position=driver.combat_position, stop_requested=stop)
-                backward_pulse(driver, self.sleep, min(gap, 8.) / RUN_YARDS, 'forward')
+                self.turn_to(point, state)
+                backward_pulse(self.driver, self.sleep, min(gap, 8.) / RUN_YARDS, 'forward')
 
     def drop_back(self, back):
         try:
@@ -505,7 +520,7 @@ class Clear:
 
     def run(self, index):
         self.log(f'Recorded clear: from point {index + 1} of {len(self.route)}')
-        driver, stuck = self.driver, 0
+        driver, tries, farthest, stopped = self.driver, 0, -1, ''
         driver.rests_for_himself = driver._withdrawing_to_rest = True
         try:
             for _ in range(300):
@@ -517,19 +532,21 @@ class Clear:
                     self.log('Recorded clear: what he came for is done')
                     self.rest(state)
                     return
+                if self.in_the_hole(where.position):
+                    self.climb_out(where.position)
+                    index = self.nearest(self.sample()[1], index)
+                    continue
+                tries, farthest = (0, index) if index > farthest else (tries + 1, farthest)
+                if tries >= STUCK_WALKS:
+                    raise LiveControlError(f'Recorded clear gets no further than point {farthest + 1}: {stopped}')
                 self.index = index
                 end, path = self.leg(index, where.position, where.map_id)
                 if len(path) >= 2:
                     stopped = self.walk(path, where.map_id, self.look(index), self.look_every(path))
                     if stopped != 'complete':
-                        after = self.sample()[1]
-                        stuck = stuck + 1 if after.position.distance_to(where.position) < 1. else 0
-                        if stuck >= 5:
-                            raise LiveControlError(
-                                f'Recorded clear stopped at point {index + 1}: {stopped}')
-                        index = self.nearest(after, index)
+                        index = self.nearest(self.sample()[1], index)
                         continue
-                stuck, self.index = 0, end
+                self.index = end
                 self.step_onto_the_stand(end)
                 self.clear([s.point for s in self.route[end + 1:]], self.route[end])
                 after = self.sample()[1]
@@ -544,6 +561,50 @@ class Clear:
             raise LiveControlError('Recorded clear took too many steps')
         finally:
             driver.rests_for_himself = driver._withdrawing_to_rest = False
+
+    def in_the_hole(self, here):
+        return any(abs(p.z - here.z) <= 1.2 and p.distance_to(here) <= 2.6 for p in getattr(self.route, 'hole', ()))
+
+    def climb_out(self, here):
+        """Walk the known way out of the hole beside the route, and jump the ledge at its end.
+
+        Live 20261223-162310: he slid into a gully with no way out on foot and
+        ran at its wall until the operator took over.
+        """
+        out = self.route.out
+        self.log('In the hole beside the route: walking to the ledge and jumping out')
+        first = min(range(len(out) - 1), key=lambda i: out[i].distance_to(here))
+        for _ in range(4):
+            self.run_to(out[first:-1])
+            state, where = self.sample()
+            if state.player.in_combat:
+                return
+            if where.position.distance_to(out[-2]) <= 2.5:
+                self.jump_to(out[-1])
+                if not self.in_the_hole(self.sample()[1].position):
+                    self.log('Out of the hole')
+                    return
+            first = max(0, len(out) - 4)
+        raise LiveControlError('Could not jump out of the hole beside the route')
+
+    def jump_to(self, point):
+        from wotlkbuddy.live.control import JUMP_SCANCODE, _MOVEMENT_SCANCODES
+        self.turn_to(point, self.sample()[0])
+        keyboard, forward = self.driver.keyboard, _MOVEMENT_SCANCODES['forward']
+        if self.driver.emergency_stop_requested() or not self.driver.wow_is_foreground():
+            raise LiveControlError('Jump interrupted')
+        keyboard.key_down(forward)
+        try:
+            self.sleep(.1)
+            keyboard.key_down(JUMP_SCANCODE)
+            try:
+                self.sleep(.1)
+            finally:
+                keyboard.key_up(JUMP_SCANCODE)
+            self.sleep(.7)
+        finally:
+            keyboard.key_up(forward)
+        self.sleep(.3)
 
     def step_onto_the_stand(self, end):
         """On the spot itself, not a yard short: from there the floor's edge can hide the target.

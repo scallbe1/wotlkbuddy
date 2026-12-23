@@ -30,6 +30,7 @@ class Hazard(Vec3):
     """
     reach: float = MIN_CLEARANCE
     map_id: int | None = None
+    mob: str = ''
 
 
 def hazards_of(player, map_id, mobs, driver=None):
@@ -41,7 +42,7 @@ def hazards_of(player, map_id, mobs, driver=None):
         reach = min(MIN_CLEARANCE, aggro_radius(player, m) + WANDER)
         places = [m.position, *(p for way in walk_ahead(driver, map_id, m, MEAL_SECONDS)
                                 for i, (_, p) in enumerate(way) if i and i % 6 == 0)]
-        found += [Hazard(p.x, p.y, p.z, reach, map_id) for p in places]
+        found += [Hazard(p.x, p.y, p.z, reach, map_id, getattr(m, 'guid', '')) for p in places]
     return tuple(found)
 
 
@@ -68,7 +69,10 @@ def clearance(point, hazards):
 
 def nearby_threats(point, hazards):
     """Count individual potentially aggressive living units on nearby floors."""
-    return tuple(h for h in hazards if notices(h, point))
+    near = [h for h in hazards if notices(h, point)]
+    # A patrol stands in the list once for every place it will walk past: that is one enemy.
+    seen = {getattr(h, 'mob', '') or h: h for h in reversed(near)}
+    return tuple(h for h in near if seen.get(getattr(h, 'mob', '') or h) is h)
 
 
 def in_reclaim_ring(point, corpse):
@@ -340,16 +344,14 @@ def reclaim_route_samples(path, corpse):
 FLOOR_CHANGE_YARDS = 6.  # a height difference beyond a ramp step is another floor
 
 
-def reclaim_site_rank(point, origin, corpse, hazards, *, spawn_hints=(), threat_count=None, cleared=()):
+def reclaim_site_rank(point, origin, corpse, hazards, *, spawn_hints=(), threat_count=None):
     """Prefer clear outer-ring positions, avoiding unnecessary floor changes."""
     count = len(nearby_threats(point,hazards)) if threat_count is None else threat_count
     # Live 20261214-024823: with no threats anywhere, a site 19 yards below the
     # corpse in the Undercity ranked level with the corpse's own floor; the
     # ghost ran past the body and 187 yards round to the lower floor.
     other_floor = abs(point.z-corpse.z) > FLOOR_CHANGE_YARDS
-    # On the climb he has cleared, so he gets up below the ones he has not.
-    off_the_climb = bool(cleared) and min(point.distance_to(p) for p in cleared) > 3.
-    return (count, off_the_climb, other_floor, -min(50.,clearance(point,hazards)), -min(35.,clearance(point,spawn_hints)),
+    return (count, other_floor, -min(50.,clearance(point,hazards)), -min(35.,clearance(point,spawn_hints)),
             point.distance_to(corpse)<34., origin.distance_to(point),
             -point.distance_to(corpse))
 
@@ -366,7 +368,7 @@ def water_check(map_id):
 
 
 def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints=(),
-                            route_points=(), scout=False, cleared=()):
+                            route_points=(), scout=False):
     """Rank reachable outer-ring navmesh points; never fall back to the body."""
     points = []
     wet = water_check(map_id)
@@ -379,14 +381,13 @@ def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints
     add(origin)
     # The known corpse route already supplies reachable terrain samples,
     # including cave floors where nearest_point probes at corpse Z fail.
-    for point in (*cleared, *route_points):
+    for point in route_points:
         add(point)
     for desired in reclaim_probe_positions(origin,corpse):
         add(project_reclaim_probe(nav,map_id,desired))
     # Static spawn positions include friendly, neutral and dead creatures.
     # Use them to rank sites, never as a veto on the ghost's travel.
-    points.sort(key=lambda p: reclaim_site_rank(p,origin,corpse,hazards,spawn_hints=spawn_hints,
-                                                 cleared=cleared))
+    points.sort(key=lambda p: reclaim_site_rank(p,origin,corpse,hazards,spawn_hints=spawn_hints))
     sites = []
     for point in points[:24]:
         if origin.distance_to(point) <= 1.5 and in_reclaim_ring(origin,corpse):
