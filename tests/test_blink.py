@@ -129,3 +129,18 @@ def test_he_never_blinks_into_more_enemies_or_a_wall(why, reason):
 def test_blizzard_on_the_minus_key_counts_as_known():
     assert mage_tactics.knows_blizzard(NS(action_spells=(), blizzard_observation='-'))
     assert not mage_tactics.knows_blizzard(NS(action_spells=(), blizzard_observation=None))
+
+
+def test_blizzard_and_shoot_use_their_own_keys(monkeypatch):
+    from wotlkbuddy.combat import blizzard
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
+    monkeypatch.setattr(blizzard, 'ready_blizzard', lambda s: 'spellbook')
+    monkeypatch.setitem(blizzard.BAR_SLOT, 'me', 11)
+    pressed, typed = [], []
+    me = object.__new__(KeyboardQuestInput)
+    me._tap, me.chat = pressed.append, typed.append
+    me.aim_blizzard(NS(player=NS(guid='me')), 'spellbook')
+    me.shoot_wand()
+    assert pressed == [0x0c, 0x0d] and not typed      # - and =
+    me.aim_blizzard(NS(player=NS(guid='somebody else')), 'spellbook')
+    assert typed == ['/cast Blizzard'], 'where its button is not known'

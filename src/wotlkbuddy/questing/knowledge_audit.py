@@ -27,12 +27,12 @@ def _hotbar_line(state) -> str:
 
 
 def _wand_line(state) -> str:
-    """Shoot is cast by name when no spell is ready; it only needs a wand worn."""
+    """Shoot, on button 12, is for when no spell is ready; it needs a wand worn."""
     wand = next((item for item in getattr(state, 'equipped_armor', ()) or ()
                  if item.inventory_slot == 18), None)
     if wand is None:
         return 'Startup audit: Shoot unavailable, no wand equipped; he swings his weapon instead'
-    return f'Startup audit: Shoot ready with {wand.name or "the equipped wand"} (cast by name, needs no button)'
+    return f'Startup audit: Shoot ready with {wand.name or "the equipped wand"} (button 12, the = key)'
 
 
 def _first_aid_line(state, memory_root) -> str:
