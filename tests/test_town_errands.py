@@ -181,3 +181,19 @@ def test_he_turns_to_the_poster_before_looking_for_it(monkeypatch, facing):
     reader = Reader(-.9, .6, facing)      # a yard from it, as at Tarren Mill
     assert reader.read(monkeypatch) is not None
     assert reader.probes <= 3 and not reader.swept and reader.at < 12
+
+
+def test_bears_he_can_beat_are_hunted_first(monkeypatch):
+    """Gray Bear Tongue: Gray (21-22), Vicious (22-23), Elder (25-26), Big Samras (rare elite)."""
+    from wotlkbuddy.questing import lost_fights
+    monkeypatch.setattr(lost_fights, '_LOST', {})
+    monkeypatch.setattr(lost_fights, '_SAID', {})
+    tongues, logs = (2351, 2354, 2356, 14280), []
+    him = lambda level: NS(guid='me', level=level)
+    assert lost_fights.worth_hunting(him(22), tongues, logs.append) == (2351, 2354)
+    lost_fights.worth_hunting(him(22), tongues, logs.append)
+    assert len(logs) == 1
+    assert lost_fights.worth_hunting(him(24), tongues) == (2351, 2354, 2356)
+    lost_fights._LOST[('me', 24)] = {2356: 'Elder Gray Bear'}
+    assert 2356 not in lost_fights.worth_hunting(him(24), tongues)
+    assert lost_fights.worth_hunting(him(18), (2356,)) == (2356,), 'the only source is still tried'

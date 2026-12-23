@@ -85,6 +85,9 @@ class HuntObjectiveState:
             if from_catalog:
                 log(f'CollectItem {spec.entry} has no Mob IDs in local Horde '
                     f'XML; using verified loot catalog sources {allowed_sources}')
+        if collect_items and allowed_sources:
+            from wotlkbuddy.questing.lost_fights import worth_hunting
+            allowed_sources = worth_hunting(s.player, allowed_sources, log)
         from wotlkbuddy.questing.death_summons import summoners_of, with_summoners
         summoned = [e for e in allowed_sources if summoners_of(e)]
         allowed_sources = with_summoners(allowed_sources)

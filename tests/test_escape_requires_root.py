@@ -82,3 +82,17 @@ def test_the_root_report_says_what_the_bar_holds():
     _, rooted = root_if_ready(state(auras=('Frost Nova',)), d, attacker(), where_,
                               lambda s, t: s, lambda _: None)
     assert rooted is True
+
+
+def test_once_clear_of_a_rooted_attacker_he_shoots(monkeypatch):
+    """Live 20261223-190419: two Frost Novas, 18 seconds walking, no cast, dead."""
+    far = attacker()
+    far.position = Vec3(ed.SHOOT_FROM+1, 0., 0.)
+    monkeypatch.setattr(ed, 'escape_observation',
+                        lambda s, d: (d.combat_position(s), far, (far,), ()))
+    def unexpected(*_, **__):
+        raise AssertionError('far enough: no more steps')
+    monkeypatch.setattr(ed, 'verified_escape_step', unexpected)
+    _, escaping = disengage_if_overmatched(state(auras=('Frost Nova',)), driver=driver(),
+                                           fresh=lambda s, d: s, log=lambda _: None)
+    assert escaping is False
