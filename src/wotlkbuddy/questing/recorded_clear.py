@@ -475,13 +475,13 @@ class Clear:
             raise
 
     def look_every(self, path):
-        """Small steps where someone up the path will notice him: a gate or a beam may hide the shot at one."""
+        """Short steps (3 is the least follow_world_path takes) where someone up the path will notice him."""
         from wotlkbuddy.questing.encounter import gray_to
         from wotlkbuddy.questing.isolation import notice_yards
         from wotlkbuddy.questing.sight import visible_gap
         state, where, enemies = self.survey()
         reach = lambda m: notice_yards(state.player, m) + 2.
-        return 2. if any(m.health > 0 and not gray_to(state.player, m) and visible_gap(
+        return 3. if any(m.health > 0 and not gray_to(state.player, m) and visible_gap(
             where.map_id, m.position, path, reach(m)) <= reach(m) for m in enemies) else 5.
 
     def look(self, index):
