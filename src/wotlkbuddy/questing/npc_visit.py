@@ -451,7 +451,7 @@ def visit_npc(
         raise LiveControlError('NPC arrival/character state not confirmed')
     if _waypoint is not None:
         return after
-    return _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver, sleep, now, log, object_giver, pid)
+    return _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver, sleep, now, log, object_giver, pid, dest, world_position)
 
 
 def _hover_confirmed(snapshot, name):
@@ -488,8 +488,32 @@ def _click_hovered_object(mouse, capture, name, sleep, log, now):
     return None
 
 
+LOOK_FROM = 3.          # yards: any closer and the character hides it on the screen
+STEP_BACK_SECONDS = .5  # about two yards
+
+
+def look_at_object(point, *, capture, driver, world_position, sleep, log):
+    """Turn to the object, from a step back when he stands on top of it.
+
+    Live 20261223-190419: he walked to within a yard of the Dangerous! poster,
+    faced wherever he had stopped, and swept the cursor over a view without
+    it for 20 seconds, until the operator turned him.
+    """
+    from types import SimpleNamespace
+    from wotlkbuddy.combat.mage_tactics import backward_pulse
+    from wotlkbuddy.questing.gameobject_quests import face_object
+    def turn():
+        return face_object(capture(), SimpleNamespace(position=point), capture=capture, driver=driver,
+                           world_position=world_position, guard=lambda _: None, log=log)
+    state = turn()
+    at = world_position(state)[1].position
+    if hypot(at.x-point.x, at.y-point.y) < LOOK_FROM:
+        backward_pulse(driver, sleep, STEP_BACK_SECONDS)
+        turn()
+
+
 def open_object_giver_dialog(capture, driver, sleep, now, log,
-                             name=None, mouse=None):
+                             name=None, mouse=None, look=None):
     """Open a game-object quest giver with the interact key: an object has
     no UnitName and /targetexact may not match it at all, so standing at its
     coordinates and pressing interact is the click, and the dialog that
@@ -497,9 +521,17 @@ def open_object_giver_dialog(capture, driver, sleep, now, log,
     Interact only aims inside the facing cone, so a direct miss is retried
     as one full turn with interact taps sweeping every direction; when the
     keys still fail, the cursor itself aims and clicks (the operator's client does
-    not let the poster's interact key land at all)."""
+    not let the poster's interact key land at all). When the object's place
+    is known (`look`) he faces it first, and the full turn, which would only
+    lose it again, is left out."""
     sweep = getattr(driver, 'sweep_turn_and_interact', None)
-    for attempt in (1, 2):
+    if look is not None:
+        try:
+            look()
+        except LiveControlError as exc:
+            log(f'Could not turn to {name!r} first: {exc}')
+            look = None
+    for attempt in (1, 2) if look is None else (1,):
         if attempt == 2 and sweep is not None:
             log('Object interact sweep: turning once while tapping interact')
             sweep()
@@ -532,7 +564,7 @@ def open_object_giver_dialog(capture, driver, sleep, now, log,
 
 
 def _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver,
-                        sleep, now, log, object_giver, pid=None):
+                        sleep, now, log, object_giver, pid=None, dest=None, world_position=None):
     if object_giver:
         mouse = None
         if pid is not None:
@@ -542,7 +574,10 @@ def _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver,
             except OSError:
                 mouse = None
         opened = open_object_giver_dialog(capture, driver, sleep, now, log,
-                                          name=npc_name, mouse=mouse)
+                                          name=npc_name, mouse=mouse,
+                                          look=None if dest is None else lambda: look_at_object(
+                                              dest, capture=capture, driver=driver, sleep=sleep,
+                                              world_position=world_position, log=log))
         return after if opened is None else opened
     return target_npc(npc_name, npc_id, player.guid, capture, driver, sleep, now, log)
 
