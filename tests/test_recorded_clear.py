@@ -97,9 +97,10 @@ class Scene:
         return self.state()
 
     def travel(self, path, *, on_threat, **k):
-        for p in path:
+        for i, p in enumerate(path):
             self.me = p
-            on_threat(*self.sample(), path)
+            if on_threat:
+                on_threat(*self.sample(), path[i + 1:])
         return NS(stopped_reason='complete')
 
 
@@ -146,5 +147,116 @@ def test_he_waits_for_the_patrol_and_not_for_ever(monkeypatch):
                   route=CORRIDOR[:1])
     scene.driver.guard_routes = {(0, 1943): [(Vec3(10., 0., 0.), Vec3(10., 60., 0.)), (Vec3(10., 60., 0.), Vec3(10., 0., 0.))]}
     scene.clear.route = (rc.Stop(Vec3(0., 0., 0.), 1943, Vec3(30., 0., 0.)),)
-    scene.clear.clear(1, scene.clear.route[0])
+    scene.clear.clear((), scene.clear.route[0])
     assert scene.clock >= rc.PATROL_WAIT and scene.shots
+
+
+def walkable(monkeypatch, scene):
+    """Forward pulses move him to the point he last faced, seven yards a second."""
+    aim = []
+    monkeypatch.setattr('wotlkbuddy.live.face_point.face_point', lambda p, **k: (aim.append(p), scene.state())[1])
+
+    def pulse(driver, sleep, duration, direction):
+        gap = scene.me.distance_to(aim[-1])
+        scene.me = scene.me.step_towards(aim[-1], min(gap, 7. * duration))
+    monkeypatch.setattr('wotlkbuddy.combat.mage_tactics.backward_pulse', pulse)
+
+
+def test_he_shoots_and_drops_back_to_where_only_that_one_follows(monkeypatch):
+    # From 24 yards the neighbour (12 yards nearer, off to the side) would see the fight; from further back not.
+    scene = Scene(monkeypatch, [mob('a', 52.)], route=CORRIDOR)
+    walkable(monkeypatch, scene)
+    scene.me, scene.clear.index = Vec3(24., 0., 0.), 6
+    fought = []
+    scene.driver.on_aggro = lambda s: (fought.append(round(scene.me.x)), scene.fight(s))[1]
+    a = scene.mobs[0]
+    back = scene.clear.behind(scene.me, 14.)[-1]
+    scene.clear.shoot(scene.state(), a, [a], back)
+    assert scene.shots == [('a', 24)] and fought == [round(back[-1].x)] and fought[0] <= 13
+
+
+def test_nobody_eats_on_a_patrols_way_or_walks_out_of_the_place(monkeypatch):
+    """Live 20261223-060120: he ate on the stairs the patrol walks, and died there."""
+    patrol = Enemy('p', 1943, 'Raging Rot Hide', Vec3(60., 30., 0.), 18, 'normal', 417)
+    scene = Scene(monkeypatch, [patrol], route=CORRIDOR)
+    scene.driver.guard_routes = {(0, 1943): [(Vec3(60., 30., 0.), Vec3(60., 0., 0.)), (Vec3(60., 0., 0.), Vec3(60., 30., 0.))]}
+    scene.me, scene.clear.index, scene.health = Vec3(56., 0., 0.), 14, 200
+    scene.clear.rest(scene.state())
+    assert scene.rests == 1 and 56. - rc.QUIET_YARDS <= scene.me.x <= 60. - 15.
+
+
+def test_the_shared_rest_leaves_the_climb_alone(monkeypatch):
+    scene, seen = Scene(monkeypatch, [], route=CORRIDOR), []
+    travel = scene.clear.travel
+    scene.clear.travel = lambda *a, **k: (seen.append(scene.driver.rests_for_himself), travel(*a, **k))[1]
+    scene.clear.run(0)
+    assert seen and all(seen) and scene.driver.rests_for_himself is False
+
+
+def test_noticed_as_he_sets_off_is_a_fight_and_not_the_end(monkeypatch):
+    scene = Scene(monkeypatch, [], route=CORRIDOR)
+
+    def travel(path, **k):
+        scene.fighting = True
+        raise LiveControlError('Combat or death present; navigation is not a combat routine')
+    scene.clear.travel = travel
+    assert 'Combat' in scene.clear.walk(CORRIDOR, 0)
+    scene.fighting = False
+    scene.clear.travel = lambda path, **k: (_ for _ in ()).throw(LiveControlError('Escape pressed'))
+    with pytest.raises(LiveControlError):
+        scene.clear.walk(CORRIDOR, 0)
+
+
+def test_he_joins_by_the_shortest_walk_and_not_the_floor_above():
+    route = (rc.Stop(Vec3(0., 20., 0.)), rc.Stop(Vec3(0., 40., 0.)), rc.Stop(Vec3(0., 2., 3.)))
+    nav = NS(find_path=lambda m, a, b: [a, Vec3(0., 40., 0.), b] if b.z else [a, b])
+    assert rc.join(route, nav, NS(map_id=0, position=Vec3(0., 0., 0.))) == 0
+
+
+def test_a_run_has_a_turn_only_where_the_way_bends():
+    line = [Vec3(float(x), 0., 0.) for x in (0, 3, 6)]
+    assert rc.corners(line + [Vec3(6., 5., 0.)]) == [line[0], line[2], Vec3(6., 5., 0.)]
+
+
+def test_a_patrol_that_passes_too_often_he_fetches_the_guard_from_under_its_nose(monkeypatch):
+    """The landing below the shelf: one stands, one walks past it every 22 seconds."""
+    loop = [(Vec3(34., 6., 0.), Vec3(34., 38., 0.)), (Vec3(34., 38., 0.), Vec3(34., 6., 0.))]
+    guard = mob('guard', 42.)
+    route = (rc.Stop(Vec3(0., 0., 0.)), rc.Stop(Vec3(12., 0., 0.)), rc.Stop(Vec3(24., 0., 0.), 1943, Vec3(42., 0., 0.)))
+    scene = Scene(monkeypatch, [guard], route=route)
+    walkable(monkeypatch, scene)
+    scene.driver.guard_routes = {(0, 1942): loop}
+    fought, beside = [], []
+    scene.driver.on_aggro = lambda s: (fought.append(round(scene.me.x)), scene.fight(s))[1]
+
+    def survey(state, where, probe):
+        y = 6. + abs((scene.clock * 2.7) % 64. - 32.)
+        patrol = Enemy('p', 1942, 'Rot Hide Savage', Vec3(34., y, 0.), 18, 'normal', 417)
+        beside.append(y)                # the last look before the shot
+        return state, (*scene.mobs, patrol), ()
+    scene.driver.awareness.survey = survey
+    monkeypatch.setattr(sight, 'no_shot', lambda m, a, b: a.distance_to(b) > 33.)
+    scene.clear.let_the_patrol_pass(0)
+    assert scene.shots and scene.shots[0][0] == 'guard' and fought[0] <= 2
+    assert beside[-1] > 11.5        # the patrol was away from it when he shot
+
+
+def test_a_line_of_sight_skips_triangles_it_cannot_touch():
+    from wotlkbuddy.navigation.realm_vmap import CollisionMesh
+    wall = (Vec3(5., -5., 0.), Vec3(5., 5., 0.), Vec3(5., 0., 9.))
+    aside = tuple(Vec3(p.x, p.y + 12., p.z) for p in wall)
+    mesh = CollisionMesh((wall, aside))
+    assert list(mesh.touching((0, 1), Vec3(0., 0., 2.), Vec3(10., 0., 2.))) == [0]
+    assert mesh.hit(Vec3(0., 0., 2.), Vec3(10., 0., 2.)) == pytest.approx(.5)
+    assert mesh.hit(Vec3(0., 0., 2.), Vec3(4., 0., 2.)) is None
+
+
+def test_after_a_fight_on_the_climb_the_shared_rest_is_skipped():
+    from wotlkbuddy.questing.post_encounter import finish_encounter
+    state = NS(truncated=False, player=NS(dead=False, in_combat=False))
+    rested = []
+    recover = lambda s: (rested.append(1), s)[1]
+    finish_encounter(state, recover=recover, defend=None, driver=NS(rests_for_himself=True), log=print)
+    assert not rested
+    finish_encounter(state, recover=recover, defend=None, driver=NS(), log=print)
+    assert rested

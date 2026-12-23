@@ -220,6 +220,7 @@ class CollisionMesh:
         self.triangles=tuple(triangles)
         self.index=defaultdict(list)
         self.large=[]
+        self.boxes={}
         for i,tri in enumerate(self.triangles):
             # Avoid exploding the spatial index for huge model triangles.
             if any(max(getattr(p,a) for p in tri)-min(getattr(p,a) for p in tri)>128
@@ -233,7 +234,21 @@ class CollisionMesh:
         ids=set(self.large)
         for cell in cells((start,end)):
             ids.update(self.index.get(cell,()))
-        return min((hit for i in ids if (hit:=triangle_hit(start,end,self.triangles[i])) is not None),default=None)
+        return min((hit for i in self.touching(ids,start,end)
+                    if (hit:=triangle_hit(start,end,self.triangles[i])) is not None),default=None)
+
+    def touching(self,ids,start,end):
+        """Triangles whose box meets the segment's: one line of sight took 26 ms without this."""
+        x0,x1=sorted((start.x,end.x)); y0,y1=sorted((start.y,end.y)); z0,z1=sorted((start.z,end.z))
+        x0-=.01; y0-=.01; z0-=.01; x1+=.01; y1+=.01; z1+=.01
+        for i in ids:
+            box=self.boxes.get(i)
+            if box is None:
+                a,b,c=self.triangles[i]
+                box=self.boxes[i]=(min(a.x,b.x,c.x),max(a.x,b.x,c.x),min(a.y,b.y,c.y),
+                                   max(a.y,b.y,c.y),min(a.z,b.z,c.z),max(a.z,b.z,c.z))
+            if (box[0]<=x1 and box[1]>=x0 and box[4]<=z1 and box[5]>=z0 and box[2]<=y1 and box[3]>=y0):
+                yield i
 
 
 class VmapAtlas:

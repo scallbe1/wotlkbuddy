@@ -297,9 +297,7 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
         if local:
             # A single unavoidable nearby creature need not block recovery.
             # Never proactively pull it; react if it attacks while resting.
-            if len(local)>1:
-                raise LiveControlError('Multiple attackers near recovery position; no verified retreat')
-            log('One remaining nearby potential attacker; recovering in place with reactive defense')
+            log(f'{len(local)} could notice him here and there is no better place; recovering in place')
         hp=state.player.health/max(1,state.player.max_health)
         mana=state.resources.mana/max(1,state.resources.max_mana)
         buffs=state.mage_buffs

@@ -1,4 +1,5 @@
 """Find secluded reclaim positions away from the original death location."""
+from dataclasses import dataclass
 from math import atan2, cos, sin, pi, hypot, isfinite, sqrt
 
 from wotlkbuddy.game.types import Vec3
@@ -14,6 +15,49 @@ MIN_CLEARANCE = 26.0
 MAX_RECLAIM_THREATS = 0
 FALLBACK_CLEARANCE = 18.0
 APPROACH_DISTANCE = 42.0
+MEAL_SECONDS = 35.
+WANDER = 5.0                    # they shift about a little while he gets up and eats
+LAST_RESORT = 'last resort'     # the quietest place there is, whoever stands there
+
+
+@dataclass(frozen=True, slots=True)
+class Hazard(Vec3):
+    """An enemy's place, with how close he may come before it notices him.
+
+    Live 20261223-060120: he died inside Fenris Keep and stayed a ghost for
+    five hours. Someone was always within 26 yards, behind a wall or a floor
+    away. Only one that would see him there matters.
+    """
+    reach: float = MIN_CLEARANCE
+    map_id: int | None = None
+
+
+def hazards_of(player, map_id, mobs, driver=None):
+    """Where each stands now, and where a patrol will walk while he gets up and eats."""
+    from wotlkbuddy.questing.patrol_walk import walk_ahead
+    from wotlkbuddy.questing.safe_rest import aggro_radius
+    found = []
+    for m in mobs:
+        reach = min(MIN_CLEARANCE, aggro_radius(player, m) + WANDER)
+        places = [m.position, *(p for way in walk_ahead(driver, map_id, m, MEAL_SECONDS)
+                                for i, (_, p) in enumerate(way) if i and i % 6 == 0)]
+        found += [Hazard(p.x, p.y, p.z, reach, map_id) for p in places]
+    return tuple(found)
+
+
+def hazards_around(state, where, corpse, *, driver, scan):
+    from wotlkbuddy.questing.isolation import note_positions
+    centers = (where.position,) if where.position.distance_to(corpse) < 2 else (where.position, corpse)
+    mobs = tuple({m.guid: m for center in centers for m in scan(center)}.values())
+    note_positions(driver, mobs)        # who walks, and which way
+    return hazards_of(state.player, where.map_id, mobs, driver)
+
+
+def notices(hazard, point):
+    from wotlkbuddy.questing.sight import walled
+    return (abs(point.z-hazard.z) <= 8
+            and hypot(point.x-hazard.x, point.y-hazard.y) < getattr(hazard, 'reach', MIN_CLEARANCE)
+            and not walled(getattr(hazard, 'map_id', None), point, hazard))
 
 
 def clearance(point, hazards):
@@ -24,8 +68,7 @@ def clearance(point, hazards):
 
 def nearby_threats(point, hazards):
     """Count individual potentially aggressive living units on nearby floors."""
-    return tuple(h for h in hazards if abs(point.z-h.z)<=8 and
-                 hypot(point.x-h.x,point.y-h.y)<MIN_CLEARANCE)
+    return tuple(h for h in hazards if notices(h, point))
 
 
 def in_reclaim_ring(point, corpse):
@@ -67,7 +110,7 @@ def acceptable_site(point, corpse, hazards):
 
 def reclaim_window_ok(nav,map_id,point,hazards,*,fallback=False):
     local=local_reclaim_threats(nav,map_id,point,hazards)
-    if not local:
+    if not local or fallback == LAST_RESORT:
         return True
     return (fallback and len(local)==1 and clearance(point,local)>=FALLBACK_CLEARANCE)
 
@@ -297,14 +340,16 @@ def reclaim_route_samples(path, corpse):
 FLOOR_CHANGE_YARDS = 6.  # a height difference beyond a ramp step is another floor
 
 
-def reclaim_site_rank(point, origin, corpse, hazards, *, spawn_hints=(), threat_count=None):
+def reclaim_site_rank(point, origin, corpse, hazards, *, spawn_hints=(), threat_count=None, cleared=()):
     """Prefer clear outer-ring positions, avoiding unnecessary floor changes."""
     count = len(nearby_threats(point,hazards)) if threat_count is None else threat_count
     # Live 20261214-024823: with no threats anywhere, a site 19 yards below the
     # corpse in the Undercity ranked level with the corpse's own floor; the
     # ghost ran past the body and 187 yards round to the lower floor.
     other_floor = abs(point.z-corpse.z) > FLOOR_CHANGE_YARDS
-    return (count, other_floor, -min(50.,clearance(point,hazards)), -min(35.,clearance(point,spawn_hints)),
+    # On the climb he has cleared, so he gets up below the ones he has not.
+    off_the_climb = bool(cleared) and min(point.distance_to(p) for p in cleared) > 3.
+    return (count, off_the_climb, other_floor, -min(50.,clearance(point,hazards)), -min(35.,clearance(point,spawn_hints)),
             point.distance_to(corpse)<34., origin.distance_to(point),
             -point.distance_to(corpse))
 
@@ -321,7 +366,7 @@ def water_check(map_id):
 
 
 def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints=(),
-                            route_points=(), scout=False):
+                            route_points=(), scout=False, cleared=()):
     """Rank reachable outer-ring navmesh points; never fall back to the body."""
     points = []
     wet = water_check(map_id)
@@ -334,13 +379,14 @@ def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints
     add(origin)
     # The known corpse route already supplies reachable terrain samples,
     # including cave floors where nearest_point probes at corpse Z fail.
-    for point in route_points:
+    for point in (*cleared, *route_points):
         add(point)
     for desired in reclaim_probe_positions(origin,corpse):
         add(project_reclaim_probe(nav,map_id,desired))
     # Static spawn positions include friendly, neutral and dead creatures.
     # Use them to rank sites, never as a veto on the ghost's travel.
-    points.sort(key=lambda p: reclaim_site_rank(p,origin,corpse,hazards,spawn_hints=spawn_hints))
+    points.sort(key=lambda p: reclaim_site_rank(p,origin,corpse,hazards,spawn_hints=spawn_hints,
+                                                 cleared=cleared))
     sites = []
     for point in points[:24]:
         if origin.distance_to(point) <= 1.5 and in_reclaim_ring(origin,corpse):

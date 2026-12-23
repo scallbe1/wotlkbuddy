@@ -109,36 +109,38 @@ def second_look(driver, map_id, enemies, origin):
                and on_its_loop(driver, map_id, m) for m in enemies)
 
 
-def coming(driver, map_id, mob, spot, reach, *, within=FIGHT_SECONDS):
-    """(seconds, place) when this patrol next stands in sight of `spot` inside `reach`, or None."""
+def walk_ahead(driver, map_id, mob, within):
+    """For each way this patrol may be going: its (seconds, place) from now on, SAMPLE by SAMPLE."""
     from wotlkbuddy.questing.isolation import route_legs
-    from wotlkbuddy.questing.sight import walled
     legs = route_legs(driver, map_id, mob.entry)
     if not legs or stands_still(driver, mob):
-        return None
-    best, heading = None, heading_of(driver, mob)
+        return
+    heading, budget = heading_of(driver, mob), within * WALK_YARDS
+
+    def places(walk, i, t):
+        walked = 0.
+        for n in range(len(walk) + 1):
+            a, b = walk[(i + n) % len(walk)]
+            size = a.distance_to(b)
+            first = at = t * size if n == 0 else 0.
+            while at <= size:
+                gone = walked + at - first
+                if gone > budget:
+                    return
+                f = at / size if size else 0.
+                yield gone / WALK_YARDS, Vec3(a.x + f*(b.x-a.x), a.y + f*(b.y-a.y), a.z + f*(b.z-a.z))
+                at += SAMPLE
+            walked += size - first
+
     for walk in loops(legs):
         for i, t in _starts(walk, mob.position, heading):
-            walked, budget = 0., within * WALK_YARDS
-            for n in range(len(walk) + 1):
-                a, b = walk[(i + n) % len(walk)]
-                size = a.distance_to(b)
-                at = t * size if n == 0 else 0.
-                base = walked - at
-                while at <= size and base + at <= budget:
-                    f = at / size if size else 0.
-                    p = Vec3(a.x + f*(b.x-a.x), a.y + f*(b.y-a.y), a.z + f*(b.z-a.z))
-                    if (abs(p.z - spot.z) <= RISE and p.distance_to(spot) <= reach
-                            and not walled(map_id, p, spot)):
-                        seconds = (base + at) / WALK_YARDS
-                        if best is None or seconds < best[0]:
-                            best = (seconds, p)
-                        break
-                    at += SAMPLE
-                else:
-                    walked = base + size
-                    if walked > budget:
-                        break
-                    continue
-                break
-    return best
+            yield places(walk, i, t)
+
+
+def coming(driver, map_id, mob, spot, reach, *, within=FIGHT_SECONDS):
+    """(seconds, place) when this patrol next stands in sight of `spot` inside `reach`, or None."""
+    from wotlkbuddy.questing.sight import walled
+    seen = (next(((seconds, p) for seconds, p in places
+                  if abs(p.z - spot.z) <= RISE and p.distance_to(spot) <= reach and not walled(map_id, p, spot)),
+                 None) for places in walk_ahead(driver, map_id, mob, within))
+    return min((s for s in seen if s), key=lambda s: s[0], default=None)

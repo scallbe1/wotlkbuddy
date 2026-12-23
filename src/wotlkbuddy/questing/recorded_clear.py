@@ -24,6 +24,10 @@ AHEAD_YARDS = 15.       # of the walk, in which nobody may be left to notice him
 JOIN_YARDS = 60.        # by foot, to the nearest point of the route
 BACK_YARDS = 15.        # to a stand, when he joins the route halfway
 PATROL_WAIT = 50.       # longer than one lap of the keep patrols
+COVER_YARDS = 22.       # back down the way he came, to where only the one he shot follows
+RUN_YARDS = 7.
+QUIET_YARDS = 45.       # and to eat
+MEAL_SECONDS = 35.
 AT_HOME = 10.           # a recorded target wanders this far from where it was shot
 PAIR_SECONDS = 42.
 HEALTH, MANA = .90, .45     # the operator pulled at full health and about half mana
@@ -65,19 +69,42 @@ def last_stand(route, i):
     return back if walked <= BACK_YARDS else i
 
 
+def climbed(map_id, corpse):
+    """The recorded points up to where he died: the ground behind him, already cleared."""
+    for route in routes():
+        gap, i = min((s.point.distance_to(corpse), i) for i, s in enumerate(route))
+        if map_id == 0 and gap <= 12.:
+            return tuple(s.point for s in route[:i + 1])
+    return ()
+
+
 def join(route, nav, world):
-    """Index of the point he can walk to from here without passing the camp outside, or None."""
-    here = world.position
-    near = sorted((s.point.distance_to(here), i) for i, s in enumerate(route)
-                  if abs(s.point.z - here.z) <= 4. and s.point.distance_to(here) <= JOIN_YARDS)
-    if near and near[0][0] <= 8.:
-        return last_stand(route, near[0][1])
-    for _, i in near[:4]:
-        path = nav.find_path(world.map_id, here, route[i].point)
-        if (path and path[-1].distance_to(route[i].point) <= 3.
-                and sum(a.distance_to(b) for a, b in zip(path, path[1:])) <= JOIN_YARDS):
-            return last_stand(route, i)
-    return None
+    """Index of the point with the shortest walk from here, without passing the camp outside, or None.
+
+    By the walk, not the straight line: from the far side of the second floor
+    the nearest point is on the floor above, past everyone he has not fought.
+    """
+    here, walks = world.position, []
+    for i, stop in enumerate(route):
+        if stop.point.distance_to(here) > JOIN_YARDS:
+            continue
+        path = nav.find_path(world.map_id, here, stop.point)
+        if path and path[-1].distance_to(stop.point) <= 3.:
+            walks.append((sum(a.distance_to(b) for a, b in zip(path, path[1:])), i))
+    walk, i = min(walks, default=(JOIN_YARDS + 1., 0))
+    return last_stand(route, i) if walk <= JOIN_YARDS else None
+
+
+def corners(path):
+    """Only the points where the way bends: every stop to turn costs him a hit."""
+    out = []
+    for i, point in enumerate(path):
+        if out and i < len(path) - 1:
+            a, b = out[-1], path[i + 1]
+            if a.distance_to(point) + point.distance_to(b) - a.distance_to(b) < .15 and a.distance_to(b) < 8.:
+                continue
+        out.append(point)
+    return out
 
 
 class Clear:
@@ -86,6 +113,7 @@ class Clear:
         self.sample, self.sleep, self.log, self.now = sample, sleep, log, now
         self.skipped = {}       # guid -> where he stood when it could not be shot
         self.fights = 0
+        self.index = 0
 
     # --- what is in the way -------------------------------------------------
 
@@ -96,13 +124,13 @@ class Clear:
         note_positions(self.driver, enemies)
         return state, where, enemies
 
-    def ahead(self, index, here):
+    def ahead(self, way, here):
         points, walked = [here], 0.
-        for stop in self.route[index:]:
-            walked += points[-1].distance_to(stop.point)
+        for point in way:
+            walked += points[-1].distance_to(point)
             if walked > AHEAD_YARDS:
                 break
-            points.append(stop.point)
+            points.append(point)
         return points
 
     def in_the_way(self, state, where, enemies, points, stop=None):
@@ -121,7 +149,7 @@ class Clear:
             recorded = (stop is not None and stop.target is not None and m.entry == stop.entry
                         and m.position.distance_to(stop.target) <= AT_HOME)
             reach = notice_yards(state.player, m) + 2.
-            if (recorded or visible_gap(where.map_id, m.position, points) <= reach
+            if (recorded or visible_gap(where.map_id, m.position, points, reach) <= reach
                     # a patrol that will find him here: shot while it is on its own
                     or coming(self.driver, where.map_id, m, here, reach, within=PAIR_SECONDS)):
                 found.append(m)
@@ -145,7 +173,86 @@ class Clear:
                        within=PAIR_SECONDS) for m in enemies)
         return f, late or any(on_its_loop(self.driver, where.map_id, j) for j in f.joiners)
 
+    def behind(self, here, yards):
+        """Paths [here, ... point] back along the route he has cleared, nearest first."""
+        out, path, walked = [], [here], 0.
+        for i in range(self.index, -1, -1):
+            point = self.route[i].point
+            step = path[-1].distance_to(point)
+            if step > 12.:
+                break           # a mesh leg outside: no step-by-step way back is known
+            if step < .5:
+                continue
+            walked += step
+            if walked > yards:
+                break
+            path.append(point)
+            out.append(tuple(path))
+        return out
+
+    def quiet(self, state, where, enemies, spot, seconds=MEAL_SECONDS):
+        """Nobody sees him here, and no patrol will walk past before he has eaten."""
+        from wotlkbuddy.questing.encounter import gray_to
+        from wotlkbuddy.questing.isolation import notice_yards
+        from wotlkbuddy.questing.patrol_walk import coming
+        from wotlkbuddy.questing.sight import visible_gap
+        reach = lambda m: notice_yards(state.player, m) + 1.
+        return all(m.health <= 0 or gray_to(state.player, m) or (
+            visible_gap(where.map_id, m.position, (spot,), reach(m)) > reach(m)
+            and coming(self.driver, where.map_id, m, spot, reach(m), within=seconds) is None) for m in enemies)
+
+    def cover(self, state, where, enemies, wanted):
+        """(enemy, path back) where he can shoot one from here and only that one follows him down."""
+        from wotlkbuddy.questing.isolation import forecast
+        here = where.position
+        for m in sorted(wanted, key=lambda m: m.position.distance_to(here)):
+            if self.walks(where, m):
+                continue
+            others = [o for o in enemies if o.guid != m.guid]
+            for path in self.behind(here, COVER_YARDS):
+                if not all(self.quiet(state, where, others, p, seconds=6.) for p in path[-2:]):
+                    break       # someone else sees him on the way down
+                if path[-1].distance_to(here) >= 4. and self.unanswered(state, where, m, enemies) and forecast(
+                        m, enemies, path[-1], player=state.player, driver=self.driver,
+                        map_id=where.map_id).count == 1:
+                    return m, path
+        return None
+
+    def unanswered(self, state, where, mob, enemies, seconds=5.):
+        """No patrol is beside this one, or will be, by the time the shot lands."""
+        from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+        from wotlkbuddy.questing.patrol_walk import coming
+        return all(m.guid == mob.guid or m.health <= 0 or gray_to(state.player, m)
+                   or coming(self.driver, where.map_id, m, mob.position, ASSIST_YARDS + 2., within=seconds) is None
+                   for m in enemies)
+
+    def walks(self, where, m):
+        from wotlkbuddy.questing.patrol_walk import on_its_loop
+        return on_its_loop(self.driver, where.map_id, m)
+
     # --- fighting -----------------------------------------------------------
+
+    def run_to(self, path):
+        """Turn and run, point by point, whatever is chasing him."""
+        from wotlkbuddy.combat.mage_tactics import backward_pulse
+        from wotlkbuddy.live.face_point import face_point
+        driver = self.driver
+        stop = lambda: driver.emergency_stop_requested() or not driver.wow_is_foreground()
+        for point in corners(path):
+            for _ in range(3):
+                state, where = self.sample()
+                gap = where.position.distance_to(point)
+                if gap < .7:
+                    break
+                face_point(point, capture=lambda: self.fresh(state, .05), keyboard=driver.keyboard,
+                           position=driver.combat_position, stop_requested=stop)
+                backward_pulse(driver, self.sleep, min(gap, 8.) / RUN_YARDS, 'forward')
+
+    def drop_back(self, back):
+        try:
+            self.run_to(back[1:])
+        except LiveControlError as exc:
+            self.log(f'Dropping back stopped: {exc}')
 
     def defend(self, state):
         """Fight until it is over. A broken-off fight is taken up again, not walked away from."""
@@ -169,6 +276,9 @@ class Clear:
                 state = self.defend(state)
             if full(state):
                 break
+            state = self.go_where_it_is_quiet(state)
+            if state.player.in_combat:
+                continue
             try:
                 maintain_mage_supplies(capture=lambda: self.sample()[0], driver=self.driver, log=self.log,
                                        sleep=self.sleep, health_goal=.98, mana_goal=.85)
@@ -177,8 +287,28 @@ class Clear:
             state = self.sample()[0]
         return state
 
-    def shoot(self, state, mob, wanted):
-        """Turn, select, fire; the fight that follows is fought out."""
+    def go_where_it_is_quiet(self, state):
+        """Back along his own way to eat out of everyone's sight; never out of the place."""
+        state, where, enemies = self.survey()
+        if state.player.in_combat or self.quiet(state, where, enemies, where.position):
+            return state
+        path = next((p for p in self.behind(where.position, QUIET_YARDS)
+                     if self.quiet(state, where, enemies, p[-1])), None)
+        if path is None:
+            self.log('No quiet place on the way back; eating here')
+            return state
+        self.log(f'Eating {path[-1].distance_to(where.position):.0f}y back, where no patrol passes')
+        self.walk(path, where.map_id)
+        return self.sample()[0]
+
+    def shoot(self, state, mob, wanted, back=()):
+        """Turn, select, fire; the fight that follows is fought out, at the end of `back` if given."""
+        def fight(state):
+            if back and state.player.in_combat:
+                self.drop_back(back)
+                state = self.sample()[0]
+            return self.defend(state)
+
         from wotlkbuddy.live.face_point import face_point
         from wotlkbuddy.questing.threat_scan import execute_preemptive_pull
         driver, aware, before = self.driver, self.driver.awareness, self.fights
@@ -195,11 +325,11 @@ class Clear:
                 state = driver.face_combat_target(state)
             if not state.player.in_combat and state.player.target_guid == mob.guid:
                 state = execute_preemptive_pull(state, mob.guid, mob.entry, driver=driver, fresh=fresh,
-                                                defend=self.defend, finish=lambda s: s, blocked=set(), log=self.log)
+                                                defend=fight, finish=lambda s: s, blocked=set(), log=self.log)
         except LiveControlError as exc:
             state = self.sample()[0]
             self.log(f'Pull broken off: {exc}')
-        state = self.defend(state)
+        state = fight(state)
         if self.fights == before:       # nothing came of it: not again from this spot
             self.skipped[mob.guid] = self.sample()[1].position
         return state
@@ -212,8 +342,8 @@ class Clear:
                 return state
         raise LiveControlError('Telemetry stalled while clearing')
 
-    def clear(self, index, stop=None):
-        """Shoot everyone in the way from here, one at a time."""
+    def clear(self, way, stop=None):
+        """Shoot everyone who would notice him on `way` from here, one at a time."""
         waited = self.now()
         for _ in range(600):
             state, where, enemies = self.survey()
@@ -221,18 +351,30 @@ class Clear:
                 self.defend(state)
                 waited = self.now()
                 continue
-            wanted = self.in_the_way(state, where, enemies, self.ahead(index, where.position), stop)
+            wanted = self.in_the_way(state, where, enemies, self.ahead(way, where.position), stop)
             f, patrol = self.best(state, where, enemies, wanted)
             if f is None:
                 self.rest(state)        # he never walked on hurt
                 return
-            if f.count > 1 and patrol and self.now() - waited < PATROL_WAIT:
-                self.sleep(.5)
-                continue
             before = state.player.health
             state = self.rest(state, *((.95, .6) if f.count > 1 else (HEALTH, MANA)))
+            after = self.sample()[1]
+            if after.position.distance_to(where.position) > 2.5:
+                return          # he went back to eat: the walk brings him here again
             if state.player.health != before or state.player.in_combat:
                 continue        # things have moved while he ate: look again
+            if f.count > 1:
+                found = self.cover(state, where, enemies, wanted)
+                if found:
+                    mob, back = found
+                    self.log(f'Clearing: {mob.name} L{mob.level}; {f.count} would come here, so he shoots it and '
+                             f'drops back {back[-1].distance_to(where.position):.0f}y, where it follows alone')
+                    self.shoot(state, mob, [mob], back)
+                    waited = self.now()
+                    continue
+                if patrol and self.now() - waited < PATROL_WAIT:
+                    self.sleep(.5)
+                    continue
             others = f'; {", ".join(f.reasons)}' if f.joiners else ', alone'
             self.log(f'Clearing: {f.chosen.name} L{f.chosen.level}, '
                      f'{f.chosen.position.distance_to(where.position):.0f}y{others}')
@@ -253,12 +395,52 @@ class Clear:
             f, patrol = self.best(state, where, enemies, target, after.point)
             if f is None or f.count == 1 or not patrol:
                 break
+            low, _ = self.best(state, where, enemies, target)
+            if low.count == 1 and self.unanswered(state, where, low.chosen, enemies, 8.):
+                if self.fetch(low.chosen, index):
+                    return
+                continue
             if not said:
                 self.log(f'Waiting here for a patrol to pass before {f.chosen.name}: {", ".join(f.reasons)}')
                 said = True
             self.sleep(.4)
         if said:
             self.driver.gap_open_until = monotonic() + 8.
+
+    def fetch(self, mob, index):
+        """Step up to where he can hit it, and bring it back down here, out of the patrol's sight.
+
+        The operator did this on the landing below the shelf: the patrol passes
+        every 22 s, so nobody has time for a whole fight up there. False when the
+        patrol was back before the shot: down again, and wait for the next gap.
+        """
+        from wotlkbuddy.questing.isolation import forecast
+        from wotlkbuddy.questing.sight import no_shot
+        up = [s.point for s in self.route[index:index + 8]]
+        self.log(f'Clearing: a patrol passes {mob.name} too often to fight it there; bringing it back here')
+        for i, point in enumerate(up[1:], 1):
+            back = up[i::-1]
+            try:
+                self.run_to((point,))
+            except LiveControlError as exc:
+                self.log(f'Going up stopped: {exc}')
+            state, where, enemies = self.survey()
+            seen = next((m for m in enemies if m.guid == mob.guid and m.health > 0), None)
+            if state.player.in_combat:
+                self.drop_back(back)
+                self.defend(self.sample()[0])
+                return True
+            if seen is None:
+                return True
+            if not no_shot(where.map_id, where.position, seen.position):
+                if (forecast(seen, enemies, back[-1], player=state.player, driver=self.driver,
+                             map_id=where.map_id).count > 1
+                        or not self.unanswered(state, where, seen, enemies)):
+                    self.drop_back(back)
+                    return False
+                self.shoot(state, seen, [seen], back)
+                return True
+        return True
 
     # --- walking ------------------------------------------------------------
 
@@ -276,9 +458,36 @@ class Clear:
                 path.append(stop.point)
         return end, path
 
+    def walk(self, path, map_id, on_threat=None, every=5.):
+        try:
+            return self.travel(
+                path, sample=self.sample, keyboard=getattr(self.driver, 'keyboard', self.driver),
+                stop_requested=self.driver.emergency_stop_requested, expected_quest_id=None,
+                expected_map_id=map_id, max_seconds=600, progress=self.log, on_aggro=self.defend,
+                max_aggro_fights=5, on_threat=on_threat, threat_check_yards=every, waypoint_spacing=6.,
+                continuous_forward=True, fast_observe=getattr(self.driver, 'fast_travel_observe', None),
+                can_traverse=lambda a, b: True,     # he walked it; the mesh ray calls the gate shut
+                replan_path=lambda a, b: self.nav.find_path(map_id, a, b), sleep=self.sleep, now=self.now
+                ).stopped_reason
+        except LiveControlError as exc:
+            if self.sample()[0].player.in_combat:
+                return str(exc)     # noticed as he set off: fought first, then he sets off again
+            raise
+
+    def look_every(self, path):
+        """Small steps where someone up the path will notice him: a gate or a beam may hide the shot at one."""
+        from wotlkbuddy.questing.encounter import gray_to
+        from wotlkbuddy.questing.isolation import notice_yards
+        from wotlkbuddy.questing.sight import visible_gap
+        state, where, enemies = self.survey()
+        reach = lambda m: notice_yards(state.player, m) + 2.
+        return 2. if any(m.health > 0 and not gray_to(state.player, m) and visible_gap(
+            where.map_id, m.position, path, reach(m)) <= reach(m) for m in enemies) else 5.
+
     def look(self, index):
-        def on_threat(state, where, _):
-            self.clear(self.nearest(where, index))
+        def on_threat(state, where, legs):
+            self.index = self.nearest(where, index)
+            self.clear(legs)
             return self.sample()[0]
         return on_threat
 
@@ -289,37 +498,55 @@ class Clear:
 
     def run(self, index):
         self.log(f'Recorded clear: from point {index + 1} of {len(self.route)}, the way the operator went')
-        stuck = 0
-        for _ in range(200):
-            state, where = self.sample()
-            if state.player.in_combat:
-                self.defend(state)
-                continue
-            end, path = self.leg(index, where.position, where.map_id)
-            if len(path) >= 2:
-                report = self.travel(
-                    path, sample=self.sample, keyboard=getattr(self.driver, 'keyboard', self.driver),
-                    stop_requested=self.driver.emergency_stop_requested, expected_quest_id=None,
-                    expected_map_id=where.map_id, max_seconds=600, progress=self.log, on_aggro=self.defend,
-                    max_aggro_fights=5, on_threat=self.look(index), threat_check_yards=5., waypoint_spacing=6.,
-                    continuous_forward=True, fast_observe=getattr(self.driver, 'fast_travel_observe', None),
-                    can_traverse=lambda a, b: True,     # he walked it; the mesh ray calls the gate shut
-                    replan_path=lambda a, b: self.nav.find_path(where.map_id, a, b), sleep=self.sleep, now=self.now)
-                if report.stopped_reason != 'complete':
-                    after = self.sample()[1]
-                    stuck = stuck + 1 if after.position.distance_to(where.position) < 1. else 0
-                    if stuck >= 5:
-                        raise LiveControlError(f'Recorded clear stopped at point {index + 1}: {report.stopped_reason}')
-                    index = self.nearest(after, index)
+        driver, stuck = self.driver, 0
+        driver.rests_for_himself = driver._withdrawing_to_rest = True
+        try:
+            for _ in range(300):
+                state, where = self.sample()
+                if state.player.in_combat:
+                    self.defend(state)
                     continue
-            stuck = 0
-            self.clear(end + 1, self.route[end])
-            if end == len(self.route) - 1:
-                self.log('Recorded clear: the way is clear and he is at the end of it')
-                return
-            self.let_the_patrol_pass(end)
-            index = end + 1
-        raise LiveControlError('Recorded clear took too many steps')
+                self.index = index
+                end, path = self.leg(index, where.position, where.map_id)
+                if len(path) >= 2:
+                    stopped = self.walk(path, where.map_id, self.look(index), self.look_every(path))
+                    if stopped != 'complete':
+                        after = self.sample()[1]
+                        stuck = stuck + 1 if after.position.distance_to(where.position) < 1. else 0
+                        if stuck >= 5:
+                            raise LiveControlError(
+                                f'Recorded clear stopped at point {index + 1}: {stopped}')
+                        index = self.nearest(after, index)
+                        continue
+                stuck, self.index = 0, end
+                self.step_onto_the_stand(end)
+                self.clear([s.point for s in self.route[end + 1:]], self.route[end])
+                after = self.sample()[1]
+                if after.position.distance_to(self.route[end].point) > 4.:
+                    index = self.nearest(after, end)      # dropped back to fight or eat
+                    continue
+                if end == len(self.route) - 1:
+                    self.log('Recorded clear: the way is clear and he is at the end of it')
+                    return
+                self.let_the_patrol_pass(end)
+                index = end + 1
+            raise LiveControlError('Recorded clear took too many steps')
+        finally:
+            driver.rests_for_himself = driver._withdrawing_to_rest = False
+
+    def step_onto_the_stand(self, end):
+        """On the spot itself, not a yard short: from there the floor's edge can hide the target.
+
+        Live 20261223-060120: 1.1 yards short of the landing below the shelf he
+        saw nobody to shoot, walked on and had two on him.
+        """
+        stop, (state, where) = self.route[end], self.sample()
+        if stop.target is not None and not state.player.in_combat and where.position.distance_to(stop.point) > .7:
+            try:
+                self.run_to((stop.point,))
+            except LiveControlError as exc:
+                self.sample()
+                self.log(f'Not quite at the recorded stand: {exc}')
 
 
 def clear_the_way(world, destination, *, driver, nav, travel, sample, sleep, log, now=monotonic):

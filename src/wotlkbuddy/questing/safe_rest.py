@@ -16,6 +16,7 @@ from wotlkbuddy.live.control import LiveControlError
 
 REST_SCAN = 60.
 REST_CLEARANCE = 32.   # detection (about 18y) plus a patrol's stride
+FAR_ENOUGH = 45.       # live 20261223-060120: 88 yards out of the keep to eat, and three more fights
 REACH_MARGIN = 4.      # yards beyond a weaker enemy's own aggro radius
 
 
@@ -78,7 +79,7 @@ def rest_spot(state, where, threats, *, driver, nav, log):
     anchors = getattr(getattr(driver, 'hunt_terrain', None), 'anchors', ())
     patrols = remembered_patrols(driver, where.map_id)
     for map_id, point in retreat_candidates(list(anchors), state, where, driver, nav, log):
-        if map_id != where.map_id or not 6 <= where.position.distance_to(point) <= 90:
+        if map_id != where.map_id or not 6 <= where.position.distance_to(point) <= FAR_ENOUGH:
             continue
         if any(floor_distance(point, m.position) < clearance(state.player, m) for m in threats):
             continue
