@@ -207,6 +207,7 @@ def delivery_timeout(sample,driver,origin,destination,reason,log):
     raise DeliverySliceExpired(reason+'; delivery made verified progress, resume completed quest next cycle')
 
 
+from wotlkbuddy.questing.givers_on_the_way import passing_giver
 from wotlkbuddy.questing.delivery_egress import object_egress_legs, object_egress, egress_scope
 
 
@@ -324,7 +325,7 @@ def return_and_turnin(
             sample_pid, observed = world_position(state)
             if sample_pid != pid or observed.map_id!=world.map_id:
                 raise LiveControlError('WoW PID or map changed during return')
-            return state, observed
+            return passing_giver(state, observed, destination=destination, spawns=spawns, log=log)
 
         def execute_delivery():
             status=getattr(driver,'set_navigation_destination',None)

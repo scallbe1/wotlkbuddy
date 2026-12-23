@@ -184,7 +184,7 @@ def profile_object_givers(*, profile, telemetry: ClientTelemetry,
     """
     if profile is None:
         return ()
-    from wotlkbuddy.questing.quest_metadata import character_tokens, metadata_for, quest_eligible, catalog_giver_matches
+    from wotlkbuddy.questing.quest_metadata import character_tokens, metadata_for
     race, cls = character_tokens(telemetry)
     metadata = metadata_for(spawns)
     in_journal = {q.quest_id for q in telemetry.quests}
@@ -203,7 +203,9 @@ def profile_object_givers(*, profile, telemetry: ClientTelemetry,
                for prior in profile.steps[:index]):
             continue
         rule = metadata.get(step.quest_id)
-        if not catalog_giver_matches(metadata,step) or (rule is not None and not quest_eligible(metadata,rule,telemetry,in_journal,completed)):
+        # The same test as for a person: a Wanted poster one level above him
+        # (WANTED: Syndicate Personnel, 22 at level 21) is taken like any quest.
+        if _offer_block_reason(metadata,step,rule,telemetry,in_journal,completed) is not None:
             continue
         checks = [condition_value(
             expr, level=telemetry.player.level, race=race,

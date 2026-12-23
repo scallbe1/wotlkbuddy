@@ -14,31 +14,33 @@ RECEIVER_RADIUS=4000.
 PICKUP_LEVEL_MARGIN=2
 
 
-def object_receiver_step(node,rel,db,current,radius):
-    """A hand-in at a quest object (Dusty Shelf, Corpse Laden Boat) with one known spot.
+def object_step(node,role,rel,db,current,radius):
+    """A pickup or hand-in at a quest object (Dusty Shelf, a Wanted poster) with one known spot.
 
     Live 20261213-212047: The Hidden Niche was complete, but its receiver is a
     shelf, not a creature, so it was 'deferred: no verified same-map
-    receiver' and Tras set off for Hillsbrad instead.
+    receiver' and Tras set off for Hillsbrad instead. Live 20261223-182326: two
+    Wanted posters in Tarren Mill, ten yards from where he stood, were never
+    read, because only creatures counted as givers.
     """
     from wotlkbuddy.questing.realm_object_spawns import object_search_points
     from wotlkbuddy.questing.object_rewards import enabled
     entry=int(rel.get('entry',0))
-    points=object_search_points(db,entry,current,radius) if entry>0 and enabled() else ()
+    points=object_search_points(db,entry,current,radius) if entry>0 and (role=='pickup' or enabled()) else ()
     if not points or any(p.distance_to(points[0])>10 for p in points):
         return None
-    return OrderStep('turnin',quest_id=int(node.attrib['id']),name=node.attrib['title'],
+    return OrderStep(role,quest_id=int(node.attrib['id']),name=node.attrib['title'],
                      entry=entry,npc_name=rel.attrib['name'],world_position=points[0],
                      giver_type='object')
 
 
 def local_relation_step(node,role,db,current):
-    """Require a named creature relation and a bounded same-map spawn."""
+    """Require a named creature or object relation and a bounded same-map spawn."""
     radius=DISCOVERY_RADIUS if role=='pickup' else RECEIVER_RADIUS
     candidates=[]
     for rel in node.findall('Giver' if role=='pickup' else 'Receiver'):
-        if role=='turnin' and rel.get('kind')=='gameobject' and rel.get('name'):
-            step=object_receiver_step(node,rel,db,current,radius)
+        if rel.get('kind')=='gameobject' and rel.get('name'):
+            step=object_step(node,role,rel,db,current,radius)
             if step is not None:
                 candidates.append(step)
             continue

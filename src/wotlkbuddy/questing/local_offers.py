@@ -217,6 +217,10 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
                                     nav=nav,db=db,pid=pid,report=report,log=log))
     report['local_accepted_quests' if local else 'accepted_quests']=offers
     from wotlkbuddy.questing.goal_commitment import errand_waits
+    if local and db is not None:
+        from wotlkbuddy.questing.hearth import move_hearth_to_quests
+        move_hearth_to_quests(profile=profile,cap=cap,driver=driver,nav=nav,spawns=db,
+                              location=location,pid=pid,log=log)
     from wotlkbuddy.questing.flightpath_discovery import load_flight_memo
     if local and db is not None:
         load_flight_memo(args,cap(),driver=driver,db=db,log=log)
