@@ -7,8 +7,8 @@ to Hillsbrad Foothills' ended there, the last one (20261223-172959) treading
 water beside the island. Searching for a way round takes minutes and gives up.
 
 roads/<map>-<name>.tsv holds x, y, z points of a road checked against the
-realm's spawns, wander distances and patrol paths. Any long trip between places
-near its two ends, or from somewhere along it, follows it.
+realm's spawns, wander distances and patrol paths. A trip that starts and ends
+near any part of it follows that part.
 """
 from functools import lru_cache
 from importlib import resources
@@ -17,7 +17,10 @@ from math import hypot
 from wotlkbuddy.game.types import Vec3
 
 JOIN_YARDS = 150.       # he, or the destination, may be this far off the road
-WORTH_YARDS = 800.      # shorter trips take the ordinary way
+WORTH_YARDS = 800.      # shorter stretches are not worth walking over to
+ON_ROAD = 100.          # but this near a road he uses it for any stretch
+SHORT_TRIP = 100.       # steps this short are left to the navmesh
+DETOUR = 2.             # and a road this many times the straight distance is no help
 
 
 @lru_cache(maxsize=8)
@@ -46,16 +49,24 @@ def joined(find, a, b):
 
 
 def along_road(map_id, start, end, find):
-    """start -> road -> end when a road serves this trip, else None."""
+    """start -> road -> end when a road serves this trip, else None.
+
+    The operator: roads are quick and safe, always use one when there is one.
+    He gets on at the point nearest him and off at the point nearest where he
+    is going, either way along it. Live 20261223-182326: with 800 yards of road
+    left he was sent off it, straight through the Hillsbrad lions, and died.
+    """
+    far = start.distance_to(end)
+    if far <= SHORT_TRIP:
+        return None
     for road in roads(map_id):
-        for points in (road, tuple(reversed(road))):
-            if points[-1].distance_to(end) > JOIN_YARDS:
-                continue
-            at = min(range(len(points)), key=lambda i: points[i].distance_to(start))
-            if points[at].distance_to(start) > JOIN_YARDS or yards(points[at:]) < WORTH_YARDS:
-                continue
-            on = joined(find, start, points[at+1])
-            off = joined(find, points[-1], end)
-            if on and off:
-                return [*on, *points[at+2:], *off[1:]]
+        on, off = (min(range(len(road)), key=lambda i: road[i].distance_to(p)) for p in (start, end))
+        part = road[on:off+1] if on <= off else road[off:on+1][::-1]
+        away, along = part[0].distance_to(start), yards(part)
+        if (len(part) < 3 or away > JOIN_YARDS or part[-1].distance_to(end) > JOIN_YARDS
+                or along > DETOUR*far or (away > ON_ROAD and along < WORTH_YARDS)):
+            continue
+        join, leave = joined(find, start, part[1]), joined(find, part[-1], end)
+        if join and leave:
+            return [*join, *part[2:], *leave[1:]]
     return None

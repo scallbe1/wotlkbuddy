@@ -52,7 +52,7 @@ def test_a_trip_between_the_towns_follows_the_road_from_wherever_he_joins_it():
 
 def test_other_trips_are_left_to_the_navmesh():
     nav = StraightProxy()
-    for a, b in ((UNDERCITY, LYDON), (SEPULCHER, UNDERCITY), (SEPULCHER, Vec3(300, 1330, 85))):
+    for a, b in ((UNDERCITY, LYDON), (SEPULCHER, UNDERCITY), (SEPULCHER, Vec3(550, 1500, 120))):
         assert nav.find_path(0, a, b) == [a, b]
     assert nav.find_path(1, SEPULCHER, LYDON) == [SEPULCHER, LYDON]
 
@@ -95,3 +95,35 @@ def test_full_health_in_the_water_does_not_look_for_a_shore(monkeypatch):
 
 def test_with_no_safe_shore_he_swims_on_instead_of_floating(monkeypatch):
     assert water(150, monkeypatch)
+
+
+def test_he_stays_on_the_road_to_its_end():
+    """Live 20261223-182326: he left it 800 yards short and cut across Hillsbrad."""
+    nav, (road,) = StraightProxy(), roads.roads(0)
+    crowd = Crowd(0, 21, 'Scourge')
+    for at in range(len(road)):
+        if road[at].distance_to(LYDON) <= 100:
+            break
+        path = nav.find_path(0, road[at], LYDON)
+        assert set(road[at+2:-1]) <= set(path), at
+        assert not crowd.blocked([p for p, _ in samples(path)]), at
+    # Pushed off it by a fight (his real position), he goes back to it.
+    assert len(nav.find_path(0, Vec3(-304.19, -544.89, 57.26), LYDON)) > 20
+
+
+def test_a_trip_between_two_places_beside_the_road_uses_that_stretch():
+    """The operator: roads are quick and safe, always use one when there is one."""
+    nav, (road,) = StraightProxy(), roads.roads(0)
+    on, off = 120, 200
+    path = nav.find_path(0, road[on], road[off])
+    assert set(road[on+2:off]) <= set(path)
+    assert roads.yards(path) < roads.yards(road[on:off+1])+5
+    assert set(road[on+2:off-1]) <= set(nav.find_path(0, road[off], road[on]))
+
+
+def test_a_short_step_beside_the_road_is_left_alone():
+    nav, (road,) = StraightProxy(), roads.roads(0)
+    a, b = road[-12], LYDON
+    assert a.distance_to(b) > 100
+    near = Vec3(-60, -840, 57)
+    assert nav.find_path(0, near, b) == [near, b]
