@@ -389,7 +389,6 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
     from wotlkbuddy.questing.isolation import (isolated_choice, note_positions, floor_distance,
                                                remember_choice, is_patrol)
     from wotlkbuddy.questing.fight_verdict import limit_now, want_potions
-    from wotlkbuddy.questing.choose_ground import one_at_a_time
     from wotlkbuddy.questing.patrol_walk import second_look
     from wotlkbuddy.live.control import LiveControlError
     awareness = getattr(driver, 'awareness', None)
@@ -443,12 +442,6 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
                 f'reach to {need_hp:.0%}/{need_mana:.0%} before the next pull')
             raise LiveControlError('Unsafe encounter: resource-gated corridor pack; '
                                    'recover and re-approach same objective')
-        if pick is None or pick.count > 1:
-            wanted = {m.guid: m for m in (*blocking, *(fight if pick else ()))}.values()
-            state = one_at_a_time(state, driver=driver, wanted=tuple(m for m in wanted if m.guid not in failed),
-                                  enemies=enemies, origin=origin, map_id=map_id, fresh=fresh, log=log)
-            if state.player.in_combat:
-                return state
         if pick is None or pick.count > most:
             if round_the_corner(state, blocking, origin, spots, map_id, log):
                 driver.corner_step = tuple(m.guid for m in blocking)

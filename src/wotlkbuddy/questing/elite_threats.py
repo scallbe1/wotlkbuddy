@@ -187,18 +187,16 @@ def separated_floor(zone, path, level):
     """A standing elite that sees no part of this path from inside its range.
 
     The realm's wall data answers, at the height he walks and a step to each
-    side of it. Without the data (another PC, a missing tile) only the
-    operator's recorded passage past this very elite counts.
+    side of it. Without the data (another PC, a missing tile) the answer is no.
     """
     from math import ceil
-    from wotlkbuddy.questing.interior_routes import demonstrated_passage
     from wotlkbuddy.questing.relay_routes import distance_xy
     from wotlkbuddy.questing.sight import sight, wall_atlas
     map_id = getattr(zone, 'stationary_map', None)
     if map_id is None or not path:
         return False
     if wall_atlas() is None:
-        return demonstrated_passage(zone, path)
+        return False
     radius = radius_of(zone, level)
     for a, b in list(zip(path, path[1:])) or [(path[0], path[0])]:
         if distance_xy(zone, a, b) > radius:

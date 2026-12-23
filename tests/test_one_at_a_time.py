@@ -10,8 +10,7 @@ import pytest
 
 from wotlkbuddy.combat import crowd_control, mob_roles
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.questing import choose_ground, isolation, patrol_walk, safe_rest, sight
+from wotlkbuddy.questing import isolation, patrol_walk, safe_rest, sight
 from wotlkbuddy.questing.encounter import Enemy
 
 PLAYER = NS(level=21, health=382, max_health=382, in_combat=False, dead=False, guid='me')
@@ -82,87 +81,6 @@ def test_a_guard_with_the_same_name_standing_on_the_path_is_no_patrol():
         isolation.note_positions(drv, [guard], now=lambda s=stamp: float(s))
     assert not patrol_walk.on_its_loop(drv, 0, guard)
     assert patrol_walk.coming(drv, 0, guard, OPEN, 16.) is None
-
-
-class Room:
-    """He, the patrol walking its loop, and a clock."""
-
-    def __init__(self, start):
-        self.clock, self.me, self.start, self.logs, self.walks = 0., OPEN, start, [], []
-        self.drv = driver(walk_ground=self.walk, rest_location=lambda: (self.state, self.where()))
-        self.drv.awareness = NS(survey=lambda s, w, probe=False: (s, self.enemies(), ()))
-        self.state = NS(player=PLAYER)
-
-    def where(self):
-        return NS(position=self.me, map_id=0)
-
-    def patrol(self):
-        left = (self.start + self.clock * patrol_walk.WALK_YARDS) % sum(a.distance_to(b) for a, b in LOOP)
-        for a, b in LOOP:
-            size = a.distance_to(b)
-            if left <= size:
-                f = left / size
-                return mob('patrol', a.x+f*(b.x-a.x), a.y+f*(b.y-a.y), a.z+f*(b.z-a.z))
-            left -= size
-
-    def enemies(self):
-        return (TARGET, SAVAGE, self.patrol())
-
-    def walk(self, path):
-        self.walks.append(path[-1])
-        self.me = path[-1]
-        self.clock += 2.
-
-    def fresh(self, state, delay=.1):
-        self.clock += delay
-        return state
-
-    def go(self, wanted):
-        isolation.note_positions(self.drv, self.enemies(), now=lambda: self.clock)
-        self.clock += .5
-        isolation.note_positions(self.drv, self.enemies(), now=lambda: self.clock)
-        return choose_ground.one_at_a_time(self.state, driver=self.drv, wanted=wanted, enemies=self.enemies(),
-                                           origin=self.me, map_id=0, fresh=self.fresh, log=self.logs.append,
-                                           now=lambda: self.clock)
-
-
-def test_he_goes_back_to_where_it_comes_alone():
-    r = Room(0.)
-    with pytest.raises(LiveControlError, match='fresh Detour replan'):
-        r.go((TARGET,))
-    assert r.walks[0].y > 4 and 'comes alone' in r.logs[0]
-    f = isolation.forecast(TARGET, r.enemies(), r.me, player=PLAYER, driver=r.drv, map_id=0)
-    assert f.count == 1
-    for _ in range(2):      # not back and forth for the same enemy: once back, once waiting, then the old rules
-        r.me = OPEN
-        r.clock += 5.
-        before = len(r.walks)
-        try:
-            r.go((TARGET,))
-        except LiveControlError:
-            assert 'comes alone' not in r.logs[-1] or 'now' in r.logs[-1]
-    assert len(r.walks) == before
-
-
-def test_he_lets_the_patrol_pass_out_of_its_sight_and_pulls_in_the_gap(monkeypatch):
-    r = Room(0.)
-    monkeypatch.setattr(choose_ground, 'alone_from', lambda *a, **k: None)
-    monkeypatch.setattr(choose_ground, 'monotonic', lambda: r.clock)
-    monkeypatch.setattr(patrol_walk, 'monotonic', lambda: r.clock)
-    monkeypatch.setitem(isolation.note_positions.__kwdefaults__, 'now', lambda: r.clock)
-    with pytest.raises(LiveControlError, match='fresh Detour replan'):
-        r.go((TARGET,))
-    assert [w.y > 4 for w in r.walks] == [True, False] and r.me == OPEN
-    assert 'has gone by' in r.logs[-1]
-    isolation.note_positions(r.drv, r.enemies(), now=lambda: r.clock)
-    f = isolation.forecast(TARGET, r.enemies(), OPEN, player=PLAYER, driver=r.drv, map_id=0)
-    assert f.count == 1
-
-
-def test_without_better_ground_nothing_changes():
-    r = Room(0.)
-    r.drv.trail = []
-    assert r.go((TARGET,)) is r.state and not r.walks
 
 
 def test_he_does_not_sit_down_in_the_path_of_a_patrol():

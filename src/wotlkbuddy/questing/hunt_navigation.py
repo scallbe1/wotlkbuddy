@@ -89,8 +89,7 @@ def preserved_route_interrupted(report):
 
 
 def verify_patrol_clearance(legs,driver,map_id):
-    from wotlkbuddy.questing.elite_avoidance import route_patrols,patrol_path_clear
-    from wotlkbuddy.questing.hunt_routes import path_avoids_pack
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear,remembered_patrols,route_patrols
     from wotlkbuddy.questing.planned_route import active_plan
     if legs and active_plan(driver,map_id,legs[0]) is not None:
         return
