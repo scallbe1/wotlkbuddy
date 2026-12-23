@@ -16,6 +16,7 @@ from pathlib import Path
 
 _DATA = Path(__file__).with_name('mob_roles.tsv')
 _DEFAULT_DETECTION_YARDS = 20.0
+VOIDWALKER = 1860
 
 
 @lru_cache(maxsize=1)
@@ -41,7 +42,7 @@ def _roster() -> dict[int, tuple[str, float, str]]:
 @lru_cache(maxsize=1)
 def realm_names() -> dict[int, str]:
     """Names from the existing realm roster, for acquisition hints only."""
-    names={}
+    names={VOIDWALKER:'Voidwalker'}      # only ever summoned, so no realm spawn lists it
     try:
         lines=_DATA.read_text(encoding='utf-8').splitlines()
     except OSError:
@@ -98,6 +99,11 @@ def heals_itself(entry: object) -> bool:
     abilities = [a.split(':', 1)[-1].strip().casefold() for a in record[2].split(';')]
     return any(any(word in a for word in SELF_HEALS) and 'ward' not in a and 'totem' not in a
                for a in abilities)
+
+
+def summons_voidwalker(entry: object) -> bool:
+    record = _roster().get(_as_entry(entry))
+    return bool(record and record[0] == 'caster' and 'Summon Voidwalker' in record[2])
 
 
 def is_caster(entry: object) -> bool:

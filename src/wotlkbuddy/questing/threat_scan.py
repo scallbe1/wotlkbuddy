@@ -791,7 +791,8 @@ def _reject_corridor_pack(log, driver, plan, player, resources, pack_positions):
         raise LiveControlError('Unsafe encounter: '+plan.reason)
     if (plan is not None and not plan.allowed and not hard_pack_rejection(plan,player)
             and 0 < len(plan.enemies) <= 3
-            and (player.health < .95 * max(1, player.max_health)
+            and ('health or mana too low' in plan.reason
+                 or player.health < .95 * max(1, player.max_health)
                  or resources is None
                  or resources.mana < .85 * max(1, resources.max_mana))):
         log('Corridor pack rejection is resource-gated (HP '

@@ -447,6 +447,13 @@ def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries
         return state,plan
     if control is None or controlled.player.in_combat or controlled.player.dead:
         return controlled,control
+    from wotlkbuddy.combat.crowd_control import summoner_and_voidwalker
+    from wotlkbuddy.questing.fight_verdict import healing_potions, note_potion_need
+    if (summoner_and_voidwalker(state.player,plan.enemies) and healing_potions(controlled)==0
+            and not (control.allowed and control.reason.startswith('verified crowd-controlled escort'))):
+        log('Fight check: no healing potion and the summoner is not sheeped; not taking it with its Voidwalker')
+        note_potion_need(controlled,driver)
+        return controlled,PullPlan(False,plan.enemies,'healer pack requires verified control')
     if control.allowed:
         return controlled,control
     if any(is_healer(m) for m in (*plan.enemies,*control.enemies)):

@@ -21,9 +21,9 @@ def control_approach_budget(s, plan, driver):
     if (plan.reason!='healer pack requires verified control' or len(plan.enemies) not in (2,3)
             or p.dead or r is None or p.health<.95*p.max_health or r.mana<.90*r.max_mana):
         return False
-    from wotlkbuddy.combat.crowd_control import is_healer
+    from wotlkbuddy.combat.crowd_control import is_healer,summoner_and_voidwalker
     from wotlkbuddy.combat.tactics import control_rules
-    healers=[m for m in plan.enemies if is_healer(m)]
+    healers=[m for m in plan.enemies if is_healer(m)] or list((summoner_and_voidwalker(p,plan.enemies) or ())[:1])
     return bool(healers and control_rules(s,driver)
         and any(a.name=='Polymorph' and a.usable and a.cooldown_ms==0
                 for a in getattr(s,'action_spells',()))

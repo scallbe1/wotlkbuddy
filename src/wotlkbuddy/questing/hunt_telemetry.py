@@ -66,6 +66,13 @@ class HuntTelemetry:
         health_goal, mana_goal = (.98, .95) if full else (.70, .45)
         if reserve.pressure:
             mana_goal=max(mana_goal,reserve.mana_goal)
+        # The pull he was sent back to rest for says how far. Live 20261223:
+        # 'resting to 90%/80%' at 61% mana, and the ordinary 45% goal was met,
+        # so he walked back unrested, twice, and gave the camp up.
+        pull=getattr(self.driver,'pull_rest_goal',None)
+        if isinstance(pull,tuple):
+            self.driver.pull_rest_goal=None
+            health_goal,mana_goal=max(health_goal,pull[0]),max(mana_goal,pull[1])
         s = maintain_mage_supplies(
             capture=self.capture, driver=self.driver, sleep=self.sleep, log=self.log,
             health_goal=health_goal, mana_goal=mana_goal)
