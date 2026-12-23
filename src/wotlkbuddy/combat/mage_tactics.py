@@ -287,7 +287,7 @@ def ready_icy_veins(state):
     return matches[0] if len(matches)==1 else None
 
 
-def haste_pair_opener(state,driver,fresh,log):
+def haste_pair_opener(state,driver,fresh,log,why='the two-guard fight'):
     cast=getattr(driver,'cast_icy_veins',None)
     if not callable(cast) or getattr(driver,'linked_fight',None) is not None:
         return state
@@ -297,10 +297,30 @@ def haste_pair_opener(state,driver,fresh,log):
     cast(state,action.spell_id)
     current=fresh(state,.15)
     if 'Icy Veins' in current.player_auras:
-        log('Icy Veins active for the two-guard fight')
+        log(f'Icy Veins active for {why}')
     else:
-        log('Icy Veins requested for two guards, aura not yet confirmed')
+        log(f'Icy Veins requested for {why}, aura not yet confirmed')
     return current
+
+
+def haste_hard_fight(state,*,driver,fresh,log):
+    """Icy Veins (20 seconds of faster casts) when two are on him or he is losing.
+
+    Only a pair pulled as gate guards ever used it: never once in the 18 runs
+    after he learned it, not even in 20261223-172959, where he died to the
+    second Dalaran mage three quarters dead with it ready.
+    """
+    from wotlkbuddy.questing.defense import seen_attackers
+    t=state.combat_target
+    if (not state.player.in_combat or t is None or t.dead or t.attacks_player is not True
+            or t.health<=.25*max(1,t.max_health)):
+        return state
+    alive=set(seen_attackers(driver))-{g for _,g,_ in getattr(state,'recent_kills',()) or ()}
+    if len(alive)>=2:
+        return haste_pair_opener(state,driver,fresh,log,'two attackers')
+    if state.player.health<EMERGENCY_HEALTH*max(1,state.player.max_health):
+        return haste_pair_opener(state,driver,fresh,log,'a fight he is losing')
+    return state
 
 
 def emergency_nova(state,driver):
@@ -730,6 +750,7 @@ def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
             or 'Frost Nova' in state.target_auras):
         return state
     state=timed('sheep check',reactive_control)(state,driver=driver,fresh=fresh,log=log)
+    state=timed('Icy Veins check',haste_hard_fight)(state,driver=driver,fresh=fresh,log=log)
     state=timed('backing off',back_off_behind_control)(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
     return timed('bandage check',sheep_for_first_aid)(state,driver=driver,fresh=fresh,log=log)
 

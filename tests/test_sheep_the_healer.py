@@ -12,14 +12,14 @@ VANGUARD = Enemy('van', 1540, 'Scarlet Vanguard', Vec3(8, 0, 0), 10, 'normal', 1
 
 def run(monkeypatch, primary, candidates, usable=True):
     calls, logs = [], []
-    state = NS(player=NS(in_combat=True, target_guid=primary.guid))
+    state = NS(player=NS(in_combat=True, target_guid=primary.guid), target_auras=())
     monkeypatch.setattr(cc, 'select_exact', lambda s, e, **k: (calls.append(('select', e.guid)),
-                        NS(player=NS(in_combat=True, target_guid=e.guid)))[1])
+                        NS(player=NS(in_combat=True, target_guid=e.guid, dead=False), target_auras=(), action_spells=()))[1])
     monkeypatch.setattr(cc, 'exact_hostile', lambda s, e: s.player.target_guid == e.guid)
     monkeypatch.setattr(cc, 'control_action', lambda s, e, r, d=None: object() if usable else None)
     monkeypatch.setattr(cc, 'control_rejection', lambda *a: 'not ready')
     monkeypatch.setattr(cc, 'reactive_cast', lambda s, kill, sheep, rule, **k: calls.append(('sheep', sheep.guid, 'kill', kill.guid)) or s)
-    cc.sheep_the_healer(state, primary, candidates, (NS(spell='Polymorph'),), driver=None,
+    cc.sheep_the_healer(state, primary, candidates, (NS(spell='Polymorph', aura='Polymorph'),), driver=None,
                         fresh=None, log=logs.append)
     return calls, logs
 
