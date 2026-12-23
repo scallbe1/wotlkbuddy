@@ -108,12 +108,13 @@ def corners(path):
 
 
 class Clear:
-    def __init__(self, route, *, driver, nav, travel, sample, sleep, log, now=monotonic):
+    def __init__(self, route, *, driver, nav, travel, sample, sleep, log, now=monotonic, done=lambda state: False):
         self.route, self.driver, self.nav, self.travel = route, driver, nav, travel
         self.sample, self.sleep, self.log, self.now = sample, sleep, log, now
         self.skipped = {}       # guid -> where he stood when it could not be shot
         self.fights = 0
         self.index = 0
+        self.done = done        # what he came for is finished; the rest of the way does not matter
 
     # --- what is in the way -------------------------------------------------
 
@@ -351,6 +352,8 @@ class Clear:
                 self.defend(state)
                 waited = self.now()
                 continue
+            if self.done(state):
+                return
             wanted = self.in_the_way(state, where, enemies, self.ahead(way, where.position), stop)
             f, patrol = self.best(state, where, enemies, wanted)
             if f is None:
@@ -470,7 +473,8 @@ class Clear:
                 replan_path=lambda a, b: self.nav.find_path(map_id, a, b), sleep=self.sleep, now=self.now
                 ).stopped_reason
         except LiveControlError as exc:
-            if self.sample()[0].player.in_combat:
+            state = self.sample()[0]
+            if state.player.in_combat or self.done(state):
                 return str(exc)     # noticed as he set off: fought first, then he sets off again
             raise
 
@@ -488,7 +492,10 @@ class Clear:
         def on_threat(state, where, legs):
             self.index = self.nearest(where, index)
             self.clear(legs)
-            return self.sample()[0]
+            state = self.sample()[0]
+            if self.done(state):
+                raise LiveControlError('What he came for is done')      # not one step further, hurt as he is
+            return state
         return on_threat
 
     def nearest(self, where, around):
@@ -497,7 +504,7 @@ class Clear:
                                           self.route[i].point.distance_to(where.position)))
 
     def run(self, index):
-        self.log(f'Recorded clear: from point {index + 1} of {len(self.route)}, the way the operator went')
+        self.log(f'Recorded clear: from point {index + 1} of {len(self.route)}')
         driver, stuck = self.driver, 0
         driver.rests_for_himself = driver._withdrawing_to_rest = True
         try:
@@ -506,6 +513,10 @@ class Clear:
                 if state.player.in_combat:
                     self.defend(state)
                     continue
+                if self.done(state):
+                    self.log('Recorded clear: what he came for is done')
+                    self.rest(state)
+                    return
                 self.index = index
                 end, path = self.leg(index, where.position, where.map_id)
                 if len(path) >= 2:
@@ -557,3 +568,63 @@ def clear_the_way(world, destination, *, driver, nav, travel, sample, sleep, log
         return False
     Clear(route, driver=driver, nav=nav, travel=travel, sample=sample, sleep=sleep, log=log, now=now).run(index)
     return True
+
+
+def route_past(map_id, places):
+    """The recorded route that goes past every one of these places, or ()."""
+    return next((r for r in routes() if map_id == 0 and places and all(
+        min(s.point.distance_to(p) for s in r) <= 15. for p in places)), ())
+
+
+def clear_for_kills(services, profile, quest_id, *, driver, nav, travel, world_position):
+    """A kill objective that lives along a recorded route: walk to where it starts and clear along it.
+
+    Live 20261221-060054: in the cave of Beren's Peril he hunted the nearest
+    one, met two and three at a time in the first room and died there a dozen
+    times. Fenris Keep, cleared along a route, went without a death.
+    """
+    from wotlkbuddy.questing.camp_access import terrain_access_failure
+    from wotlkbuddy.questing.combat import next_kill_objective
+    hunt = services.telemetry
+    owner = hunt.guid
+
+    def sample():
+        state = hunt.capture()
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise LiveControlError('Escape pressed or WoW no longer has focus')
+        if state.truncated or state.player.guid != owner or state.player.dead:
+            raise LiveControlError('Character/telemetry changed or died during combat')
+        return state, world_position(state)[1]
+
+    def still_wanted(state):
+        try:
+            objective = next_kill_objective(profile, state, quest_id)
+        except LiveControlError:
+            return ()           # the journal is between two kills or no kill quest: the hunt says which
+        return objective and route_past(0, objective[0].hotspots)
+
+    route = still_wanted(hunt.capture())
+    if not route:
+        return
+    state, world = sample()
+    if world.map_id != 0:
+        return
+    for _ in range(40):         # a long walk comes back in parts
+        if state.player.in_combat:
+            services.clear_remaining_aggro(state)
+        index = join(route, nav, world)
+        if index is not None:
+            Clear(route, driver=driver, nav=nav, travel=travel, sample=sample, sleep=hunt.sleep, log=hunt.log,
+                  now=hunt.now, done=lambda s: not still_wanted(s)).run(index)
+            return
+        hunt.log(f'Recorded clear: walking to where the route starts, {world.position.distance_to(route[0].point):.0f}y')
+        try:
+            services.navigate(state, route[0].point, camp_transit=True)
+        except LiveControlError as exc:
+            if not terrain_access_failure(exc):
+                raise
+            hunt.log(f'Recorded clear: no way to its start from here ({exc}); hunting as usual')
+            return
+        before, (state, world) = world, sample()
+        if world.position.distance_to(before.position) < 2. and not state.player.in_combat:
+            return              # no way there from here: the ordinary hunt has other ways
