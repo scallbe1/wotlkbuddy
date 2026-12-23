@@ -348,8 +348,14 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
     if radius>policy.local_radius and not healthy_enough_for_trip(state,policy):
         log(f'Potion supply trip deferred: health below {policy.trip_min_health_percent} percent')
         return 0
+    from wotlkbuddy.questing.gear_procurement import hostile_filter
+    sells_to_him=hostile_filter(state)
+    if sells_to_him is not None:
+        # Live 20261223-215429: Nandar Branson of Southshore serves the Alliance.
+        rows=tuple(r for r in rows if not r.faction or sells_to_him(r.faction))
     options=local_suppliers(rows,db,map_id=where.map_id,origin=where.position,
                             level=state.player.level,wanted=wanted,radius=radius)
+    options=vendor_roads.not_among_enemies(options,state=state,map_id=where.map_id,log=log)
     if death_hazards is not None and options:
         from wotlkbuddy.questing.death_hazards import errand_crosses_death
         safe=[]

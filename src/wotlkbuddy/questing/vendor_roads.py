@@ -67,6 +67,36 @@ def open_only(options, *, level, log=lambda _: None, path=None):
     return kept
 
 
+def enemies_at(state, map_id):
+    """point -> True where a creature he cannot beat would notice him, or None if unknown."""
+    level = getattr(getattr(state, 'player', None), 'level', None)
+    race = getattr(getattr(state, 'resources', None), 'race_token', '')
+    if not isinstance(level, int) or not isinstance(race, str) or not race:
+        return None
+    from wotlkbuddy.navigation.crowd_model import Crowd
+    crowd = Crowd(map_id, level, race)
+    return lambda point: bool(crowd.killers_at(point))
+
+
+def not_among_enemies(options, *, state, map_id, log=lambda _: None):
+    """Vendors he can stand in front of alive.
+
+    Live 20261223-214205: the best potions within reach were Nandar Branson's,
+    in Southshore. The level 55 guards of that Alliance town killed the Undead
+    Mage on the way in, and twice more as he walked away from his body.
+    """
+    deadly = enemies_at(state, map_id)
+    if deadly is None:
+        return options
+    kept = []
+    for target in options:
+        if deadly(target[0].position):
+            log(f'Vendor {target[1]} skipped: enemies far above his level stand there')
+        else:
+            kept.append(target)
+    return tuple(kept)
+
+
 def open_first(options, *, level, log=lambda _: None, path=None):
     """Order rank-first supplier options by open road first, then held roads.
 

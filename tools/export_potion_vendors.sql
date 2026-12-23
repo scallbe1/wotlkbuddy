@@ -4,7 +4,7 @@
 -- are intentionally excluded until resolved from authoritative data.
 SELECT v.entry AS entry, c.name AS name, i.entry AS item,
        i.RequiredLevel AS required_level, i.BuyPrice AS price,
-       v.maxcount AS stock
+       v.maxcount AS stock, c.faction AS faction
 FROM npc_vendor v
 JOIN item_template i ON i.entry = v.item
 JOIN creature_template c ON c.entry = v.entry

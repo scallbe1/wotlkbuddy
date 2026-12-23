@@ -197,6 +197,16 @@ def visit_known_patrol(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
     if getattr(driver,'awareness',None) is None:
         raise NpcTargetUnavailable(f'{npc_name}: verified server patrol requires live NPC awareness')
     log(f'{npc_name} ({npc_id}) does not stand still: he walks a {len(points)}-point patrol route')
+    # Zixil walks from Tarren Mill to Southshore: never meet him beside its guards.
+    from wotlkbuddy.questing.vendor_roads import enemies_at
+    deadly=enemies_at(capture(),world.map_id)
+    safe=tuple(p for p in points if deadly is None or not deadly(p))
+    if len(safe)<len(points):
+        log(f'{npc_name}: {len(points)-len(safe)} of those points are beside enemies far above his level; '
+            'meeting him on the rest')
+        points=safe
+    if not points:
+        raise NpcTargetUnavailable(f'{npc_name}: his whole route is beside enemies far above his level')
     def walk(point,budget,watch=False):
         return visit_npc(npc_name=npc_name,npc_id=npc_id,pid=pid,capture=capture,
             driver=driver,nav=nav,spawns=spawns,sleep=sleep,now=now,
