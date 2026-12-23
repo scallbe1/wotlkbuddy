@@ -48,7 +48,34 @@ def bound_anchor(state,world,memory,spawns):
     return entry,point
 
 
-def walking_cost(nav,map_id,start,destination):
+DEATH_SECONDS=300.   # a walk through a camp he cannot beat costs a corpse run, at best
+
+
+def route_danger(state,map_id):
+    """path -> the yards he could have run in the time its fights would take.
+
+    Live 20261223-172959: from the Undercity to Tarren Mill 'walk 550s' beat the
+    flight to the Sepulcher by two minutes, past five Vile Fins and the
+    Crushridge ogres. A route's length alone is not what it costs.
+    """
+    level=getattr(getattr(state,'player',None),'level',None)
+    race=getattr(getattr(state,'resources',None),'race_token','')
+    if not isinstance(level,int) or not isinstance(race,str) or not race:
+        return None
+    from wotlkbuddy.navigation.crowd_model import Crowd,FIGHT_SECONDS
+    from wotlkbuddy.navigation.route_planner import samples
+    from wotlkbuddy.questing.planned_route import AT_THE_GOAL
+    crowd=Crowd(map_id,level,race)
+    def yards(path):
+        points=[p for p,_ in samples(path)]
+        fights=crowd.fights(points)
+        lethal=any(crowd.unwinnable(s) and hypot(s[1]-path[-1].x,s[2]-path[-1].y)>AT_THE_GOAL
+                   for s in fights)
+        return RUN_YARDS_PER_SECOND*(FIGHT_SECONDS*len(fights)+(DEATH_SECONDS if lethal else 0.))
+    return yards
+
+
+def walking_cost(nav,map_id,start,destination,danger=None):
     if start.distance_to(destination)<1.:
         return 0.
     try:
@@ -57,14 +84,14 @@ def walking_cost(nav,map_id,start,destination):
                 or hypot(raw[-1].x-destination.x,raw[-1].y-destination.y)>3):
             return None
         path=validate_nav_path(raw,start,destination,max_step=18.)
-        return sum(a.distance_to(b) for a,b in zip(path,path[1:]))
+        return sum(a.distance_to(b) for a,b in zip(path,path[1:]))+(danger(path) if danger else 0.)
     except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError,AttributeError):
         return None
 
 
 def quickest_seconds(nav,map_id,origin,destination,*,state=None,driver=None):
     """Seconds by the quickest known way from origin: walking, or a known flight."""
-    walked=walking_cost(nav,map_id,origin,destination)
+    walked=walking_cost(nav,map_id,origin,destination,route_danger(state,map_id))
     best=None if walked is None else walked/RUN_YARDS_PER_SECOND
     flown=flight_seconds(nav,map_id,origin,destination,state=state,driver=driver)
     if flown is not None and (best is None or flown<best):
@@ -87,7 +114,7 @@ def flight_seconds(nav,map_id,origin,destination,*,state,driver):
     try:
         choices=travel_choices(nav,network,map_id=map_id,origin=origin,destination=destination,
                                known=known,team=team,cash=cash,reserve=FARE_RESERVE,
-                               boarding_seconds=BOARDING_SECONDS)
+                               boarding_seconds=BOARDING_SECONDS,danger=route_danger(state,map_id))
     except (OSError,ValueError,RuntimeError,TimeoutError):
         return None
     return min((c.seconds for c in choices if c.mode=='flight'),default=None)

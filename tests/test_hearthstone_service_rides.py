@@ -735,7 +735,7 @@ def test_hearthstone_then_a_known_flight_counts_as_the_way_home(monkeypatch):
     spiders, inn, apothecary = Vec3(1222, 1900, 12), Vec3(511, 1636, 126), Vec3(1434, 405, -85)
     walk = {spiders: 325., inn: 350.}
     fly = {inn: 229.}
-    monkeypatch.setattr(hearth_travel, 'walking_cost', lambda nav, m, a, b: walk[a]*7)
+    monkeypatch.setattr(hearth_travel, 'walking_cost', lambda nav, m, a, b, danger=None: walk[a]*7)
     monkeypatch.setattr(hearth_travel, 'flight_seconds', lambda nav, m, a, b, **kw: fly.get(a))
     saving = hearth_travel.travel_saving(None, 0, spiders, inn, apothecary)
     assert round(saving) == 325-229-15 and saving > hearth_travel.MIN_SAVING_SECONDS

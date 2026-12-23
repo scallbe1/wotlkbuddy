@@ -5,7 +5,7 @@ specific pair from a live census; control must be observed on its exact GUID.
 """
 from dataclasses import dataclass
 from types import SimpleNamespace
-from time import monotonic
+from time import monotonic, sleep
 
 from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.combat.tactics import (CONTROL_RULES, ControlRule,  # noqa: F401 - re-exported
@@ -411,6 +411,9 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
     if state.player.dead or state.player.health<.95*state.player.max_health or state.resources.mana<.90*state.resources.max_mana:
         return state,denied
     for rule in rules:
+        state=step_into_range(state,escort,rule,driver,fresh,log)
+        if state.player.in_combat:
+            return state,None
         if control_action(state,escort,rule,driver) is not None:
             if pair:
                 log('Mage healer-pair tactic: Polymorph healer, Frostbolt DPS, Nova when close, one backstep, Fireball/Fire Blast, recover, finish healer')
@@ -457,6 +460,9 @@ def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries
     if state.player.in_combat:
         return state,None
     for rule in rules:
+        state=step_into_range(state,escort,rule,driver,fresh,log)
+        if state.player.in_combat:
+            return state,None
         action=control_action(state,escort,rule,driver)
         if action is None:
             continue
@@ -831,7 +837,8 @@ def sheep_the_healer(state,primary,candidates,rules,*,driver,fresh,log):
         if not state.player.in_combat:
             return state
         for rule in rules:
-            if control_action(state,healer,rule,driver) is not None:
+            state,action=control_when_ready(state,healer,rule,driver,fresh,log)
+            if action is not None:
                 log(f'Healer in the fight: sheeping {getattr(healer,"name",None) or healer.entry} '
                     f'{healer.guid}; killing {getattr(damage,"name",None) or damage.entry} {damage.guid} first')
                 return reactive_cast(state,damage,healer,rule,driver=driver,fresh=fresh,log=log,
@@ -859,12 +866,14 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
             if not state.player.in_combat:
                 return state
             for rule in rules:
-                if control_action(state,primary,rule,driver) is not None and state.combat_target.attacks_player is True:
+                state,action=control_when_ready(state,primary,rule,driver,fresh,log)
+                if action is not None and state.combat_target.attacks_player is True:
                     log(f'Reactive healer priority: control {primary.guid}; kill {damage.guid}')
                     return reactive_cast(state,damage,primary,rule,driver=driver,fresh=fresh,
                         log=log,remaining=tuple(e for e in candidates if casts_at_range(e)
                                                 and e.guid not in (primary.guid,damage.guid)))
-            log('Healer control unavailable; focus the uncontrolled healer')
+            log('Healer control unavailable; focus the uncontrolled healer '
+                f'({control_rejection(state,primary,rules,driver)})')
             return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
         return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
     for control_mob in sorted((e for e in candidates if casts_at_range(e)),
@@ -874,7 +883,8 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
             return state
         if exact_hostile(state,control_mob) and state.combat_target.attacks_player is True:
             for rule in rules:
-                if control_action(state,control_mob,rule,driver) is not None:
+                state,action=control_when_ready(state,control_mob,rule,driver,fresh,log)
+                if action is not None:
                     log(f'Reactive healer priority: control {control_mob.guid}; kill {primary.guid}')
                     return reactive_cast(state,primary,control_mob,rule,driver=driver,fresh=fresh,
                         log=log,remaining=tuple(e for e in candidates if casts_at_range(e)
@@ -943,7 +953,7 @@ def reactive_control(state, *, driver, fresh, log):
             return state
         if exact_hostile(state,escort) and state.combat_target.attacks_player is True:
             for rule in rules:
-                state,action=control_when_ready(state,escort,rule,driver,fresh)
+                state,action=control_when_ready(state,escort,rule,driver,fresh,log)
                 if action is not None:
                     return reactive_cast(state,primary,escort,rule,driver=driver,fresh=fresh,log=log)
             say_once(driver,f'refused-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
@@ -976,8 +986,46 @@ def busy_only(state,escort,rule):
     return any(a.usable and a.in_range is True and 0<a.cooldown_ms<=GCD_MS for a in bound)
 
 
-def control_when_ready(state,escort,rule,driver,fresh):
-    """Control action for the escort, waiting out a cast or global cooldown first."""
+SHEEP_STEPS=5           # .4 s each: up to about 14 yards, from Fireball's range to Polymorph's 30
+
+
+def step_into_range(state,enemy,rule,driver,fresh,log):
+    """Walk the last yards into Polymorph range instead of giving the sheep up.
+
+    Live 20261223-172959: a Dalaran Watcher and Wizard 31 yards off, Polymorph
+    ready but out of its 30-yard range; he opened with Fireball (35), both
+    shot him, and he died with the second one at 40 health. The same reason
+    ended 23 earlier sheep.
+    """
+    def far(s):
+        return (exact_hostile(s,enemy) and not getattr(s,'current_cast_remaining_ms',0)
+                and any(a.name==rule.spell and a.usable and a.in_range is False for a in s.action_spells))
+    face=getattr(driver,'face_combat_target',None)
+    if not callable(face) or not far(state):
+        return state
+    from wotlkbuddy.combat.close_in import STEP_SECONDS,target_and_others
+    from wotlkbuddy.combat.mage_tactics import backward_pulse
+    me,at,_=target_and_others(state,driver)
+    clear=getattr(driver,'direct_path_clear',None)
+    if (me is None or at is None or me.distance_to(at)>30+7*STEP_SECONDS*SHEEP_STEPS
+            or callable(clear) and clear(me,at) is not True):
+        return state
+    log(f'Polymorph is out of range at {me.distance_to(at):.0f} yards; stepping forward to sheep it')
+    fighting=state.player.in_combat
+    for _ in range(SHEEP_STEPS):
+        state=face(state)
+        backward_pulse(driver,sleep,STEP_SECONDS,'forward')
+        state=fresh(state)
+        if not far(state) or state.player.in_combat!=fighting:
+            break
+    return state
+
+
+def control_when_ready(state,escort,rule,driver,fresh,log=lambda _:None):
+    """Control action for the escort, waiting out a cast or global cooldown
+    and stepping into range first."""
+    if driver is not None:
+        state=step_into_range(state,escort,rule,driver,fresh,log)
     action=control_action(state,escort,rule,driver)
     deadline=monotonic()+CONTROL_WAIT_SECONDS
     while (action is None and busy_only(state,escort,rule) and monotonic()<deadline

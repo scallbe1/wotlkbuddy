@@ -53,7 +53,7 @@ def plan_flight(state, world, destination, *, driver, nav, log):
     """The best flight TransportChoice, or None to walk."""
     from wotlkbuddy.live.faction_catalog import character_team
     from wotlkbuddy.questing.transport_choices import choose_transport, travel_choices
-    from wotlkbuddy.questing.hearth_travel import RUN_YARDS_PER_SECOND
+    from wotlkbuddy.questing.hearth_travel import RUN_YARDS_PER_SECOND, route_danger
     # Not a distance rule: even a straight walk this short is quicker than
     # boarding a flight and saving the required margin, so skip the path work.
     yards = world.position.distance_to(destination)
@@ -76,7 +76,8 @@ def plan_flight(state, world, destination, *, driver, nav, log):
     try:
         choices = travel_choices(nav, network, map_id=world.map_id, origin=world.position,
                                  destination=destination, known=known, team=team, cash=cash,
-                                 reserve=FARE_RESERVE, boarding_seconds=BOARDING_SECONDS)
+                                 reserve=FARE_RESERVE, boarding_seconds=BOARDING_SECONDS,
+                                 danger=route_danger(state, world.map_id))
     except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
         log(f'Flight travel: comparison unavailable: {exc}')
         return None

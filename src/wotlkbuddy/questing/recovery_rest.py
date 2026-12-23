@@ -179,7 +179,11 @@ def swim_to_land(where, *, nav, sample, driver, log, read_hazards, rejected):
         if path is not None:
             log('No clear bank found; swimming back out the way he came in')
     if path is None:
-        raise SupplyInterrupted('No safe shore within 96 yards; reassess terrain and patrols')
+        # Nothing to gain by floating here. Live 20261223-172959: full health and
+        # mana beside the Vile Fin island, and this was raised every four seconds
+        # until the operator used his hearthstone.
+        log('No safe shore within 96 yards; swimming on instead of waiting in the water')
+        return False
     log(f'Swimming to a clear bank {path[-1].distance_to(where.position):.0f} yards away')
     report = follow_world_path(path, sample=sample, keyboard=driver.keyboard,
         stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
@@ -264,8 +268,10 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
         if getattr(state,'swimming',None) is True:
             if len(rejected_banks) >= 5:
                 raise SupplyInterrupted('Five shore approaches failed; fresh navigation required')
-            swim_to_land(where,nav=nav,sample=sample,driver=driver,log=log,
-                         read_hazards=read_hazards,rejected=rejected_banks)
+            if (state.player.health>=HEALTH_GOAL*state.player.max_health and not supply_deficit_remains(state)
+                    or swim_to_land(where,nav=nav,sample=sample,driver=driver,log=log,
+                                    read_hazards=read_hazards,rejected=rejected_banks) is False):
+                return state   # nothing to rest for, or nowhere to: carry on with the trip
             continue
         hazards=tuple(read_hazards(state,where.position))
         local=local_reclaim_threats(nav,where.map_id,where.position,hazards)

@@ -15,7 +15,8 @@ class TransportChoice:
 
 
 def travel_choices(nav,network,*,map_id,origin,destination,known,team,cash,reserve=100,
-                   hearth_anchor=None,flight_speed=28.,boarding_seconds=25.,max_nodes=4):
+                   hearth_anchor=None,flight_speed=28.,boarding_seconds=25.,max_nodes=4,
+                   danger=None):
     """Bounded same-map comparison, not authority to buy a flight.
 
     Estimates flight duration from path geometry (no live speed guarantee).
@@ -27,18 +28,18 @@ def travel_choices(nav,network,*,map_id,origin,destination,known,team,cash,reser
             not 1<=max_nodes<=8 or reserve<0):
         raise ValueError('Invalid transport estimate limits')
     known=set(known)
-    direct=walking_cost(nav,map_id,origin,destination)
+    direct=walking_cost(nav,map_id,origin,destination,danger)
     choices=[] if direct is None else [TransportChoice('walk',direct/RUN_YARDS_PER_SECOND)]
     if hearth_anchor is not None:
-        onward=walking_cost(nav,map_id,hearth_anchor,destination)
+        onward=walking_cost(nav,map_id,hearth_anchor,destination,danger)
         if onward is not None:
             choices.append(TransportChoice('hearth',HEARTH_SECONDS+onward/RUN_YARDS_PER_SECOND))
     nodes=[n for n in network.nodes.values() if n.node_id in known and
            n.map_id==map_id and n.supports(team)]
     sources=sorted(nodes,key=lambda n:n.position.distance_to(origin))[:max_nodes]
     targets=sorted(nodes,key=lambda n:n.position.distance_to(destination))[:max_nodes]
-    access={n.node_id:walking_cost(nav,map_id,origin,n.position) for n in sources}
-    onward={n.node_id:walking_cost(nav,map_id,n.position,destination) for n in targets}
+    access={n.node_id:walking_cost(nav,map_id,origin,n.position,danger) for n in sources}
+    onward={n.node_id:walking_cost(nav,map_id,n.position,destination,danger) for n in targets}
     for n in sources:
         start=access[n.node_id]
         if start is None:
