@@ -99,3 +99,85 @@ def test_the_hearthstone_stays_when_his_quests_are_still_there(monkeypatch, db):
     assert hearth_run(monkeypatch, db, {493: LYDON}) == [], 'one errand here is not a move'
     assert hearth_run(monkeypatch, db, {496: LYDON, 501: LYDON, 1: SEPULCHER, 2: SEPULCHER}) == []
     assert hearth_run(monkeypatch, db, {496: LYDON, 501: LYDON}, memory={'bind_entry': 2388}) == []
+
+
+def test_the_wanted_quest_can_be_done_once_it_is_in_the_journal(db):
+    state, here = mage(549), at(Vec3(-33, -928, 55))
+    state.quests[0].objectives = tuple(
+        NS(kind='monster', description=f'{who} slain: 0/10', complete=False)
+        for who in ('Syndicate Rogue', 'Syndicate Watchman'))
+    empty = QuestingProfile('Silverpine', '', (), (), (), 0, 0, ())
+    profile = augment_profile(empty, state, here, db)
+    steps = [s for s in profile.steps if s.quest_id == 549]
+    assert [(s.objective_type, s.entry, s.count) for s in steps if s.kind == 'objective'] == [
+        ('KillMob', 2260, 10), ('KillMob', 2261, 10)]
+    assert [s.entry for s in steps if s.kind == 'turnin'] == [2215]
+
+
+class Reader:
+    """He stands beside a poster; only what is in front of him can be hovered."""
+
+    def __init__(self, x, y, facing):
+        from wotlkbuddy.live.control import _MOVEMENT_SCANCODES as codes
+        self.x, self.y, self.facing, self.at = x, y, facing, 0.
+        self.keys = {codes['turn-right']: -3., codes['turn-left']: 3., codes['backward']: None}
+        self.held, self.cursor, self.clicked, self.probes, self.swept = {}, None, False, 0, False
+        self.driver = NS(keyboard=self, interact=lambda: None, emergency_stop_requested=lambda: False,
+                         wow_is_foreground=lambda: True, sweep_turn_and_interact=self.sweep)
+        self.mouse = NS(move=self.move, right_click=self.click)
+
+    def sleep(self, seconds):
+        self.at += seconds
+
+    def sweep(self):
+        self.swept = True
+
+    def move(self, x, y):
+        self.cursor, self.probes = (x, y), self.probes+1
+
+    def click(self):
+        self.clicked = self.sees()
+
+    def key_down(self, code):
+        self.held[code] = self.at
+
+    def key_up(self, code):
+        from math import cos, sin
+        held = self.at-self.held.pop(code)
+        if self.keys[code] is None:
+            self.x -= 4.5*held*cos(self.facing)
+            self.y -= 4.5*held*sin(self.facing)
+        else:
+            self.facing += self.keys[code]*held
+
+    def bearing(self):
+        from math import atan2, cos, sin
+        d = atan2(-self.y, -self.x)-self.facing
+        return abs(atan2(sin(d), cos(d)))
+
+    def sees(self):
+        from math import hypot
+        return (self.cursor is not None and abs(self.cursor[0]-.5) < .05 and self.bearing() < .2
+                and hypot(self.x, self.y) > 2.5)
+
+    def capture(self):
+        return NS(truncated=False, dialog=NS(kind='detail' if self.clicked else 'none'),
+                  mouse_world_name='Dangerous!' if self.sees() else '',
+                  player=NS(guid='me', dead=False, target_name='', target_guid=''))
+
+    def read(self, monkeypatch):
+        from wotlkbuddy.live import face_point
+        from wotlkbuddy.questing import npc_visit
+        monkeypatch.setattr(face_point.face_point, '__kwdefaults__', {'sleep': self.sleep})
+        where = lambda s: (1, NS(position=Vec3(self.x, self.y, 0), x=self.x, y=self.y, z=0, facing_rad=self.facing, map_id=0))
+        look = lambda: npc_visit.look_at_object(Vec3(0, 0, 0), capture=self.capture, driver=self.driver,
+                                                world_position=where, sleep=self.sleep, log=print)
+        return npc_visit.open_object_giver_dialog(self.capture, self.driver, self.sleep, lambda: self.at, print,
+                                                  name='Dangerous!', mouse=self.mouse, look=look)
+
+
+@pytest.mark.parametrize('facing', [0., 1.2, 2.9, -2.])
+def test_he_turns_to_the_poster_before_looking_for_it(monkeypatch, facing):
+    reader = Reader(-.9, .6, facing)      # a yard from it, as at Tarren Mill
+    assert reader.read(monkeypatch) is not None
+    assert reader.probes <= 3 and not reader.swept and reader.at < 12
