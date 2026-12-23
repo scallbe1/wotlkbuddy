@@ -53,6 +53,27 @@ def casts_at_range(enemy):
     return mob_roles.casts_at_range(enemy.entry)
 
 
+def summoner_and_voidwalker(player, enemies):
+    """(summoner, Voidwalker) when these two, both below his level, are the whole fight.
+
+    Live 20261223-215429, level 22: he beat a level 17 Dalaran Conjuror and its
+    Voidwalker, but too low on mana to sheep the Conjuror first he took both at
+    once and needed his only potion. The operator: without a potion he may take
+    this pair, but only rested and with the Conjuror sheeped first.
+    """
+    if len(enemies)!=2 or any(type(getattr(e,'level',None)) is not int or not 0<e.level<player.level
+                              or getattr(e,'classification','') not in ('normal','unknown') for e in enemies):
+        return None
+    summoner=next((e for e in enemies if mob_roles.summons_voidwalker(getattr(e,'entry',None))
+                   and mob_roles.creature_type(e.entry)=='Humanoid'),None)
+    pet=next((e for e in enemies if getattr(e,'entry',None)==mob_roles.VOIDWALKER),None)
+    return (summoner,pet) if summoner is not None and pet is not None else None
+
+
+def polymorph_ready(state):
+    return any(a.name=='Polymorph' and a.cooldown_ms==0 for a in getattr(state,'action_spells',()))
+
+
 def healer_order(enemies, chosen):
     """Control one healer (preferred) or caster; kill order is any second
     healer, remaining casters, then melee."""
@@ -375,7 +396,8 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
     player,resources=state.player,state.resources
     required=(chosen.entry in quest_entries or
               getattr(driver,'assessing_travel_corridor',False) is True or
-              isinstance(getattr(driver,'entrance_approach_guid',None),str))
+              isinstance(getattr(driver,'entrance_approach_guid',None),str) or
+              summoner_and_voidwalker(player,plan.enemies) is not None)
     if (not ordered or not required or player.dead or player.in_combat
             or resources is None or awareness is None or player.health<.95*player.max_health
             or resources.mana<.90*resources.max_mana
@@ -389,7 +411,7 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
     fresh=awareness._fresh
     verified=[]
     for enemy in plan.enemies:
-        if enemy.classification=='unknown':
+        if enemy.classification=='unknown' and enemy.entry!=mob_roles.VOIDWALKER:
             state=select_exact(state,enemy,driver=driver,fresh=fresh,max_tabs=4)
             if state.player.in_combat:
                 return state,None

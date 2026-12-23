@@ -124,7 +124,10 @@ def pair_needs_potion(state, player, group):
     need a potion or I'll die'. His three fights against two Rot Hides went to
     63 and 90 health, with a potion, and the third killed him.
     """
+    from wotlkbuddy.combat.crowd_control import polymorph_ready, summoner_and_voidwalker
     from wotlkbuddy.questing.encounter import gray_to
+    if summoner_and_voidwalker(player, group) and polymorph_ready(state):
+        return False        # the sheep stands in for the potion (encounter.open_with_control)
     if len(group) < 2 or strong_advantage(player, group) or all(gray_to(player, m) for m in group):
         return False
     return healing_potions(state) == 0
@@ -146,6 +149,10 @@ def want_potions(state, driver, group):
     """
     if not fits(state.player, group) or not pair_needs_potion(state, state.player, tuple(group)):
         return
+    note_potion_need(state, driver)
+
+
+def note_potion_need(state, driver):
     need = getattr(driver, 'potion_need', None)
     if isinstance(need, dict) and state.player.guid not in need:
         need[state.player.guid] = 0.      # when the last try to buy some ended
@@ -180,12 +187,16 @@ def needs(player, group):
     a group on average more than 3 below: 60/45 (live 20261219-013549 walked
     30-40 yards back to drink after every one-Ancestor fight). Three of them:
     75/65 (two deaths to Moonrage trios at full bars). Otherwise one 70/30
-    (demo 20261221-125252), two 90/80, three 90/85.
+    (demo 20261221-125252), two 90/80, three 90/85. A summoner and its
+    Voidwalker: 95/90, so that the summoner can be sheeped first.
     """
     from wotlkbuddy.questing.encounter import gray_to
+    from wotlkbuddy.combat.crowd_control import summoner_and_voidwalker
     group = tuple(group)
     if group and all(gray_to(player, m) for m in group):
         return .60, .40
+    if summoner_and_voidwalker(player, group):
+        return .95, .90     # what the opening sheep asks for
     known = all(isinstance(getattr(m, 'level', None), int) and m.level > 0 for m in group)
     weaker = known and group and (outclassed(player, group) or (
         len(group) <= 2 and all(m.level <= player.level - 3 and getattr(m, 'classification', 'normal')
@@ -283,6 +294,7 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
         mana = resources.mana / max(1, resources.max_mana) if resources is not None else 0.
         who = ', '.join(map(label, group))
         if hp < hp_need or mana < mana_need:
+            driver.pull_rest_goal = hp_need, mana_need     # hunt_telemetry.rest goes this far
             return Verdict('rest', group, f'{who}: needs {hp_need:.0%} health and {mana_need:.0%} '
                            f'mana, has {hp:.0%} and {mana:.0%}')
         return Verdict('take', group, f'{who} ({len(group)} of at most {limit}) at {hp:.0%} health, '

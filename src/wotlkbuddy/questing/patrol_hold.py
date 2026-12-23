@@ -440,6 +440,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             log(f'Camp ahead: {state.player.health}/{state.player.max_health} health, '
                 f'{getattr(res, "mana", 0)}/{getattr(res, "max_mana", 0)} mana; resting out of '
                 f'reach to {need_hp:.0%}/{need_mana:.0%} before the next pull')
+            driver.pull_rest_goal = need_hp, need_mana
             raise LiveControlError('Unsafe encounter: resource-gated corridor pack; '
                                    'recover and re-approach same objective')
         if pick is None or pick.count > most:
