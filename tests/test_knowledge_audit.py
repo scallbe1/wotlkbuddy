@@ -54,6 +54,12 @@ class KnowledgeAuditTests(unittest.TestCase):
         text = self.audit(scene(13, short))
         self.assertIn('MISSING: Fire Blast', text)
 
+    def test_the_wand_is_named_or_said_to_be_missing(self):
+        state = scene(13, BAR)
+        self.assertIn('Shoot unavailable, no wand equipped', self.audit(state))
+        state.equipped_armor = (NS(inventory_slot=18, name='Wand of Decay'),)
+        self.assertIn('Shoot ready with Wand of Decay', self.audit(state))
+
     def test_first_aid_held_per_recent_audit(self):
         first_aid.save_memory('GUID-1', 'Aarr',
                               first_aid.FirstAidMemory(True, 0.0, 11),
