@@ -199,7 +199,8 @@ def await_ready_spell(state, *, driver, fresh, log, target_guid,
             and melee_target != target_guid and readiness_waits >= 3):
         if verified_attacker(state):
             if wand_equipped(state):
-                driver.chat('/cast Shoot')
+                shoot=getattr(driver,'shoot_wand',None)
+                shoot() if callable(shoot) else driver.chat('/cast Shoot')
                 log('No ready damage spell; shooting the wand at the verified aggressor')
             else:
                 driver.chat('/startattack')

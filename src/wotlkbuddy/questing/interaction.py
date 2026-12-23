@@ -461,6 +461,10 @@ class KeyboardQuestInput:
             raise LiveControlError('Icy Veins readiness or binding changed')
         self._tap(_DIGITS[action.key])
 
+    def shoot_wand(self):
+        """Shoot sits on button 12 (the operator, 20261223); the addon reads only 1-10."""
+        self._tap(_AUX_KEYS[12])
+
     def cast_blink(self, snapshot):
         from wotlkbuddy.combat.blink import ready_blink
         action=ready_blink(snapshot)
