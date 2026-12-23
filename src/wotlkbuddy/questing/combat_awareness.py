@@ -16,6 +16,8 @@ def bind_combat_awareness(driver, *, pid, cap, log):
         state,pid=pid,center=center,radius=80)
     from wotlkbuddy.combat.mob_roles import realm_names
     driver.awareness.names.update(realm_names())
+    from wotlkbuddy.live.travel_blink import bind_travel_blink
+    bind_travel_blink(driver)
     # This ID was observed from this character's spellbook in this session.
     # Never manufacture a learned spell or transfer another character's ID.
     learned=getattr(driver,'learned_control',None)

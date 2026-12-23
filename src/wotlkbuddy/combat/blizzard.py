@@ -2,6 +2,9 @@
 from wotlkbuddy.live.control import LiveControlError
 
 
+BAR_SLOT={}     # player guid -> action slot; the addon reports it only out of combat
+
+
 def ready_blizzard(state):
     if (not getattr(state,'blizzard_observation',None) or state.blizzard_observation=='channel'
             or state.spell_targeting is not False or state.truncated or state.player.dead

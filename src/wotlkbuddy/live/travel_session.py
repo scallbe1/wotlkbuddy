@@ -26,6 +26,7 @@ class TravelServices:
     right_sign: int
     turn_rate: float
     ghost_route_burst: Callable | None = None
+    blink_failed: bool = False
 
 
 def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_id,
@@ -150,7 +151,7 @@ def publish_route_start(destination, position, guard, *, ghost_only,
 
 def run_route(services, *, distance_status, destination_status, on_threat,
               continuous_forward, fast_observe, arrival_yards, sample,
-              ghost_only, replan_path, notify, passive_route_scan=False):
+              ghost_only, replan_path, notify, passive_route_scan=False, blink=None):
     """Execute the active route; replacement routes restart the waypoint cursor."""
     state, destination, breadcrumbs = services.state, services.destination, services.breadcrumbs
     guard, checked, pulse = services.guard, services.checked, services.pulse
@@ -169,6 +170,10 @@ def run_route(services, *, distance_status, destination_status, on_threat,
                f'({waypoint.x:.2f},{waypoint.y:.2f},{waypoint.z:.2f}) toward goal '
                f'({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}); '
                f'{state.world.position.distance_to(destination):.1f}y away')
+        landed = blink(services, index) if blink is not None else None
+        if landed is not None:
+            index = landed
+            continue
         from wotlkbuddy.navigation.realm_terrain import terrain_caution
         exposed = not ghost_only and terrain_caution(state.world,waypoint)
         if exposed:

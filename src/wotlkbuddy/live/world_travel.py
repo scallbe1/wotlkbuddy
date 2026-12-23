@@ -8,6 +8,7 @@ Mage combat routine. A guarded quest hand-in may follow an observed arrival.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from functools import partial
 from math import atan2, cos, hypot, isfinite, pi, sin
 from time import monotonic, sleep as real_sleep
 from typing import Callable, Sequence
@@ -303,12 +304,17 @@ def follow_world_path(
         validate_nav_path=validate_nav_path, route_reuses_collision=route_reuses_collision,
         alternate_wall_route=alternate_wall_route)
     state = services.state
+    # Recorded climbs look round every few yards and keep to their own steps.
+    blink = None
+    if on_threat is not None and threat_check_yards >= 7 and continuous_forward and not ghost_only:
+        from wotlkbuddy.live.travel_blink import blink_along
+        blink = partial(blink_along, keyboard=keyboard, notify=notify, sample=sample)
     try:
         run_route(services, distance_status=distance_status, destination_status=destination_status,
                   on_threat=on_threat, continuous_forward=continuous_forward,
                   fast_observe=fast_observe, arrival_yards=arrival_yards, sample=sample,
                   ghost_only=ghost_only, replan_path=replan_path, notify=notify,
-                  passive_route_scan=passive_route_scan)
+                  passive_route_scan=passive_route_scan, blink=blink)
     except LiveControlError as exc:
         # Nothing is retried automatically. Caller may use the reported live
         # position to regenerate a new mesh path on the next invocation.
