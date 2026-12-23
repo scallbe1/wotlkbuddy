@@ -38,12 +38,12 @@ def test_object_trips_ask_the_planner_and_survive_its_refusal(monkeypatch):
     monkeypatch.setattr(planned_route, 'crowd_route', lambda *a, **k: around)
     logs = []
     skirt = gq.skirt_camps(NS(), NAV, sample, logs.append)
-    assert gq.object_route(NAV, world, KEEP_GATE, None, (), None, logs.append, skirt)[2] == around
+    assert gq.object_route(NAV, world, KEEP_GATE, None, (), skirt)[1] == around
 
     def refuse(*a, **k):
         raise OSError('mesh worker busy')
     monkeypatch.setattr(planned_route, 'crowd_route', refuse)
-    assert gq.object_route(NAV, world, KEEP_GATE, None, (), None, logs.append, skirt)[2] == raw
+    assert gq.object_route(NAV, world, KEEP_GATE, None, (), skirt)[1] == raw
     assert 'Route planner skipped' in logs[-1]
 
 

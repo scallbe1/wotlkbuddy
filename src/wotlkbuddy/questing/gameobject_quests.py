@@ -12,7 +12,7 @@ from time import monotonic, sleep as real_sleep
 from typing import Callable
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.questing.interior_routes import recorded_section,interior_trace
+from wotlkbuddy.questing.recorded_clear import clear_the_way,route_to
 from wotlkbuddy.questing.combat import objective_progress, realm_objective_matches
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable, unsafe_route_encounter, detour_around_encounters, path_avoids_pack
 from wotlkbuddy.questing.profile import QuestingProfile, condition_value
@@ -414,14 +414,10 @@ from wotlkbuddy.questing.objective_clearance import objective_clearance_scope, c
 
 @objective_clearance_scope
 def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample,
-                          goal,map_id,remaining,sleep,now,log,held=True,trust_short=False,recorded=False):
+                          goal,map_id,remaining,sleep,now,log,held=True,trust_short=False):
     # A short path returned by Detour may still end across blocked geometry.
     # Reject it before dispatch so the caller can try a different object/hotspot.
-    # The operator's recorded walk (interior_routes) was checked leg by leg already.
-    from wotlkbuddy.questing.interior_routes import near_walk
-    def clear(a,b):
-        return (recorded and near_walk(a) and near_walk(b)) or nav.segment_clear(map_id,a,b)
-    if not recorded and len(waypoints)==2 and not nav.segment_clear(map_id,waypoints[0],waypoints[1]):
+    if len(waypoints)==2 and not nav.segment_clear(map_id,waypoints[0],waypoints[1]):
         if not (trust_short and walkable_short_leg(*waypoints)):
             raise EncounterRouteUnavailable('Short GameObject route blocked by navmesh geometry')
         log(f'Short GameObject route: the navmesh ray is blocked, but Detour runs it straight '
@@ -433,7 +429,7 @@ def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample
         stop_requested=driver.emergency_stop_requested,
         expected_quest_id=goal.quest_id if held else None,expected_map_id=map_id,
         max_seconds=min(600,remaining),
-        can_traverse=clear,
+        can_traverse=lambda a,b:nav.segment_clear(map_id,a,b),
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
         max_aggro_fights=clearance_spacing(driver,3,5),
         on_threat=getattr(driver,'scan_hostiles',None),
@@ -653,17 +649,12 @@ def skirt_camps(driver,nav,sample,log):
     return skirt
 
 
-def object_route(nav,world,destination,alternate,interior,check,log,skirt=lambda world,target,raw:raw):
+def object_route(nav,world,destination,alternate,recorded,skirt=lambda world,target,raw:raw):
     if alternate:
-        return destination,False,alternate
-    section=recorded_section(nav,world,destination,check,log)
-    if section:
-        # The staircase initially leads away from the final object. Keep
-        # the forward guard scan active toward the next measured landing.
-        return section[-1],True,section
-    approach=interior and min(world.position.distance_to(p) for p in interior)>30 and world.z<interior[0].z+2
-    target=interior[0] if approach else destination
-    return target,False,skirt(world,target,nav.find_path(world.map_id,world.position,target))
+        return destination,alternate
+    # A place he clears by the operator's recording is entered where that starts.
+    target=recorded[0].point if recorded else destination
+    return target,skirt(world,target,nav.find_path(world.map_id,world.position,target))
 
 
 def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
@@ -675,7 +666,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     guard(s)
     map_id=world.map_id
     owner=s.player.guid
-    interior=interior_trace(map_id,destination)
+    recorded=route_to(map_id,destination)
     height=HeightRecovery(world.position,destination)
     held=any(q.quest_id==goal.quest_id for q in s.quests)  # a quest to take here is not held yet
     encounter_replans=0
@@ -692,6 +683,8 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         guard(s)
         if hypot(world.x-destination.x,world.y-destination.y)<=2.8 and abs(world.z-destination.z)<=5:
             return s
+        if recorded and clear_the_way(world,destination,driver=driver,nav=nav,travel=travel,sample=sample,sleep=sleep,log=log,now=now):
+            s,world=sample(); started=now(); recorded=(); continue
         if not firing and camp_due and camp_here(driver,world,destination,camp_tries):
             camp_due=False; camp_tries+=1  # again after a block: one guard left must not end the visit
             clear_object_camp(s,destination,map_id=map_id,sample=sample,driver=driver,nav=nav,
@@ -700,14 +693,13 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
         remaining=max_seconds-(now()-started)
         if remaining<15:
             raise EncounterRouteUnavailable('GameObject navigation time budget exhausted; refresh next cycle')
-        target,section,raw=object_route(nav,world,destination,alternate,interior,
-            object_planning_guard(driver,sample,guard),log,skirt_camps(driver,nav,sample,log)); alternate=None
+        target,raw=object_route(nav,world,destination,alternate,recorded,skirt_camps(driver,nav,sample,log)); alternate=None
         endpoint,route,waypoints,escaping=waypoints_or_pocket_exit(raw,world,target,
-            retreating or firing or bool(section),log,driver,nav,object_planning_guard(driver,sample,guard),pocket_exits)
+            retreating or firing,log,driver,nav,object_planning_guard(driver,sample,guard),pocket_exits)
         pocket_exits+=escaping
         report=travel_or_reach(destination,world,log,lambda trust=False:travel_object_segment(waypoints,destination=target,
             world=world,driver=driver,nav=nav,travel=travel,sample=sample,goal=goal,map_id=map_id,
-            remaining=remaining,sleep=sleep,now=now,log=log,held=held,trust_short=trust,recorded=bool(section)),
+            remaining=remaining,sleep=sleep,now=now,log=log,held=held,trust_short=trust),
             final=last_step(waypoints,destination))
         if report is None:
             return s
@@ -721,14 +713,13 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             s,world=sample(); continue
         if reason=='complete':
             if retreating:
-                s,world=sample(); guard(s)
+                s,world=sample(); guard(s); retreating=False
                 if world.position.distance_to(endpoint)>7:
                     raise EncounterRouteUnavailable('GameObject retreat endpoint not confirmed')
-                retreating=False
                 alternate=recover_object_encounter(driver,nav,map_id,world,destination,
                     sample=sample,guard=guard,log=log)
                 continue
-            if waypoints[-1]==route[-1] and not interior:
+            if waypoints[-1]==route[-1] and not recorded:
                 return fresh(s)
             s,world=sample(); guard(s)
             if world.position.distance_to(waypoints[-1])>7:

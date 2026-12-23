@@ -532,13 +532,16 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             and all(e.guid==target_guid or where.position.distance_to(e.position)>14.
                     for e in (*enemies,*unknown)))
 
+    from wotlkbuddy.combat.retreat_room import OUT_OF_REACH
     failed=set()
-    successful=0
+    successful,separation=0,0.
     for _ in range(4):
         if not same_rooted_target(state,owner,target_guid,entry,driver):
             return state
         geometry=retreat_geometry(state,driver,excluded=failed,spacing=spacing)
         if geometry is None:
+            if successful and separation>=OUT_OF_REACH:
+                break
             moved=leave_by(state,driver,spacing=spacing,fresh=fresh,log=log,sleep=sleep,
                            still=lambda s:same_rooted_target(s,owner,target_guid,entry,driver))
             if moved is not None:
@@ -579,6 +582,8 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
             return state
         if moved<.3 or separation<=distance+.25:
             failed.add(key)
+            if successful and separation>=OUT_OF_REACH:
+                break       # it cannot hit him from here: cast, the root is running
             log(f'Frost retreat {key}: movement or separation not confirmed; checking another direction')
             continue
         successful+=1
