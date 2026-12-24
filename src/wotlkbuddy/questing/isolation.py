@@ -357,7 +357,7 @@ def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=(), fair=F
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     options = []
     for m in enemies:
-        if (m.guid in exclude or gray_to(player, m) or unwinnable_enemy(player, m)
+        if (m.guid in exclude or set_aside(driver, m.guid) or gray_to(player, m) or unwinnable_enemy(player, m)
                 or apart(m.position, spot) or no_shot(map_id, spot, m.position)):
             continue
         f = forecast(m, enemies, spot, player=player, driver=driver, map_id=map_id)
@@ -367,6 +367,23 @@ def isolated_choice(enemies, spot, *, player, driver, map_id, exclude=(), fair=F
             options.append((f.count, not is_patrol(driver, map_id, m),
                             m.position.distance_to(spot), m.guid, f))
     return min(options)[-1] if options else None
+
+
+SET_ASIDE_SECONDS = 45.     # then he tries to select it again
+
+
+def cannot_select(driver, guid, *, now=monotonic):
+    """He turned to it and it still could not be selected from here: plan without it for now.
+
+    Live 20261224-173116: the same Hillsbrad Farmhand was named 25 times in a
+    row, and the client kept selecting another of that name beside Farmer Getz.
+    """
+    driver.unselectable = {**(getattr(driver, 'unselectable', None) or {}), guid: now()}
+
+
+def set_aside(driver, guid, *, now=monotonic):
+    memory = getattr(driver, 'unselectable', None)
+    return isinstance(memory, dict) and now() - memory.get(guid, -99.) <= SET_ASIDE_SECONDS
 
 
 def remember_choice(driver, mob, *, now=monotonic):

@@ -99,13 +99,13 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         state, capture=cap, driver=driver,
         player_position=lambda s: verified_live_position(s, pid=pid)[1],
         target_position=lambda s: verified_target_position(s, pid=pid), log=log)
-    from wotlkbuddy.questing.combat_awareness import bind_combat_awareness, validate_linked_memory
+    from wotlkbuddy.questing.combat_awareness import bind_combat_awareness, settle_with_clearance, validate_linked_memory
     validate_linked_memory(driver,first,world.map_id)
     bind_combat_awareness(driver,pid=pid,cap=cap,log=log)
     from wotlkbuddy.questing.realm_patrols import bind_realm_patrols
     bind_realm_patrols(driver,getattr(args,'spawns_db',None),log)
     if first.player.in_combat:
-        first = driver.on_aggro(first)
+        first = settle_with_clearance(args,driver,world.map_id,driver.on_aggro,first)  # so he can back away
     if first.player.in_combat:
         raise LiveControlError('Aggro unresolved before starting quest phase')
     # Refresh learned spells and verified empty bound bar slots before quest actions.
