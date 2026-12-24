@@ -63,6 +63,7 @@ class HuntRouteState:
     resource_gate_waits: dict = field(default_factory=dict)
     local_pull_attempts: dict[str, int] = field(default_factory=dict)
     encounter_refusals: dict[str, int] = field(default_factory=dict)
+    straight_tries: dict = field(default_factory=dict)
 
 
 def wait_for_patrol_refresh(driver,sleep):
@@ -573,6 +574,31 @@ def in_the_open(nav,map_id,staging,spawn):
     return spawn if ground is not None and ground.distance_to(spawn)<=4 else staging
 
 
+STRAIGHT_TRIES = 3
+
+
+def straight_on(s, routes, key, distance, log):
+    """Go the direct way although enemies were refused on it lately.
+
+    The walk clears them one fight at a time, and most refusals ('two would
+    come', 'rest first') are over in seconds. Live 20261224-192410, Durnholde
+    Keep: three such spots, remembered for 90 seconds, sent him up and down
+    the only ramp for two minutes, 'changing approach'. Another way is looked
+    for after three tries without a kill or five yards gained.
+    """
+    kills=frozenset(row[1] for row in getattr(s,'recent_kills',()) or ())
+    tries,nearest,seen=routes.straight_tries.get(key,(0,distance,kills))
+    if kills-seen or distance<=nearest-5.:
+        tries=0
+    if tries>=STRAIGHT_TRIES:
+        routes.straight_tries[key]=(0,min(nearest,distance),kills|seen)
+        return False
+    routes.straight_tries[key]=(tries+1,min(nearest,distance),kills|seen)
+    log(f'Enemies on the way are fought as he comes to them; going straight on ({tries+1}/{STRAIGHT_TRIES} '
+        'without a kill or ground gained, then another way)')
+    return True
+
+
 @watch_spawn_route
 def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_camp,
                     allowed_sources, driver, nav, now, rest, fresh,
@@ -594,7 +620,11 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
             map_id=world.map_id,navigate=navigate,now=now,
             clear_remaining_aggro=clear_remaining_aggro,log=log)
     hazards=[p for p,t in getattr(driver,'dangerous_hunt_positions',[]) if now()-t<90]
-    hazards=list(dict.fromkeys((*hazards,*remembered_patrols(driver,world.map_id))))
+    elites=remembered_patrols(driver,world.map_id)
+    hazards=list(dict.fromkeys((*hazards,*elites)))
+    if hazards and not elites and not remote_camp and straight_on(
+            s,routes,key,world.position.distance_to(goal.position),log):
+        hazards=[]
     if remote_camp and world.position.distance_to(goal.position)>600 and hazards:
         return remote_camp_bypass(s,routes=routes,world=world,goal=goal,hazards=hazards,
             driver=driver,nav=nav,navigate=navigate,capture=capture,guard=guard,

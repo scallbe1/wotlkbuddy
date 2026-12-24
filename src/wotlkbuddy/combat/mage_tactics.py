@@ -355,7 +355,10 @@ def emergency_nova(state,driver):
     if not (len(melee)>=2 or (melee and hurt)):
         return None
     fight=getattr(driver,'linked_fight',None)
-    if isinstance(fight,LinkedFight) and fight.secondary is not None and monotonic()<fight.expires:
+    # With two more beside him the sheep is no longer worth the Nova: live
+    # 20261224-192410 he kept it at 100 health with three on him, and died.
+    if (isinstance(fight,LinkedFight) and fight.secondary is not None and monotonic()<fight.expires
+            and len([e for e in melee if e.guid!=fight.secondary.guid and getattr(e,'on_him',None) is True])<2):
         sheep=next((e for e in enemies if e.guid==fight.secondary.guid),None)
         if sheep is not None and sheep.position.distance_to(origin)<=NOVA_RADIUS+1:
             return None
