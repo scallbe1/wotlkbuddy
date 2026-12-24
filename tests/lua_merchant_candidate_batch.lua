@@ -39,9 +39,34 @@ assert(limited[2]==rows[2] and #limited==2)
 -- Never authorize a live batch if even its first candidate cannot fit.
 assert(scan(32,0)[1]=='M\t0\t0\t1')
 
--- Off-merchant resale estimates must remain all-or-nothing.
+-- Away from a merchant an unresolved slot or a list too long for the frame
+-- (live 20261224-214306: bags nearly full) must not read as nothing to sell.
 visible=false
-assert(scan(2048,0)[1]=='M\t0\t0\t0')
+local away=scan(2048,0)
+assert(away[1]=='M\t1\t2\t0' and #away==3,table.concat(away,'|'))
+local few=scan(120+12+#rows[2]+1,0)
+assert(few[1]=='M\t1\t1\t0' and #few==2)
+local slots,quest,info=GetContainerNumSlots,GetContainerItemQuestInfo,GetItemInfo
+GetContainerNumSlots=function(bag) return 20 end
+GetContainerItemQuestInfo=function() return false end
+GetContainerItemInfo=function(bag,slot) return 'texture',1,false end
+GetContainerItemLink=function(bag,slot) return 'item:'..(2000+bag*20+slot) end
+GetItemInfo=function(link)
+    local id=tonumber(link:match('%d+'))
+    return 'known',link,0,1,0,'Miscellaneous','Junk',1,'','texture',id
+end
+local full=scan(4590,0)
+assert(full[1]=='M\t1\t24\t0' and #full==25)
+assert(full[2]:match('\t2100\t1\t0\t2100\t'),'the most valuable first: '..full[2])
+-- A ring is sold like any other piece; a trinket is not.
+GetContainerNumSlots=function(bag) return bag==0 and 2 or 0 end
+GetItemInfo=function(link)
+    return 'known',link,2,1,0,'Armor','Miscellaneous',1,
+        link=='item:2001' and 'INVTYPE_FINGER' or 'INVTYPE_TRINKET','texture',3
+end
+local ring=scan(2048,0)
+assert(ring[1]=='M\t1\t1\t0' and ring[2]:match('INVTYPE_FINGER'))
+GetContainerNumSlots,GetContainerItemQuestInfo,GetItemInfo=slots,quest,info
 visible=true
 MerchantFrame.selectedTab=2
 assert(scan(2048,0)[1]=='M\t0\t0\t1','buyback tab must remain blocked')

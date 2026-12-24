@@ -352,6 +352,9 @@ def _stat_str_ok(text: str) -> bool:
     return True
 
 
+GEAR_SLOTS = frozenset((1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18))
+
+
 def _parse_bag_armor_row(parts, bag_armor):
     if len(parts) not in (10, 11):
         raise TelemetryError('Invalid bag armor record')
@@ -363,8 +366,7 @@ def _parse_bag_armor_row(parts, bag_armor):
     key = (bag, slot)
     stats = parts[10] if len(parts) == 11 else ''
     if (not 0 <= bag <= 4 or not 1 <= slot <= 36 or
-            not 1 <= item_id < 2**31 or inventory_slot not in
-            (1, 3, 5, 6, 7, 8, 9, 10, 15, 16, 18) or
+            not 1 <= item_id < 2**31 or inventory_slot not in GEAR_SLOTS or
             not 0 <= level <= 1000 or not 0 <= required <= 100 or
             not 0 <= score <= 1000000 or parts[8] not in ('0', '1') or
             not parts[9] or len(parts[9]) > 55 or
@@ -384,7 +386,7 @@ def _parse_equipped_armor_row(parts, worn_armor):
         raise TelemetryError('Malformed equipped armor record') from exc
     name = parts[5] if len(parts) == 7 else ''
     stats = parts[6] if len(parts) == 7 else ''
-    if (slot not in (1, 3, 5, 6, 7, 8, 9, 10, 15, 16, 18) or
+    if (slot not in GEAR_SLOTS or
             not 1 <= item_id < 2**31 or
             not 0 <= level <= 1000 or not 0 <= score <= 1000000 or
             (len(parts) == 7 and (not name or len(name) > 55)) or

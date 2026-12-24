@@ -287,8 +287,8 @@ class KeyboardQuestInput:
                 not verified_potion_command(command) and
                 command not in ('/run AcceptQuest()', '/run CompleteQuest()', '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()', '/run CloseTaxiMap()') and
                 not re.fullmatch(r'/run GetQuestReward\((0|[1-9]|1[0-2])\)', command) and
-                not re.fullmatch(r'/run EquipItemByName\(([1-9][0-9]{0,7}),(1|3|5|6|7|8|9|10|15|16|18|20|21|22|23)\)', command) and
-                not re.fullmatch(r'/wbtrepair [1-9][0-9]{0,7} [1-9][0-9]{0,6}|/wbtequip [0-4] (?:[1-9]|[12][0-9]|3[0-6]) [1-9][0-9]{0,7} (?:1|3|5|6|7|8|9|10|15|16|18)|/wbtequipconfirm [1-4] [1-9][0-9]{0,7} (?:1|3|5|6|7|8|9|10|15|16|18)', command) and
+                not re.fullmatch(r'/run EquipItemByName\(([1-9][0-9]{0,7}),([1-35-9]|1[0-68]|2[0-3])\)', command) and
+                not re.fullmatch(r'/wbtrepair [1-9][0-9]{0,7} [1-9][0-9]{0,6}|/wbtequip [0-4] (?:[1-9]|[12][0-9]|3[0-6]) [1-9][0-9]{0,7} (?:[1-35-9]|1[0-68])|/wbtequipconfirm [1-4] [1-9][0-9]{0,7} (?:[1-35-9]|1[0-68])', command) and
                 not re.fullmatch(r'/run BuyTrainerService\(([1-9][0-9]{0,3}|10000)\)', command) and
                 not re.fullmatch(r'/run UseContainerItem\(([0-4]),([1-9]|[12][0-9]|3[0-6])\)', command) and
                 not re.fullmatch(r'/run SelectGossipOption\(([1-9]|[12][0-9]|3[0-2])\)', command) and
