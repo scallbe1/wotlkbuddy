@@ -22,6 +22,11 @@ def test_the_weaver_waits_until_26():
     assert not_for_him(480, 22) and not not_for_him(480, 26)
 
 
+def test_dangerous_waits_until_26_too():
+    # The operator 20261224: 'yes hold onto Dangerous to level 26'.
+    assert waits_for_level(567, 23) == 26 and waits_for_level(567, 26) is None
+
+
 def test_the_log_says_why_it_is_left_alone():
     def quest(done):
         return NS(player=NS(level=22), quests=[NS(quest_id=480, title='The Weaver', complete=done, objectives=())])
