@@ -213,7 +213,7 @@ def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
                      # (live 20261213: level 20 'Journey to Hillsbrad
                      # Foothills' took a level 19 Tras to Hillsbrad while
                      # level 14-18 Silverpine quests waited in his log).
-                     or level<levels.get(ready.quest_id,0)))
+                     or distance>NEXT_DOOR_YARDS and level<levels.get(ready.quest_id,0)))
     def started(candidate):
         from wotlkbuddy.questing.quest_priority import quest_progress
         quest=next((q for q in state.quests if q.quest_id==candidate.quest_id),None)
@@ -394,6 +394,33 @@ def ready_below(profile,state,current,below,*,excluded=()):
     return found
 
 
+# He is in the same town: handing in costs a minute, coming back for it costs a journey.
+NEXT_DOOR_YARDS=150.
+
+
+def next_door(args,profile,state,current,*,excluded=()):
+    """A finished quest whose receiver is next door, unless work is nearer still.
+
+    Live 20261224-214306: Souvenirs of Death (25) was done and its receiver 65
+    yards away, and he left Tarren Mill for The Rescue (22) 683 yards off:
+    'lowest level first' decides between journeys, not about this.
+    """
+    far=tuple(q.quest_id for q in state.quests
+              if receiver_distance(profile,q.quest_id,current.position)>NEXT_DOOR_YARDS)
+    ready=next_ready_profile_turnin(profile,state,
+                                    excluded=(*excluded,*far,*active_delivery_deferrals(args,state)))
+    if ready is None or local_batch_plan(args,profile,state,current,ready=ready) is not None:
+        return None
+    return ready
+
+
+def ready_receivers(args,profile,state):
+    """{quest id: (title, position)} of every hand-in he could make."""
+    waiting=active_delivery_deferrals(args,state)
+    return {q.quest_id:(q.title,place) for q in state.quests if q.complete and q.quest_id not in waiting
+            and (place:=receiver_position(profile,q.quest_id)) is not None}
+
+
 def choose_ready_turnin(args,profile,state,current,*,log,db=None):
     if not getattr(args,'_continuous_training_check',False) or args.only!='objectives':
         return next_ready_profile_turnin(profile,state)
@@ -406,6 +433,11 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
         return None
     from wotlkbuddy.questing.death_hazards import risky_receivers
     risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)
+    here=next_door(args,profile,state,current,excluded=risky)
+    if here is not None:
+        log(f'Handing in {here.title!r} first: its receiver is next door, '
+            f'{receiver_distance(profile,here.quest_id,current.position):.0f}y away')
+        return here
     resumed=resume_ready_delivery(args,profile,state,log=log)
     first=nearest_ready(profile,state,current,excluded=risky) if resumed is None else resumed
     lower=lower_level_work(args,profile,state,current,first,db=db) if first is not None else None

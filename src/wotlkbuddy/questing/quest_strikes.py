@@ -20,6 +20,7 @@ from math import inf
 from time import monotonic
 
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.hunt_telemetry import HandInHere
 
 STRIKES = 5
 SET_ASIDE_SECONDS = 900
@@ -35,7 +36,7 @@ def strike_key(owner, quest_id):
 def counts(exc):
     from wotlkbuddy.questing.quest_priority import needs_rest_only
     text = str(exc).lower()
-    return not needs_rest_only(exc) and not any(word in text for word in NOT_THE_QUEST)
+    return not isinstance(exc, HandInHere) and not needs_rest_only(exc) and not any(word in text for word in NOT_THE_QUEST)
 
 
 def record_strike(state, quest_id, memory, exc, *, log, now=monotonic):
