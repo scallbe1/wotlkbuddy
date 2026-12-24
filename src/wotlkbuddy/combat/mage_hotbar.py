@@ -1,5 +1,6 @@
 """One verified visible-button edit at a time; preserve non-spell actions."""
 from time import sleep as real_sleep
+from wotlkbuddy.live.chat_sync import chat_back_in_step
 from wotlkbuddy.live.control import LiveControlError
 
 from wotlkbuddy.combat.blizzard import BAR_SLOT
@@ -51,6 +52,19 @@ def bar_text(state):
     if getattr(state,'blizzard_bar_slot',None):
         names[state.blizzard_bar_slot]='Blizzard'
     return ', '.join(f'{slot} {names[slot]}' for slot in sorted(names))
+
+
+def ask_spellbook(name,state,*,capture,driver,fresh,log,sleep):
+    """The frame that answers for this spell, or None; a chat box left open is closed first."""
+    def answered(s):
+        return s.actionbar_page==1 and name in (getattr(s.spellbook_probe,'name',None),
+                                                getattr(s.spellbook_diagnostic,'name',None))
+    driver.chat('/wbtability '+name)
+    observed=fresh(state,answered)
+    if observed is None and chat_back_in_step(driver,capture,log,unanswered=True,sleep=sleep):
+        driver.chat('/wbtability '+name)
+        observed=fresh(state,answered)
+    return observed
 
 
 def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
@@ -119,10 +133,7 @@ def reconcile_mage_hotbar(*,capture,driver,log=lambda _:None,sleep=real_sleep):
             continue
         if existing is None and (not full(state) or empty is None) and name not in ESSENTIAL_REQUIRED_LEVELS:
             continue
-        driver.chat('/wbtability '+name)
-        observed=fresh(state,lambda s:s.actionbar_page==1 and (
-            (s.spellbook_probe is not None and s.spellbook_probe.name==name) or
-            (s.spellbook_diagnostic is not None and s.spellbook_diagnostic.name==name)))
+        observed=ask_spellbook(name,state,capture=capture,driver=driver,fresh=fresh,log=log,sleep=sleep)
         if observed is None:
             log(f'Spellbook response unavailable for {name}; preserving bar')
             break

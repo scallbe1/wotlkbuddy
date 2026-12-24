@@ -155,6 +155,10 @@ class KeyboardQuestInput:
                 self.keyboard.key_up(_SHIFT)
         real_sleep(0.004 if typing else 0.012)
 
+    def press_enter(self) -> None:
+        """One Enter, for live/chat_sync.py: opens or closes the chat box."""
+        self._tap(_ENTER)
+
     def show_available_trainer_services(self, state) -> None:
         """Enable the available-spells filter only in a verified trainer window."""
         if not state.trainer_open or state.player.dead or state.player.in_combat:

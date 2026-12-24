@@ -11,6 +11,7 @@ from typing import Callable
 
 from wotlkbuddy.questing.first_aid import bandage_if_hurt, craft_all_cloth
 
+from wotlkbuddy.live.chat_sync import chat_back_in_step
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.frame_stall import TelemetryStalled
@@ -307,6 +308,10 @@ def maintain_mage_supplies(
             state = session.fresh(state, 4.0)
             newer = (state.mage_supplies.water_count if kind == 'water'
                      else state.mage_supplies.food_count)
+            if newer <= previous and chat_back_in_step(driver,capture,log,sleep=sleep):
+                state = capture()
+                session.guard(state)
+                continue
             if newer <= previous:
                 raise SupplyInterrupted(
                     f'Conjure {kind.title()} cast produced no verified item '
