@@ -116,7 +116,7 @@ def test_unknown_bind_town_is_never_guessed():
 
 def test_observed_inn_bind_name_comes_from_the_innkeeper_data_file():
     assert hearth._expected_bind_name(5688) == "gallows' end tavern"
-    assert hearth._expected_bind_name(2388) is None
+    assert hearth._expected_bind_name(6741) is None
 
 
 def test_always_avoid_policy_is_data():
