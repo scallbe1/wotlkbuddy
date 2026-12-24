@@ -132,7 +132,11 @@ class SessionInventory:
                 'to restock or sell, only a merchant close by')
             start=False
         sale=None
-        if (estimated_vendor_copper(state,profile) or 0)>0:
+        worth=estimated_vendor_copper(state,profile)
+        if worth is None:
+            log(f'Nothing sold: the addon sent no list of what is in his bags '
+                f'({state.resources.free_bag_slots} free slots)')
+        elif worth>0:
             sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,
                 capture=cap,driver=driver,nav=nav,spawns=db,min_free_slots=1,
                 force_sale=True,local_only=not start,log=log)

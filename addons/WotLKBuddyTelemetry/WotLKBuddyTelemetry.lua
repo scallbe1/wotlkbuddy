@@ -336,7 +336,8 @@ do
         return not UnitIsDeadOrGhost('player') and not UnitAffectingCombat('player') and
             not (InCombatLockdown and InCombatLockdown())
     end
-    local equipSlots={[1]=true,[3]=true,[5]=true,[6]=true,[7]=true,[8]=true,
+    local equipSlots={[2]=true,[11]=true,[12]=true,[13]=true,[14]=true,
+                      [1]=true,[3]=true,[5]=true,[6]=true,[7]=true,[8]=true,
                       [9]=true,[10]=true,[15]=true,[16]=true,[18]=true}
     SLASH_WOTLKBUDDYEQUIP1='/wbtequip'
     SlashCmdList['WOTLKBUDDYEQUIP']=function(message)
@@ -2019,6 +2020,8 @@ local function tickData()
         INVTYPE_FEET=8, INVTYPE_WRIST=9, INVTYPE_HAND=10,
         INVTYPE_CLOAK=15
     }
+    -- Worn by any class; rings and trinkets have a second slot after this one.
+    local jewels = {INVTYPE_NECK=2, INVTYPE_FINGER=11, INVTYPE_TRINKET=13}
     local mainLink = GetInventoryItemLink and GetInventoryItemLink('player',16)
     local offLink = GetInventoryItemLink and GetInventoryItemLink('player',17)
     local mainSubtype = nil
@@ -2049,7 +2052,8 @@ local function tickData()
         local wand = category=='Weapon' and subtype=='Wands' and equip=='INVTYPE_RANGEDRIGHT'
         local weapon = not wand and category=='Weapon' and weaponSkills[subtype] and
             (equip=='INVTYPE_WEAPON' or equip=='INVTYPE_WEAPONMAINHAND' or equip=='INVTYPE_2HWEAPON')
-        if not weapon and not wand and (category ~= 'Armor' or subtype ~= 'Cloth' or not armorSlots[equip]) then
+        if not weapon and not wand and (category ~= 'Armor' or
+                not (jewels[equip] or (subtype == 'Cloth' and armorSlots[equip]))) then
             return nil, false
         end
         local id = tonumber(string.match(link, 'item:(%d+)')) or 0
@@ -2088,18 +2092,19 @@ local function tickData()
         if weapon and (not hasWeaponSkill(subtype) or offLink) then canEquip=0 end
         if wand and not hasWeaponSkill(subtype) then canEquip=0 end
         return {id=id, name=safe(name, 55), ilvl=tonumber(level) or -1,
-                req=tonumber(req) or -1, inv=(weapon and 16) or (wand and 18) or armorSlots[equip],
+                req=tonumber(req) or -1, inv=(weapon and 16) or (wand and 18) or armorSlots[equip] or jewels[equip],
                 score=score, allowed=canEquip,
                 statstr=safe(table.concat(shown, ','), 96)}, false
     end
-    local rows = {}
+    local rows, worn = {}, {}
     local gearComplete = 1
     for slot = 1, 19 do
         local link = GetInventoryItemLink and GetInventoryItemLink('player', slot)
         if link then
             local gear, unknown = armorInfo(link)
             if unknown then gearComplete = 0 end
-            if gear and gear.inv == slot then
+            if gear and (gear.inv == slot or (gear.inv == slot-1 and (slot == 12 or slot == 14))) then
+                worn[slot] = gear.score*1000 + gear.ilvl
                 table.insert(rows, table.concat({'W', tostring(slot),
                     tostring(gear.id), tostring(gear.ilvl),
                     tostring(gear.score), gear.name, gear.statstr}, '\t'))
@@ -2114,6 +2119,11 @@ local function tickData()
                 local item, unknown = armorInfo(link)
                 if unknown then gearComplete = 0 end
                 if item then
+                    -- A ring goes on the empty finger, or in place of the weaker ring.
+                    local first = (item.inv == 11 or item.inv == 13) and item.inv
+                    if first and worn[first] and (worn[first+1] or -1) < worn[first] then
+                        item.inv = first+1
+                    end
                     found = found + 1
                     if found <= 20 then
                         table.insert(rows, table.concat({'U', tostring(bag),
@@ -2246,10 +2256,7 @@ local function tickData()
                         -- Uncached item metadata must not authorize a sale.
                         if not (id and qty and quality and price and itemType
                                 and equipLoc and name) then
-                            -- During a live sale, omit only this unresolved slot.
-                            -- Outside the merchant, require a full inventory scan
-                            -- for resale estimates and training decisions.
-                            if not merchantVisible then saleScanComplete = 0 end
+                            -- Omit only this unresolved slot.
                         elseif (not isQuest and not (tonumber(startsQuest) and tonumber(startsQuest)>0) and itemType ~= ITEM_CLASS_QUEST and itemType~='Quest'
                                 and (itemType~='Container' or equipLoc=='INVTYPE_BAG')
                                 and itemType~='Key' and id~=6948
@@ -2259,8 +2266,7 @@ local function tickData()
                                      (quality==1 and subtype and subtype~='Bandage'))
                                 and not locked and price > 0 and
                                 -- Preserve Mage-compatible equipment we do not score yet.
-                                not (equipLoc=='INVTYPE_HOLDABLE' or equipLoc=='INVTYPE_FINGER' or
-                                     equipLoc=='INVTYPE_NECK' or equipLoc=='INVTYPE_TRINKET' or
+                                not (equipLoc=='INVTYPE_HOLDABLE' or equipLoc=='INVTYPE_TRINKET' or
                                      (itemType=='Weapon' and (subtype=='Wands' or
                                        (weaponSkills[subtype] and equipLoc=='INVTYPE_WEAPONOFFHAND')))) and
                                 (quality == 0 or
@@ -2287,13 +2293,28 @@ local function tickData()
         -- Every emitted row has complete metadata and has passed the original
         -- exclusions; omitted rows confer no permission to sell. M=1 means
         -- the announced candidate batch is complete, not that all bags are
-        -- resolved. Off-merchant cash estimates still require the full scan.
+        -- resolved. Away from a merchant the most valuable ones are enough to
+        -- say a sale is worth the walk: with full bags the whole list did not
+        -- fit, and the bot was told nothing could be sold.
         local batch = {}
         local needed = 12
+        local most, room = 64, CAPACITY - 20
+        if not merchantVisible then
+            most, room = 24, CAPACITY - 120
+            local function value(row)
+                local qty, price = string.match(row, '^D\t%d+\t%d+\t%d+\t(%d+)\t%d+\t(%d+)')
+                return qty * price
+            end
+            table.sort(rows, function(a, b)
+                local x, y = value(a), value(b)
+                if x ~= y then return x > y end
+                return a < b
+            end)
+        end
         for _, row in ipairs(rows) do
             local cost = string.len(row) + 1
-            if #batch >= 64 or payloadBytes + needed + cost > CAPACITY - 20 then
-                if not merchantVisible or #batch == 0 then saleScanComplete = 0 end
+            if #batch >= most or payloadBytes + needed + cost > room then
+                if #batch == 0 then saleScanComplete = 0 end
                 break
             end
             table.insert(batch, row)

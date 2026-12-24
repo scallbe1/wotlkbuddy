@@ -11,7 +11,8 @@ from wotlkbuddy.live.codec import ClientTelemetry, BagArmor
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.activity_priority_hud import restores_priority, show_activity_priority
 
-SLOT_NAMES = {1: 'head', 3: 'shoulders', 5: 'chest', 6: 'waist', 7: 'legs',
+SLOT_NAMES = {1: 'head', 2: 'neck', 11: 'first ring finger', 12: 'second ring finger',
+              13: 'first trinket', 14: 'second trinket', 3: 'shoulders', 5: 'chest', 6: 'waist', 7: 'legs',
               8: 'feet', 9: 'wrists', 10: 'hands', 15: 'back', 16: 'main hand',
               18: 'ranged (wand)'}
 _STAT_WORDS = {'SPD': 'Spell Power', 'INT': 'Intellect', 'SPI': 'Spirit',
@@ -184,7 +185,7 @@ def equip_mage_upgrades(
         if verified is None:
             log('Gear inventory changed before equip; reassessing next phase')
             break
-        kind={16:'weapon',18:'wand'}.get(candidate.inventory_slot,'cloth')
+        kind={2:'necklace',11:'ring',12:'ring',13:'trinket',14:'trinket',16:'weapon',18:'wand'}.get(candidate.inventory_slot,'cloth')
         worn = {i.inventory_slot: i for i in verified.equipped_armor}.get(
             candidate.inventory_slot)
         place = SLOT_NAMES.get(candidate.inventory_slot,
