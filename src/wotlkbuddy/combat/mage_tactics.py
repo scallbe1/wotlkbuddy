@@ -7,7 +7,7 @@ from math import cos, sin, hypot, isfinite
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.combat.blink import blink_past
+from wotlkbuddy.combat.blink import FROZEN,blink_past
 from wotlkbuddy.combat.mob_roles import holds_nova_for_casts
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
 from wotlkbuddy.combat.controlled_recovery import recovery_needed, recover_rooted, bandage_slot, recover_controlled
@@ -28,7 +28,7 @@ def nova_ready(state, driver):
             # A neutral (yellow) creature hitting him is as much an attacker
             # as a red one: live 20261214-045115 a Rift Spawn took him from
             # full health to death while every Nova check refused reaction 4.
-            or t.reaction not in (1,2,3,4) or 'Frost Nova' in state.target_auras
+            or t.reaction not in (1,2,3,4) or FROZEN.intersection(state.target_auras)
             or 'Polymorph' in state.target_auras
             or state.current_cast_remaining_ms or state.fireball_cast_remaining_ms):
         return None
@@ -368,7 +368,7 @@ def same_rooted_target(state,owner,target_guid,entry,driver):
     return (not state.truncated and not state.player.dead and state.player.in_combat
             and state.player.guid==owner and state.player.target_guid==target_guid
             and t is not None and t.entry_id==entry and not t.dead and t.attackable
-            and t.health>0 and 'Frost Nova' in state.target_auras)
+            and t.health>0 and bool(FROZEN.intersection(state.target_auras)))
 
 
 def backward_pulse(driver,sleep,duration=.45,direction='backward'):
@@ -411,10 +411,39 @@ def melee_hostile_in_nova(state, driver, *, radius=NOVA_RADIUS):
                for m in list(enemies) + list(unknown))
 
 
+def leave_frozen(state,*,driver,fresh,log,sleep,now):
+    """A Frostbolt froze the target (Frostbite): get out of its reach once, then cast.
+
+    The operator 20261224: when that happens, back up out of melee range. Only
+    that one is held, so with another melee beside him the steps gain nothing.
+    """
+    t,locate=state.combat_target,getattr(driver,'combat_position',None)
+    if (t is None or t.dead or t.attacks_player is not True or not callable(locate)
+            or getattr(driver,'awareness',None) is None or holds_nova_for_casts(t.entry_id)
+            or t.health<=.25*max(1,t.max_health) or melee_hostile_in_nova(state,driver)):
+        return state
+    _,close=melee_distances(state,driver)
+    if close.get(state.player.target_guid,99.)>KITE_SPACING:
+        return state
+    log('Frostbite froze it: getting out of its reach')
+    return finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
+
+
+def blinked_clear(state,*,driver,fresh,log):
+    """(state, True) when Blink took him out of a frozen enemy's reach; no steps back then."""
+    driver.blinked_away=False
+    if getattr(driver,'linked_fight',None) is not None:
+        return state,False
+    state=blink_past(state,driver=driver,fresh=fresh,log=log)
+    return state,driver.blinked_away is True
+
+
 def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     """Cast once, confirm root, and use the opening for recovery or damage."""
     if needs_first_aid(state) and 'Frost Nova' in state.target_auras:
         return finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
+    if 'Frostbite' in state.target_auras and 'Frost Nova' not in state.target_auras:
+        return leave_frozen(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
     cast=getattr(driver,'cast_frost_nova',None)
     if not callable(cast):
         return state
@@ -532,11 +561,11 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     if state.combat_target is None:
         return state
     entry=state.combat_target.entry_id
-    recovering=needs_first_aid(state)
+    recovering=needs_first_aid(state) and 'Frost Nova' in state.target_auras
     spacing=RECOVERY_SPACING if recovering else KITE_SPACING
     # A second attacker makes an early bandage unsafe. Create room
     # for Blizzard while both roots can still be verified.
-    if (not getattr(driver,"linked_fight",None) and state.player.health>=.45*state.player.max_health
+    if ('Frost Nova' in state.target_auras and not getattr(driver,"linked_fight",None) and state.player.health>=.45*state.player.max_health
             and melee_hostile_in_nova(state,driver,radius=12.)):
         recovering=False
         # Twelve yards is room for Blizzard. Without it (learned at 20), the
@@ -561,7 +590,8 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     from wotlkbuddy.combat.retreat_room import OUT_OF_REACH
     failed=set()
     successful,separation=0,0.
-    for _ in range(4):
+    state,clear_of_it=blinked_clear(state,driver=driver,fresh=fresh,log=log)
+    for _ in range(0 if clear_of_it else 4):
         if not same_rooted_target(state,owner,target_guid,entry,driver):
             return state
         geometry=retreat_geometry(state,driver,excluded=failed,spacing=spacing)

@@ -14,6 +14,7 @@ from wotlkbuddy.game.types import Vec3
 
 BLINK_YARDS = 20.
 SLOWED = frozenset({'Frostbolt', 'Chilled', 'Cone of Cold'})
+FROZEN = frozenset({'Frost Nova', 'Frostbite'})     # Frostbite: a chill of his froze it, 5 seconds
 ON_HIM = 6.             # yards: it is hitting him
 QUIET = 25.             # yards round the landing: nobody else to wake
 STILL_WHOLE = .85       # above this one enemy is not worth a global cooldown
@@ -42,14 +43,18 @@ def nobody_near(point, mobs, yards):
 
 
 def blink_past(state, *, driver, fresh, log):
-    """Leave a slowed melee attacker 14 yards or more behind, or change nothing."""
+    """Leave a frozen or slowed melee attacker 14 yards or more behind, or change nothing.
+
+    The operator 20261224: once an enemy is frozen, Blink away and go on casting.
+    """
     target, cast = state.combat_target, getattr(driver, 'cast_blink', None)
     if (not callable(cast) or target is None or target.dead or target.attacks_player is not True
             or not state.player.in_combat or ready_blink(state) is None
-            or not SLOWED.intersection(state.target_auras) or 'Frost Nova' in state.target_auras
+            or not (SLOWED | FROZEN).intersection(state.target_auras)
             or target.health <= NEARLY_DEAD*max(1, target.max_health)
-            or any(a.name == 'Frost Nova' and a.cooldown_ms <= NOVA_SOON_MS for a in state.action_spells)):
+            or not FROZEN.intersection(state.target_auras) and any(a.name == 'Frost Nova' and a.cooldown_ms <= NOVA_SOON_MS for a in state.action_spells)):
         return state
+    frozen = bool(FROZEN.intersection(state.target_auras))
     locate, clear = getattr(driver, 'combat_position', None), getattr(driver, 'direct_path_clear', None)
     awareness = getattr(driver, 'awareness', None)
     if not callable(locate) or not callable(clear) or awareness is None:
@@ -63,7 +68,7 @@ def blink_past(state, *, driver, fresh, log):
     beside = [m for m in enemies if m.guid in fighting and m.position.distance_to(him) <= ON_HIM
               and not holds_nova_for_casts(m.entry)]
     if (not any(m.guid == state.player.target_guid for m in beside)
-            or len(beside) < 2 and state.player.health > STILL_WHOLE*state.player.max_health):
+            or not frozen and len(beside) < 2 and state.player.health > STILL_WHOLE*state.player.max_health):
         return state
     there = landing(where)
     others = [m for m in (*enemies, *unknown) if m.guid not in fighting]
@@ -80,5 +85,8 @@ def blink_past(state, *, driver, fresh, log):
         moved = locate(state).position.distance_to(him)
         if moved > BLINK_YARDS/3 or not state.player.in_combat or state.player.dead:
             break
-    log(f'Blink past {target.entry_id}: Frost Nova is on cooldown and it is slowed; moved {moved:.0f} yards')
+    why = 'it is frozen' if frozen else 'Frost Nova is on cooldown and it is slowed'
+    log(f'Blink past {target.entry_id}: {why}; moved {moved:.0f} yards'
+        + ('' if moved > BLINK_YARDS/3 else ' (it did not take him away)'))
+    driver.blinked_away = moved > BLINK_YARDS/3
     return state

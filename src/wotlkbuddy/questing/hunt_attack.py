@@ -6,6 +6,7 @@ from functools import partial
 from wotlkbuddy.combat.ground_fire import dodge, watch_cast, FireHit
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetInterrupted
+from wotlkbuddy.questing.defense import lock_noted
 
 
 def quest_credit_advanced(snapshot: ClientTelemetry, *, previous_credit, objective_index, qlog) -> bool:
@@ -314,6 +315,8 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
                 or new.entry_id != expected):
             return resolve_interrupted_target(s, recover=recover, confirm=confirm)
         if not new.dead and new.health >= previous_health:
+            if s.player.in_combat and lock_noted(s,action,log):
+                continue    # the next bolt is of the other school
             # Once damage is established, overlap one projectile with the next
             # cast against the same verified living attacker. Keep the old
             # bounded impact/LOS recovery if the second cast still shows no damage.

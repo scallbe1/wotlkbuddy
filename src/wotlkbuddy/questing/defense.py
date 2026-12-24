@@ -141,6 +141,27 @@ def observe_cast_bar(state, ability, *, fresh):
     return sample
 
 
+def locked_out(state, spell_name):
+    """Seconds the school of this bolt stays locked after an interrupt, or 0.
+
+    Neither bolt has a cooldown of its own: more than the global one is a lock.
+    """
+    if spell_name not in ('Frostbolt', 'Fireball'):
+        return 0.
+    left = max((a.cooldown_ms for a in getattr(state, 'action_spells', ()) if a.name == spell_name), default=0)
+    return left/1000 if left > 1500 else 0.
+
+
+def lock_noted(state, spell, log):
+    """The operator 20261224: some of them lock Frost; use the other school. No miss then."""
+    name = getattr(spell, 'name', spell)
+    locked = locked_out(state, name)
+    if locked:
+        log(f'{name} interrupted: its school is locked for {locked:.0f}s; '
+            f'{"Fireball" if name == "Frostbolt" else "Frostbolt"} until then')
+    return bool(locked)
+
+
 def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,target_entry):
     from wotlkbuddy.combat.controlled_recovery import recover_controlled
     for attempt in range(max_acquire+1):
@@ -331,6 +352,8 @@ def settle_previous_cast(state, pending, no_damage, *, log):
     if checked.health < hp_before:
         log(f'Defensive {spell_name}: observed target HP {hp_before}->{checked.health}')
         return 0
+    if lock_noted(state, spell_name, log):
+        return no_damage
     blocked = blocked_cast(state, check_guid)
     if blocked and OUT_OF_SIGHT in blocked.lower():
         # Live 20261222-174555: two such casts ended the whole keep trip twice

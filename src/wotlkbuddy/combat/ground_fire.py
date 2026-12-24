@@ -99,18 +99,36 @@ class FireHit(Exception):
         self.state = state
 
 
+BAR_SHOWS_WITHIN = 1.       # seconds after the key; no bar by then: the game refused it
+
+
+def _casting(state):
+    return bool(state.current_cast_remaining_ms or state.fireball_cast_remaining_ms)
+
+
 def watch_cast(fresh, driver):
-    """Interrupt only the cast observation, never swallow control exceptions."""
+    """Interrupt only the cast observation, never swallow control exceptions.
+
+    'No cast bar yet' is not 'cast finished'. Live 20261224-015830: the bar came
+    later than the first looks, 28 times this returned about half a second into a
+    Frostbolt, and he turned and stepped on, counted it as a miss before it had
+    left his hands, and dropped the fight after two of those.
+    """
     def observe(state, delay=.15):
         if getattr(state,'flamestrike_hit',None) is None:
             return fresh(state,delay)
-        deadline = monotonic()+delay
+        started = monotonic()
+        deadline = started+delay
+        seen, said = _casting(state), getattr(state,'ui_error',None)
         while True:
             state = fresh(state,min(.20,delay))
             if new_hit(state,driver):
                 raise FireHit(state)
             delay = deadline-monotonic()
-            if (delay<=.03 or not state.player.in_combat or
-                    not (state.current_cast_remaining_ms or state.fireball_cast_remaining_ms)):
+            if _casting(state):
+                seen = True
+            elif seen or getattr(state,'ui_error',None) != said or monotonic()-started > BAR_SHOWS_WITHIN:
+                return state
+            if delay<=.03 or not state.player.in_combat:
                 return state
     return observe
