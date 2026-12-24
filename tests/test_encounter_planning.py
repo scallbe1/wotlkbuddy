@@ -173,7 +173,9 @@ def test_neutral_objective_still_assesses_nearby_hostile_pack():
          combat_target=NS(entry_id=1553,attackable=True,dead=False,health=75,
                           reaction=4,level=6,classification='normal'))
     where=NS(position=Vec3(0,0,0),z=0)
-    awareness=NS(survey=lambda *a,**k:(s,(mob('elite',29,kind='elite'),),()),
+    from dataclasses import replace
+    of_its_faction=replace(mob('elite',29,kind='elite'),entry=1553)     # only those come to help it
+    awareness=NS(survey=lambda *a,**k:(s,(of_its_faction,),()),
                  acquire=lambda *a:s)
     _,plan=survey_pull(initial=s,capture=lambda:s,driver=NS(awareness=awareness),
         player_position=lambda _:where,target_position=lambda _:Vec3(28,0,0),

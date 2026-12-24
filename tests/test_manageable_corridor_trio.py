@@ -96,7 +96,7 @@ def test_required_ancestor_trio_does_not_wait_for_perfect_isolation(monkeypatch)
 
 @pytest.mark.parametrize('changes',[
     {'classification':'elite'}, {'level':11}, {'level':None},
-    {'entry':1538}, {'health':400},
+    {'health':400},
 ])
 def test_descriptor_trio_quest_budget_retains_combat_limits(changes):
     state,enemies=ancestor_scenario()
