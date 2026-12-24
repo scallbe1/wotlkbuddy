@@ -483,9 +483,40 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             raise LiveControlError(
                 f'Unsafe encounter: camp ahead has no pull of {most} or fewer from here ('
                 + ', '.join(getattr(m, 'name', None) or str(m.entry) for m in blocking) + ')')
+        stood_back = wait_out_of_reach(state, enemies, origin, map_id, driver, log)
+        if stood_back is not None:
+            return stood_back
         state = fresh(state, .5)
         if state.player.in_combat:
             return state
+
+
+def wait_out_of_reach(state, enemies, origin, map_id, driver, log):
+    """Fall back the way he came before waiting for a pull, or None when he stands well.
+
+    Live 20261224-180421: he waited 14 seconds for the group at Durnholde to
+    part, 18 yards from a Shadow Mage, until a Watchman walked into him and
+    both were on him.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    from wotlkbuddy.questing.isolation import floor_distance
+    from wotlkbuddy.questing.safe_rest import aggro_radius
+    from wotlkbuddy.questing.sight import walled
+    back = getattr(driver, 'withdraw_before_rest', None)
+    near = [m for m in enemies if not gray_to(state.player, m)
+            and floor_distance(m.position, origin) < aggro_radius(state.player, m) + 6.
+            and not walled(map_id, origin, m.position)]
+    if not near or not callable(back):
+        return None
+    log(f'Camp ahead: {getattr(near[0], "name", None) or near[0].entry} '
+        f'{near[0].position.distance_to(origin):.0f}y away could see him here; waiting farther back')
+    driver._withdrawing_to_rest = True
+    try:
+        moved = back(state)
+    finally:
+        driver._withdrawing_to_rest = False
+    after = driver.combat_position(moved).position if callable(getattr(driver, 'combat_position', None)) else origin
+    return moved if moved.player.in_combat or after.distance_to(origin) > 2. else None
 
 
 CLOSED_SECONDS = 600.

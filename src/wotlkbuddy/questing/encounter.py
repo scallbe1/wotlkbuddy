@@ -16,6 +16,7 @@ class Enemy:
     classification:str
     health:int
     creature_type:str=''
+    on_him:bool|None=None     # it has him as its target (read from the client); None: unknown
 
 @dataclass(frozen=True)
 class PullPlan:
