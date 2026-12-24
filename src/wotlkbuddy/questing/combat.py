@@ -76,6 +76,11 @@ def profile_journal(spec, journal):
     """
     if spec is None or journal is None:
         return journal
+    from wotlkbuddy.questing.kill_order import rows_in_profile_order
+    return rows_in_profile_order(spec, _without_extra_events(spec, journal))
+
+
+def _without_extra_events(spec, journal):
     rows = tuple(journal.objectives)
     extra = len(rows)-len(spec.objectives)
     if extra <= 0:
@@ -100,18 +105,26 @@ def next_kill_objective(profile: QuestingProfile, snap: ClientTelemetry, quest_i
         return None
     if len(spec.objectives) != len(journal.objectives) or not journal.objectives:
         raise LiveControlError('Objective count/order not verified between XML and journal')
+    unfinished = []
     for index,(objective, observed) in enumerate(zip(spec.objectives, journal.objectives)):
         if not realm_objective_matches(objective,observed):
             raise LiveControlError('Realm objective name or count conflicts with live journal')
         if observed.done:
             continue
         if objective.kind != 'KillMob' or objective.entry <= 0 or objective.count <= 0:
+            if unfinished:
+                break
             if index and objective.kind=='CollectItem' and any(o.kind=='KillMob' for o in spec.objectives[:index]):
                 return None  # completed kill stage; live journal decides next stage
             raise LiveControlError('Next objective is not a supported KillMob objective')
         if observed.kind.lower() not in ('monster','killmob','kill',''):
+            if unfinished:
+                break
             raise LiveControlError(f'Journal objective type unexpected: {observed.kind}')
-        return objective, observed
+        unfinished.append((objective, observed))
+    if unfinished:
+        from wotlkbuddy.questing.kill_order import reachable_first
+        return reachable_first(unfinished)
     raise LiveControlError('Objective flags all complete but quest not marked complete; refusing to guess')
 
 

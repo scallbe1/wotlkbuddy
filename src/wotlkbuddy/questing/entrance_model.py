@@ -9,6 +9,7 @@ from wotlkbuddy.questing.hunt_routes import (
     path_avoids_pack)
 from wotlkbuddy.questing.rejected_encounters import recent_rejection, rejected_route_hazards
 from wotlkbuddy.questing.encounter_readiness import CapabilityBlockedEncounter
+from wotlkbuddy.questing.kill_order import put_off
 from wotlkbuddy.questing.ranged_pull import ranged_approach_clear
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path, route_reuses_collision
@@ -28,6 +29,7 @@ class EntranceMemory:
     pending_path: tuple = ()
     threat_edges: list = field(default_factory=list)
     withdrawals: int = 0
+    turned_back: int = 0    # times in a row an encounter stopped him where he stood
 
     def reject(self,start,end,approach_start=None):
         if start.distance_to(end)>.2:
@@ -405,8 +407,32 @@ def valid_firing_offer(driver,state,where,target):
             and state.combat_target.fireball_in_range is True)
 
 
+def turned_back(memory,actual,point,origin,log):
+    """An encounter stopped the step. Where he stands unchanged, try another way next."""
+    if actual.position.distance_to(origin)>=1.5:
+        memory.turned_back=0
+        log('Entrance model: encounter displaced player; retaining target and route goal')
+        return
+    memory.turned_back+=1
+    memory.defer_threat_edge(actual.position,point)
+    log('Entrance model: threat veto at unchanged position; seeking another approach to same target')
+
+
+# Live 20261224-153339: a level 26 Footman stood in the way, and the same step was
+# tried 18 times from the same spot, five times over: ten minutes standing still.
+TURNED_BACK_LIMIT=3
+
+
 def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,nav,driver,awareness,log):
+    if memory.turned_back>=TURNED_BACK_LIMIT:
+        memory.steps=memory.turned_back=0
+        memory.pending_path=()
+        terrain.suspend_entrance()
+        put_off(memory.entry)
+        raise EncounterRouteUnavailable('Entrance model: turned back three times from the same spot by enemies on '
+                                        'the way; the other kills of this quest go first')
     if memory.steps>=18:
+        put_off(memory.entry)
         # Start over next time rather than failing on sight: live
         # 20261217-220439 spent five minutes and fifty quest cycles raising
         # this at once, standing 40 yards from Captain Vachon.
@@ -482,11 +508,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
             raise LiveControlError('Map changed during entrance approach')
         if unsafe_route_encounter(exc) or encounter_displaced_route(exc):
             memory.pending_path=()
-            if 'Possible pack behind cave bend' in str(exc) and actual.position.distance_to(origin)<1.5:
-                memory.defer_threat_edge(actual.position,point)
-                log('Entrance model: threat veto at unchanged position; seeking another approach to same target')
-            else:
-                log('Entrance model: encounter displaced player; retaining target and route goal')
+            turned_back(memory,actual,point,origin,log)
             return True
         memory.reject(actual.position,point,origin)
         memory.pending_path=()
@@ -514,6 +536,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
         if not memory.reached:
             memory.reached.append(origin)
         memory.reached.append(actual.position)
+        memory.turned_back=0
         del memory.reached[:-24]
         terrain.remember(actual)
         log(f'Entrance model: confirmed XYZ ({actual.x:.2f},{actual.y:.2f},{actual.z:.2f})')
