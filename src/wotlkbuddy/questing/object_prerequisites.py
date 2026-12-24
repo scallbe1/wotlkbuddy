@@ -24,7 +24,7 @@ from wotlkbuddy.live.codec import QuestObjective, QuestRecord
 from wotlkbuddy.live.control import LiveControlError
 
 PREREQUISITES_TSV = 'object_prerequisites.tsv'
-MAX_FETCH_SECONDS = 650
+MAX_FETCH_SECONDS = 900  # as long as any other hunt
 KILLS_PER_ITEM = 3
 
 
@@ -113,7 +113,8 @@ def collect_prerequisite_item(
     quest=next((q for q in original.quests if q.quest_id==prereq.quest_id),None)
     matching=next((q for q in profile.quests if q.quest_id==prereq.quest_id),None)
     def expected(o):
-        return (o.kind=='UseObject' and o.entry==prereq.object_entry or
+        # The Rescue has two prisoners, each with a key of his own.
+        return (o.kind=='UseObject' and prerequisite_for(prereq.quest_id,o.entry) is not None or
                 o.kind=='CollectItem' and o.entry==prereq.item_id and
                 o.count==prereq.item_count)
     if (quest is None or quest.complete or matching is None or

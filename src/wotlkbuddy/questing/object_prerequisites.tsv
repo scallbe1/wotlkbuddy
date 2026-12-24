@@ -5,3 +5,5 @@
 # proof that the creature is there. Leave the four landmark columns empty if none.
 # Columns: quest TAB object entry TAB object name TAB item entry TAB item name TAB item count TAB source creature entry TAB source creature name TAB landmark map TAB landmark x TAB landmark y TAB landmark z TAB source URL
 6395	178090	Marla's Grave	16333	Samuel's Remains	1	1919	Samuel Fipps	0	1982.90	1376.01	63.05	https://www.wowforeverfriends.org/npcs/1919/
+498	1721	Locked ball and chain	3467	Dull Iron Key	1	2427	Jailor Eston	0	-492.277	-1480.43	88.0715	https://github.com/azerothcore/azerothcore-wotlk (gameobject_template, Lock.dbc 36 and 37, creature_loot_template)
+498	1722	Locked ball and chain	3499	Burnished Gold Key	1	2428	Jailor Marlgen	0	-456.353	-1429.64	90.9867	https://github.com/azerothcore/azerothcore-wotlk (gameobject_template, Lock.dbc 36 and 37, creature_loot_template)

@@ -86,6 +86,14 @@ def verified_object_name(spec,entry):
     return next(iter(names)) if len(names)==1 else object_name(entry)
 
 
+def earlier_left(profile,definition,quest,spec,index):
+    """An unfinished objective before this one, unless the QuestOrder puts that one after it."""
+    later={(s.objective_type,s.entry) for s in profile.steps[index:]
+           if s.kind=='objective' and s.quest_id==definition.quest_id}
+    pairs=zip(definition.objectives[:definition.objectives.index(spec)],quest.objectives)
+    return any(not row.done and (before.kind,before.entry) not in later for before,row in pairs)
+
+
 def next_active_gameobject_quest(
     profile: QuestingProfile, snap: ClientTelemetry, *, map_id: int, rank=None, collect_only=False,
 ) -> ActiveGameObjectQuest | None:
@@ -125,8 +133,7 @@ def next_active_gameobject_quest(
             if (spec.kind!=step.objective_type or spec.entry!=step.entry or
                     spec.count!=step.count or observed.done):
                 continue
-            if spec.kind=='UseObject' and any(not earlier.done for earlier in
-                    quest.objectives[:definition.objectives.index(spec)]):
+            if spec.kind=='UseObject' and earlier_left(profile,definition,quest,spec,index):
                 continue
             if not realm_objective_matches(spec,observed):
                 continue

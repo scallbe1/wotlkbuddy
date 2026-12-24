@@ -50,6 +50,20 @@
 			</Hotspots>
 		</Objective>
 	</Quest>
+	<!-- Not in the original profile. Objects and spawns: AzerothCore gameobject 1721, 1722;
+	     the keys come from the two jailors (object_prerequisites.tsv). Journal order. -->
+	<Quest Id="498" Name="The Rescue">
+		<Objective Type="UseObject" ObjectId="1721" UseCount="1">
+			<Hotspots>
+				<Hotspot X="-485.261" Y="-1343.86" Z="53.6516" />
+			</Hotspots>
+		</Objective>
+		<Objective Type="UseObject" ObjectId="1722" UseCount="1">
+			<Hotspots>
+				<Hotspot X="-445.851" Y="-1486.69" Z="92.085" />
+			</Hotspots>
+		</Objective>
+	</Quest>
 	<Quest Id="527" Name="Battle of Hillsbrad">
 		<Objective Type="KillMob" MobId="2403" KillCount="1">
 			<Hotspots>
@@ -224,6 +238,13 @@
 		<Objective QuestName="Battle of Hillsbrad" QuestId="527" Type="KillMob" MobId="2360" KillCount="6" />
 		<Objective QuestName="Dangerous!" QuestId="567" Type="KillMob" MobId="2450" KillCount="1" />
 		<TurnIn QuestName="Battle of Hillsbrad" QuestId="527" TurnInName="High Executor Darthalia" TurnInId="2215" X="-36.3284" Y="-927.889" Z="54.5237" />
+		<PickUp QuestName="The Rescue" QuestId="498" GiverName="Krusk" GiverId="2229" X="-40.6782" Y="-956.998" Z="56.2796" />
+		<!-- The operator: after Battle of Hillsbrad. Tog'thar first: he and both jailors are upstairs, Drull is in the cellar. -->
+		<If Condition="!(HasQuest(527))">
+			<Objective QuestName="The Rescue" QuestId="498" Type="UseObject" ObjectId="1722" UseCount="1" />
+			<Objective QuestName="The Rescue" QuestId="498" Type="UseObject" ObjectId="1721" UseCount="1" />
+		</If>
+		<TurnIn QuestName="The Rescue" QuestId="498" TurnInName="Krusk" TurnInId="2229" X="-40.6782" Y="-956.998" Z="56.2796" />
 		<TurnIn QuestName="Dangerous!" QuestId="567" TurnInName="High Executor Darthalia" TurnInId="2215" X="-36.3284" Y="-927.889" Z="54.5237" />
 		<PickUp QuestName="Regthar Deathgate" QuestId="1361" GiverName="Krusk" GiverId="2229" X="-40.6782" Y="-956.998" Z="56.2796" />
 		<CustomBehavior File="LoadProfile" ProfileName="Classic (12-58)_Arathi Highlands (30-30)" />
