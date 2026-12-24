@@ -222,6 +222,8 @@ def reject_quest_pull(s,plan,selected_guid,corpse_xyz,*,routes,allowed_sources,
         if corpse_xyz is not None:
             unhittable_positions.append(corpse_xyz)
     else:
+        from wotlkbuddy.questing.kill_order import put_off
+        put_off(allowed_sources[0])     # the quest's other kills first
         routes.route_replans+=1
         _,measured=world_position(s)
         routes.staging_visited.append(measured.position)

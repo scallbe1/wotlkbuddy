@@ -288,6 +288,7 @@ def camp_plan(driver, state, enemies, origin, map_id):
 
 def blockers(driver, state, enemies, origin, spots, map_id=None):
     """Live enemies that walking the next stretch would pull, outside the target group."""
+    from wotlkbuddy.navigation.assist import helps
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
     from wotlkbuddy.questing.sight import visible_gap
     quest = set(getattr(driver, 'active_quest_entries', ()) or ())
@@ -296,7 +297,7 @@ def blockers(driver, state, enemies, origin, spots, map_id=None):
     for m in enemies:
         if gray_to(state.player, m) or m.entry in quest:
             continue
-        if any(t.position.distance_to(m.position) <= ASSIST_YARDS for t in targets):
+        if any(helps(m.entry, t.entry) and t.position.distance_to(m.position) <= ASSIST_YARDS for t in targets):
             continue   # the objective's own guard: its pull plan (with a sheep) handles it
         # Behind a wall or under the floor of this stretch: not in the way.
         if visible_gap(map_id, m.position, (origin, *spots)) < SAFE_GAP:

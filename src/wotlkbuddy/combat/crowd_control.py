@@ -274,8 +274,9 @@ def linked_pack(chosen, enemies):
     Captain Vachon with the Friar beside him stood 26.7 yards away, but the
     pack judged included the Scarlets on the far side of the tower ring.
     """
+    from wotlkbuddy.navigation.assist import helps
     return tuple(e for e in enemies
-                 if e.guid == chosen.guid or e.position.distance_to(chosen.position) <= LINK_YARDS)
+                 if e.guid == chosen.guid or helps(e.entry, chosen.entry) and e.position.distance_to(chosen.position) <= LINK_YARDS)
 
 
 def named_objective(driver, chosen, quest_entries):

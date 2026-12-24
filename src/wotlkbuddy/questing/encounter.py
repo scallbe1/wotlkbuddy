@@ -1,7 +1,7 @@
 """Conservative pre-pull assessment based on live, classified hostile units."""
 from dataclasses import dataclass
 from math import hypot
-from time import sleep as real_sleep
+from time import monotonic, sleep as real_sleep
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.combat import creature_entry_from_guid
@@ -90,7 +90,7 @@ def gray_to(player,mob):
 
 def assess_encounter(player, resources, position, chosen, enemies, quest_entries=()):
     """Estimate proximity-linked adds; do not claim exact server aggro rules."""
-    from wotlkbuddy.navigation.assist import assist_radius
+    from wotlkbuddy.navigation.assist import assist_radius, helps
     # Mobs answer a call for help from the creature being attacked, not from
     # every helper: count those near the target or near the mage, without
     # chaining. Chaining turned Ivar the Foul plus the two Ravenclaw Slaves at
@@ -109,7 +109,7 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
         # A creature that flees for help (realm SmartAI) brings every friend
         # within its assistance radius, not only those at its side.
         reach=max(ASSIST_YARDS,assist_radius(chosen.entry)) if not gray_to(player,mob) else ASSIST_YARDS
-        close_to_target=(abs(mob.position.z-chosen.position.z)<=4 and
+        close_to_target=(helps(mob.entry,chosen.entry) and abs(mob.position.z-chosen.position.z)<=4 and
             hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=reach)
         if close_to_player or close_to_target:
             group[mob.guid]=mob
@@ -165,11 +165,12 @@ def arriving_escort(chosen, enemies):
     decision only, such a mob is an escort worth controlling before damage.
     """
     from wotlkbuddy.combat.crowd_control import is_caster, is_healer
+    from wotlkbuddy.navigation.assist import helps
 
     def flat(m):
         return hypot(m.position.x - chosen.position.x,
                      m.position.y - chosen.position.y)
-    pool = [m for m in enemies if m.guid != chosen.guid and m.health > 0 and
+    pool = [m for m in enemies if m.guid != chosen.guid and m.health > 0 and helps(m.entry, chosen.entry) and
             abs(m.position.z - chosen.position.z) <= 6 and
             flat(m) <= SHEEP_FIRST_ESCORT_YARDS]
     if not pool:
@@ -180,6 +181,7 @@ def arriving_escort(chosen, enemies):
 
 def control_pack_members(seeds,enemies):
     """Polymorph can aggro allies of the escort, not only allies of the damage target."""
+    from wotlkbuddy.navigation.assist import helps
     group={e.guid:e for e in seeds}
     changed=True
     while changed:
@@ -187,7 +189,7 @@ def control_pack_members(seeds,enemies):
         for e in enemies:
             if e.guid in group or e.health<=0:
                 continue
-            if any(abs(e.position.z-m.position.z)<=6 and
+            if any(helps(e.entry,m.entry) and abs(e.position.z-m.position.z)<=6 and
                    hypot(e.position.x-m.position.x,e.position.y-m.position.y)<=13
                    for m in group.values()):
                 group[e.guid]=e
@@ -419,6 +421,15 @@ def decide_and_open(state,chosen,enemies,unknown,*,driver,awareness,position,pla
             enemies=current
     if verdict.kind=='wait':
         note_wait(driver,chosen,verdict)
+    from wotlkbuddy.questing.pull_windows import strays, watch_for_gap
+    if verdict.kind=='avoid' and not unknown and len(verdict.group)>1 and strays(driver,verdict.group):
+        state,better,current=watch_for_gap(state,chosen,position,driver=driver,awareness=awareness,
+            player_position=player_position,sleep=sleep,log=log,now=monotonic)
+        if state.player.in_combat:
+            return state,None
+        if better is not None:
+            verdict,enemies=better,current
+            chosen=verdict.group[0]
     log(f'Fight check for {label(chosen)}: {verdict.kind.upper().replace("_"," ")}: {verdict.reason}')
     plan=verdict.plan()
     if verdict.kind!='take':

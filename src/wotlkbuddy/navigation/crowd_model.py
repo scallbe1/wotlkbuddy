@@ -124,13 +124,14 @@ class Crowd:
         or calls for help (realm SmartAI, navigation.assist) brings every
         friend within its assistance radius. Grays only notice from close up.
         """
-        from wotlkbuddy.navigation.assist import assist_radius
+        from wotlkbuddy.navigation.assist import assist_radius, helps
         from wotlkbuddy.questing.encounter import ASSIST_YARDS
         reach = max(ASSIST_YARDS, assist_radius(spawn[0]))
         out = []
         for other in self.near(Vec3(spawn[1], spawn[2], spawn[3]), reach):
             template = self.templates.get(other[0])
-            if (template is None or self.radius(template) is None or abs(other[3]-spawn[3]) > 12
+            if (template is None or self.radius(template) is None or not helps(other[0], spawn[0])
+                    or abs(other[3]-spawn[3]) > 12
                     or hypot(other[1]-spawn[1], other[2]-spawn[2]) > reach):
                 continue
             out.append(other)

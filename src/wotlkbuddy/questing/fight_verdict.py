@@ -66,11 +66,12 @@ def with_gray_helpers(f, enemies, player):
     pulled one 'at a time' and all four came, casting; fourteen deaths.
     """
     from math import hypot
+    from wotlkbuddy.navigation.assist import helps
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
     from wotlkbuddy.questing.isolation import Forecast
     have = {f.chosen.guid, *(m.guid for m in f.joiners)}
     c = f.chosen.position
-    extra = [m for m in enemies if m.guid not in have and gray_to(player, m)
+    extra = [m for m in enemies if m.guid not in have and gray_to(player, m) and helps(m.entry, f.chosen.entry)
              and abs(m.position.z - c.z) <= 4
              and hypot(m.position.x - c.x, m.position.y - c.y) <= ASSIST_YARDS]
     if not extra:

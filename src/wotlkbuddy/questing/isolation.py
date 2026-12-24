@@ -281,6 +281,7 @@ def walks_in(m, enemies, spot, *, player, driver, map_id, company):
     Whatever its level and whichever floor it is on now. Those standing where
     it first sees him answer its call and are added to `company`.
     """
+    from wotlkbuddy.navigation.assist import helps
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
     from wotlkbuddy.questing.patrol_walk import RISE, coming, fight_window
     from wotlkbuddy.questing.sight import walled
@@ -289,13 +290,14 @@ def walks_in(m, enemies, spot, *, player, driver, map_id, company):
         return None
     seconds, place = soon
     company.extend((o, 'stands where that patrol sees him') for o in enemies
-                   if o.guid != m.guid and not gray_to(player, o) and abs(o.position.z - place.z) <= RISE
+                   if o.guid != m.guid and not gray_to(player, o) and helps(o.entry, m.entry) and abs(o.position.z - place.z) <= RISE
                    and o.position.distance_to(place) <= ASSIST_YARDS and not walled(map_id, o.position, place))
     return f'patrol, walks past {place.distance_to(spot):.0f}y away in {seconds:.0f}s'
 
 
 def forecast(chosen, enemies, spot, *, player, driver, map_id):
     """Who fights if he pulls `chosen` while standing at `spot`."""
+    from wotlkbuddy.navigation.assist import helps
     from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
     from wotlkbuddy.questing.patrol_walk import on_its_loop
     from wotlkbuddy.questing.sight import visible_gap, walled
@@ -313,7 +315,7 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
         why = None
         # A wall or floor between them: it neither sees him nor hears the call
         # (the operator's Fenris Keep climb, demo 20261221-182902; see sight.py).
-        if same_floor and flat <= reach and not walled(map_id, m.position, chosen.position):
+        if same_floor and flat <= reach and helps(m.entry, chosen.entry) and not walled(map_id, m.position, chosen.position):
             why = f'{flat:.0f}y from it'
         elif (floor_distance(m.position, spot) <= notice_yards(player, m) + stray
               and not walled(map_id, m.position, spot)):

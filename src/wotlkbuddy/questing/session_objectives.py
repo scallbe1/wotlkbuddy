@@ -1,6 +1,8 @@
 """Select and execute a profile-verified active quest objective."""
 from __future__ import annotations
 
+from math import isfinite
+
 from wotlkbuddy.questing.active_objectives import (
     next_active_kill_quest, next_active_collect_quest)
 from wotlkbuddy.questing.objective_diagnostics import unresolved_profile_objectives, report_active_journal
@@ -98,6 +100,13 @@ def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,curr
         kills=clear_nearby(location=location,cap=cap,driver=driver,log=log)
         if kills:
             report['clear_nearby']={'kills':kills}
+        elif isfinite(expires):
+            # Live 20261224-174931: with no other work he stood among the
+            # farmhands for minutes on end, 'he cannot do this one yet'.
+            memory.pop((state.player.guid,target.quest_id),None)
+            report.pop('active_objective')
+            log(f'Quest {target.quest_id}: nothing else to do here; back to it now')
+            return False
     return True
 
 

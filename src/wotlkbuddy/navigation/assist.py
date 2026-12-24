@@ -26,3 +26,18 @@ def assist_radius(entry):
         return _table().get(int(entry), (0.0, 0))[0]
     except (TypeError, ValueError):
         return 0.0
+
+
+def helps(friend, caller):
+    """Whether creature `friend` comes when `caller` (entries) is attacked beside it.
+
+    AzerothCore Creature::CanAssistTo: 'only from same creature faction'. The
+    Hillsbrad Farmhands (123) beside Farmer Getz (88) do not come for him, nor
+    he for them; live 20261224-174931 he was refused as 'two would come' until
+    the quest was set aside, while the operator pulled the Farmhand beside him
+    alone. What the realm data does not list (summoned pets) counts as help.
+    """
+    from wotlkbuddy.navigation.crowd_model import load_crowd
+    templates = load_crowd()[0]
+    a, b = templates.get(friend), templates.get(caller)
+    return a is None or b is None or a.faction == b.faction

@@ -60,8 +60,10 @@ def guard_margins(origin,primary,enemies):
     """Signed distances outside the player detection and guard assist ranges."""
     # The low-health flee radius belongs to encounter assessment.
     # For the opener watch the immediate gap as the patrol departs.
+    from wotlkbuddy.navigation.assist import helps
     assist=MIN_TARGET_SEPARATION+2.
-    return {m.guid:(p-max(22.,(mob_roles.detection_yards(m.entry) or 20.)+3),t-assist)
+    return {m.guid:(p-max(22.,(mob_roles.detection_yards(m.entry) or 20.)+3),
+                    t-assist if helps(m.entry,primary.entry) else 99.)
             for m in enemies if m.guid!=primary.guid
             for p,t in (clearance(m,origin,primary),)}
 
@@ -84,6 +86,46 @@ def distant_floor(mob,origin,primary):
     point=mob.position
     return (abs(point.z-origin.z)>6 and abs(point.z-primary.position.z)>6 and
             min(point.distance_to(origin),point.distance_to(primary.position))>10)
+
+
+GAP_WATCH_SECONDS=12.
+
+
+def strays(driver,mobs):
+    """One of these has been seen moving, so the gap between them changes."""
+    from wotlkbuddy.questing.isolation import _sightings
+    seen=[_sightings(driver).get(m.guid) for m in mobs]
+    return any(s is not None and s[2] for s in seen)
+
+
+def watch_for_gap(state,chosen,first,*,driver,awareness,player_position,sleep,log,now):
+    """(state, verdict, enemies) the moment they stand so that he takes the fight, else (state, None, ()).
+
+    The operator 20261224, at Hillsbrad Fields: watch the paths of the guards
+    and the patrols, and time the attack to pull one at a time.
+    """
+    from wotlkbuddy.combat.crowd_control import exact_hostile
+    from wotlkbuddy.questing.fight_verdict import decide
+    log(f'Watching {chosen.name or chosen.entry} for the moment it stands alone '
+        f'(up to {GAP_WATCH_SECONDS:.0f}s)')
+    started=now()
+    while now()-started<GAP_WATCH_SECONDS:
+        sleep(.2)
+        state=awareness._fresh(state)
+        if state.player.dead or state.player.in_combat or not exact_hostile(state,chosen):
+            break
+        where=player_position(state)
+        if where.map_id!=first.map_id or where.position.distance_to(first.position)>.75:
+            break
+        state,enemies,unknown=awareness.survey(state,where,probe=False)
+        target=next((m for m in enemies if m.guid==chosen.guid),None)
+        if target is None:
+            break
+        verdict=decide(state,target,enemies,where,driver,unknown=unknown)
+        if verdict.kind=='take':
+            log(f'It stands apart after {now()-started:.0f}s; pulling now')
+            return state,verdict,enemies
+    return state,None,()
 
 
 def time_guard_pull(state,chosen,enemies,first,*,awareness,player_position,sleep,log,departed=None,patrol_pair=None):

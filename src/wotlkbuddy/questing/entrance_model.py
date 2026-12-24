@@ -427,8 +427,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
     if memory.turned_back>=TURNED_BACK_LIMIT:
         memory.steps=memory.turned_back=0
         memory.pending_path=()
-        terrain.suspend_entrance()
-        put_off(memory.entry)
+        terrain.suspend_entrance(); put_off(memory.entry)
         raise EncounterRouteUnavailable('Entrance model: turned back three times from the same spot by enemies on '
                                         'the way; the other kills of this quest go first')
     if memory.steps>=18:
@@ -474,8 +473,9 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
     prefix=path[:path.index(point)+1]
     if not path_avoids_pack(prefix,rejected_route_hazards(driver,where.map_id),radius=15.):
         memory.pending_path=()
-        raise EncounterRouteUnavailable(
-            'Entrance model: proposed stage enters remembered unsafe encounter; deferring rather than forcing approach')
+        put_off(memory.entry)
+        raise EncounterRouteUnavailable('Entrance model: proposed stage enters remembered unsafe encounter; '
+                                        'deferring rather than forcing approach')
     memory.steps+=1
     memory.last_remaining=path_length(path)
     log(f'Entrance model {memory.steps}/18: {memory.last_remaining:.1f}y remaining along mesh; '
