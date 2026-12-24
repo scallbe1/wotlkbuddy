@@ -231,6 +231,7 @@ class NearbyCreature:
     faction: int | None
     level: int | None = None
     player_faction: int | None = None
+    on_him: bool | None = None      # its own target is this character; None: not read
 
 
 # Standard 3.3.5a FactionTemplate records:
@@ -365,7 +366,7 @@ def observe_nearby_creature_details(memory: MemoryReader, *, expected_guid: str,
                 if point.distance_to(center) <= radius:
                     # Verify descriptor GUID before interpreting health/faction.
                     # Unknown descriptors stay conservative rather than disappearing.
-                    hp, faction, level = None, None, None
+                    hp, faction, level, on_him = None, None, None, None
                     try:
                         descriptor = memory.read_u32(current+0x08)
                         if (0x10000 <= descriptor < 0xFFFF0000 and
@@ -375,9 +376,11 @@ def observe_nearby_creature_details(memory: MemoryReader, *, expected_guid: str,
                             raw_level = memory.read_u32(descriptor+4*0x36)
                             if 1 <= raw_level <= 83:
                                 level = raw_level
+                            on_him = _u64(memory, descriptor+4*0x12) == own     # UNIT_FIELD_TARGET
                     except (OSError,ValueError,WorldPositionError):
                         pass
-                    creatures.append(NearbyCreature(f'0x{object_guid:016X}', (object_guid >> 24) & 0xFFFFFF, point,hp,faction,level))
+                    creatures.append(NearbyCreature(f'0x{object_guid:016X}', (object_guid >> 24) & 0xFFFFFF, point,hp,faction,level,
+                                                    on_him=on_him))
         current = memory.read_u32(current + NEXT_OBJECT_OFFSET)
     if (_u64(memory, manager + LOCAL_GUID_OFFSET) != own or
             memory.read_u32(WORLD_MAP_ID_ADDRESS) != origin.map_id):

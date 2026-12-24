@@ -916,6 +916,32 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
     return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
 
 
+def others_on_him(state,driver,log=lambda _:None):
+    """Enemies besides his target that have him as theirs, a sheep he made excepted.
+
+    Live 20261224-180421, Durnholde Keep: a Shadow Mage 18 yards off shot him
+    from 412 health to nothing in 15 seconds while he fought, froze and
+    bandaged against one Watchman; nothing told him who was hitting him.
+    """
+    awareness,locate=getattr(driver,'awareness',None),getattr(driver,'combat_position',None)
+    if awareness is None or not callable(locate) or not state.player.in_combat:
+        return ()
+    try:
+        where=locate(state)
+        _,enemies,_=awareness.survey(state,where,probe=False)
+    except (OSError,ValueError,RuntimeError,TimeoutError,AttributeError):
+        return ()
+    fight=getattr(driver,'linked_fight',None)
+    held=fight.secondary.guid if isinstance(fight,LinkedFight) and fight.secondary is not None else None
+    on_him=[e for e in enemies if getattr(e,'on_him',None) is True and e.health>0]
+    seen=frozenset(e.guid for e in on_him)
+    if len(on_him)>1 and seen!=getattr(driver,'_on_him_said',None):
+        log('On him now: '+', '.join(f'{e.name or e.entry} L{e.level} {e.position.distance_to(where.position):.0f}y'
+            f'{" (casts)" if casts_at_range(e) else ""}{" (sheeped)" if e.guid==held else ""}' for e in on_him))
+    driver._on_him_said=seen
+    return tuple(e for e in on_him if e.guid not in (state.player.target_guid,held))
+
+
 def reactive_control(state, *, driver, fresh, log):
     """Control a verified additional attacker, preserving the original damage target."""
     awareness=getattr(driver,'awareness',None)
@@ -935,8 +961,9 @@ def reactive_control(state, *, driver, fresh, log):
                  'extra attackers are fought, not controlled')
         return state
     now=monotonic()
+    known=frozenset(e.guid for e in others_on_him(state,driver,log))
     last=getattr(driver,'last_reactive_control_scan',None)
-    if isinstance(last,(int,float)) and now-last<5:
+    if isinstance(last,(int,float)) and now-last<(2 if known else 5):
         return state
     driver.last_reactive_control_scan=now
     state,enemies,_=awareness.survey(state,locate(state),probe=False)
@@ -950,7 +977,7 @@ def reactive_control(state, *, driver, fresh, log):
     # and killed him with its own health untouched.
     missed=getattr(driver,'missed_sheep',None)
     candidates=sorted((e for e in enemies if e.guid!=primary.guid and
-                        e.position.distance_to(origin)<=(FIREBALL_REACH if e.guid==missed else 25)),
+                        e.position.distance_to(origin)<=(FIREBALL_REACH if e.guid==missed or e.guid in known else 25)),
                        key=lambda e:e.position.distance_to(origin))
     # Don't probe unknown melee adds for sheep while fighting an immune
     # target. Known eligible adds and caster threats still qualify.
@@ -960,19 +987,28 @@ def reactive_control(state, *, driver, fresh, log):
     # Only an enemy at his side, or a caster, is checked: an attacking melee
     # add stands in melee, and selecting idle neighbours every five seconds
     # in a single-target fight would only cost casts.
-    candidates=[e for e in candidates if casts_at_range(e) or e.position.distance_to(origin)<=MELEE_ADD_YARDS]
+    # Where the client says whom each one targets, that decides.
+    candidates=[e for e in candidates if e.guid in known or getattr(e,'on_him',None) is None and (
+        casts_at_range(e) or e.position.distance_to(origin)<=MELEE_ADD_YARDS)]
     # The operator: once an enemy is targeted, switch only to sheep an add. A
     # neighbour already found idle is not selected again for a while: every
     # check is a target swap and frames lost from the fight.
     idle=getattr(driver,'reactive_idle',None)
     if not isinstance(idle,dict):
         idle=driver.reactive_idle={}
+    tries=getattr(driver,'sheep_tries',None)
+    if not isinstance(tries,dict):
+        tries=driver.sheep_tries={}
     candidates=[e for e in candidates if now-idle.get(e.guid,-1e9)>IDLE_RECHECK_SECONDS]
     if not candidates:
         if len(enemies)>1:
             say_once(driver,'no-candidate',log,f'Reactive control: {len(enemies)-1} other enemies seen, '
                      'none at his side (or casting) that Polymorph can hold')
         return state
+    for e in candidates:
+        tries[e.guid]=tries.get(e.guid,0)+1
+        if tries[e.guid]>=3:        # out of sight or immune: fight on, look again later
+            idle[e.guid],tries[e.guid]=now,0
     if casts_at_range(primary) or any(casts_at_range(e) for e in candidates):
         return reactive_healer_pull(state,primary,candidates,rules,driver=driver,fresh=fresh,log=log)
     for escort in candidates[:2]:

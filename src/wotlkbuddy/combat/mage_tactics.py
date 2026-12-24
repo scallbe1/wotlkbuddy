@@ -585,8 +585,10 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
         return bool(selected is not None and not holds_nova_for_casts(selected.entry)
             and where.position.distance_to(selected.position)>=7.
             and all(e.guid==target_guid or where.position.distance_to(e.position)>14.
-                    for e in (*enemies,*unknown)))
+                    for e in (*enemies,*unknown))
+            and not (recovering and others_on_him(s,driver)))    # no bandage under fire
 
+    from wotlkbuddy.combat.crowd_control import others_on_him
     from wotlkbuddy.combat.retreat_room import OUT_OF_REACH
     failed=set()
     successful,separation=0,0.
@@ -780,6 +782,11 @@ def back_off_behind_control(state, *, driver, fresh, log, sleep=real_sleep,
 
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     from wotlkbuddy.questing.defense import timed   # named in 'Cast pace' lines
+    from wotlkbuddy.combat.crowd_control import others_on_him
+    if others_on_him(state,driver,log):
+        # First the second attacker: Nova and the steps back skip this check
+        # for as long as his target is frozen, and a caster shoots on.
+        state=timed('sheep check',reactive_control)(state,driver=driver,fresh=fresh,log=log)
     before=getattr(driver,'last_frost_kite',None)
     state=timed('Frost Nova check',frost_kite)(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
     if (getattr(driver,'last_frost_kite',None)!=before
