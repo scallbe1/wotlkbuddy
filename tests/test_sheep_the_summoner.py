@@ -97,3 +97,20 @@ def test_he_rests_as_far_as_the_pull_he_was_sent_back_for(potions, monkeypatch):
     telemetry.rest(tired)
     telemetry.rest(tired)
     assert goals == [(.95, .90), (.70, .45)]      # once for that pull, then the ordinary rest
+
+
+def test_a_missed_opening_sheep_is_tried_again_from_where_the_conjuror_casts(monkeypatch):
+    # Live 20261223-233932: it stood 32 yards off, beyond the 25-yard look, and killed him.
+    from dataclasses import replace
+    from wotlkbuddy.combat import crowd_control as cc
+    far = replace(CONJUROR, position=Vec3(32, 0, 0))
+    near = replace(VOIDWALKER, classification='normal', position=Vec3(2, 0, 0))
+    seen = []
+    monkeypatch.setattr(cc, 'reactive_healer_pull',
+                        lambda s, primary, candidates, rules, **k: seen.append([c.guid for c in candidates]) or s)
+    fighting = me(near, combat=True)
+    for missed in (None, 'conjuror'):
+        driver = NS(awareness=NS(survey=lambda s, w, probe: (s, (near, far), ())), missed_sheep=missed,
+                    combat_position=lambda s: NS(position=Vec3(0, 0, 0)))
+        cc.reactive_control(fighting, driver=driver, fresh=lambda s: s, log=lambda _: None)
+    assert seen == [['conjuror']]

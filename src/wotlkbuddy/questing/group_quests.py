@@ -19,10 +19,28 @@ def is_group_quest(quest_id):
     return isinstance(quest_id, int) and quest_id in group_quest_ids()
 
 
-def solo_profile(profile):
-    """The profile without quests that need a group."""
+@lru_cache(maxsize=1)
+def quest_levels():
+    """Quest id -> the level he starts working it at (quest_levels.tsv, the operator's call)."""
+    text = resources.files('wotlkbuddy.questing').joinpath('quest_levels.tsv').read_text('utf-8')
+    return {int(line.split('\t')[0]): int(line.split('\t')[1]) for line in text.splitlines()
+            if line and not line.startswith('#')}
+
+
+def waits_for_level(quest_id, level):
+    """The level he has to reach before he works this quest, or None."""
+    needed = quest_levels().get(quest_id)
+    return needed if needed and isinstance(level, int) and level < needed else None
+
+
+def not_for_him(quest_id, level):
+    return is_group_quest(quest_id) or waits_for_level(quest_id, level) is not None
+
+
+def solo_profile(profile, level=None):
+    """The profile without quests that need a group, or a higher level."""
     from dataclasses import replace
     quests = getattr(profile, 'quests', None)
-    if not quests or not any(is_group_quest(q.quest_id) for q in quests):
+    if not quests or not any(not_for_him(q.quest_id, level) for q in quests):
         return profile
-    return replace(profile, quests=tuple(q for q in quests if not is_group_quest(q.quest_id)))
+    return replace(profile, quests=tuple(q for q in quests if not not_for_him(q.quest_id, level)))

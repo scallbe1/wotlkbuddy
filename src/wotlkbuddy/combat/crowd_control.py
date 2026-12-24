@@ -628,6 +628,7 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
                 f'{primary.name or primary.entry}; pulling {primary.name or primary.entry} alone')
             return state,PullPlan(True,(primary,),'escort out of sight and apart')
     log(f'Linked pull: {rule.spell} not confirmed; no planned damage pull')
+    driver.missed_sheep=escort.guid
     return state,None if state.player.in_combat else denied
 
 
@@ -943,8 +944,12 @@ def reactive_control(state, *, driver, fresh, log):
         return state
     # A nearby inferred unit is merely a candidate, not an authorized attacker.
     origin=locate(state).position
+    # Live 20261223-233932: the opening sheep on a Conjuror 32 yards off missed.
+    # It cast at him from there for 50 seconds, too far to be looked at again,
+    # and killed him with its own health untouched.
+    missed=getattr(driver,'missed_sheep',None)
     candidates=sorted((e for e in enemies if e.guid!=primary.guid and
-                        e.position.distance_to(origin)<=25),
+                        e.position.distance_to(origin)<=(FIREBALL_REACH if e.guid==missed else 25)),
                        key=lambda e:e.position.distance_to(origin))
     # Don't probe unknown melee adds for sheep while fighting an immune
     # target. Known eligible adds and caster threats still qualify.

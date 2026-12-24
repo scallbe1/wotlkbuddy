@@ -141,7 +141,7 @@ def eligible_giver_ids(profile,state,db,giver,map_id):
     """Recheck the same quest IDs immediately before walking and accepting."""
     from wotlkbuddy.questing.profile import condition_value
     from wotlkbuddy.questing.quest_metadata import character_tokens
-    from wotlkbuddy.questing.group_quests import is_group_quest
+    from wotlkbuddy.questing.group_quests import not_for_him
     catalog=metadata_for(db)
     if not hasattr(catalog,'records'):
         return None
@@ -151,7 +151,7 @@ def eligible_giver_ids(profile,state,db,giver,map_id):
     kind='gameobject' if giver.role=='object' else 'creature'
     return frozenset(step.quest_id for step in profile.steps
         if step.kind=='pickup' and step.supported and step.entry==giver.entry
-        and not is_group_quest(step.quest_id)
+        and not not_for_him(step.quest_id,state.player.level)
         and catalog.giver_matches(step.quest_id,kind,giver.entry)
         and catalog.discovery_eligible(catalog.get(step.quest_id),state,active,done)
         and all(condition_value(expr,level=state.player.level,race=race,class_name=cls,

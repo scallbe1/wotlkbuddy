@@ -15,7 +15,7 @@ _met = set()            # (character, giver) already stopped for in this run
 
 def known_givers(state, spawns, where):
     """(entry, name, position, quest) for every quest on this map he may take now."""
-    from wotlkbuddy.questing.group_quests import is_group_quest
+    from wotlkbuddy.questing.group_quests import not_for_him
     from wotlkbuddy.questing.quest_metadata import metadata_for
     from wotlkbuddy.questing.realm_object_spawns import object_search_points
     from wotlkbuddy.questing.realm_profile import PICKUP_LEVEL_MARGIN, local_relation_step
@@ -27,7 +27,7 @@ def known_givers(state, spawns, where):
     catalog, out = metadata_for(spawns), []
     for qid, rule in catalog.items() if hasattr(catalog, 'records') else ():
         node = catalog.records[qid]
-        if (int(node.get('level', 0)) > state.player.level+PICKUP_LEVEL_MARGIN or is_group_quest(qid)
+        if (int(node.get('level', 0)) > state.player.level+PICKUP_LEVEL_MARGIN or not_for_him(qid, state.player.level)
                 or not catalog.discovery_eligible(rule, state, active, done)
                 or local_relation_step(node, 'turnin', spawns, where) is None):
             continue
