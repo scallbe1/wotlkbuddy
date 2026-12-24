@@ -273,10 +273,9 @@ def hunt_kill_objectives(
         started=started, max_seconds=max_seconds, now=now, sleep=sleep,
         log=log, pid=pid, nav=nav, target_xyz=target_xyz,
         world_position=world_position, travel=travel, collect_items=collect_items)
-    if not collect_items:
-        from wotlkbuddy.questing.recorded_clear import clear_for_kills
-        clear_for_kills(services, profile, quest_id, driver=driver, nav=nav, travel=travel,
-                        world_position=world_position)
+    from wotlkbuddy.questing.recorded_clear import clear_for_quest
+    clear_for_quest(services, profile, quest_id, next_collect_objective if collect_items else next_kill_objective,
+                    driver=driver, nav=nav, travel=travel, world_position=world_position)
     return _run_hunt(
         services=services, profile=profile, quest_id=quest_id, pid=pid,
         capture=capture, driver=driver, nav=nav, spawns=spawns, max_kills=max_kills,

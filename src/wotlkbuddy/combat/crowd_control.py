@@ -609,6 +609,17 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
                     log('Control triggered combat; opening on the exactly selected planned primary')
                     return state,PullPlan(True,plan.enemies,'verified crowd-controlled escort; planned primary opened')
             if state.player.in_combat:
+                if (state.combat_target is None or state.combat_target.attacks_player is not True) and not others_on_him(state,driver):
+                    # Live 20261224-203318: nobody but the sheep was in the fight, and he
+                    # stood by for 30 s until it woke up and two more came with it.
+                    state=select_exact(state,escort,driver=driver,fresh=fresh)
+                    if exact_hostile(state,escort):
+                        from wotlkbuddy.questing.defense import note_opened
+                        driver.linked_fight=None
+                        note_opened(driver,escort.guid)
+                        log(f'{primary.name or primary.entry} cannot be selected from here; fighting '
+                            f'{escort.name or escort.entry}, the only one that has noticed him')
+                        return state,None
                 driver.linked_fight.opening_aggro=True
                 log('Control triggered combat: planned primary not verified attacking; defend actual attackers only')
                 return state,None
