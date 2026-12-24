@@ -229,6 +229,7 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
                          skip=skip, friendly=friendly)
     from wotlkbuddy.questing import vendor_roads
     plans = vendor_roads.not_among_enemies(plans, state=state, map_id=where.map_id, log=log)
+    plans = standing_or_in_sight(plans, state, where, driver=driver, db=db, log=log)
     if not plans:
         return 0
     if start:
@@ -273,6 +274,25 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
     if len(bought) == len(picks):
         memory.pop((owner, spawn.entry, level), None)    # all bought: the next check may find more
     return spent
+
+
+def standing_or_in_sight(plans, state, where, *, driver, db, log):
+    """Leave out vendors who walk a route, unless one is passing right now.
+
+    Live 20261224-042841: he stood waiting for Zixil, whose loop between Tarren
+    Mill and Southshore is 2,000 yards, to buy a belt one item level better.
+    """
+    from wotlkbuddy.questing.npc_patrol import nearby_npc
+    patrol = getattr(db, 'patrol', None)
+    kept = []
+    for plan in plans:
+        spawn, name = plan[0], plan[1]
+        if (callable(patrol) and patrol(spawn.entry, where.map_id, spawn.position)
+                and nearby_npc(state, where, driver, spawn.entry) is None):
+            log(f'Armor upgrades at {name} wait: he walks a route and is not in sight')
+        else:
+            kept.append(plan)
+    return kept
 
 
 def sell_replaced(name, entry, *, cap, driver, profile, log, sleep, now):
