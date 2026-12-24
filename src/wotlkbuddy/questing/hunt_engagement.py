@@ -106,7 +106,7 @@ def clear_named_guard(state,plan,selected_guid,*,driver,fresh,defend,blocked,log
     walked to The Dead Fields. Clearing the named guard is the step that makes
     the quest fight winnable; nothing is remembered as rejected.
     """
-    from wotlkbuddy.questing.isolation import current_choice
+    from wotlkbuddy.questing.isolation import cannot_select, current_choice
     from wotlkbuddy.questing.threat_scan import execute_preemptive_pull, verified_ranged_target
     awareness=getattr(driver,'awareness',None)
     choice=getattr(driver,'isolation_choice',None)
@@ -119,14 +119,20 @@ def clear_named_guard(state,plan,selected_guid,*,driver,fresh,defend,blocked,log
     if state.player.in_combat:
         return defend(state)
     if state.player.target_guid!=guid or not verified_ranged_target(state.combat_target,entry):
-        state,guid=same_name_stand_in(state,entry,selected_guid,driver=driver,awareness=awareness,log=log)
-        if guid is None:
-            # Live 20261220-040351: the named slave could not be selected
-            # (another slave of the same name kept winning the Tab), the pull
-            # was rejected, and he walked off to plan another approach. Not
-            # being able to click one slave says nothing about the camp.
-            log('Camp guard: not targetable in range from here; looking again from here')
-            return state
+        state,other=same_name_stand_in(state,entry,selected_guid,driver=driver,awareness=awareness,log=log)
+        if other is None:
+            state=turn_and_select(state,guid,entry,driver=driver,awareness=awareness,log=log)
+            if state.player.in_combat:
+                return defend(state)
+            if state.player.target_guid!=guid or not verified_ranged_target(state.combat_target,entry):
+                # Live 20261220-040351: not being able to click one slave says
+                # nothing about the camp. The next check plans without it.
+                cannot_select(driver,guid)
+                driver.isolation_choice=None
+                log(f'Camp guard {guid}: turned to it and still not targetable in range from here; '
+                    'planning without it for a while')
+                return state
+        guid=other or guid
     # Live 20261221-160137: he faced the quest target, the camp check named a
     # guard off to the side, and every opener on it failed 'Target needs to
     # be in front of you'. Four rounds of that at the keep gate, and the camp
@@ -150,6 +156,28 @@ def clear_named_guard(state,plan,selected_guid,*,driver,fresh,defend,blocked,log
         log(f'Camp guard {guid}: {exc}; looking again')
         state=fresh(state)
         return defend(state) if state.player.in_combat else state
+
+
+def turn_and_select(state,guid,entry,*,driver,awareness,log):
+    """Turn to the enemy he wants, then Tab: the client offers those in front of him first."""
+    from wotlkbuddy.combat.crowd_control import select_exact
+    from wotlkbuddy.live.face_point import face_point
+    locate,keyboard=getattr(driver,'rest_location',None),getattr(driver,'keyboard',None)
+    if not callable(locate) or keyboard is None:
+        return state
+    try:
+        state,enemies,_=awareness.survey(state,locate()[1],probe=False)
+        wanted=next((m for m in enemies if m.guid==guid),None)
+        if wanted is None or state.player.in_combat:
+            return state
+        log(f'Camp guard: turning to {wanted.name or entry} {guid} to select it')
+        state=face_point(wanted.position,capture=lambda:awareness._fresh(state),keyboard=keyboard,
+                         position=lambda _:locate()[1],
+                         stop_requested=lambda:driver.emergency_stop_requested() or not driver.wow_is_foreground())
+    except (OSError,ValueError,RuntimeError,TimeoutError) as exc:
+        log(f'Camp guard: could not turn to it ({exc})')
+        return awareness._fresh(state)
+    return state if state.player.in_combat else select_exact(state,wanted,driver=driver,fresh=awareness._fresh)
 
 
 def same_name_stand_in(state,entry,selected_guid,*,driver,awareness,log):
