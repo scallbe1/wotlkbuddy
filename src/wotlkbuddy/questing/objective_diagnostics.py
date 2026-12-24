@@ -102,6 +102,7 @@ def active_journal_coverage(profile,state,selected=None):
     steps={}
     for step in getattr(profile,'steps',()):
         steps.setdefault(step.quest_id,[]).append(step)
+    from wotlkbuddy.questing.group_quests import waits_for_level
     selected_id=getattr(selected,'quest_id',None)
     rows=[]
     for q in state.quests:
@@ -114,6 +115,8 @@ def active_journal_coverage(profile,state,selected=None):
             status='ready_to_turn_in'
         elif q.quest_id==selected_id:
             status='selected'
+        elif waits_for_level(q.quest_id,getattr(getattr(state,'player',None),'level',None)):
+            status=f'waits_for_level_{waits_for_level(q.quest_id,state.player.level)}'
         elif not actions and q.quest_id not in definitions:
             status='outside_profile'
         elif not objective_steps:
