@@ -6,7 +6,7 @@ from functools import partial
 from wotlkbuddy.combat.ground_fire import dodge, watch_cast, FireHit
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetInterrupted
-from wotlkbuddy.questing.defense import lock_noted
+from wotlkbuddy.questing.defense import lock_noted, verified_attacker
 
 
 def quest_credit_advanced(snapshot: ClientTelemetry, *, previous_credit, objective_index, qlog) -> bool:
@@ -303,8 +303,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
             if s.player.in_combat:
                 return recover(s)
             log('No verified ready damage spell; waiting for cooldown/mana before pull')
-            s = fresh(s, .65)
-            continue
+            s = fresh(s, .65); continue
         try:
             s = observe_cast(s, action=action, target_guid=target_guid, fresh=watch_cast(fresh,driver))
         except FireHit as hit:
@@ -339,11 +338,12 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
             log(f'{action.name if action is not None else "Fireball"} caused no observable HP change against '
                 f'{target_guid} after projectile wait ({unchanged} unchanged cast){last_error(s)}')
             if s.player.in_combat:
+                if unchanged>=2 and verified_attacker(s):
+                    return recover(s)    # it is hitting him: fight on in defense
                 if unchanged>=2:
                     log(f'Combat recovery: {target_guid} stopped taking damage; possible evade, resist or blocked line of sight; reassessing active attackers')
-                    raise CombatInterrupted(
-                        'Two Fireballs did not damage an actively '
-                        'attacking mob; movement during combat unsafe')
+                    raise CombatInterrupted('Two Fireballs did not damage an actively attacking mob; '
+                                            'movement during combat unsafe')
                 continue
             s,approach_attempts,moved=retry_firing_approach(
                 s,target_guid,expected,approach_attempts,approach_unhittable_target,limit=max_firing_approaches)

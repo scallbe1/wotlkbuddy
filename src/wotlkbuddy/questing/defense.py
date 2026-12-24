@@ -372,6 +372,12 @@ def settle_previous_cast(state, pending, no_damage, *, log):
     if no_damage < limit and limit > 2:
         log(f'Defensive {spell_name}: no net damage on a healer ({hp_before}->{checked.health}); '
             'she healed it back, keeping the target')
+    if no_damage >= limit and verified_attacker(state):
+        # Live 20261224-165926: Citizen Wilkes had 138 health left when two
+        # 'misses' (both hit a moment later) ended the fight and he turned away.
+        log(f'Defensive {spell_name}: no damage seen from {no_damage} casts, but it is hitting him; '
+            'fighting on')
+        return 0
     if no_damage >= limit:
         error = getattr(state, 'ui_error', None)
         said = (f'; last client error: "{error[2]}"' if isinstance(error, tuple) and len(error) == 3
