@@ -2,6 +2,7 @@
 from time import monotonic, sleep as real_sleep
 from wotlkbuddy.live.control import LiveControlError, CombatInterrupted, TargetInterrupted, SupplyInterrupted
 from wotlkbuddy.live.faction_catalog import faction_of
+from wotlkbuddy.questing.defense import verified_attacker
 
 # A notification or a coffee cup can take the window for a moment. Identity
 # problems are fatal; a focus blip mid-fight should not end a three hour run.
@@ -140,6 +141,7 @@ def settle_aggro(*, initial, capture, driver, defend,
             break
         log(f'Unresolved aggro recovery {attempt+1}/16: HP {state.player.health}/{state.player.max_health}, '
             f'mana {state.resources.mana}/{state.resources.max_mana}; reacquiring verified attacker')
+        known=False
         try:
             state=defend(state)
         except LiveControlError as exc:
@@ -155,7 +157,12 @@ def settle_aggro(*, initial, capture, driver, defend,
             far=far+1 if 'outside Fireball range' in str(exc) else 0
             if far==OUT_OF_REACH_TRIES and state.player.health>=entered:
                 drop_unreachable_target(state,driver,log)
-            if callable(look) and sweeps<LOOK_SWEEPS and state.player.health<entered:
+            # The enemy he has targeted and that is hitting him is not lost:
+            # live 20261224-165926 he turned 99 degrees from Citizen Wilkes
+            # (138 health left) and was killed.
+            foe=getattr(state,'combat_target',None)
+            known=getattr(foe,'fireball_in_range',None) is True and verified_attacker(state)
+            if callable(look) and not known and sweeps<LOOK_SWEEPS and state.player.health<entered:
                 # Health is below where recovery began and the attacker is not on
                 # screen, where every defensive path would have to find it. Track
                 # the trend across the whole recovery: a bite can land in the wait
@@ -180,7 +187,7 @@ def settle_aggro(*, initial, capture, driver, defend,
         guard(state)
         if state.player.dead or not state.player.in_combat:
             return state
-        for _ in range(4):
+        for _ in range(1 if known else 4):
             if now()>=deadline:
                 break
             sleep(.5)

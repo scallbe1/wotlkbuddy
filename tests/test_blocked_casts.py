@@ -44,8 +44,10 @@ def test_an_interrupted_cast_is_not_a_miss_but_a_real_miss_still_counts():
     defense._blocked_since['me'] -= defense.STUN_SECONDS + 1     # that lockout is long over
     misses = settle_previous_cast(frame((1, 'hand', 'Interrupted')), pending, 0, log=print)  # old error
     assert misses == 1
+    gone = frame((1, 'hand', 'Interrupted'))
+    gone.combat_target.attackable, gone.combat_target.attacks_player = True, False
     with pytest.raises(CombatInterrupted):
-        settle_previous_cast(frame((1, 'hand', 'Interrupted')), pending, misses, log=print)
+        settle_previous_cast(gone, pending, misses, log=print)
 
 
 def test_an_unrelated_error_still_counts_and_endless_blocking_stops_being_excused():

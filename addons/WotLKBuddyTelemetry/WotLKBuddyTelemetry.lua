@@ -1166,6 +1166,26 @@ local function tickData()
     }, '\t')
     appendLine(playerLine)
     demo.header(appendLine)
+    -- His cast bar, the last client error and the auras: first, because they
+    -- used to sit last and were left out of a full frame. Demo 20261223-180216
+    -- (17.1s): cast bar and buffs vanished for four seconds while the Fireball
+    -- went on and hit; the bot took the cast for over and gave the fight up.
+    local castName, _, _, _, _, castEnd = UnitCastingInfo('player')
+    if type(castName) == 'string' and type(castEnd) == 'number' then
+        appendLine(table.concat({'CT', safe(castName,44),
+            tostring(math.max(0, math.min(20000, math.floor(castEnd-GetTime()*1000))))}, '\t'))
+    end
+    appendLine(table.concat({'UE',tostring(lastUiError.seq),
+        safe(lastUiError.guid,32),lastUiError.message}, '\t'))
+    for _, aura in ipairs({{'player','AP',UnitBuff}, {'target','AT',UnitDebuff}}) do
+        if aura[3] and UnitExists(aura[1]) then
+            for index = 1, 12 do
+                local name = aura[3](aura[1], index)
+                if not name then break end
+                appendLine(table.concat({aura[2],safe(name,44)}, '\t'))
+            end
+        end
+    end
     if combat == 1 or groundFire.untilTime > GetTime() then
         appendLine('FS\t' .. tostring(groundFire.untilTime > GetTime() and groundFire.serial or 0))
     end
@@ -2198,8 +2218,9 @@ local function tickData()
         local rows = {}
         -- The buyback tab can ignore right-click sales; require the normal
         -- merchant sell tab and a quest-item API before authorizing sales.
+        -- Nothing is sold in a fight; the list would only fill the frame.
         local saleScanComplete = (
-            GetContainerItemQuestInfo and
+            combat ~= 1 and GetContainerItemQuestInfo and
             (not merchantVisible or not MerchantFrame.selectedTab or MerchantFrame.selectedTab == 1)
             ) and 1 or 0
         local equipTypes = {
@@ -2315,33 +2336,6 @@ local function tickData()
                 end
             end
             if found then break end
-        end
-    end
-    -- Generic cast and aura state, shared by all combat classes. These
-    -- are observations only; the controller performs class-specific policy.
-    local castName, _, _, _, _, castEnd = UnitCastingInfo('player')
-    if type(castName) == 'string' and type(castEnd) == 'number' then
-        local ms = math.max(0, math.min(20000, math.floor(castEnd-GetTime()*1000)))
-        local record = table.concat({'CT', safe(castName,44),tostring(ms)}, '\t')
-        if payloadBytes + string.len(record) + 1 <= CAPACITY - 20 then
-            appendLine(record)
-        end
-    end
-    local errorRow=table.concat({'UE',tostring(lastUiError.seq),
-        safe(lastUiError.guid,32),lastUiError.message}, '\t')
-    if payloadBytes + string.len(errorRow) + 1 <= CAPACITY - 20 then
-        appendLine(errorRow)
-    end
-    for _, aura in ipairs({{'player','AP',UnitBuff}, {'target','AT',UnitDebuff}}) do
-        if aura[3] and UnitExists(aura[1]) then
-            for index = 1, 12 do
-                local name = aura[3](aura[1], index)
-                if not name then break end
-                local record = table.concat({aura[2],safe(name,44)}, '\t')
-                if payloadBytes + string.len(record) + 1 <= CAPACITY - 20 then
-                    appendLine(record)
-                end
-            end
         end
     end
     demo.append(appendLine,CAPACITY-20-payloadBytes)

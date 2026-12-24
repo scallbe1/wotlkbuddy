@@ -9,7 +9,8 @@ from wotlkbuddy.questing.safe_rest import camp_ready
 
 
 def target_state(entry, health):
-    return NS(player=NS(target_guid='g'), combat_target=NS(entry_id=entry, dead=False, health=health))
+    return NS(player=NS(target_guid='g'), combat_target=NS(
+        entry_id=entry, dead=False, health=health, attackable=True, attacks_player=False))
 
 
 def test_a_healer_healing_back_does_not_abort_the_fight_after_two_casts():

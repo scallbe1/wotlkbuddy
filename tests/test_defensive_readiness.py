@@ -40,19 +40,15 @@ def test_a_cast_is_not_followed_by_a_wait_for_the_projectile():
     # The old loop idled up to 0.9 s per cast polling for the damage number
     # before it would consider the next cast. Confirmation now happens on the
     # next decision, from the frame that decision needed anyway.
-    from wotlkbuddy.questing.defense import CombatInterrupted
+    # Two casts with no damage seen do not end it either: the enemy is on him.
     sleeps = []
     driver = NS(chat=Mock(), cast_action_spell=Mock(), cast_fireball=Mock(),
         emergency_stop_requested=lambda:False, wow_is_foreground=lambda:True)
-    frames = iter([armed(n) for n in range(2, 20)])
-    try:
+    frames = iter([armed(n) for n in range(2, 60)])
+    with pytest.raises(StopIteration):          # the frames run out, not his patience
         defend_against_aggro(initial=armed(1), capture=lambda: next(frames),
             driver=driver, sleep=sleeps.append)
-        raise AssertionError('expected the no-damage guard to abort the fight')
-    except CombatInterrupted as error:
-        assert 'Two casts without confirmed damage' in str(error)
-        assert 'last Frostbolt' in str(error)
-    assert driver.cast_action_spell.call_count == 2
+    assert driver.cast_action_spell.call_count > 2
     assert .30 not in sleeps
 
 
@@ -112,8 +108,10 @@ def test_a_changed_target_does_not_count_as_a_failed_cast():
     other.player.target_guid = '0xF1300005F5000002'
     assert settle_previous_cast(other, (GUID, 1525, 29, 'Frostbolt'), 1,
                                log=lambda _: None) == 1
+    gone = armed(1)
+    gone.combat_target.attacks_player = False
     with pytest.raises(CombatInterrupted):
-        settle_previous_cast(armed(1), (GUID, 1525, 29, 'Frostbolt'), 1,
+        settle_previous_cast(gone, (GUID, 1525, 29, 'Frostbolt'), 1,
                             log=lambda _: None)
 
 
