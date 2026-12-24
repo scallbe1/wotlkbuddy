@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 from unittest import TestCase
 from unittest.mock import patch
 
-from wotlkbuddy.combat.blizzard import second_attacker
+from wotlkbuddy.combat.blizzard import blizzard_group
 from wotlkbuddy.combat.runtime import selected_action
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import ActionSpell
@@ -56,15 +56,16 @@ class ManualMageLessons(TestCase):
     def check_pair(self,known,unknown=()):
         driver=NS(combat_position=lambda s:NS(position=Vec3(0,0,0)),
                   awareness=NS(survey=lambda *a,**kw:(self.state,known,unknown)))
-        return second_attacker(self.state,driver)
+        return [m.guid for m in blizzard_group(self.state,driver)[0]]
 
     def test_local_pair_with_distant_camp(self):
         pair=[mob('first',10.8),mob('second',10,2)]
         camp=[mob(str(i),30,i) for i in range(35)]
-        self.assertEqual(self.check_pair(pair+camp),'second')
-        self.assertIsNone(self.check_pair(pair+camp+[mob('add',18)]))
-        self.assertIsNone(self.check_pair(pair+camp,[mob('unknown',-4)]))
-        self.assertIsNone(self.check_pair([mob('first',7.4),mob('second',7.5)]))
+        self.assertEqual(self.check_pair(pair+camp),['first','second'])
+        self.assertFalse(self.check_pair(pair+camp+[mob('add',18)]))
+        self.assertFalse(self.check_pair(pair+camp,[mob('unknown',4)]))
+        # The operator 20261224: his own Blizzard does not hurt him, so close by is fine.
+        self.assertEqual(self.check_pair([mob('first',7.4),mob('second',7.5)]),['first','second'])
 
     def test_lower_walk_requires_static_obstruction_and_stationary_spawn(self):
         path=(Vec3(0,0,61),Vec3(16,0,61))

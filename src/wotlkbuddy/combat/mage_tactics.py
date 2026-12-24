@@ -46,7 +46,7 @@ def nova_ready(state, driver):
 # not a guarantee about the combat reach of every creature.
 KITE_SPACING = 6.
 ROOTED_GROUP_SPACING = 8.   # out of melee reach of a rooted group
-BLIZZARD_SPACING = 12.      # room to aim Blizzard at the rooted group
+BLIZZARD_SPACING = 9.       # out of reach; his own Blizzard does not hurt him
 
 
 def knows_blizzard(state):
@@ -783,7 +783,12 @@ def back_off_behind_control(state, *, driver, fresh, log, sleep=real_sleep,
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     from wotlkbuddy.questing.defense import timed   # named in 'Cast pace' lines
     from wotlkbuddy.combat.crowd_control import others_on_him
-    if others_on_him(state,driver,log):
+    others=others_on_him(state,driver,log)
+    # Three or more, two of them at his side: Frost Nova and Blizzard on the
+    # lot. A sheep holds one of them, and both spells would wake it.
+    crowd=(len(others)>=2 and knows_blizzard(state) and nova_ready(state,driver) is not None
+           and len({state.player.target_guid,*(e.guid for e in others)}&melee_distances(state,driver)[1].keys())>=2)
+    if others and not crowd:
         # First the second attacker: Nova and the steps back skip this check
         # for as long as his target is frozen, and a caster shoots on.
         state=timed('sheep check',reactive_control)(state,driver=driver,fresh=fresh,log=log)

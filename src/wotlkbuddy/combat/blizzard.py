@@ -1,8 +1,23 @@
-"""A short, verified two-attacker Blizzard opportunity after Frost Nova."""
+"""Blizzard on two or more enemies that Frost Nova holds close together.
+
+Rank 1 (Spell.dbc 10/42208): 36 damage a second for 8 seconds to everything
+within 8 yards, about 290 each; Frostbolt does about 345 to one in that time.
+It never hurts the caster, so he may stand in it. The first version asked for
+exactly two enemies within 5 yards of each other, 9 to 18 yards off, and
+stopped at the first scratch: not one cast in any log since he learned it.
+"""
+from time import monotonic
+
 from wotlkbuddy.live.control import LiveControlError
 
 
-BAR_SLOT={}     # player guid -> action slot; the addon reports it only out of combat
+BAR_SLOT={}         # player guid -> action slot; the addon reports it only out of combat
+TOGETHER=7.         # yards from his target: inside the 8-yard circle put on it
+WOULD_WAKE=10.      # an enemy not fighting him this close to the circle's middle: no Blizzard
+STOP_BELOW=.35      # of his health: the channel ends and he defends himself
+FIRST_TICKS=2.6     # seconds; by then the circle has hurt someone, or it lies wrong
+CURSOR=((.50,.46),(.50,.50),(.50,.42),(.47,.47),(.53,.47),(.50,.55),(.50,.38))
+GROUND=(.50,.47)    # when none of them comes under the cursor: just ahead of him
 
 
 def ready_blizzard(state):
@@ -20,97 +35,105 @@ def ready_blizzard(state):
                  and a.spell_id>0 and a.cooldown_ms==0 and a.in_range is not False),None)
 
 
-def second_attacker(state,driver):
-    """Both must be clear of melee and close enough to share one ground effect."""
+def blizzard_group(state,driver):
+    """(the enemies one Blizzard on his target would hit, None), or ((), why not)."""
     from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-    if (getattr(driver,'linked_fight',None) or not state.combat_target
-            or state.combat_target.attacks_player is not True):
-        return None
+    from wotlkbuddy.questing.encounter import gray_to
+    if not state.combat_target or state.combat_target.attacks_player is not True:
+        return (),'his target is not on him'
     where=driver.combat_position(state)
     _,enemies,unknown=driver.awareness.survey(state,where,probe=False)
-    # The successful tower pull had 37 creatures in view but only two
-    # clustered at the aim point. Check both the player and the blast area.
     primary=next((m for m in enemies if m.guid==state.player.target_guid),None)
-    if primary is None:
-        return None
-    partners=[m for m in enemies if m.guid!=primary.guid and
-              m.position.distance_to(primary.position)<=5]
-    if len(partners)!=1:
-        return None
-    other=partners[0]
-    bystanders=[m for m in enemies if m.guid not in (primary.guid,other.guid)]
-    if any(m.position.distance_to(where.position)<=10 or
-           min(m.position.distance_to(p.position) for p in (primary,other))<=12
-           for m in (*bystanders,*unknown)):
-        return None
-    if (primary.guid!=state.player.target_guid or primary.entry!=state.combat_target.entry_id
-            or primary.guid==other.guid or primary.position.distance_to(other.position)>5
-            or any(unwinnable_enemy(state.player,m) or abs(m.position.z-where.position.z)>2
-                   or not 9<=m.position.distance_to(where.position)<=18 for m in (primary,other))):
-        return None
-    return other.guid
+    if primary is None or primary.entry!=state.combat_target.entry_id:
+        return (),'his target is not in the scan'
+    gap=lambda m:m.position.distance_to(primary.position)
+    # The scan reads whom each enemy targets; unread, only those at its side count.
+    on_him=lambda m:getattr(m,'on_him',None) is True or getattr(m,'on_him',None) is None and gap(m)<=5
+    group=tuple(m for m in enemies if m is primary or gap(m)<=TOGETHER and on_him(m))
+    if len(group)<2:
+        return (),'only one of them stands there'
+    fight=getattr(driver,'linked_fight',None)
+    sheep=getattr(getattr(fight,'secondary',None),'guid',None)
+    taken={m.guid for m in group}
+    if sheep is not None and (sheep in taken or any(m.guid==sheep and gap(m)<=WOULD_WAKE for m in enemies)):
+        return (),'it would wake the sheep'
+    idle=next((m for m in (*enemies,*unknown) if m.guid not in taken and gap(m)<=WOULD_WAKE
+               and not on_him(m) and not gray_to(state.player,m)),None)
+    if idle is not None:
+        return (),f'{getattr(idle,"name",None) or idle.entry} beside them is not in the fight yet'
+    if any(unwinnable_enemy(state.player,m) or abs(m.position.z-where.position.z)>3 for m in group):
+        return (),'one is too strong or on other ground'
+    if primary.position.distance_to(where.position)>28:
+        return (),'out of its range'
+    return group,None
 
 
-def try_blizzard(state,driver,fresh,log):
-    # Nova can still hold the global cooldown after a short retreat.
-    for _ in range(3):
-        if ready_blizzard(state) or not second_attacker(state,driver):
-            break
-        nova_guid=state.player.target_guid
-        if (not state.player.in_combat or state.player.dead or state.truncated or
-                'Frost Nova' not in state.target_auras or not any(
-                    a.name=='Frostbolt' and 0<a.cooldown_ms<=500 for a in state.action_spells)):
-            return state
-        state=fresh(state,.15)
-        if state.player.target_guid!=nova_guid:
-            return state
-    action=ready_blizzard(state)
-    factory=getattr(driver,'corpse_mouse',None)
-    if not action or not callable(factory) or not callable(getattr(driver,'aim_blizzard',None)):
-        return state
-    other=second_attacker(state,driver)
-    if not other:
-        return state
-    mouse=factory()
-    target=state.player.target_guid
-    for x,y in ((.50,.54),(.50,.62),(.46,.56),(.54,.56),(.50,.46)):
+def put_it_down(state,driver,action,group,fresh,mouse):
+    """Hover one of them, press Blizzard, click. Returns the state after the click."""
+    guids,target={m.guid for m in group},state.player.target_guid
+    for x,y in (*CURSOR,GROUND):
         mouse.move(x,y)
-        state=fresh(state,.16)
+        state=fresh(state,.12)
         if state.player.target_guid!=target or ready_blizzard(state)!=action:
             return state
-        if state.blizzard_observation==other:
+        if state.blizzard_observation in guids:
             break
-    else:
-        return state
-    if second_attacker(state,driver)!=other:
-        return state
     driver.aim_blizzard(state,action)
     for _ in range(3):
-        state=fresh(state,.16)
+        state=fresh(state,.12)
         if state.spell_targeting:
             break
-    if state.spell_targeting:
-        if (state.blizzard_observation==other and state.player.target_guid==target
-                and state.player.in_combat and not state.truncated and not state.player.dead
-                and second_attacker(state,driver)==other):
-            mouse.left_click()
-            state=fresh(state,.25)
-        if state.spell_targeting:
-            driver.chat('/stopspelltarget')
-            state=fresh(state,.25)
-            if state.spell_targeting:
-                raise LiveControlError('Blizzard targeting cursor did not clear')
-            return state
-    if state.blizzard_observation!='channel':
+    if not state.spell_targeting:
         return state
-    log('Blizzard channel confirmed on two rooted attackers')
-    health=state.player.health
-    for _ in range(48):
-        state=fresh(state,.32)
-        if state.blizzard_observation!='channel':
+    if (state.player.target_guid==target and state.player.in_combat and not state.truncated
+            and not state.player.dead and blizzard_group(state,driver)[0]):
+        mouse.left_click()
+        state=fresh(state,.25)
+    if state.spell_targeting:
+        driver.chat('/stopspelltarget')
+        state=fresh(state,.25)
+        if state.spell_targeting:
+            raise LiveControlError('Blizzard targeting cursor did not clear')
+    return state
+
+
+def try_blizzard(state,driver,fresh,log,*,now=monotonic):
+    from wotlkbuddy.combat.crowd_control import say_once
+    # Nova can still hold the global cooldown after a short retreat.
+    for _ in range(4):
+        if (ready_blizzard(state) or not state.player.in_combat or state.player.dead or state.truncated
+                or not any(a.name=='Frostbolt' and 0<a.cooldown_ms<=700 for a in state.action_spells)):
             break
-        if (state.player.health<health or not state.player.in_combat or
-                state.player.target_guid!=target or second_attacker(state,driver)!=other):
+        state=fresh(state,.15)
+    action,factory=ready_blizzard(state),getattr(driver,'corpse_mouse',None)
+    if not action or not callable(factory) or not callable(getattr(driver,'aim_blizzard',None)):
+        say_once(driver,'blizzard-not-ready',log,'Blizzard not cast: '+(
+            'below 45% health' if state.player.health<.45*state.player.max_health else
+            'not enough mana, still cooling down, or his target is not rooted'))
+        return state
+    group,why=blizzard_group(state,driver)
+    if not group:
+        say_once(driver,f'blizzard-{why}',log,f'Blizzard not cast: {why}')
+        return state
+    log(f'Blizzard on {len(group)} rooted attackers: '+', '.join(str(getattr(m,'name',None) or m.entry) for m in group))
+    state=put_it_down(state,driver,action,group,fresh,factory())
+    if state.blizzard_observation!='channel':
+        log('Blizzard did not start (no ground under the cursor, or a root ended)')
+        return state
+    before,started,hurt={m.guid:m.health for m in group},now(),False
+    for _ in range(60):
+        state=fresh(state,.2)
+        if state.blizzard_observation!='channel' or not state.player.in_combat or state.player.dead:
+            break
+        _,enemies,_=driver.awareness.survey(state,driver.combat_position(state),probe=False)
+        left=[m for m in enemies if m.guid in before and m.health>0]
+        hurt=hurt or any(m.health<before[m.guid] for m in left)
+        reason=('it hits nobody' if not hurt and now()-started>FIRST_TICKS else
+                'health is low' if state.player.health<STOP_BELOW*state.player.max_health else
+                'one is left' if len(left)<2 else None)
+        if reason:
+            log(f'Blizzard stopped after {now()-started:.0f}s: {reason}')
             driver.chat('/stopcasting')
             return fresh(state,.2)
+    log(f'Blizzard: {now()-started:.0f}s')
     return state

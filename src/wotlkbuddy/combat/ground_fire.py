@@ -2,6 +2,7 @@
 from math import cos, sin, hypot, isfinite
 from time import monotonic
 
+from wotlkbuddy.combat.keep_facing import keep_facing
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 
@@ -122,6 +123,8 @@ def watch_cast(fresh, driver):
         seen, said = _casting(state), getattr(state,'ui_error',None)
         while True:
             state = fresh(state,min(.20,delay))
+            if _casting(state):
+                keep_facing(state,driver)
             if new_hit(state,driver):
                 raise FireHit(state)
             delay = deadline-monotonic()
