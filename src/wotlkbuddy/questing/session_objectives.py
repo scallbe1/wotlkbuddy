@@ -138,7 +138,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     if maybe_run_capture(args,state=state,current=current,cap=cap,driver=driver,nav=nav,db=db,
                          pid=pid,report=report,log=log):
         return
-    from wotlkbuddy.questing.quest_batching import local_batch_plan
+    from wotlkbuddy.questing.quest_batching import local_batch_plan, ready_receivers
+    driver.ready_receivers = ready_receivers(args, quest_profile, state)
     target_mode, target_quest, kill, collection = (local_batch_plan(
         args,quest_profile,state,current,decision_log=log)
         or select_objective(args, quest_profile, state, current, decision_log=log))
@@ -170,8 +171,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
                 hud=hud,set_native_status=set_native_status,log=log)
             if report['level_milestone']['status'] == 'progress':
                 return
-            # A no-XP pull is not a successful activity. Refresh observations
-            # and run the ordinary quest path rather than ending the session.
+            # A no-XP pull is no success: refresh, and take the ordinary quest path.
             log('Optional level milestone made no XP progress; continuing eligible quest work')
             state, current = location()
             target_mode, target_quest, kill, collection = select_objective(

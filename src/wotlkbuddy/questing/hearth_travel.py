@@ -147,7 +147,23 @@ def flight_instead(initial,world,destination,**kw):
     return consider_flight(initial,world,destination,**kw)
 
 
-def consider_hearth(initial,world,destination,*,spawns=None,capture,driver,nav,
+def consider_hearth(initial,world,destination,*,driver,log,**kw):
+    """The quickest way there; he stops where it lands him when a finished quest is handed in next door."""
+    state,where=quickest_way(initial,world,destination,driver=driver,log=log,**kw)
+    if where.position.distance_to(world.position)>RIDE_YARDS:
+        from wotlkbuddy.questing.hunt_telemetry import HandInHere
+        from wotlkbuddy.questing.quest_batching import NEXT_DOOR_YARDS
+        for quest_id,(title,place) in getattr(driver,'ready_receivers',{}).items():
+            if place.distance_to(where.position)<=NEXT_DOOR_YARDS:
+                raise HandInHere(state.player.guid,quest_id,f'{title!r} is handed in '
+                                 f'{place.distance_to(where.position):.0f}y from here; doing that before going on')
+    return state,where
+
+
+RIDE_YARDS=200.
+
+
+def quickest_way(initial,world,destination,*,spawns=None,capture,driver,nav,
                     world_position,pid,log,now=monotonic,sleep=sleep):
     """Compare routes before any strategic movement; return fresh origin."""
     from wotlkbuddy.questing.flight_travel import travel_note

@@ -224,8 +224,9 @@ class QuestSession:
 
     def supervised_phase(self,mode,cycle):
         keyboard=WindowsKeyboard()
-        state=observe_owner(identity=self.identity,capture=lambda:capture_monitor(self.args.monitor),
-                            keyboard=keyboard,expired=self.time_expired,sleep=time.sleep,stop_on_focus_loss=True)
+        state=self.wait_for_character(keyboard)
+        if state is None:
+            return None
         action=recovery_action(state)
         if action is not RecoveryAction.RETRY:
             return self.interrupted(SupervisedInterruption(action.value),cycle)
@@ -243,6 +244,26 @@ class QuestSession:
                 # A quest problem, not a lost window: work on it again at once.
                 return {'active_objective':{'status':'local_retry','reason':str(exc)}}
             return result
+
+    def wait_for_character(self,keyboard):
+        """His state, once there is one; None when the run's time is up.
+
+        Live 20261224-214306: out of the game for 55 minutes, he spent 29 of
+        the run's 80 cycles on it, and the log said only 'wait'.
+        """
+        started=told=time.monotonic()
+        while True:
+            state=observe_owner(identity=self.identity,capture=lambda:capture_monitor(self.args.monitor),
+                                keyboard=keyboard,expired=self.time_expired,sleep=time.sleep,stop_on_focus_loss=True)
+            now=time.monotonic()
+            if state is not None or self.time_expired():
+                if told>started:
+                    log_console(f'Back in the game after {(now-started)/60:.0f} min; carrying on')
+                return state
+            if told==started or now-told>=300:
+                told=now
+                log_console(f'No character on the screen for {now-started:.0f}s: WoW is disconnected, logged out or '
+                            'covered. Log him back in and the run carries on by itself')
 
     def continue_after_idle(self,cycle):
         if not self.identity or self.time_expired():

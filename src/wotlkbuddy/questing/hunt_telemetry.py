@@ -17,6 +17,10 @@ class HuntSliceExpired(LiveControlError):
         self.quest_id = quest_id
 
 
+class HandInHere(HuntSliceExpired):
+    """The ride to an objective landed him next door to a hand-in; the next cycle makes it."""
+
+
 @dataclass
 class HuntTelemetry:
     capture: Callable[[], ClientTelemetry]
