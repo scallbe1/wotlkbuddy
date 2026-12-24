@@ -6,6 +6,7 @@ from wotlkbuddy.live.world_position import (
 
 def bind_combat_awareness(driver, *, pid, cap, log):
     driver.combat_position=lambda s: verified_live_position(s,pid=pid)[1]
+    driver.target_position=lambda s: verified_target_position(s,pid=pid)
     driver.control_range=lambda s: driver.combat_position(s).position.distance_to(
         verified_target_position(s,pid=pid))
     driver.awareness=ObjectAwareness(

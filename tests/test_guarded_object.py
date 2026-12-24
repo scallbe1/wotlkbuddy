@@ -70,6 +70,9 @@ class TestGuardedObject(TestCase):
                 target_auras=('Frost Nova',),spell_targeting=aim,blizzard_observation=obs,
                 action_spells=(ActionSpell(1,10,'Blizzard',True,None,0),) if bound else ())
         fresh=Mock(side_effect=[frame(other),frame('-' if lose else other,True),frame('channel'),frame(None)])
+        if lose:        # it runs off while the cursor is up
+            self.driver.aim_blizzard.side_effect=lambda *_:setattr(
+                self.driver.awareness.survey,'return_value',(self.state,[mob('primary',12)],[]))
         try_blizzard(frame('-'),self.driver,fresh,Mock())
         return self.driver.corpse_mouse.return_value.left_click
 

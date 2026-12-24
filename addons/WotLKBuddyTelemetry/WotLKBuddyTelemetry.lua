@@ -839,7 +839,7 @@ local function recordWard(event, src, srcName, dst, dstName, spell)
     end
 end
 -- Confirm both roots directly. Only a live hostile attacking this player
--- under the world cursor can identify the second member of the pair.
+-- under the world cursor can show where the rooted group stands.
 local function novaAttacker(unit)
     if not UnitExists(unit) or UnitIsDead(unit) or UnitIsPlayer(unit)
             or not UnitCanAttack('player',unit) or not UnitIsUnit(unit..'target','player') then return false end
@@ -861,8 +861,7 @@ local function blizzardObservation()
         local index,id=resolveSpellbook('Blizzard')
         if index<=0 or id<=0 then return end
     end
-    if GetMouseFocus and GetMouseFocus()==WorldFrame and novaAttacker('mouseover')
-            and not UnitIsUnit('target','mouseover') then
+    if GetMouseFocus and GetMouseFocus()==WorldFrame and novaAttacker('mouseover') then
         local guid=UnitGUID('mouseover')
         if guid and guid:match('^0x[Ff]130%x%x%x%x%x%x%x%x%x%x%x%x$') then return guid end
     end

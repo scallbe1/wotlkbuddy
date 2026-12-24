@@ -112,10 +112,40 @@ def follow_retreating(state, *, driver, fresh, log, sleep=real_sleep, now=monoto
     return state
 
 
+BACK_SOON_SECONDS = 4.      # an enemy that flees for help, or one still on its way
+
+
+def face_until_in_range(state, *, driver, fresh, log):
+    """Keep facing his target while it is out of range, instead of giving the fight up.
+
+    Hillsbrad farmers run at 30% health and come back. Live 20261224-180421 and
+    three times that day: 'Verified attacker is outside Fireball range', the
+    fight dropped and picked up again. Someone else on him ends the wait.
+    """
+    from wotlkbuddy.combat.crowd_control import others_on_him
+    guid, face = state.player.target_guid, getattr(driver, 'face_combat_target', None)
+    said = False
+    for _ in range(int(BACK_SOON_SECONDS / .3)):
+        target = state.combat_target
+        if (target is None or target.dead or target.fireball_in_range is not False
+                or state.player.target_guid != guid or not state.player.in_combat or others_on_him(state, driver)):
+            break
+        if not said:
+            log(f'{getattr(target, "name", None) or target.entry_id} is out of range; facing it until it comes back')
+            said = True
+        if callable(face):
+            state = face(state)
+        state = fresh(state, .3)
+    return state
+
+
 def close_then_health(state, *, driver, fresh, log, sleep):
     """Follow a retreating target, close on a shooter, then the defence's
     range-checked target health."""
     from wotlkbuddy.questing.defense import verified_defensive_health
     state = follow_retreating(state, driver=driver, fresh=fresh, log=log, sleep=sleep)
     state = close_on_shooter(state, driver=driver, fresh=fresh, log=log, sleep=sleep)
+    state = face_until_in_range(state, driver=driver, fresh=fresh, log=log)
+    if state.combat_target is None:
+        return state, 0
     return state, verified_defensive_health(state)
