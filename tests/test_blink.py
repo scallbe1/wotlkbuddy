@@ -110,7 +110,6 @@ def test_he_blinks_past_a_slowed_enemy_when_frost_nova_is_not_ready():
 
 @pytest.mark.parametrize('why', [
     dict(auras=()),                         # it would be back on him at once
-    dict(auras=('Frostbolt', 'Frost Nova')),  # rooted: stepping back is free
     dict(nova_ms=0),                        # Frost Nova first
     dict(blink_ms=9000),
     dict(health=390),
@@ -118,6 +117,13 @@ def test_he_blinks_past_a_slowed_enemy_when_frost_nova_is_not_ready():
 ])
 def test_he_keeps_blink_when_it_would_not_help(why):
     assert fight(**why) == (False, [])
+
+
+@pytest.mark.parametrize('frost', ['Frost Nova', 'Frostbite'])
+def test_a_frozen_enemy_is_left_behind_at_any_health_and_with_nova_ready(frost):
+    # The operator 20261224: after an enemy is frozen, Blink away and go on casting.
+    moved, logs = fight(auras=(frost,), nova_ms=0, health=397)
+    assert moved and 'it is frozen' in logs[0]
 
 
 @pytest.mark.parametrize('why,reason', [(dict(others=[(30., 10., 0.)]), 'another enemy'), (dict(clear=False), 'not open')])

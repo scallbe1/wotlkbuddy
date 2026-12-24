@@ -40,7 +40,8 @@ def root_if_ready(state,driver,selected,where,fresh,log):
     11 at level 8 with no Frost Nova learned (it arrives at 10), because the
     step below did not ask whether the root existed.
     """
-    rooted='Frost Nova' in getattr(state,'target_auras',())
+    from wotlkbuddy.combat.blink import FROZEN
+    rooted=bool(FROZEN.intersection(getattr(state,'target_auras',())))
     if (where.position.distance_to(selected.position)>7. or rooted or
             getattr(state,'current_cast_remaining_ms',0) or
             getattr(state,'fireball_cast_remaining_ms',0)):
