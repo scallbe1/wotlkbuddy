@@ -12,6 +12,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.codec import QuestObjective, QuestRecord
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing import recorded_clear as rc, sight
+from wotlkbuddy.questing.combat import next_kill_objective
 from wotlkbuddy.questing.hunt_retry import in_the_open
 
 GUARDIAN = Vec3(-290.4, 1044.4, 116.1)
@@ -65,7 +66,7 @@ def hunt(monkeypatch, scene, needed):
     telemetry = NS(capture=capture, guid='me', log=lambda m: None, sleep=scene.wait,
                    now=lambda: scene.clock)
     services = NS(telemetry=telemetry, navigate=navigate, clear_remaining_aggro=scene.fight)
-    run = lambda: rc.clear_for_kills(services, NS(quests=(spec,)), 516, driver=scene.driver, nav=scene.clear.nav,
+    run = lambda: rc.clear_for_quest(services, NS(quests=(spec,)), 516, next_kill_objective, driver=scene.driver, nav=scene.clear.nav,
                                      travel=scene.travel, world_position=lambda s: (1, sample()[1]))
     return services, walks, run
 

@@ -42,16 +42,17 @@ class Stop:
 
 
 class Route(tuple):
-    """The stops, and beside them a place he can fall into: its floor, and the way out of it."""
+    """The stops, and beside them a place he can fall into: its floor, the way out of it, and the wall top that leads on."""
     hole: tuple = ()
     out: tuple = ()
+    rim: tuple = ()
 
 
 @lru_cache(maxsize=1)
 def routes():
     found = []
     for path in sorted((Path(__file__).parent / 'recorded_clears').glob('*.tsv')):
-        stops, beside = [], {'hole': [], 'out': []}
+        stops, beside = [], {'hole': [], 'out': [], 'rim': []}
         for line in path.read_text(encoding='utf-8').splitlines():
             if not line or line.startswith('#'):
                 continue
@@ -62,7 +63,8 @@ def routes():
             x, y, z, *rest = map(float, cells)
             stops.append(Stop(Vec3(x, y, z), int(rest[0]), Vec3(*rest[1:])) if rest else Stop(Vec3(x, y, z)))
         route = Route(stops)
-        route.hole, route.out = tuple(beside['hole']), tuple(beside['out'])
+        for name, points in beside.items():
+            setattr(route, name, tuple(points))
         found.append(route)
     return tuple(found)
 
@@ -90,6 +92,15 @@ def climbed(map_id, corpse):
     return ()
 
 
+def on_the_rim(route, here):
+    return any(p.distance_to(here) <= 1.5 for p in getattr(route, 'rim', ())[:-1])
+
+
+def in_the_hole(route, here):
+    return on_the_rim(route, here) or any(abs(p.z - here.z) <= 1.2 and p.distance_to(here) <= 2.6
+                                          for p in getattr(route, 'hole', ()))
+
+
 def join(route, nav, world):
     """Index of the point with the shortest walk from here, without passing the camp outside, or None.
 
@@ -97,6 +108,8 @@ def join(route, nav, world):
     the nearest point is on the floor above, past everyone he has not fought.
     """
     here, walks = world.position, []
+    if in_the_hole(route, here):
+        return 0            # he climbs out first, and goes on from there
     for i, stop in enumerate(route):
         if stop.point.distance_to(here) > JOIN_YARDS:
             continue
@@ -466,6 +479,8 @@ class Clear:
         """The walk to the next stand (or eight points on), with mesh paths over the long gaps."""
         end = index
         while end < len(self.route) - 1 and self.route[end].target is None and end < index + 8:
+            if self.in_the_hole(self.route[end].point):
+                break           # the next point is up the jump
             end += 1
         path = [here]
         for stop in self.route[index:end + 1]:
@@ -476,6 +491,11 @@ class Clear:
                 path.append(stop.point)
         return end, path
 
+    def short_way(self, map_id, a, b):
+        """Back onto the way he was walking; off the rim of a wall, the mesh leads round through the camp."""
+        path = self.nav.find_path(map_id, a, b)
+        return path if sum(p.distance_to(q) for p, q in zip(path, path[1:])) <= 2. * a.distance_to(b) + 10. else []
+
     def walk(self, path, map_id, on_threat=None, every=5.):
         try:
             return self.travel(
@@ -485,7 +505,7 @@ class Clear:
                 max_aggro_fights=5, on_threat=on_threat, threat_check_yards=every, waypoint_spacing=6.,
                 continuous_forward=True, fast_observe=getattr(self.driver, 'fast_travel_observe', None),
                 can_traverse=lambda a, b: True,     # he walked it; the mesh ray calls the gate shut
-                replan_path=lambda a, b: self.nav.find_path(map_id, a, b), sleep=self.sleep, now=self.now
+                replan_path=lambda a, b: self.short_way(map_id, a, b), sleep=self.sleep, now=self.now
                 ).stopped_reason
         except LiveControlError as exc:
             state = self.sample()[0]
@@ -563,7 +583,7 @@ class Clear:
             driver.rests_for_himself = driver._withdrawing_to_rest = False
 
     def in_the_hole(self, here):
-        return any(abs(p.z - here.z) <= 1.2 and p.distance_to(here) <= 2.6 for p in getattr(self.route, 'hole', ()))
+        return in_the_hole(self.route, here)
 
     def climb_out(self, here):
         """Walk the known way out of the hole beside the route, and jump the ledge at its end.
@@ -571,25 +591,33 @@ class Clear:
         Live 20261223-162310: he slid into a gully with no way out on foot and
         ran at its wall until the operator took over.
         """
-        out = self.route.out
+        out, rim = self.route.out, self.route.rim
         self.log('In the hole beside the route: walking to the ledge and jumping out')
-        first = min(range(len(out) - 1), key=lambda i: out[i].distance_to(here))
+        nearest = lambda points: min(range(len(points)), key=lambda i: points[i].distance_to(here))
         for _ in range(4):
-            self.run_to(out[first:-1])
-            state, where = self.sample()
-            if state.player.in_combat:
-                return
-            if where.position.distance_to(out[-2]) <= 2.5:
-                self.jump_to(out[-1])
-                if not self.in_the_hole(self.sample()[1].position):
-                    self.log('Out of the hole')
+            if not on_the_rim(self.route, here):
+                first = nearest(out[:-1])
+                far = out[first].distance_to(here) > 6.
+                self.run_to([*(self.nav.find_path(0, here, out[first])[1:-1] if far else ()), *out[first:-1]])
+                state, where = self.sample()
+                if state.player.in_combat:
                     return
-            first = max(0, len(out) - 4)
+                if where.position.distance_to(out[-2]) <= 2.5:
+                    self.jump_to(out[-1])
+                here = self.sample()[1].position
+            if on_the_rim(self.route, here):        # too narrow for the ordinary walk, which cuts its corners
+                self.run_to(rim[nearest(rim):])
+                here = self.sample()[1].position
+            if not self.in_the_hole(here):
+                self.log('Out of the hole')
+                return
         raise LiveControlError('Could not jump out of the hole beside the route')
 
     def jump_to(self, point):
         from wotlkbuddy.live.control import JUMP_SCANCODE, _MOVEMENT_SCANCODES
-        self.turn_to(point, self.sample()[0])
+        state, where = self.sample()
+        gap = where.position.distance_to(point)
+        self.turn_to(point, state)
         keyboard, forward = self.driver.keyboard, _MOVEMENT_SCANCODES['forward']
         if self.driver.emergency_stop_requested() or not self.driver.wow_is_foreground():
             raise LiveControlError('Jump interrupted')
@@ -601,7 +629,7 @@ class Clear:
                 self.sleep(.1)
             finally:
                 keyboard.key_up(JUMP_SCANCODE)
-            self.sleep(.7)
+            self.sleep(max(.7, gap / RUN_YARDS - .1))
         finally:
             keyboard.key_up(forward)
         self.sleep(.3)
@@ -632,20 +660,19 @@ def clear_the_way(world, destination, *, driver, nav, travel, sample, sleep, log
 
 
 def route_past(map_id, places):
-    """The recorded route that goes past every one of these places, or ()."""
+    """The recorded route that goes past, or shoots at, every one of these places, or ()."""
     return next((r for r in routes() if map_id == 0 and places and all(
-        min(s.point.distance_to(p) for s in r) <= 15. for p in places)), ())
+        min((s.target or s.point).distance_to(p) for s in r) <= 15. for p in places)), ())
 
 
-def clear_for_kills(services, profile, quest_id, *, driver, nav, travel, world_position):
-    """A kill objective that lives along a recorded route: walk to where it starts and clear along it.
+def clear_for_quest(services, profile, quest_id, wanted, *, driver, nav, travel, world_position):
+    """An objective (`wanted` finds it) along a recorded route: walk to where the route starts and clear along it.
 
     Live 20261221-060054: in the cave of Beren's Peril he hunted the nearest
     one, met two and three at a time in the first room and died there a dozen
     times. Fenris Keep, cleared along a route, went without a death.
     """
     from wotlkbuddy.questing.camp_access import terrain_access_failure
-    from wotlkbuddy.questing.combat import next_kill_objective
     hunt = services.telemetry
     owner = hunt.guid
 
@@ -659,7 +686,7 @@ def clear_for_kills(services, profile, quest_id, *, driver, nav, travel, world_p
 
     def still_wanted(state):
         try:
-            objective = next_kill_objective(profile, state, quest_id)
+            objective = wanted(profile, state, quest_id)
         except LiveControlError:
             return ()           # the journal is between two kills or no kill quest: the hunt says which
         return objective and route_past(0, objective[0].hotspots)
