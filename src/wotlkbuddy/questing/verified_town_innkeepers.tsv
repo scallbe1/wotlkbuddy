@@ -9,7 +9,7 @@
 # Highlands, Durotar, Tanaris. Hostile-faction inns (Southshore, Astranaar) are
 # left out on purpose: a row here only permits a bind walk where he already
 # stands, so it must never point into an enemy camp.
-2388	Innkeeper Shay	inn	https://www.wowhead.com/wotlk/npc=2388/inkeeper-shay
+2388	Innkeeper Shay	inn	https://www.wowhead.com/wotlk/npc=2388/inkeeper-shay	Tarren Mill
 5688	Innkeeper Renee	inn	https://www.wowhead.com/wotlk/npc=5688/inkeeper-renee	Gallows' End Tavern
 6739	Innkeeper Bates	inn	https://www.wowhead.com/wotlk/npc=6739/innkeeper-bates	The Sepulcher
 6741	Innkeeper Norman	inn	https://www.wowhead.com/wotlk/npc=6741/inkeeper-norman
