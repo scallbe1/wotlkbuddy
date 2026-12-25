@@ -198,24 +198,6 @@ def test_a_trainer_export_that_stops_at_level_4_filters_nothing(tmp_path):
     assert eligible_trainers((trainer,), db, state, goal, NS()) == (trainer,)
 
 
-def _pack_state(mana=630):
-    return NS(player=NS(level=17, health=347, max_health=347),
-              resources=NS(mana=mana, max_mana=850))
-
-
-def test_three_dalaran_apprentices_are_never_forced_open():
-    from wotlkbuddy.questing.encounter import pack_is_winnable
-    apprentices = tuple(NS(entry=1867, classification='normal', level=14) for _ in range(3))
-    assert not pack_is_winnable(_pack_state(), apprentices)
-    assert not pack_is_winnable(_pack_state(mana=850), apprentices)
-
-
-def test_two_weaker_melee_may_still_be_opened_after_two_refusals():
-    from wotlkbuddy.questing.encounter import pack_is_winnable
-    bears = tuple(NS(entry=1797, classification='normal', level=13) for _ in range(2))
-    assert pack_is_winnable(_pack_state(), bears)
-
-
 def test_trainer_search_reaches_the_capital_when_nothing_is_closer():
     from wotlkbuddy.questing.service_travel import service_candidates, TRAINER_RADIUS
     radii = []

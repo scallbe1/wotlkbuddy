@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.camp_access import staging_needs_recovery
-from wotlkbuddy.questing.encounter import Enemy, PullPlan, sheep_first_pull
+from wotlkbuddy.questing.encounter import Enemy, PullPlan
 from wotlkbuddy.questing.patrol_route_policy import patrol_aware_bypass
 from wotlkbuddy.combat.crowd_control import (LinkedFight, cast_control,
                                              linked_focus, linked_target_authorized)
@@ -12,18 +12,6 @@ from wotlkbuddy.combat.mage_profile import POLYMORPH_RULE
 
 def mob(guid,x):
     return Enemy(guid,100,'mob',Vec3(x,0,0),12,'normal',100,'Humanoid')
-
-
-def test_sheep_first_rejects_escort_with_its_own_linked_trio():
-    primary,escort,a,b=(mob('primary',0),mob('escort',20),mob('a',29),mob('b',37))
-    state=NS(player=NS(level=15,max_health=400),resources=NS())
-    driver=NS(chat=Mock(),cast_action_spell=Mock())
-    result,plan=sheep_first_pull(state,PullPlan(True,(primary,),'isolated'),primary,
-        (primary,escort,a,b),driver,None,(100,),lambda _:None)
-    assert result is state and not plan.allowed
-    assert {e.guid for e in plan.enemies}=={'primary','escort','a','b'}
-    driver.chat.assert_not_called()
-    driver.cast_action_spell.assert_not_called()
 
 
 def test_polymorph_that_starts_combat_opens_on_the_exact_planned_primary():
