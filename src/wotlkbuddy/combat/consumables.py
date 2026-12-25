@@ -150,6 +150,13 @@ def emergency_heal(state, *, driver, fresh, log, now=monotonic):
             memory['potion_saved_logged']=True
             log('Health potion held: the measured damage race wins this fight above 25% health')
         return state
+    if selected[0]=='health' and state.player.health>ALWAYS_DRINK_BELOW*max(1,state.player.max_health):
+        from wotlkbuddy.combat.class_runtime import heals_without_potion
+        if heals_without_potion(state,driver,log):
+            if memory.get('bandage_first_logged')!=state.player.target_guid:
+                memory['bandage_first_logged']=state.player.target_guid
+                log('Health potion held: root it, back up and bandage first')
+            return state
     confirmed=fresh(state,.10)
     if (confirmed.player.guid!=owner or potion_choice(confirmed)!=selected
             or driver.emergency_stop_requested() or not driver.wow_is_foreground()):

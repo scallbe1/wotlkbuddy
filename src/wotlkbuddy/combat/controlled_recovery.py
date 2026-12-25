@@ -156,18 +156,18 @@ def recover_controlled(state,*,driver,fresh,log,now=monotonic):
     return observe_bandage(confirmed,fight,driver,fresh,log,now=now,seconds=seconds),True
 
 
-def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic):
+def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic,stamp=None):
     """Take a short First Aid window after verified root and separation.
 
-    Nova is not an eight-second guaranteed channel. Cancel on damage,
-    control loss, or after four seconds even if the root is still visible.
+    Nova is not an eight-second guaranteed channel. Cancel on damage or
+    control loss. stamp names the opening when it was not a Frost Nova.
     """
     if not recovery_needed(state):
         return state
     chosen=bandage_slot(state)
     if chosen is None or not valid(state):
         return state
-    stamp=getattr(driver,'last_frost_kite',None)
+    stamp=stamp or getattr(driver,'last_frost_kite',None)
     if stamp is None or getattr(driver,'last_root_bandage',None)==stamp:
         return state
     driver.chat('/stopattack')
@@ -181,7 +181,7 @@ def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic):
     log(f'Rooted First Aid: self-bandaging with item {item} at HP '
         f'{confirmed.player.health}/{confirmed.player.max_health}')
     driver.chat(f'/use [target=player] {bag} {slot}')
-    return observe_bandage(confirmed,None,driver,fresh,log,now=now,valid=valid,max_ticks=8)
+    return observe_bandage(confirmed,None,driver,fresh,log,now=now,valid=valid,max_ticks=15)
 
 
 def wait_first_aid_ready(state,*,fresh,log,driver=None):

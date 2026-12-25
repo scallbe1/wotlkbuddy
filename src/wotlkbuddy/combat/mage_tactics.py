@@ -10,7 +10,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.combat.blink import FROZEN,blink_past
 from wotlkbuddy.combat.mob_roles import holds_nova_for_casts
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
-from wotlkbuddy.combat.controlled_recovery import recovery_needed, recover_rooted, bandage_slot, recover_controlled
+from wotlkbuddy.combat.controlled_recovery import PROACTIVE_RECOVERY_HEALTH, recovery_needed, recover_rooted, bandage_slot, recover_controlled
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 
 
@@ -366,12 +366,48 @@ def emergency_nova(state,driver):
     return where,primary.position
 
 
-def same_rooted_target(state,owner,target_guid,entry,driver):
+def only_one_on_him(state,driver,log):
+    """One melee attacker: a root and a few steps give him time to bandage."""
+    from wotlkbuddy.combat.crowd_control import others_on_him
+    return (state.combat_target is not None and not holds_nova_for_casts(state.combat_target.entry_id)
+            and getattr(driver,'linked_fight',None) is None and not others_on_him(state,driver,log))
+
+
+def bandage_instead(state,driver,log):
+    """Frost Nova, back up and bandage before a potion goes (the operator 20261225).
+
+    Live 20261225-133830: four potions in ten minutes on single bears, one of
+    them a second before the ready Nova. A Heavy Wool Bandage heals 301, the
+    potion 160.
+    """
+    return (bandage_slot(state) is not None and only_one_on_him(state,driver,log)
+            and (bool(FROZEN.intersection(state.target_auras)) or nova_ready(state,driver) is not None))
+
+
+def nova_waits(state,driver,log):
+    """Against one of his level or above the Nova is kept for the bandage, not for a free bolt."""
+    level=getattr(state.combat_target,'level',None)
+    if (level is None or level<state.player.level or needs_first_aid(state)
+            or bandage_slot(state) is None or not only_one_on_him(state,driver,log)
+            or melee_hostile_in_nova(state,driver)):
+        return False
+    if getattr(driver,'nova_kept_for',None)!=state.player.target_guid:
+        driver.nova_kept_for=state.player.target_guid
+        log(f'Frost Nova kept: at {PROACTIVE_RECOVERY_HEALTH:.0%} health it buys a bandage')
+    return True
+
+
+def same_target(state,owner,target_guid,entry):
     t=state.combat_target
     return (not state.truncated and not state.player.dead and state.player.in_combat
             and state.player.guid==owner and state.player.target_guid==target_guid
             and t is not None and t.entry_id==entry and not t.dead and t.attackable
-            and t.health>0 and bool(FROZEN.intersection(state.target_auras)))
+            and t.health>0)
+
+
+def same_rooted_target(state,owner,target_guid,entry,driver):
+    return (same_target(state,owner,target_guid,entry)
+            and bool(FROZEN.intersection(state.target_auras)))
 
 
 def backward_pulse(driver,sleep,duration=.45,direction='backward'):
@@ -477,7 +513,7 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
     # steps back cut the damage he takes; with more than one it matters more.
     # (Replaces the 20261220 rule that chain-cast through a lone melee.)
     planned=nova_geometry(state,driver)
-    if not planned and not emergency_nova(state,driver):
+    if not planned and not emergency_nova(state,driver) or planned and nova_waits(state,driver,log):
         return state
     owner,target_guid=state.player.guid,state.player.target_guid
     entry=state.combat_target.entry_id
@@ -579,8 +615,10 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
         log(f'Frost Nova on target with nearby melee, backing up to {spacing:.0f} yards while the root holds')
 
     def valid(s):
-        if (not same_rooted_target(s,owner,target_guid,entry,driver)
-                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+        # After a Blink the distance protects the bandage, not only the root.
+        held=(same_target(s,owner,target_guid,entry) if clear_of_it
+              else same_rooted_target(s,owner,target_guid,entry,driver))
+        if (not held or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
             return False
         where=driver.combat_position(s)
         _,enemies,unknown=driver.awareness.survey(s,where,probe=False)
@@ -596,6 +634,7 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     failed=set()
     successful,separation=0,0.
     state,clear_of_it=blinked_clear(state,driver=driver,fresh=fresh,log=log)
+    recovering=recovering or clear_of_it and needs_first_aid(state)
     for _ in range(0 if clear_of_it else 4):
         if not same_rooted_target(state,owner,target_guid,entry,driver):
             return state
@@ -655,7 +694,8 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
         from wotlkbuddy.combat.blizzard import try_blizzard
         return try_blizzard(state,driver,fresh,log)
     if recovering:
-        state=recover_rooted(state,driver=driver,fresh=fresh,log=log,valid=valid,now=now)
+        state=recover_rooted(state,driver=driver,fresh=fresh,log=log,valid=valid,now=now,
+                             stamp=('blink',now()) if clear_of_it else None)
     return state
 
 

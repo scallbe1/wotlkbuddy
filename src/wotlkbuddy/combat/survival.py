@@ -3,7 +3,8 @@
 The ladder, in order, every combat beat:
 
 1. Healing potion if one is ready (consumables.emergency_heal, called by the
-   fight loops at the start of each beat).
+   fight loops at the start of each beat). It waits above 25% health while a
+   root and a bandage can do the job (mage_tactics.bandage_instead).
 2. Root or control: the class's reactive tactics. For a Mage that is Frost
    Nova against a melee attacker (never a caster: a root does not stop a
    cast), else Polymorph on an extra attacker or on the sole attacker.
