@@ -70,8 +70,8 @@ def routes():
 
 
 def route_to(map_id, destination):
-    """The recorded route that ends at this place, or ()."""
-    return next((r for r in routes() if map_id == 0 and r[-1].point.distance_to(destination) <= 6.), ())
+    """The recorded route that ends at this place, or on any side of the object there, or ()."""
+    return next((r for r in routes() if map_id == 0 and r[-1].point.distance_to(destination) <= 9.), ())
 
 
 def last_stand(route, i):
