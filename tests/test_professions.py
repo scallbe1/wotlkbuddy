@@ -438,3 +438,24 @@ def test_a_herb_is_picked_through_the_real_object_click(monkeypatch):
 def test_he_gathers_even_before_he_finds_an_alchemy_trainer(monkeypatch):
     f = Field(row(alchemy=0, alchemy_cap=0, free=1, recipes=-1), monkeypatch)
     assert f.trip() is True and f.row.held[SILVERLEAF] >= 20
+
+
+def test_herbs_come_back_after_five_minutes_in_tirisfal_and_fifteen_elsewhere():
+    assert {(s.zone == 'Tirisfal', s.respawn) for s in catalog.herb_spots()} == {(True, 300), (False, 900)}
+
+
+def test_briarthorn_is_picked_where_nothing_can_hurt_him(monkeypatch):
+    """Live 20261225: 5 in 42 minutes and 8 potions among Hillsbrad's level 20-26 bears and cats."""
+    f = Field(row(herb=73, herb_cap=150, alchemy=81, alchemy_cap=150, recipes=3), monkeypatch)
+    f.position = Vec3(-200, -1300, 90)                       # among the bears, spots all round him
+    index, spot = f.g.next_spot(*f.g.location(), {BRIARTHORN})
+    assert spot.zone == 'Silverpine'
+    f.position = spot.position
+    f.g.empty[index] = f.clock
+    f.clock = 600.
+    assert f.g.next_spot(*f.g.location(), {BRIARTHORN})[0] != index      # not back after ten minutes
+    # With every quiet spot looked at, Hillsbrad is better than nothing.
+    for i, s in enumerate(catalog.herb_spots()):
+        if s.zone == 'Silverpine':
+            f.g.empty[i] = f.clock
+    assert f.g.next_spot(*f.g.location(), {BRIARTHORN})[1].zone == 'Hillsbrad'
