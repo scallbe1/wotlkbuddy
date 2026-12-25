@@ -48,13 +48,16 @@ def test_ancestors_on_the_floors_below_do_not_join_or_block():
     ahead = [Vec3(3020., 672., 90.4), Vec3(3015., 671., 90.4)]
     assert {m.guid for m in blockers(d, NS(player=PLAYER), everyone, DOOR, ahead)} <= {'w1', 'w2'}
     plan = camp_plan(d, NS(player=PLAYER), everyone, DOOR, 0)
-    assert '4 on another floor' in plan and 'guard (wanders 6y)' in plan
+    assert '4 on another floor' in plan and 'guard (wanders 5y)' in plan      # what the realm says of them
 
 
 def test_a_wanderer_is_a_guard_but_a_new_mover_is_still_a_patrol():
     d = driver(wandering=('w1',), moving=('w2',))
     assert wanderer(d, DOOR_PAIR[0]) == 6. and not isolation.is_patrol(d, 0, DOOR_PAIR[0])
-    assert wanderer(d, DOOR_PAIR[1]) is None and isolation.is_patrol(d, 0, DOOR_PAIR[1])
+    assert wanderer(d, DOOR_PAIR[1]) is None
+    assert not isolation.is_patrol(d, 0, DOOR_PAIR[1])      # the realm knows it for a wanderer at once
+    astray = ancestor('w2', 3000., 300., 90.)               # nobody of that name lives there
+    assert isolation.is_patrol(d, 0, astray)
 
 
 def test_straying_past_the_wander_limit_makes_a_patrol_for_good():
@@ -68,14 +71,15 @@ def test_straying_past_the_wander_limit_makes_a_patrol_for_good():
 
 
 def test_out_of_range_or_another_floor_takes_the_next_safe_step():
-    logs = []
+    logs, d = [], driver()
+    look = lambda mobs, here, ahead: not_yet_in_reach(NS(player=PLAYER), d, mobs, mobs, here, ahead, 0, logs.append)
     neophyte = Enemy('n', 1539, 'Scarlet Neophyte', Vec3(34., 0., 0.), 10, 'normal', 186)
-    assert not_yet_in_reach(None, [neophyte], Vec3(0., 0., 0.), [Vec3(8., 0., 0.)], logs.append)
+    assert look([neophyte], Vec3(0., 0., 0.), [Vec3(8., 0., 0.)])
     assert 'cannot be pulled from here' in logs[0]
-    assert not not_yet_in_reach(None, [neophyte], Vec3(0., 0., 0.), [Vec3(22., 0., 0.)], logs.append)
+    assert not look([neophyte], Vec3(0., 0., 0.), [Vec3(22., 0., 0.)])
     close = Enemy('c', 1539, 'Scarlet Neophyte', Vec3(30., 0., 0.), 10, 'normal', 186)
-    assert not not_yet_in_reach(None, [close], Vec3(0., 0., 0.), [Vec3(5., 0., 0.)], logs.append)
-    assert not_yet_in_reach(None, BELOW[:1], DOOR, [Vec3(3020., 672., 90.4)], logs.append)
+    assert not look([close], Vec3(0., 0., 0.), [Vec3(5., 0., 0.)])
+    assert look(BELOW[:1], DOOR, [Vec3(3020., 672., 90.4)])
 
 
 def frame(target, entry, health, dead=False):

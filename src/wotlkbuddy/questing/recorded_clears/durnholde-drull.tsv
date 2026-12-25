@@ -5,8 +5,7 @@
 # on the grass behind it, where nobody sees him; the drop is short enough not to hurt. Six guards in all.
 #
 # hole: the top of the wall at the take-off. out: onto it, the take-off, the landing. He stands at the hut's
-# door for the guard inside. wait: there is no way back up, and the gate is 18 guards off (live 20261225-183755
-# three of them killed him on the way out), so he waits here, seen from nowhere, for the Hearthstone. Map 0.
+# door for the guard inside. Map 0.
 # x	y	z	entry	target x	target y	target z
 -577.90	-1385.10	64.90
 -573.30	-1381.10	65.40
@@ -36,7 +35,6 @@
 -493.90	-1336.20	53.80	2427	-489.30	-1341.90	53.60
 -491.00	-1338.80	53.80
 -488.20	-1341.30	53.80
-wait	-485.5	-1324.5	56.6
 hole	-497.5	-1323.0	65.3
 hole	-498.5	-1323.2	65.3
 out	-502.0	-1324.4	65.0

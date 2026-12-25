@@ -31,9 +31,6 @@ QUIET_YARDS = 45.       # and to eat
 MEAL_SECONDS = 35.
 AT_HOME = 10.           # a recorded target wanders this far from where it was shot
 PAIR_SECONDS = 42.
-NO_WAY_UP = 4.
-INSIDE_YARDS = 80.      # by foot, from where he landed
-NUDGE_SECONDS = 60.     # the game marks him away after five idle minutes and logs him out after thirty
 STUCK_WALKS = 12        # in a row that got him no further along the route; fights and corpses break some off too
 HEALTH, MANA = .90, .45     # the operator pulled at full health and about half mana
 
@@ -50,21 +47,13 @@ class Route(tuple):
     hole: tuple = ()
     out: tuple = ()
     rim: tuple = ()
-    wait: tuple = ()        # past a drop: where to wait for the Hearthstone, the only way out worth taking
-
-    @property
-    def drop(self):
-        """Index of the first point that has no way back, or None."""
-        if not self.out or self.out[-2].z - self.out[-1].z < NO_WAY_UP:
-            return None
-        return min(range(len(self)), key=lambda i: self[i].point.distance_to(self.out[-1]))
 
 
 @lru_cache(maxsize=1)
 def routes():
     found = []
     for path in sorted((Path(__file__).parent / 'recorded_clears').glob('*.tsv')):
-        stops, beside = [], {'hole': [], 'out': [], 'rim': [], 'wait': []}
+        stops, beside = [], {'hole': [], 'out': [], 'rim': []}
         for line in path.read_text(encoding='utf-8').splitlines():
             if not line or line.startswith('#'):
                 continue
@@ -95,23 +84,8 @@ def last_stand(route, i):
     return back if walked <= BACK_YARDS else i
 
 
-def safe_side(map_id, corpse):
-    """Dead below a drop: the points above it that are near enough to his body to come back to life on."""
-    from wotlkbuddy.questing.resurrection_site import TARGET_OFFSET, in_reclaim_ring
-    for route in routes():
-        if map_id == 0 and route.drop is not None and abs(corpse.z - route.out[-1].z) <= 4.:
-            above = tuple(s.point for s in route[:route.drop] if not in_the_hole(route, s.point)
-                          and in_reclaim_ring(s.point, corpse) and s.point.distance_to(corpse) <= TARGET_OFFSET)
-            if above:
-                return above
-    return ()
-
-
 def climbed(map_id, corpse):
     """The recorded points up to where he died: the ground behind him, already cleared."""
-    above = safe_side(map_id, corpse)
-    if above:
-        return above
     for route in routes():
         gap, i = min((s.point.distance_to(corpse), i) for i, s in enumerate(route))
         if map_id == 0 and gap <= 16.:
@@ -743,62 +717,3 @@ def clear_for_quest(services, profile, quest_id, wanted, *, driver, nav, travel,
         before, (state, world) = world, sample()
         if world.position.distance_to(before.position) < 2. and not state.player.in_combat:
             return              # no way there from here: the ordinary hunt has other ways
-
-
-def shut_in(route, nav, map_id, place):
-    """He is where the drop of this route leads, and the way out on foot is round by the gate."""
-    if map_id != 0 or route.drop is None or place.distance_to(route.out[-1]) > INSIDE_YARDS:
-        return False
-    try:
-        path = nav.find_path(map_id, place, route.out[-1])
-    except (OSError, RuntimeError, ValueError, TimeoutError):
-        return False
-    return bool(path) and path[-1].distance_to(route.out[-1]) <= 3. and sum(
-        a.distance_to(b) for a, b in zip(path, path[1:])) <= INSIDE_YARDS
-
-
-def wait_for_the_stone(state, world, destination, *, capture, driver, nav, world_position, log, now, sleep,
-                       bound=lambda: True):
-    """Below a drop, with somewhere else to go and the Hearthstone cooling: out of sight until it is ready.
-
-    Live 20261225-183755: the prisoner was free, the stone had 17 minutes to
-    go, and he set off for the gate on foot, past eighteen guards. Three at
-    once killed him forty yards on.
-    """
-    from wotlkbuddy.combat.mage_tactics import backward_pulse
-    from wotlkbuddy.live.world_travel import follow_world_path
-    route = next((r for r in routes() if r.wait and shut_in(r, nav, world.map_id, world.position)), None)
-    if route is None or shut_in(route, nav, world.map_id, destination) or not bound():
-        return state, world
-    owner, spot = state.player.guid, route.wait[0]
-
-    def sample():
-        seen = capture()
-        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
-            raise LiveControlError('Escape pressed or WoW no longer has focus')
-        if seen.truncated or seen.player.guid != owner or seen.player.dead:
-            raise LiveControlError('Character/telemetry changed or died while waiting for the Hearthstone')
-        return seen, world_position(seen)[1]
-
-    waiter = Clear(route, driver=driver, nav=nav, travel=follow_world_path, sample=sample, sleep=sleep, log=log, now=now)
-    left = state.hearth.cooldown_remaining
-    log(f'No way out on foot but the gate and its guards: waiting out of sight for the Hearthstone ({left/60:.0f} min)')
-    deadline, nudged, turn = now() + left + 60., now(), 'turn-left'
-    while now() < deadline:
-        state, world = sample()
-        if state.player.in_combat:
-            waiter.defend(state)
-        elif world.position.distance_to(spot) > 5.:
-            waiter.walk(nav.find_path(world.map_id, world.position, spot), world.map_id)
-            waiter.rest(sample()[0])
-        elif state.hearth is not None and state.hearth.cooldown_remaining == 0:
-            log('The Hearthstone is ready')
-            break
-        else:
-            waiter.rest(state)
-            if now() - nudged >= NUDGE_SECONDS:
-                nudged = now()
-                backward_pulse(driver, sleep, .05, turn)
-                turn = 'turn-right' if turn == 'turn-left' else 'turn-left'
-            sleep(1.)
-    return sample()
