@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 
-from wotlkbuddy.live.control import _MOVEMENT_SCANCODES, MovementInterrupted, TurnInterrupted
+from wotlkbuddy.live.control import JUMP_SCANCODE, _MOVEMENT_SCANCODES, MovementInterrupted, TurnInterrupted
 from wotlkbuddy.live.geometry import distance_xy as _distance_xy, wrap_angle as _angle
 
 
-def movement_pulse(key, duration, *, guard, now, sleep, travel_input):
+def movement_pulse(key, duration, *, guard, now, sleep, travel_input, jump=False):
     """Hold one movement key for a bounded *wall-clock* interval.
 
     Previously we read live telemetry while W was down. Each live
@@ -26,6 +26,12 @@ def movement_pulse(key, duration, *, guard, now, sleep, travel_input):
     started = now()
     travel_input.key_down(scan)
     try:
+        if jump:
+            travel_input.key_down(JUMP_SCANCODE)
+            try:
+                sleep(0.05)
+            finally:
+                travel_input.key_up(JUMP_SCANCODE)
         accounted = 0.0
         while accounted < duration:
             guard()

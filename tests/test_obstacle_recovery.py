@@ -74,11 +74,11 @@ class WallRecoveryTests(unittest.TestCase):
         self.assertNotIn(('down', _MOVEMENT_SCANCODES['strafe-right']), game.keys)
         self.assertNotIn(('down', _MOVEMENT_SCANCODES['strafe-left']), game.keys)
 
-    def test_mesh_blocks_both_sides_no_lateral_input(self):
+    def test_a_mesh_that_refuses_every_step_does_not_keep_him_there(self):
         game = WallGame()
         report = game.travel(clearance=lambda _start, _end: False)
-        self.assertIn('recovery failed', report.stopped_reason)
-        self.assertEqual(report.recovery_strafes, 0)
+        self.assertEqual(report.stopped_reason, 'complete', report)
+        self.assertEqual(report.recovery_strafes, 0)    # none of the mesh-checked ones
         self.assertIsNone(game.key)
 
     def test_recovery_maximum_budget(self):
