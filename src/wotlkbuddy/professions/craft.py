@@ -85,7 +85,7 @@ def lessons(row, level, money):
             if cap == new_cap-75 and skill >= at and level >= want_level and money >= cost:
                 out.append((name, f'{name} up to {new_cap}', new_cap))
     if row.alchemy > 0 and row.recipes >= 0:
-        for potion, cost, cap in ((LESSER, 250, 150), (HEALING, 4000, 150), (GREATER, 5000, 225)):
+        for potion, cost, cap in ((LESSER, 250, 75), (HEALING, 4000, 150), (GREATER, 5000, 225)):
             if not row.knows(potion.craft) and row.alchemy >= potion.skill and money >= cost:
                 out.append(('Alchemy', potion.name, cap))
     return out
@@ -117,13 +117,14 @@ def nearest_npc(people, *, spawns, world, inn=None):
     return best
 
 
-def trainer_for(due, **where):
-    """The nearest trainer that teaches the first due lesson, and every lesson he covers."""
-    profession, _, cap = due[0]
-    found = nearest_npc([t for t in TRAINERS if t.profession == profession and t.cap >= cap], **where)
-    if found is None:
-        return None
-    return (*found, [what for p, what, c in due if p == profession and c <= found[0].cap])
+def trainer_for(due, row, skip=(), **where):
+    """The nearest trainer that teaches one of the due lessons, and every lesson he covers."""
+    skill = {'Herbalism': row.herbalism, 'Alchemy': row.alchemy}
+
+    def taught(t):
+        return [what for p, what, cap in due if p == t.profession and cap <= t.cap and skill[p] >= t.least]
+    found = nearest_npc([t for t in TRAINERS if t.entry not in skip and taught(t)], **where)
+    return found and (*found, taught(found[0]))
 
 
 def buy_vials(packs, seller, *, capture, driver, log, sleep=real_sleep, now=monotonic):
@@ -263,6 +264,7 @@ class Town:
         self.cap, self.driver, self.location, self.pid = cap, driver, location, pid
         self.nav, self.db, self.log = nav, db, log
         self.memory = {} if memory is None else memory   # lasts for the run
+        self.calling = None
         self.visit, self.train, self.buy = visit or visit_service_npc, train or train_available_mage_spells, buy
 
     def where(self):
@@ -287,45 +289,54 @@ class Town:
         """One trainer or vial seller he has business with. False when there is none (in reach)."""
         state, where = self.where()
         row = state.professions
-        if row is None or monotonic() < self.memory.get('wait_until', 0.):
+        if row is None:
             return False
+        skip = {entry for entry, until in self.memory.get('skip', {}).items() if monotonic() < until}
         money = state.resources.money_copper
         due = lessons(row, state.player.level, money)
-        found = trainer_for(due, **where) if due else None
+        found = trainer_for(due, row, skip, **where) if due else None
         if found is not None and (reach is None or found[2] <= reach):
             npc, position, yards, what = found
+            self.calling = npc
             self.log(f'{npc.profession}: {npc.name} teaches {", ".join(what)}; going there ({yards:.0f}y)')
             self.call_on(npc, position, lambda: self.train(npc_name=npc.name, npc_id=npc.entry,
                 capture=self.cap, driver=self.driver, log=self.log, max_spells=6, name_filter=lesson_filter))
             return True
         packs = vials_wanted(row, state, money) if row.alchemy > 0 else {}
-        found = nearest_npc(VIAL_SELLERS, **where) if packs else None
+        found = nearest_npc([s for s in VIAL_SELLERS if s.entry not in skip], **where) if packs else None
         if found is None or (reach is not None and found[2] > reach):
             return False
         npc, position, yards = found
+        self.calling = npc
         self.log(f'Vials: {npc.name} sells them; going there ({yards:.0f}y)')
         self.call_on(npc, position, lambda: self.buy(packs, npc, capture=self.cap, driver=self.driver, log=self.log))
         return True
+
+    def leave_out(self, why):
+        """This one is no use for now; the next nearest gets a turn."""
+        if self.calling is None:
+            return
+        self.memory.setdefault('skip', {})[self.calling.entry] = monotonic()+RETRY_SECONDS
+        self.log(f'Professions: {self.calling.name} {why}; not going back for 30 minutes')
 
     def errands(self, reach=None):
         """Learn, buy and brew until nothing is left to do here."""
         done = False
         for _ in range(8):   # two trainers, vials, and again after new skill
-            before = self.cap().professions
+            before, self.calling = self.cap().professions, None
             try:
                 if not self.errand(reach):
                     break
             except (LiveControlError, WorldPositionError) as exc:
                 if not settle_fight(exc, capture=self.cap, driver=self.driver):
-                    self.memory['wait_until'] = monotonic()+RETRY_SECONDS
-                    self.log(f'Professions: that visit failed ({exc}); trying again in 30 minutes')
-                    break
+                    if self.calling is None:
+                        self.log(f'Professions: put off ({exc})')
+                        break
+                    self.leave_out(f'could not be used ({exc})')
                 continue
             done = True
             after = brew_at_safe_stop(self.cap(), capture=self.cap, driver=self.driver, log=self.log,
                                       look=True).professions
             if after == before:
-                self.memory['wait_until'] = monotonic()+RETRY_SECONDS
-                self.log('Professions: that visit changed nothing; trying again in 30 minutes')
-                break
+                self.leave_out('had nothing to teach or sell him')
         return done
