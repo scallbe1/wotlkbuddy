@@ -1,0 +1,6 @@
+# Craft number TAB item TAB name TAB alchemy needed TAB average heal TAB stops being certain at TAB stops raising skill at TAB reagents
+# (Spell.dbc reagents, SkillLineAbility.dbc trivial levels). The craft number is the one /wbtbrew takes.
+1	118	Minor Healing Potion	1	80	55	95	2447,765,3371
+2	858	Lesser Healing Potion	55	160	85	125	118,2450
+3	929	Healing Potion	110	320	135	175	2453,2450,3372
+4	1710	Greater Healing Potion	155	520	175	215	3357,3356,3372

@@ -33,6 +33,8 @@ ACTIVITIES = {
     'repair': (4, 'Repair equipment'),
     'vendor': (4, 'Free bag space'),
     'potions': (4, 'Buy potions'),
+    'herbs': (4, 'Gather herbs'),
+    'brewing': (4, 'Brew potions'),
     'hearth': (4, 'Set hearthstone'),
     'flightpath': (4, 'Learn flight path'),
     'pickup': (5, 'Accept quests'),

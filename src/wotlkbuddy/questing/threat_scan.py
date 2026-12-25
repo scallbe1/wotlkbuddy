@@ -531,8 +531,9 @@ def heal_reserve(state):
     supplies=getattr(state,'mage_supplies',None)
     if sum(getattr(supplies,'bandage_totals',()) or ())>0:
         return True
+    from wotlkbuddy.professions.catalog import heals_enough
     obs=getattr(state,'potion_inventory',None)
-    return any(s.item in HEALING_POTIONS and s.quantity>0 for s in getattr(obs,'stacks',()) or ())
+    return any(s.item in HEALING_POTIONS and s.quantity>0 and heals_enough(s.item,state.player) for s in getattr(obs,'stacks',()) or ())
 
 
 def weak_bend_step(state,enemies,unknown,points,origin,path_ahead,candidates,behind,driver,*,strength_only=False):
