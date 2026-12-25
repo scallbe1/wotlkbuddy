@@ -319,6 +319,26 @@ def _sale_skip_message(item, status, skipped_count):
             f'continuing ({skipped_count} skipped this visit)')
 
 
+def list_past(kept, state, *, driver, fresh):
+    """Ask the addon to list what he keeps last; the list that follows, or None when all of it is known.
+
+    The list is cut to what fits in a frame. Live 20261225-043841: four stacks
+    of potions he keeps filled it, the cloaks and gloves behind them were never
+    listed, and the run ended with full bags and 'nothing to sell'.
+    """
+    unsent = sorted({x.item_id for x in state.merchant_items}-kept)[:20]
+    if not unsent:
+        return None
+    kept.update(unsent)
+    driver.chat('/wbtkeep '+','.join(map(str, unsent)))
+    before = state.merchant_items
+    for _ in range(4):
+        state = fresh(state)
+        if state.merchant_open and state.merchant_scan_complete and state.merchant_items != before:
+            break
+    return state
+
+
 def sell_at_verified_merchant(
     *, npc_name: str, npc_id: int, profile: QuestingProfile,
     capture: Callable[[], ClientTelemetry], driver,
@@ -378,8 +398,7 @@ def sell_at_verified_merchant(
             if not s.gossip_services_complete or len(choices) != 1:
                 raise LiveControlError(
                     f'{npc_name} has no uniquely verified merchant gossip option')
-            confirmed = _capture_fresh(
-                capture, s, guard, sleep=sleep, now=now)
+            confirmed = _capture_fresh(capture, s, guard, sleep=sleep, now=now)
             if (confirmed.dialog is None or
                     confirmed.dialog.kind != 'gossip' or
                     confirmed.gossip_services != s.gossip_services or
@@ -416,7 +435,7 @@ def sell_at_verified_merchant(
     starting_money = first.resources.money_copper
     sold = []
     skipped = []
-    unstable_frames = 0; last_tap = 0.
+    unstable_frames = 0; last_tap = 0.; kept = set()
     close_requested = False
     try:
         for _ in range(max_sales):
@@ -425,14 +444,15 @@ def sell_at_verified_merchant(
             eligible = [x for x in eligible_items(s)
                         if (x.bag, x.slot, x.item_id) not in skipped]
             if not eligible:
-                retained=[(x.item_id,x.quantity) for x in s.merchant_items]
-                log(f'No further verified sale candidates; retained candidate rows: {retained}. Full bag audit: /wbt vendor; excluded items are not listed here.')
+                if (further := list_past(kept, s, driver=driver, fresh=lambda x: _capture_fresh(capture, x, guard, sleep=sleep, now=now))) is not None:
+                    s = further
+                    continue
+                log(f'No further verified sale candidates; items kept: {sorted(kept)}. Full bag audit: /wbt vendor; excluded items are not listed here.')
                 break
             item = eligible[0]
             # A consecutive fresh frame must preserve the exact slot and
             # contents before issuing the single bounded UseContainerItem.
-            fresh = _capture_fresh(
-                capture, s, guard, sleep=sleep, now=now)
+            fresh = _capture_fresh(capture, s, guard, sleep=sleep, now=now)
             if fresh.merchant_open and not fresh.merchant_scan_complete:
                 try:
                     fresh=wait_merchant_scan(fresh,capture=capture,guard=guard,sleep=sleep,

@@ -261,10 +261,14 @@ def test_trip_picks_what_the_potions_need_and_yields_each_ten_minutes(monkeypatc
 
 
 def test_trip_ends_with_a_stack_of_briarthorn_and_is_remembered(monkeypatch, tmp_path):
-    f = Field(row(herb=72, herb_cap=150, alchemy=70, alchemy_cap=150, recipes=3, minor=66), monkeypatch)
+    # Potions he already had are not the ones Alchemy needs (live 20261225-043841).
+    f = Field(row(herb=72, herb_cap=150, alchemy=70, alchemy_cap=150, recipes=3, minor=66, lesser=30), monkeypatch)
     f.position = Vec3(474, 1534, 132)
     f.row.held[BRIARTHORN] = 19
     monkeypatch.setattr(gather, 'brew_at_safe_stop', lambda s, **k: s)
+    assert not gather.trip_done(f.cap(), tmp_path)
+    old = gather.trip_file(f.cap(), tmp_path)
+    old.write_text('{"trip_done": true}')      # the trip that ended without Briarthorn
     assert not gather.trip_done(f.cap(), tmp_path)
     assert f.trip(done=lambda s: gather.note_trip_done(s, tmp_path)) is False
     assert f.row.held[BRIARTHORN] >= 20 and gather.trip_done(f.cap(), tmp_path)
