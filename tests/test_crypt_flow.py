@@ -6,6 +6,7 @@ import pytest
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.awareness import MISS_RETRY, note_miss, retry_due
+from wotlkbuddy.questing.encounter import Enemy
 from wotlkbuddy.questing.patrol_hold import camp_levels, require_camp_pull
 
 
@@ -34,7 +35,7 @@ def test_rest_levels_follow_the_threat():
 
 
 def enemy(x, z=84.):
-    return NS(position=Vec3(x, 0., z))
+    return Enemy(f'e{x}', 1534, 'Wailing Ancestor', Vec3(x, 0., z), None, 'normal', 198)
 
 
 def test_unopened_pick_takes_the_next_step_only_when_it_is_outside_every_reach():
@@ -80,7 +81,7 @@ def test_a_named_target_with_nobody_near_is_pulled_alone_despite_wanderers_far_o
 
 def test_an_unopened_pick_with_weaker_enemies_near_the_step_still_steps():
     logs = []
-    weak = NS(position=Vec3(10., 0., 84.), level=10, entry=1534, classification='normal')
+    weak = Enemy('weak', 1534, 'Wailing Ancestor', Vec3(10., 0., 84.), 10, 'normal', 198)
     d = NS(camp_pull_pending='g', camp_pull_step=(Vec3(0., 0., 84.), (weak,)))
     state = NS(recent_kills=(), player=NS(level=14, health=247, max_health=247))
     assert require_camp_pull(d, state, logs.append) is state

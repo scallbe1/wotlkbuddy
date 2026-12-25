@@ -11,6 +11,9 @@ from wotlkbuddy.questing.combat import creature_entry_from_guid
 from wotlkbuddy.live.world_position import passive_creature, observed_race_token, creature_relation
 
 
+NEAR_YARDS=50.      # what may matter to him here; farther off only the patrols do
+
+
 class ObjectAwareness:
     def __init__(self, *, read, capture, driver, log=lambda _:None,
                  sleep=real_sleep, now=monotonic, tracker=None):
@@ -149,8 +152,12 @@ class ObjectAwareness:
         self.templates={k:v for k,v in self.templates.items() if stamp-v[0]<=60}
         rows={m.guid:m for m in self.read(state,position.position)
               if m.entry>0 and relevant(m)}
-        self._observe(state,rows)
         race_token = observed_race_token(state)
+        far={g:m for g,m in rows.items() if m.position.distance_to(position.position)>NEAR_YARDS}
+        rows={g:m for g,m in rows.items() if g not in far}
+        from wotlkbuddy.questing.patrol_walk import note_distant
+        note_distant(self.driver,position.map_id,(m for m in far.values() if not passive_creature(m,race_token=race_token)),stamp)
+        self._observe(state,rows)
 
         def exact(m):
             cached=self.classified.get(m.guid)

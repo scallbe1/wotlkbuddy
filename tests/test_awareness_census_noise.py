@@ -14,7 +14,7 @@ from wotlkbuddy.questing.awareness import ObjectAwareness
 def mob(guid, entry, *, reaction=None, faction=None):
     return NS(guid=guid, entry=entry, name='Rotting Dead', level=10,
               classification='normal', health=100, max_health=100,
-              position=Vec3(10. + entry, 4., 0.), dead=False, attackable=True,
+              position=Vec3(entry / 100, 4., 0.), dead=False, attackable=True,
               reaction=reaction, faction=faction, family=None, creature_type='')
 
 

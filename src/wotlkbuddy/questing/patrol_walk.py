@@ -76,6 +76,31 @@ def note_heading(driver, mob, stamp):
         memory[mob.guid] = (*last[:3], stamp)
 
 
+def note_distant(driver, map_id, mobs, stamp):
+    """Patrols beyond the ordinary view, in reach of the next fight all the same.
+
+    Twenty seconds of walking is fifty yards. In a rehearsal of the Durnholde
+    yard on realm data every patrol that walked into a fight had been 51 to 64
+    yards off at the pull, and he looked fifty.
+    """
+    from wotlkbuddy.navigation.crowd_model import load_crowd
+    from wotlkbuddy.questing.encounter import Enemy
+    from wotlkbuddy.questing.isolation import route_legs
+    found = []
+    for m in mobs:
+        kind = load_crowd()[0].get(m.entry)
+        if kind is None or not route_legs(driver, map_id, m.entry):
+            continue
+        mob = Enemy(m.guid, m.entry, '', m.position, kind.maxlevel, 'normal', 0)
+        note_heading(driver, mob, stamp)
+        if on_its_loop(driver, map_id, mob):
+            found.append(mob)
+    try:
+        driver.distant_patrols = tuple(found)
+    except AttributeError:
+        pass
+
+
 def heading_of(driver, mob):
     memory = getattr(driver, 'patrol_headings', None)
     record = memory.get(mob.guid) if isinstance(memory, dict) else None

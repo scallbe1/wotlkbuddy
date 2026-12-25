@@ -11,7 +11,7 @@ def bind_combat_awareness(driver, *, pid, cap, log):
         verified_target_position(s,pid=pid))
     driver.awareness=ObjectAwareness(
         read=lambda state,center:verified_nearby_creature_details(
-            state,pid=pid,center=center,radius=50),
+            state,pid=pid,center=center,radius=50 if state.player.in_combat else 80),
         capture=cap,driver=driver,log=log)
     driver.patrol_observe=lambda state,center:verified_nearby_creature_details(
         state,pid=pid,center=center,radius=80)

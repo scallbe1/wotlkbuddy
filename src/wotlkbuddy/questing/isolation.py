@@ -192,12 +192,61 @@ def wanderer(driver, mob, *, now=monotonic):
     return seen[3]
 
 
+def home_of(driver, map_id, mob):
+    """Its spawn and how far it strays, from the realm; None for a patrol or when the realm does not say."""
+    from wotlkbuddy.navigation.haunts import haunt
+    from wotlkbuddy.questing.patrol_walk import on_its_loop
+    home = haunt(map_id, mob.entry, mob.position)
+    return None if home is None or on_its_loop(driver, map_id, mob) else home
+
+
+def closer(driver, map_id, mob, spot):
+    """Yards nearer to `spot` than now this creature may come by wandering."""
+    home = home_of(driver, map_id, mob)
+    if home is None:
+        return (wanderer(driver, mob) or 0.) / 2
+    now, nearest = (hypot(p[0] - spot.x, p[1] - spot.y) for p in ((mob.position.x, mob.position.y), home))
+    return max(0., now - max(0., nearest - home[3]))
+
+
 def route_legs(driver, map_id, entry):
     routes = getattr(driver, 'guard_routes', None)
     return routes.get((map_id, entry), ()) if isinstance(routes, dict) else ()
 
 
+STEP_SECONDS = 6.       # a step, a look round and the opening cast
+CAST_SECONDS = 3.5      # until the opening bolt lands
+
+
+def by_the_time_it_lands(driver, map_id, mob, *, now=monotonic):
+    """Where it stands now and, when it is on its way somewhere, where that takes it during the opening cast.
+
+    A pull is timed for the moment the neighbour stands off or walks away.
+    """
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.patrol_walk import WALK_YARDS
+    here = mob.position
+    last = (getattr(driver, 'patrol_headings', None) or {}).get(mob.guid)
+    if last is None or last[2] is None or now() - last[0] > 1.5:
+        return (here,)      # not seen to move just now
+    dx, dy = last[2]
+    size, home = hypot(dx, dy), home_of(driver, map_id, mob)
+    ahead = CAST_SECONDS * WALK_YARDS
+    points = [here]
+    for part in (.5, 1.):
+        p = Vec3(here.x + dx / size * ahead * part, here.y + dy / size * ahead * part, here.z)
+        if home is not None and hypot(p.x - home[0], p.y - home[1]) > home[3] + 1.:
+            break           # it turns round before that
+        points.append(p)
+    return tuple(points)
+
+
 def is_patrol(driver, map_id, mob):
+    from wotlkbuddy.questing.patrol_walk import on_its_loop
+    if home_of(driver, map_id, mob) is not None:
+        return False
+    if on_its_loop(driver, map_id, mob):
+        return True
     seen = _sightings(driver).get(mob.guid)
     if wanderer(driver, mob) is not None:
         return False
@@ -305,19 +354,20 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
     # out at low health, and Fire Blast finishes him before he runs.
     reach = ASSIST_YARDS
     joiners, reasons, company = [], [], []
+    target = by_the_time_it_lands(driver, map_id, chosen)
     for m in enemies:
         if m.guid == chosen.guid or gray_to(player, m):
             continue
         same_floor = abs(m.position.z - chosen.position.z) <= 4
-        flat = hypot(m.position.x - chosen.position.x, m.position.y - chosen.position.y)
-        # It strays about half its observed spread either side of its spawn.
-        stray = (wanderer(driver, m) or 0.) / 2
+        path = by_the_time_it_lands(driver, map_id, m)
+        flat = min(hypot(a.x - b.x, a.y - b.y) for a, b in ((path[0], target[0]), (path[-1], target[-1]),
+                                                            (path[len(path) // 2], target[len(target) // 2])))
         why = None
         # A wall or floor between them: it neither sees him nor hears the call
         # (the operator's Fenris Keep climb, demo 20261221-182902; see sight.py).
         if same_floor and flat <= reach and helps(m.entry, chosen.entry) and not walled(map_id, m.position, chosen.position):
             why = f'{flat:.0f}y from it'
-        elif (floor_distance(m.position, spot) <= notice_yards(player, m) + stray
+        elif (floor_distance(m.position, spot) <= notice_yards(player, m) + closer(driver, map_id, m, spot)
               and not walled(map_id, m.position, spot)):
             why = f'{m.position.distance_to(spot):.0f}y from where he fights'
         elif is_patrol(driver, map_id, m) and not on_its_loop(driver, map_id, m):
@@ -331,6 +381,12 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
         if why:
             joiners.append(m)
             reasons.append(f'{getattr(m, "name", None) or m.entry} ({why})')
+    for m in getattr(driver, 'distant_patrols', None) or ():
+        why = None if gray_to(player, m) else walks_in(m, enemies, spot, player=player, driver=driver,
+                                                       map_id=map_id, company=company)
+        if why:
+            joiners.append(m)
+            reasons.append(f'{getattr(m, "name", None) or m.entry} ({why})')
     have = {chosen.guid, *(m.guid for m in joiners)}
     for m, why in company:
         if m.guid not in have:
@@ -340,8 +396,38 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
     return Forecast(chosen, tuple(joiners), tuple(reasons))
 
 
+def arrival(enemies, spot, *, player, driver, map_id):
+    """Everyone in the fight that starts when he walks to `spot`: who notices him there, and who comes with them.
+
+    Live 20261225-183755, the prison yard at Durnholde: the plan said 'none
+    from here, 10 that cannot be split', and the step out of the door was
+    allowed because one Shadow Mage would see him. Her two Watchmen came too.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    from wotlkbuddy.questing.patrol_walk import coming
+    from wotlkbuddy.questing.sight import visible_gap
+    group = {}
+    for m in enemies:
+        if gray_to(player, m) or m.guid in group:
+            continue
+        reach = notice_yards(player, m) + closer(driver, map_id, m, spot)
+        if (visible_gap(map_id, m.position, (spot,), reach) > reach
+                and coming(driver, map_id, m, spot, reach, within=STEP_SECONDS) is None):
+            continue
+        for one in (m, *forecast(m, enemies, spot, player=player, driver=driver, map_id=map_id).joiners):
+            group[one.guid] = one
+    return tuple(group.values())
+
+
+def on_the_move(driver, map_id, mobs):
+    """Some of these walk about: a moment later they may stand apart."""
+    return any(is_patrol(driver, map_id, m) or (home_of(driver, map_id, m) or (0., 0., 0., wanderer(driver, m) or 0.))[3]
+               for m in mobs)
+
+
 def describe(m, driver, map_id, origin):
-    stray = wanderer(driver, m)
+    home = home_of(driver, map_id, m)
+    stray = home[3] if home else wanderer(driver, m)
     kind = ('patrol' if is_patrol(driver, map_id, m)
             else f'guard (wanders {stray:.0f}y)' if stray else 'guard')
     return (f'{getattr(m, "name", None) or m.entry} L{m.level if m.level is not None else "?"} '
