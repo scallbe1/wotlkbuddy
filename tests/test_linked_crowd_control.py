@@ -269,80 +269,6 @@ def friar_pack():
     return primary,friar
 
 
-def test_arriving_escort_prefers_the_healer_within_the_arrival_window():
-    from wotlkbuddy.questing.encounter import arriving_escort
-    from wotlkbuddy.game.types import Vec3
-    primary,friar=friar_pack()
-    zealot=NS(guid='z',entry=1537,name='Scarlet Zealot',level=10,
-              classification='normal',position=Vec3(5,0,0),health=100)
-    distant=NS(guid='q',entry=1537,name='Scarlet Zealot',level=10,
-               classification='normal',position=Vec3(40,0,0),health=100)
-    assert arriving_escort(primary,(primary,zealot,friar,distant)).guid=='f'
-    assert arriving_escort(primary,(primary,distant)) is None
-
-
-def test_sheep_first_pull_controls_the_arriving_healer_before_damage():
-    from wotlkbuddy.questing.encounter import PullPlan, sheep_first_pull
-    primary,friar=friar_pack()
-    opening=state(primary)
-    opening.player.level=10
-    opening.player.health=opening.player.max_health=162
-    opening.resources=NS(class_token='MAGE',mana=453,max_mana=453)
-    frames=iter([full_state(friar),full_state(friar),
-                 full_state(friar,aura=('Polymorph',)),full_state(primary)])
-    actions=[]
-    driver=NS(chat=actions.append,cast_action_spell=lambda s,i:actions.append(i),
-              target_objective_name=lambda name:actions.append(name) or True,
-              assessing_travel_corridor=True)
-    logs=[]
-    isolated=PullPlan(True,(primary,),'isolated target')
-    result,plan=sheep_first_pull(opening,isolated,primary,(primary,friar),
-        driver,NS(_fresh=lambda _:next(frames)),(),logs.append)
-    assert plan.allowed and plan.reason=='verified crowd-controlled escort'
-    assert result.player.target_guid==primary.guid
-    assert actions==[friar.name,'/stopattack',118,primary.name]
-    assert logs[0].startswith('Sheep-first pull: escort 1538')
-    assert driver.linked_fight.primary.guid==primary.guid
-    assert driver.linked_fight.secondary.guid==friar.guid
-
-
-def test_healer_pair_never_falls_back_to_isolated_damage_when_sheep_fails():
-    from wotlkbuddy.questing.encounter import PullPlan, sheep_first_pull
-    primary,friar=friar_pack()
-    opening=state(primary)
-    opening.player.level=10
-    opening.player.health=opening.player.max_health=162
-    opening.resources=NS(class_token='MAGE',mana=453,max_mana=453)
-    frames=iter([full_state(friar,creature='Undead'),full_state(primary)])
-    actions=[]
-    driver=NS(chat=actions.append,cast_action_spell=lambda s,i:actions.append(i),
-              target_objective_name=lambda name:actions.append(name) or True,
-              assessing_travel_corridor=True)
-    logs=[]
-    isolated=PullPlan(True,(primary,),'isolated target')
-    result,plan=sheep_first_pull(opening,isolated,primary,(primary,friar),
-        driver,NS(_fresh=lambda _:next(frames)),(),logs.append)
-    assert not plan.allowed and result.player.target_guid==friar.guid
-    assert 118 not in actions
-    assert any('control not confirmed' in line for line in logs)
-
-
-def test_healer_pair_is_resource_gated_at_low_mana_without_touching_target():
-    from wotlkbuddy.questing.encounter import PullPlan, sheep_first_pull
-    primary,friar=friar_pack()
-    opening=state(primary)
-    opening.player.health=opening.player.max_health=162
-    opening.resources=NS(class_token='MAGE',mana=200,max_mana=453)
-    actions=[]
-    driver=NS(chat=actions.append,assessing_travel_corridor=True)
-    logs=[]
-    isolated=PullPlan(True,(primary,),'isolated target')
-    result,plan=sheep_first_pull(opening,isolated,primary,(primary,friar),
-        driver,NS(_fresh=lambda _:state(primary)),(),logs.append)
-    assert result is opening and not plan.allowed and actions==[]
-    assert any('control not confirmed' in line for line in logs)
-
-
 def test_healer_selected_first_changes_to_verified_dps_and_continues_corridor():
     from time import monotonic
     from wotlkbuddy.questing.threat_scan import assessed_damage_target
@@ -413,21 +339,6 @@ def test_required_weaker_melee_trio_engages_without_mandatory_sheep():
         driver=NS(chat=unexpected,target_objective_name=unexpected),
         awareness=NS(_fresh=unexpected),quest_entries=(1665,),log=lambda _:None)
     assert result is opening and approved is plan
-
-def test_undead_same_template_escort_does_not_trigger_sheep_first():
-    from wotlkbuddy.questing.encounter import sheep_first_pull
-    primary,escort=travel_pair()
-    escort.entry=primary.entry
-    opening=full_state(primary,creature='Undead')
-    def unexpected(*_):
-        raise AssertionError('Immune escort must not be selected')
-    plan=PullPlan(True,(primary,),'isolated target')
-    driver=NS(assessing_travel_corridor=True,chat=unexpected,
-              target_objective_name=unexpected)
-    result,approved=sheep_first_pull(opening,plan,primary,(primary,escort),
-        driver,NS(_fresh=unexpected),(),lambda _:None)
-    assert result is opening and approved is plan
-
 
 def test_reactive_undead_melee_does_not_cycle_for_polymorph():
     from wotlkbuddy.combat.crowd_control import reactive_control
@@ -508,3 +419,24 @@ def test_polymorph_has_no_level_limit():
     assert control_action(above,ESCORT,RULE).spell_id==118
     above.combat_target.classification='rare'
     assert control_action(above,ESCORT,RULE) is None
+
+
+def test_a_gnoll_that_comes_alone_is_pulled_though_a_strong_healer_stands_behind_it():
+    """Live 20261225-221604: 'TAKE (1 of at most 1)', then refused for a level 27 shaman 18 yards behind it."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing.encounter import Enemy, decide_and_open
+    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
+    gnoll=Enemy('gnoll',2372,'Mudsnout Gnoll',Vec3(27.,0.,0.),27,'normal',840,'Humanoid')
+    shaman=Enemy('shaman',2373,'Mudsnout Shaman',Vec3(45.,0.,0.),27,'normal',665,'Humanoid')
+    opening=state(NS(guid='gnoll',entry=2372,name=gnoll.name))
+    opening.player.level,opening.player.health,opening.player.max_health,opening.player.guid=25,495,495,'me'
+    opening.resources=NS(class_token='MAGE',mana=1506,max_mana=1506)
+    assert unwinnable_enemy(opening.player,shaman)
+    def unexpected(*_):
+        raise AssertionError('no target change for an enemy that will not come')
+    where,said=NS(position=Vec3(0.,0.,0.),map_id=None),[]
+    result,plan=decide_and_open(opening,gnoll,(gnoll,shaman),(),driver=NS(assessing_travel_corridor=True,
+        chat=unexpected,target_objective_name=unexpected),awareness=NS(_fresh=unexpected),position=where,
+        player_position=lambda s:where,quest_entries=(),log=said.append,sleep=lambda s:None)
+    assert result is opening and plan.allowed and [e.guid for e in plan.enemies]==['gnoll']
+    assert 'TAKE' in said[-1]

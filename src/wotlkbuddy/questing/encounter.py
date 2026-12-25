@@ -148,56 +148,6 @@ def pack_verdict(player,resources,pack):
     return PullPlan(True,pack,f'{len(pack)} enemies he takes together; resources cover them')
 
 
-SHEEP_FIRST_ESCORT_YARDS = 22.
-
-
-def pull_is_required(driver, chosen, quest_entries):
-    """True when the bot must beat this specific enemy now: quest, corridor, entrance."""
-    return bool(chosen.entry in quest_entries or
-                getattr(driver, 'assessing_travel_corridor', False) is True or
-                isinstance(getattr(driver, 'entrance_approach_guid', None), str))
-
-
-def arriving_escort(chosen, enemies):
-    """A confirmed hostile close enough to a chosen primary to join the fight.
-
-    The linked-group estimate uses conservative server aggro radii (~15 yards);
-    a mob at up to 22 yards still runs to its ally mid-fight. For the opening
-    decision only, such a mob is an escort worth controlling before damage.
-    """
-    from wotlkbuddy.combat.crowd_control import is_caster, is_healer
-    from wotlkbuddy.navigation.assist import helps
-
-    def flat(m):
-        return hypot(m.position.x - chosen.position.x,
-                     m.position.y - chosen.position.y)
-    pool = [m for m in enemies if m.guid != chosen.guid and m.health > 0 and helps(m.entry, chosen.entry) and
-            abs(m.position.z - chosen.position.z) <= 6 and
-            flat(m) <= SHEEP_FIRST_ESCORT_YARDS]
-    if not pool:
-        return None
-    pool.sort(key=lambda m: (not is_healer(m), not is_caster(m), flat(m)))
-    return pool[0]
-
-
-def control_pack_members(seeds,enemies):
-    """Polymorph can aggro allies of the escort, not only allies of the damage target."""
-    from wotlkbuddy.navigation.assist import helps
-    group={e.guid:e for e in seeds}
-    changed=True
-    while changed:
-        changed=False
-        for e in enemies:
-            if e.guid in group or e.health<=0:
-                continue
-            if any(helps(e.entry,m.entry) and abs(e.position.z-m.position.z)<=6 and
-                   hypot(e.position.x-m.position.x,e.position.y-m.position.y)<=13
-                   for m in group.values()):
-                group[e.guid]=e
-                changed=True
-    return tuple(group.values())
-
-
 def repeated_pack_refusal(driver, pack):
     """True on the second and later consecutive refusal at the identical pack.
 
@@ -220,91 +170,6 @@ def repeated_pack_refusal(driver, pack):
     seen.clear()
     seen.add(key)
     return False
-
-
-def pack_is_winnable(state, pack):
-    """Whether a twice-refused pack may still be opened with reactive control.
-
-    Two ordinary mobs a level below with resources to spare, yes. Three only
-    when none casts, each is at least three levels below, and health and mana
-    are nearly full: Frost Nova cannot hold a caster, and a pack of three
-    Dalaran Apprentices at 74% mana (two more joined) killed a level 17 mage.
-    """
-    from wotlkbuddy.combat.crowd_control import is_caster
-    resources = state.resources
-    if (resources is None or not pack or len(pack) > 3
-            or not all(e.classification == 'normal' and e.level for e in pack)):
-        return False
-    player = state.player
-    if len(pack) == 3:
-        return bool(not any(is_caster(e) for e in pack)
-                    and player.level >= max(e.level for e in pack) + 3
-                    and player.health >= .95 * player.max_health
-                    and resources.mana >= .85 * resources.max_mana)
-    return bool(sum(map(is_caster, pack)) <= 1
-                and player.level >= max(e.level for e in pack) + 1
-                and player.health >= .80 * player.max_health
-                and resources.mana >= .60 * resources.max_mana)
-
-
-def sheep_first_pull(state, plan, chosen, enemies, driver, awareness,
-                     quest_entries, log, unknown=()):
-    """Open a required isolated pull by controlling the escort that will join it.
-
-    Polymorph first (a healer is the preferred sheep), then damage the primary:
-    the fight starts one-enemy-down instead of reacting to the add mid-cast.
-    A healer-linked pair must not fall back to an uncontrolled damage pull.
-    """
-    from wotlkbuddy.combat.crowd_control import (
-        prepare_linked_pull, select_exact, exact_hostile, control_candidate, control_rules)
-    from wotlkbuddy.combat.class_runtime import combat_tactics
-    resources = state.resources
-    escort = arriving_escort(chosen, enemies)
-    if escort is None:
-        return state, plan
-    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-    if unwinnable_enemy(state.player,escort):
-        return state,PullPlan(False,(*plan.enemies,escort),'rare/elite or stronger enemy arriving as escort')
-    primary = plan.enemies[0]
-    pack=control_pack_members((primary,escort),enemies)
-    if len(pack)>2 or any(m.guid not in {e.guid for e in pack} and
-                          any(m.position.distance_to(e.position)<=16 for e in pack)
-                          for m in unknown):
-        reason='escort control would expand the linked group'
-        if repeated_pack_refusal(driver,pack) and pack_is_winnable(state,pack):
-            log(f'Sheep-first declined twice at the same pack of {len(pack)}; opening the fight '
-                'with reactive control rather than stopping the route again')
-            return state,PullPlan(True,pack,reason+'; repeated refusal, reactive control')
-        log(f'Sheep-first rejected: escort has additional potential linked allies; complete pack {[(e.entry,e.guid) for e in pack]}')
-        return state,PullPlan(False,pack,reason)
-    tactics=combat_tactics(state)
-    mandatory_control=bool(tactics is not None and tactics.healer_pair((primary,escort)))
-    if not mandatory_control and not control_candidate(state,escort,control_rules(state,driver)):
-        return state,plan
-    if not mandatory_control and (resources is None or
-            state.player.health < .95 * state.player.max_health or
-            resources.mana < .85 * resources.max_mana):
-        return state, plan
-    log(f'Sheep-first pull: escort {escort.entry} {escort.guid} arriving for '
-        f'{primary.entry}; controlling it before damage')
-    widened = PullPlan(True, (primary, escort), 'isolated target with arriving escort')
-    controlled, control_plan = prepare_linked_pull(
-        state, widened, primary, driver=driver, awareness=awareness,
-        quest_entries=quest_entries, log=log)
-    if control_plan is not None and control_plan.allowed:
-        return controlled, control_plan
-    player = getattr(controlled, 'player', None)
-    if player is None or player.dead or player.in_combat:
-        return controlled, None
-    if mandatory_control:
-        log('Mage healer-pair tactic: control not confirmed; reposition or restore resources before damage')
-        return controlled,control_plan or PullPlan(False,widened.enemies,'healer pack requires verified control')
-    controlled = select_exact(controlled, primary, driver=driver,
-                              fresh=awareness._fresh, max_tabs=3)
-    if exact_hostile(controlled, primary):
-        log('Sheep-first opener unavailable; opening with damage as isolated target')
-        return controlled, plan
-    return controlled, None
 
 
 def neutral_quest_target(state,quest_entries):
@@ -436,10 +301,10 @@ def decide_and_open(state,chosen,enemies,unknown,*,driver,awareness,position,pla
     if verdict.kind!='take':
         return state,plan
     return open_with_control(state,plan,chosen,enemies,driver=driver,awareness=awareness,
-                             quest_entries=quest_entries,log=log,unknown=unknown)
+                             quest_entries=quest_entries,log=log)
 
 
-def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries,log,unknown=()):
+def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries,log):
     """Sheep a healer or caster first; a taken fight is never turned down here.
 
     The one exception is a healer that must be sheeped (The operator: sheep the healer
@@ -447,16 +312,13 @@ def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries
     """
     from wotlkbuddy.combat.crowd_control import (casts_at_range, is_healer, prepare_linked_pull,
                                                  select_exact, exact_hostile)
-    if len(plan.enemies)>=2 and not any(is_healer(m) or casts_at_range(m) for m in plan.enemies):
-        return state,plan   # melee: Frost Nova and reactive Polymorph handle the second one
-    if len(plan.enemies)>=2:
-        controlled,control=prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
-                                               quest_entries=quest_entries,log=log)
-    elif pull_is_required(driver,chosen,quest_entries):
-        controlled,control=sheep_first_pull(state,plan,chosen,enemies,driver,awareness,
-                                            quest_entries,log,unknown=unknown)
-    else:
-        return state,plan
+    # Who comes is the verdict's to say, once. A second count here, everybody
+    # within 22 yards, refused a gnoll that came alone 850 times in one hour
+    # for a shaman that would have stayed where it was (live 20261225-203901).
+    if len(plan.enemies)<2 or not any(is_healer(m) or casts_at_range(m) for m in plan.enemies):
+        return state,plan   # one enemy, or melee: Frost Nova and reactive Polymorph handle the second one
+    controlled,control=prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
+                                           quest_entries=quest_entries,log=log)
     if control is None or controlled.player.in_combat or controlled.player.dead:
         return controlled,control
     from wotlkbuddy.combat.crowd_control import summoner_and_voidwalker
