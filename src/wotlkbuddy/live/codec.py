@@ -524,6 +524,7 @@ class ClientTelemetry:
     current_cast_name: str | None = None
     ui_error: tuple[int,str,str] | None = None
     current_cast_remaining_ms: int | None = None
+    target_cast: tuple[str,int,bool] | None = None  # name, ms left, can be interrupted
     player_auras: tuple[str, ...] = ()
     target_auras: tuple[str, ...] = ()
     action_spells: tuple[ActionSpell, ...] = ()
@@ -734,6 +735,12 @@ def parse_current_cast(parts,previous):
     return parts[1],remaining
 
 
+def parse_target_cast(parts,previous):
+    if len(parts)!=4 or parts[3] not in ('0','1'):
+        raise TelemetryError('Invalid target cast row')
+    return (*parse_current_cast(parts[:3],previous),parts[3]=='1')
+
+
 from wotlkbuddy.live.taxi_telemetry import with_taxi_telemetry
 from wotlkbuddy.live.swim_telemetry import with_swim_status
 
@@ -903,7 +910,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     merchant_count = 0
     merchant_items: dict[tuple[int, int], MerchantItem] = {}
     current_cast_name, ui_error = None, None
-    current_cast_remaining_ms = None
+    current_cast_remaining_ms, target_cast = None, None
     player_auras: list[str] = []
     target_auras: list[str] = []
     action_spells: dict[int, ActionSpell] = {}
@@ -1057,10 +1064,10 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
             fireball_record_seen = True
             fireball_key = parts[1] if parts[1] != '-' else None
             fireball_cast_remaining_ms = remaining if remaining >= 0 else None
-        elif parts[0] == 'UE':
-            ui_error = parse_ui_error(parts,ui_error)
+        elif parts[0] == 'UE': ui_error = parse_ui_error(parts,ui_error)
         elif parts[0] == 'CT':
             current_cast_name,current_cast_remaining_ms=parse_current_cast(parts,current_cast_name)
+        elif parts[0] == 'TC': target_cast = parse_target_cast(parts,target_cast)
         elif parts[0] in ('AP', 'AT'):
             if len(parts) != 2 or not parts[1] or len(parts[1]) > 44:
                 raise TelemetryError('Invalid aura observation')
@@ -1564,7 +1571,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            merchant_items=tuple(
                                merchant_items[k] for k in sorted(merchant_items)),
                            current_cast_name=current_cast_name, ui_error=ui_error,
-                           current_cast_remaining_ms=current_cast_remaining_ms,
+                           current_cast_remaining_ms=current_cast_remaining_ms, target_cast=target_cast,
                            player_auras=tuple(player_auras),
                            target_auras=tuple(target_auras),
                            action_spells=tuple(action_spells[i]

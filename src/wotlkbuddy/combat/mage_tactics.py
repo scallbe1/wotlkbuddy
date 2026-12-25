@@ -833,6 +833,8 @@ def back_off_behind_control(state, *, driver, fresh, log, sleep=real_sleep,
 def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     from wotlkbuddy.questing.defense import timed   # named in 'Cast pace' lines
     from wotlkbuddy.combat.crowd_control import others_on_him
+    from wotlkbuddy.combat.counterspell import counter_heal
+    state=counter_heal(state,driver=driver,fresh=fresh,log=log)[0]
     others=others_on_him(state,driver,log)
     # Three or more, two of them at his side: Frost Nova and Blizzard on the
     # lot. A sheep holds one of them, and both spells would wake it.

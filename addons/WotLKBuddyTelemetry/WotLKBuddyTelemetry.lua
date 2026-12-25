@@ -688,7 +688,7 @@ local managedMageSpells = {
     Fireball=true, Frostbolt=true, ['Fire Blast']=true,
     ['Arcane Intellect']=true, ['Frost Armor']=true,
     Polymorph=true, ['Frost Nova']=true,
-    Blink=true, ['Icy Veins']=true, Blizzard=true
+    Blink=true, ['Icy Veins']=true, Blizzard=true, Counterspell=true
 }
 local function visibleBarIdentity(button)
     if not GetActionBarPage or GetActionBarPage() ~= 1 then return nil end
@@ -732,6 +732,9 @@ local function visibleBarIdentity(button)
         end
     end
     if kind ~= 'spell' then return kind, 0, '' end
+    -- Its tooltip says Attack and its spell Auto Attack: never one identity, so
+    -- it could not be cleared, and it held the button Counterspell needs.
+    if IsAttackAction and IsAttackAction(actual) then return 'spell', 6603, 'Attack' end
     if not barTooltip then
         local ok, tip = pcall(CreateFrame,'GameTooltip','WotLKBuddyBarIdentityTooltip',UIParent,'GameTooltipTemplate')
         if not ok then return nil end
@@ -1280,6 +1283,13 @@ local function tickData()
     if type(castName) == 'string' and type(castEnd) == 'number' then
         appendLine(table.concat({'CT', safe(castName,44),
             tostring(math.max(0, math.min(20000, math.floor(castEnd-GetTime()*1000))))}, '\t'))
+    end
+    -- What his target is casting: a heal can be stopped with Counterspell.
+    local foeCast, _, _, _, _, foeEnd, _, _, foeFixed = UnitCastingInfo('target')
+    if type(foeCast) == 'string' and foeCast ~= '' and type(foeEnd) == 'number' then
+        appendLine(table.concat({'TC', safe(foeCast,44),
+            tostring(math.max(0, math.min(20000, math.floor(foeEnd-GetTime()*1000)))),
+            foeFixed and '0' or '1'}, '\t'))
     end
     appendLine(table.concat({'UE',tostring(lastUiError.seq),
         safe(lastUiError.guid,32),lastUiError.message}, '\t'))

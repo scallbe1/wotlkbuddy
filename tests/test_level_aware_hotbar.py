@@ -29,6 +29,10 @@ from wotlkbuddy.combat.mage_hotbar import (
     (20, {'Fireball', 'Frost Armor', 'Frostbolt', 'Fire Blast',
           'Arcane Intellect', 'Polymorph', 'Frost Nova',
           'Blink', 'Icy Veins', 'Blizzard'}),
+    # The operator 20261225: Counterspell on the bar instead of Attack.
+    (24, {'Fireball', 'Frost Armor', 'Frostbolt', 'Fire Blast',
+          'Arcane Intellect', 'Polymorph', 'Frost Nova',
+          'Blink', 'Icy Veins', 'Blizzard', 'Counterspell'}),
 ])
 def test_level_eligible_spell_catalog(level, expected):
     assert set(eligible_mage_actions(level)) == expected
@@ -56,6 +60,37 @@ def test_fresh_mage_probes_only_eligible_spells():
     assert reconcile_mage_hotbar(capture=capture, driver=driver, sleep=lambda _: None) == ()
     assert commands == ['/wbtbar inspect', '/wbtability Fireball', '/wbtability Frost Armor']
     assert driver.missing_frost_spells == set()
+
+
+def test_counterspell_takes_the_button_attack_stood_on():
+    """His bar on 20261225: ten full buttons, Attack on the first."""
+    names = ('Attack', 'Fireball', 'Frost Armor', 'Arcane Intellect', 'Frostbolt', 'Fire Blast', 'Polymorph',
+             'Frost Nova', 'Icy Veins', 'Blink')
+    ids = {n: 100+i for i, n in enumerate((*names, 'Counterspell'))}
+    bar, commands, count = {i: ('spell', ids[n], n) for i, n in enumerate(names, 1)}, [], [0]
+
+    def chat(command):
+        commands.append(command)
+        word = command.split(' ')
+        if word[:2] == ['/wbtbar', 'clear']:
+            bar[int(word[2])] = ('empty', 0, '')
+        elif word[:2] == ['/wbtbar', 'put']:
+            bar[int(word[2])] = ('spell', int(word[3]), next(n for n, i in ids.items() if i == int(word[3])))
+
+    def capture():
+        count[0] += 1
+        name = commands[-1].removeprefix('/wbtability ') if commands and '/wbtability' in commands[-1] else ''
+        return NS(sequence=count[0], truncated=False, player=NS(guid='me', level=25, dead=False, in_combat=False),
+                  resources=NS(class_token='MAGE'), actionbar_page=1, blizzard_bar_slot=11, action_spells=(),
+                  raw_action_slots=tuple(NS(view='base', button=i, action_index=i, digit_bound=True,
+                                            kind=bar[i][0], action_id=bar[i][1]) for i in bar),
+                  visible_hotbar=tuple((i, *bar[i]) for i in bar), spellbook_diagnostic=None,
+                  spellbook_probe=NS(name=name, spell_id=ids[name]) if name in ids else None)
+    driver = NS(chat=chat, emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
+    assert reconcile_mage_hotbar(capture=capture, driver=driver, sleep=lambda _: None) == (
+        'removed Attack', 'added Counterspell')
+    assert bar[1] == ('spell', ids['Counterspell'], 'Counterspell')
+    assert [bar[i][2] for i in range(2, 11)] == list(names[1:])
 
 
 def test_remove_food_drink_and_conjuration_but_preserve_other_items():

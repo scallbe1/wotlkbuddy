@@ -663,7 +663,7 @@ def defend_against_aggro(
             legacy_fireball(state,driver)
             casts_used+=1
         try:
-            state = wait_for_defensive_cast(state, ability, target_guid, fresh=watch_cast(fresh,driver), log=log)
+            state = wait_for_defensive_cast(state, ability, target_guid, fresh=watch_cast(fresh,driver,log), log=log)
         except FireHit as hit:
             state = hit.state
             continue

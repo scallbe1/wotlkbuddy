@@ -477,6 +477,13 @@ class KeyboardQuestInput:
             raise LiveControlError('Blink is no longer ready')
         self._tap(_DIGITS[action.key])
 
+    def cast_counterspell(self, snapshot):
+        from wotlkbuddy.combat.counterspell import ready_counterspell
+        action=ready_counterspell(snapshot)
+        if action is None:
+            raise LiveControlError('Counterspell is no longer ready')
+        self._tap(_DIGITS[action.key])
+
     def aim_blizzard(self, snapshot, action):
         from wotlkbuddy.combat.blizzard import BAR_SLOT, ready_blizzard
         if action is None or ready_blizzard(snapshot)!=action:
