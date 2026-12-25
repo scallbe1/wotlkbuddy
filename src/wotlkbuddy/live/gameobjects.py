@@ -35,14 +35,15 @@ class VisibleGameObject:
 
 
 def enumerate_gameobjects(
-    memory: MemoryReader, *, expected_player_guid: str, entry: int,
+    memory: MemoryReader, *, expected_player_guid: str, entry: int | frozenset,
 ) -> tuple[VisibleGameObject, ...]:
     """Observe only gameobjects of the quest XML entry in the same world map.
 
     Fail closed on an invalid manager/list or pointer; never accept a guessed
     object based on a World XYZ hotspot alone.
     """
-    if not 0 < entry < 2**24:
+    wanted = entry if isinstance(entry, frozenset) else frozenset((entry,))
+    if not wanted or not all(0 < e < 2**24 for e in wanted):
         raise ValueError('GameObject template entry out of range')
     expected = parse_unit_guid(expected_player_guid)
     own = observe_world_position(memory, expected_guid=expected_player_guid)
@@ -62,7 +63,8 @@ def enumerate_gameobjects(
             desc = memory.read_u32(pointer + DESCRIPTOR_POINTER_OFFSET)
             if not (0x10000 <= desc < 0xFFFF0000):
                 raise WorldPositionError('GameObject descriptors unavailable')
-            if memory.read_u32(desc + DESCRIPTOR_ENTRY_OFFSET) == entry:
+            found = memory.read_u32(desc + DESCRIPTOR_ENTRY_OFFSET)
+            if found in wanted:
                 guid = int.from_bytes(memory.read(pointer + OBJECT_GUID_OFFSET, 8),
                                       'little')
                 xyz = tuple(memory.read_f32(pointer + GO_WORLD_XYZ_OFFSET + 4*i)
@@ -72,7 +74,7 @@ def enumerate_gameobjects(
                     raise WorldPositionError('GameObject GUID/XYZ invalid')
                 if any(o.guid == guid for o in matched):
                     raise WorldPositionError('Duplicate GameObject GUID')
-                matched.append(VisibleGameObject(guid, entry, Vec3(*xyz)))
+                matched.append(VisibleGameObject(guid, found, Vec3(*xyz)))
                 if len(matched) > MAX_MATCHING_OBJECTS:
                     raise WorldPositionError('Excessive GameObject matches')
         follow = memory.read_u32(pointer + NEXT_OBJECT_OFFSET)
@@ -87,7 +89,7 @@ def enumerate_gameobjects(
 
 
 def verified_visible_gameobjects(
-    snapshot, *, pid: int, entry: int,
+    snapshot, *, pid: int, entry: int | frozenset,
     reader_factory: Callable | None = None,
     sleep: Callable[[float], None] = real_sleep,
     allow_combat: bool = False,

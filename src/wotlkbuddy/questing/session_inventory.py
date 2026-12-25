@@ -290,7 +290,9 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
         if not state.player.in_combat and state.bag_candidates:
             equip_bag_upgrades(capture=cap, driver=driver, log=log)
             state = cap()
-        return review_change(before, state, capture=cap, driver=driver, log=log)[0]
+        state = review_change(before, state, capture=cap, driver=driver, log=log)[0]
+        pick = vars(driver).get('pick_herbs')   # professions.gather, once a cycle
+        return pick(state) if pick else state
 
     def loot_nearby(state):
         before = state

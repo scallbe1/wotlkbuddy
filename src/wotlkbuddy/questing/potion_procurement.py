@@ -40,7 +40,9 @@ def inventory_counts(state):
     obs=getattr(state,'potion_inventory',None)
     if state.truncated or obs is None or not obs.bag_complete:
         return None
-    return {kind:sum(s.quantity for s in obs.stacks if s.item in ranks and s.level<=state.player.level)
+    from wotlkbuddy.professions.catalog import heals_enough
+    return {kind:sum(s.quantity for s in obs.stacks if s.item in ranks and s.level<=state.player.level
+                     and heals_enough(s.item,state.player))
             for kind,ranks in (('health',HEALTH_RANKS),('mana',MANA_RANKS))
             if kind=='health' or obs.uses_mana}
 

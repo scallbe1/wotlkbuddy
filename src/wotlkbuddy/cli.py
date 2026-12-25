@@ -212,7 +212,15 @@ def _choose_live_profile(profiles_root, first, log):
 def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, driver,
                        location, pid, nav, db, hud, set_native_status,
                        serialize_vendor_sale, report, log):
-    """Trainer, then sell and restock; the run-start visit does all three."""
+    """Trainer, then sell and restock; the run-start visit does all three.
+
+    True when the time went to the herb trip and the cycle should end here.
+    """
+    from wotlkbuddy.professions.gather import profession_phase
+    if profession_phase(args, profile=quest_profile, cap=cap, driver=driver, location=location,
+                        pid=pid, nav=nav, db=db, log=log):
+        report['hunt_slice_yield'] = {'quest_id': 0, 'reason': 'herb trip'}
+        return True
     from wotlkbuddy.questing.session_training import run_training_phases
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
     town_start = getattr(args, '_town_start', False) is True
@@ -232,6 +240,7 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
     if 'trained_spells' in report or town_start:
         inventory.liquidate_in_town(profile=quest_profile, profiles_root=profiles_root,
             pid=pid, cap=cap, driver=driver, nav=nav, db=db, log=log, start=town_start)
+    return False
 
 
 def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
@@ -378,12 +387,12 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                 driver=driver,nav=nav,db=db,pid=pid,hud=hud,
                 set_native_status=set_native_status,report=report,log=log)
 
-            _training_and_town(
+            on_herb_trip = _training_and_town(
                 args, inventory=inventory, quest_profile=quest_profile, profiles_root=profiles_root,
                 cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
                 hud=hud, set_native_status=set_native_status,
                 serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
-            delivered_ready_quest = bool(resumed_offer)
+            delivered_ready_quest = bool(resumed_offer) or on_herb_trip
             if args.only in ('all', 'objectives', 'collect', 'objects', 'turnin') and not delivered_ready_quest:
                 state, current = location()
                 quest = choose_ready_turnin(args,quest_profile,state,current,log=log,db=db)

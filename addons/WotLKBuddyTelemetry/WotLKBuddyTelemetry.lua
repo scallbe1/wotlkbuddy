@@ -192,6 +192,104 @@ SlashCmdList['WOTLKBUDDYCRAFT'] = function(message)
     end
 end
 
+-- BEGIN PROFESSIONS
+-- Herbalism and Alchemy: one read-only row, one craft command, vials only.
+local professionRow
+do
+    local items = {2447,765,2449,785,2450,2453,3356,3357,3371,3372,118,858,929,1710}
+    local crafts = {[118]=1,[858]=2,[929]=3,[1710]=4}
+    local recipes, recipeOwner = -1, nil
+    local function alchemyVisible()
+        return TradeSkillFrame and TradeSkillFrame:IsShown() and GetTradeSkillLine
+            and GetTradeSkillLine() == 'Alchemy'
+    end
+    -- Learned crafts as bits, and the list index of each the bags can pay for.
+    local function alchemyRecipes()
+        local mask, index = 0, {}
+        for i=1,(GetNumTradeSkills() or 0) do
+            local _,kind,count = GetTradeSkillInfo(i)
+            local link = kind ~= 'header' and GetTradeSkillItemLink(i)
+            local craft = link and crafts[tonumber(string.match(link,'item:(%d+)')) or 0]
+            if craft then
+                mask = mask + 2^(craft-1)
+                index[craft] = {i, tonumber(count) or 0}
+            end
+        end
+        return mask, index
+    end
+    professionRow = function()
+        local owner = UnitGUID('player')
+        if owner ~= recipeOwner then recipes,recipeOwner = -1,owner end
+        local visible = alchemyVisible()
+        if visible then recipes = alchemyRecipes() end
+        local herb,herbCap,alchemy,alchemyCap = 0,0,0,0
+        for i=1,(GetNumSkillLines and GetNumSkillLines() or 0) do
+            local name,header,_,value,_,_,cap = GetSkillLineInfo(i)
+            if not header and name=='Herbalism' then
+                herb,herbCap = tonumber(value) or 0,tonumber(cap) or 0
+            elseif not header and name=='Alchemy' then
+                alchemy,alchemyCap = tonumber(value) or 0,tonumber(cap) or 0
+            end
+        end
+        local free = -1
+        if UnitCharacterPoints then
+            local _,open = UnitCharacterPoints('player')
+            free = tonumber(open) or -1
+        end
+        local row = {'PR',herb,herbCap,alchemy,alchemyCap,free,visible and 1 or 0,recipes}
+        for _,id in ipairs(items) do table.insert(row,GetItemCount(id) or 0) end
+        return table.concat(row,'\t')
+    end
+    SLASH_WOTLKBUDDYBREW1 = '/wbtbrew'
+    SlashCmdList['WOTLKBUDDYBREW'] = function(message)
+        if message == 'close' then
+            if alchemyVisible() and CloseTradeSkill then CloseTradeSkill() end
+            return
+        end
+        if UnitAffectingCombat('player') or UnitIsDeadOrGhost('player') or
+                (InCombatLockdown and InCombatLockdown()) then return end
+        if message == 'open' then
+            if TradeSkillFrame and TradeSkillFrame:IsShown() then return end
+            CastSpellByName('Alchemy')
+            return
+        end
+        local craft,count = string.match(message or '','^([1-4]) (%d%d?)$')
+        craft,count = tonumber(craft),tonumber(count)
+        if not craft or count<1 or count>20 or not alchemyVisible()
+                or UnitCastingInfo('player') or UnitChannelInfo('player') then return end
+        local _,index = alchemyRecipes()
+        local found = index[craft]
+        if found and found[2]>0 and DoTradeSkill then
+            DoTradeSkill(found[1],math.min(count,found[2]))
+        end
+    end
+    -- '/wbtbuyvials <item> <npc entry> <packs>': packs of five from the targeted seller.
+    SLASH_WOTLKBUDDYBUYVIALS1 = '/wbtbuyvials'
+    SlashCmdList['WOTLKBUDDYBUYVIALS'] = function(message)
+        local item,npc,packs = string.match(message or '','^(%d+) (%d+) (%d)$')
+        item,npc,packs = tonumber(item),tonumber(npc),tonumber(packs)
+        local limit = item==3371 and 40 or item==3372 and 400 or nil
+        if not limit or packs<1 or UnitAffectingCombat('player') or UnitIsDeadOrGhost('player')
+                or not (MerchantFrame and MerchantFrame:IsShown())
+                or (MerchantFrame.selectedTab and MerchantFrame.selectedTab~=1) then return end
+        local guid = UnitGUID('target') or ''
+        if not string.match(guid,'^0x[Ff]130%x%x%x%x%x%x%x%x%x%x%x%x$')
+                or tonumber(string.sub(guid,7,12),16) ~= npc then return end
+        for i=1,math.min(120,GetMerchantNumItems() or 0) do
+            local link = GetMerchantItemLink(i)
+            if link and tonumber(string.match(link,'item:(%d+)'))==item then
+                local _,_,price,quantity,stock,_,extended = GetMerchantItemInfo(i)
+                if price and price>0 and price<=limit and quantity==5 and stock==-1 and not extended
+                        and GetMoney()>=price*packs then
+                    for _=1,packs do BuyMerchantItem(i) end
+                end
+                return
+            end
+        end
+    end
+end
+-- END PROFESSIONS
+
 local trackedQuestItemId = 0
 SLASH_WOTLKBUDDYTRACK1 = '/wbttrack'
 SlashCmdList['WOTLKBUDDYTRACK'] = function(message)
@@ -1636,6 +1734,7 @@ local function tickData()
         tostring(bandageQty), tostring(clothCount), tostring(learned),
         tostring(skill), tostring(skillCap), table.concat(clothTotals,'\t'),
         table.concat(bandageTotals,'\t'), tostring(aidOpen)}, '\t'))
+    if not UnitAffectingCombat('player') then appendLine(professionRow()) end
     -- BEGIN HEARTHSTONE TELEMETRY
     do
     -- Bind map and remaining stone cooldown, from the server's own state.
@@ -2610,6 +2709,8 @@ local priorityLabels = {
     repair='4 Get ready: Repair equipment',
     vendor='4 Get ready: Free bag space',
     potions='4 Get ready: Buy potions',
+    herbs='4 Get ready: Gather herbs',
+    brewing='4 Get ready: Brew potions',
     hearth='4 Get ready: Set hearthstone',
     flightpath='4 Get ready: Learn flight path',
     pickup='5 Quest: Accept quests',
