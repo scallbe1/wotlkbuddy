@@ -30,7 +30,6 @@ class LinkedFight:
     rest_attempted: bool = False
     bandage_attempted: bool = False
     opening_aggro: bool = False
-    released_said: bool = False
 
 
 # Roles come from mob_roles.tsv, compiled from the realm by
@@ -814,6 +813,10 @@ def linked_focus(state, *, driver, fresh, log):
                         log('Escort recontrolled; recover before cleanup')
                         break
             return state,False
+        if hurt and state.combat_target.attacks_player is True:
+            log(f'The {fight.rule.spell} escort is awake and on him; an ordinary fight again')
+            driver.linked_fight=None
+            return state, False
         if hurt:
             # No cage left to reapply and health already spent. Walking into a
             # fresh mob is a second pull, not a cleanup: hold the damage so the
@@ -821,10 +824,14 @@ def linked_focus(state, *, driver, fresh, log):
             log('Escort still live at low health; holding damage to recover '
                 'rather than cleaning up')
             return state, False
-        if not getattr(fight, 'released_said', False):
-            log(f'Priority enemy defeated; releasing {fight.rule.spell} escort for cleanup; '
-                'it is the only target from here')
-            fight.released_said = True
+        log(f'Priority enemy defeated; releasing {fight.rule.spell} escort for cleanup; '
+            'an ordinary fight from here')
+        # Live 20261225-202600: the plan outlived the sheep. It held Frost Nova,
+        # Blink, Icy Veins and the next Polymorph back from this enemy and from
+        # the two that joined it, and he died with all of them ready.
+        from wotlkbuddy.questing.defense import note_opened
+        driver.linked_fight=None
+        note_opened(driver,fight.secondary.guid)
         return state, True
     return state,False
 

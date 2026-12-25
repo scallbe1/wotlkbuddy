@@ -28,6 +28,14 @@ def assist_radius(entry):
         return 0.0
 
 
+def runs_at(entry):
+    """Share of its health at which this creature runs for help, or 0."""
+    try:
+        return _table().get(int(entry), (0.0, 0))[1] / 100
+    except (TypeError, ValueError):
+        return 0.
+
+
 def helps(friend, caller):
     """Whether creature `friend` comes when `caller` (entries) is attacked beside it.
 

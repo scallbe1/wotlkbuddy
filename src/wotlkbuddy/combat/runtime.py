@@ -72,16 +72,18 @@ def selected_action(snapshot: ClientTelemetry, *, opening: bool = False, quest_e
             return finish
         # Nearly dead but not a sure Fire Blast kill: the faster Frostbolt,
         # not a 3.5s Fireball, and never a Fire Blast that leaves it alive.
+        # The same when it kills together with a ready Fire Blast, and before
+        # an enemy that runs for help is hurt enough to run: chilled it is slow.
         frost=next((a for a in sorted(observed,key=lambda a:a.spell_id,reverse=True)
                     if a.name=='Frostbolt' and a.available and a.in_range is True
                     and a.mana_cost<=ctx.mana),None)
         if (frost is not None and not ctx.is_casting and ctx.player_alive
-                and ctx.target_alive and ctx.target_is_hostile
-                and ctx.target_health_fraction<=NEARLY_DEAD):
-            if log is not None:
-                log(f'Finishing Frostbolt: target HP {target.health} is above the sure '
-                    f'Fire Blast kill ({limit})')
-            return frost
+                and ctx.target_alive and ctx.target_is_hostile):
+            why=quick_frostbolt(frost,observed,ctx,target,limit)
+            if why:
+                if log is not None:
+                    log(why)
+                return frost
         # A percentage alone cannot tell whether the instant will kill.
         # Preserve the fallback instant when other spells are unavailable.
         if limit is not None:
@@ -192,6 +194,28 @@ def fire_blast_now(blast,ctx,health,snapshot,*,incoming=0,sure=None):
     if likely is not None and health<=likely:
         return f'Fire Blast to finish: target HP {health}, a normal hit does up to {likely}'
     return None
+
+
+def quick_frostbolt(frost,observed,ctx,target,blast_limit):
+    """Why the quick, slowing Frostbolt comes before the 3.5 second Fireball now, or ''."""
+    from wotlkbuddy.combat.blink import FROZEN, SLOWED
+    from wotlkbuddy.combat.bolt_choice import ranks
+    from wotlkbuddy.navigation.assist import runs_at
+    if ctx.target_health_fraction<=NEARLY_DEAD:
+        return (f'Finishing Frostbolt: target HP {target.health} is above the sure '
+                f'Fire Blast kill ({blast_limit})')
+    least=SPELL_MIN_DAMAGE.get(frost.spell_id,0)
+    if blast_limit is not None and target.health<=least+blast_limit:
+        return f'Quick Frostbolt: with Fire Blast behind it it kills (target HP {target.health})'
+    share=runs_at(getattr(target,'entry_id',None))
+    if not share or (SLOWED|FROZEN)&ctx.target_debuffs:
+        return ''
+    fire=max((a.spell_id for a in observed if a.name=='Fireball' and a.spell_id in ranks()),
+             key=lambda i:ranks()[i][1],default=None)
+    if fire is not None and target.health-ranks()[fire][2]<=share*target.max_health:
+        return (f'Frostbolt to slow it: at {share:.0%} health it runs for help '
+                f'(target HP {target.health}/{target.max_health})')
+    return ''
 
 
 def finishing_action(abilities,ctx,health,*,blast_limit=None):

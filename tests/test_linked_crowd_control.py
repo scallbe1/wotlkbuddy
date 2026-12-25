@@ -82,6 +82,8 @@ def test_a_wounded_player_does_not_clean_up_a_live_escort():
     # at 227 of 241, too wounded to re-sheep, and the answer was to walk into
     # it. A fresh mob is a second pull, not a cleanup.
     from time import monotonic
+    # It is awake and hitting him, so the plan ends: held on to, it kept Frost
+    # Nova, Blink and the next sheep back until he died (live 20261225-202600).
     def wired():
         # linked_focus clears the fight once it resolves, so each call needs its own.
         return NS(linked_fight=LinkedFight(PRIMARY,ESCORT,RULE,monotonic()+20),
@@ -96,11 +98,12 @@ def test_a_wounded_player_does_not_clean_up_a_live_escort():
     def escort(health):
         return player(state(ESCORT, hp=70, combat=True, attacks=True), health)
     notes=[]
+    driver = wired()
     result, authorized = linked_focus(
         player(state(PRIMARY, dead=True, hp=0, combat=True), 19),
-        driver=wired(), fresh=lambda _: escort(19), log=notes.append)
+        driver=driver, fresh=lambda _: escort(19), log=notes.append)
     assert not authorized
-    assert any('holding damage to recover' in note for note in notes)
+    assert driver.linked_fight is None and any('awake and on him' in note for note in notes)
     # With health to spend, the cleanup is still the ordinary answer.
     assert linked_focus(
         player(state(PRIMARY, dead=True, hp=0, combat=True), 332),

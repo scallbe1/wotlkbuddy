@@ -15,11 +15,13 @@ BEAR = 2356
 class Bear(Arena):
     """One level 26 bear on a level 24 mage, bandages and a potion in the bags."""
 
-    def __init__(self, health, *, level=26, bandage=True, nova=True, extra=False, aura=None, blink=False):
+    def __init__(self, health, *, level=26, bandage=True, nova=True, extra=False, aura=None, blink=False,
+                 target_health=800):
         super().__init__(extra=extra)
         self.health, self.level, self.bandage, self.nova, self.aura = health, level, bandage, nova, aura
         self.blinked, self.logs, self.can_blink = False, [], blink
         self.driver.chat = self.chat
+        self.target_health = target_health
         self.driver.linked_fight = None
         if blink:
             self.driver.cast_blink = self.blink
@@ -42,7 +44,7 @@ class Bear(Arena):
             self.health = min(458, self.health+20)
         s.player.level, s.player.health, s.player.max_health = 24, self.health, 458
         s.combat_target = NS(entry_id=BEAR, dead=False, attackable=True, attacks_player=True, reaction=2,
-                             health=800, max_health=1013, level=self.level)
+                             health=self.target_health, max_health=1013, level=self.level)
         if self.aura and not self.used:
             s.target_auras = (self.aura,)
         if not self.nova:
@@ -109,6 +111,13 @@ def test_the_nova_is_kept_for_the_bandage_against_one_of_his_level_or_above():
     assert bear.kite() == [] and 'Frost Nova kept' in bear.logs[-1]
     bear.health = 260
     assert bear.kite()[0] == 'nova'
+
+
+def test_an_enemy_at_half_health_gets_the_nova_at_once():
+    """The fight ends inside the root, and it cannot run for its friends."""
+    bear = Bear(357, target_health=500)
+    commands = bear.kite()
+    assert commands[0] == 'nova' and 'down' in commands
 
 
 @pytest.mark.parametrize('why', [dict(level=20), dict(bandage=False), dict(extra=True)])
