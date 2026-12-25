@@ -33,8 +33,9 @@ def nova_ready(state, driver):
             or state.current_cast_remaining_ms or state.fireball_cast_remaining_ms):
         return None
     fight=getattr(driver,'linked_fight',None)
-    if isinstance(fight,LinkedFight) and (fight.primary_dead or fight.primary is None
-            or fight.secondary is None or p.target_guid not in {fight.primary.guid, *(m.guid for m in fight.remaining)}):
+    if isinstance(fight,LinkedFight) and (fight.primary is None or fight.secondary is None
+            or (p.target_guid==fight.secondary.guid if fight.primary_dead
+                else p.target_guid not in {fight.primary.guid, *(m.guid for m in fight.remaining)})):
         return None
     matches=[a for a in state.action_spells if a.name=='Frost Nova' and a.usable
              and a.cooldown_ms==0 and a.in_range is not False and a.key in '1234567890']
@@ -385,15 +386,22 @@ def bandage_instead(state,driver,log):
 
 
 def nova_waits(state,driver,log):
-    """Against one of his level or above the Nova is kept for the bandage, not for a free bolt."""
-    level=getattr(state.combat_target,'level',None)
+    """Against one of his level or above the Nova is kept for the bandage, not for a free bolt.
+
+    Only while the enemy is more than half alive. After that the fight ends
+    inside the root, and one that is rooted cannot run for its friends.
+    """
+    target=state.combat_target
+    level=getattr(target,'level',None)
     if (level is None or level<state.player.level or needs_first_aid(state)
+            or target.health<=.5*target.max_health
             or bandage_slot(state) is None or not only_one_on_him(state,driver,log)
             or melee_hostile_in_nova(state,driver)):
         return False
     if getattr(driver,'nova_kept_for',None)!=state.player.target_guid:
         driver.nova_kept_for=state.player.target_guid
-        log(f'Frost Nova kept: at {PROACTIVE_RECOVERY_HEALTH:.0%} health it buys a bandage')
+        log(f'Frost Nova kept: at {PROACTIVE_RECOVERY_HEALTH:.0%} health it buys a bandage, '
+            'or the enemy at half health gets it')
     return True
 
 

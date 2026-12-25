@@ -160,7 +160,7 @@ def recover_death(args: argparse.Namespace, *, original_error=None) -> dict:
         if not first.player.dead:
             log_console('Combat cleared alive; refreshing quest and resource state')
             return {'status':'combat_cleared','character_guid':first.player.guid}
-    from wotlkbuddy.questing.combat_awareness import clear_dead_encounter
+    from wotlkbuddy.questing.combat_awareness import bind_combat_awareness, bind_combat_clearance, clear_dead_encounter
     clear_dead_encounter(args,first)
     if first.death_state is not None and not first.death_state.ghost:
         args._ghost_waypoint_recovery=None
@@ -200,6 +200,10 @@ def recover_death(args: argparse.Namespace, *, original_error=None) -> dict:
             s,capture=cap,driver=driver,
             player_position=lambda s: verified_live_position(s,pid=pid)[1],
             target_position=lambda s: verified_target_position(s,pid=pid),log=log)
+        # Without these he does not know who stands where: no Frost Nova, no
+        # step back, no sheep. Live 20261225-202600 a farmer killed him so.
+        bind_combat_awareness(driver,pid=pid,cap=cap,log=log)
+        bind_combat_clearance(driver,nav,verified_live_position(state,pid=pid)[1].map_id)
         return recover_and_buff(initial=state,sample=sample,driver=driver,nav=nav,
                                 read_hazards=hazards,route_hints=retreat_hints,log=log)
 
