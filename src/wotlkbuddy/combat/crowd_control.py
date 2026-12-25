@@ -919,7 +919,7 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
     handled=sheep_the_healer(state,primary,candidates,rules,driver=driver,fresh=fresh,log=log)
     if handled is not None:
         return handled
-    if casts_at_range(primary):
+    if casts_at_range(primary) and control_worthy(state.combat_target):
         # Verify an actual second attacker before controlling the current target.
         for damage in sorted(candidates,key=lambda e:(casts_at_range(e),is_healer(e)))[:2]:
             state=select_exact(state,damage,driver=driver,fresh=fresh,max_tabs=3)
@@ -1050,7 +1050,8 @@ def reactive_control(state, *, driver, fresh, log):
         tries[e.guid]=tries.get(e.guid,0)+1
         if tries[e.guid]>=3:        # out of sight or immune: fight on, look again later
             idle[e.guid],tries[e.guid]=now,0
-    if casts_at_range(primary) or any(casts_at_range(e) for e in candidates):
+    # A wounded caster cannot be sheeped (it would heal), so one of the others is.
+    if casts_at_range(primary) and control_worthy(state.combat_target) or any(casts_at_range(e) for e in candidates):
         return reactive_healer_pull(state,primary,candidates,rules,driver=driver,fresh=fresh,log=log)
     for escort in candidates[:2]:
         state=select_exact(state,escort,driver=driver,fresh=fresh,max_tabs=2)
