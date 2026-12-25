@@ -12,6 +12,7 @@ back to the target after it.
 """
 from dataclasses import dataclass
 from math import atan2, cos, hypot, pi, sin
+from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 
@@ -28,6 +29,10 @@ OUT_OF_REACH = 6.       # a rooted enemy cannot hit him from here
 MAX_SECONDS = 4.5       # half of the eight-second root is left to cast in
 NEW_ENEMY = 7.          # never step this close to an enemy that is not rooted
 NOTICE = 15.
+# Every length of every heading was measured, one after the other: live
+# 20261225-174857 he stood 13 seconds beside a Rogue without a cast, and at
+# 21% health after it.
+LOOK_SECONDS = .5
 
 
 @dataclass(frozen=True)
@@ -90,13 +95,16 @@ def escape(where, target, enemies, clear, spacing, *, rooted_radius):
             if gap >= spacing:
                 break
     options.sort(key=lambda o: o[0])
-    checked = {}
+    shut, started = {}, monotonic()     # heading -> the shortest length known to be blocked
     for _, way in options:
-        spot = (round(way.point.x, 1), round(way.point.y, 1))
-        if spot not in checked:
-            checked[spot] = bool(clear(origin, way.point))
-        if checked[spot]:
+        heading = round(atan2(way.point.y - origin.y, way.point.x - origin.x), 2)
+        if way.length >= shut.get(heading, 99.):
+            continue
+        if clear(origin, way.point):
             return way
+        shut[heading] = way.length
+        if monotonic() - started > LOOK_SECONDS:
+            return None
     return None
 
 

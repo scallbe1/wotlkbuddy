@@ -242,6 +242,37 @@ def select_exact(state, enemy, *, driver, fresh, max_tabs=4):
     return state
 
 
+def back_to(state,enemy,*,driver,fresh):
+    """The enemy he was hurting, after a look at another one.
+
+    Names cannot tell two Watchmen apart. Live 20261225-174857 he came out of
+    a sheep still on the fresh one and left a Rogue at a third of its health.
+    """
+    if state.player.target_guid!=enemy.guid and state.player.in_combat:
+        driver.chat('/targetlasttarget')
+        state=fresh(state)
+    return select_exact(state,enemy,driver=driver,fresh=fresh,max_tabs=3)
+
+
+def while_it_lands(state,fresh):
+    """Frames until a sheep has had its time: as long as the cast bar runs, and a moment after.
+
+    Twenty frames were counted instead. A hit on him pushes the cast back past
+    that, so live 20261225 none of five was seen to land; he took each for a
+    miss and hit the sheep.
+    """
+    waited,cast=0,False
+    for _ in range(120):
+        state=fresh(state,.12)
+        yield state
+        if getattr(state,'current_cast_remaining_ms',0):
+            waited,cast=0,True
+        else:
+            waited+=1
+        if waited>=(10 if cast else 20) or state.player.dead:
+            return
+
+
 def verified_uncontrolled_pair(state,plan,chosen,escort,escort_snapshot):
     """Resolve unknown escort classification without relaxing the combat budget."""
     from wotlkbuddy.questing.encounter import Enemy, PullPlan
@@ -775,8 +806,7 @@ def linked_focus(state, *, driver, fresh, log):
                     driver.chat('/cast Polymorph')
                 else:
                     driver.cast_action_spell(state,action.spell_id)
-                for _ in range(20):
-                    state=fresh(state,.12)
+                for state in while_it_lands(state,fresh):
                     if state.player.target_guid!=fight.secondary.guid:
                         break
                     if fight.rule.aura in state.target_auras:
@@ -909,8 +939,8 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
                                                 and e.guid not in (primary.guid,damage.guid)))
             log('Healer control unavailable; focus the uncontrolled healer '
                 f'({control_rejection(state,primary,rules,driver)})')
-            return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
-        return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
+            return back_to(state,primary,driver=driver,fresh=fresh)
+        return back_to(state,primary,driver=driver,fresh=fresh)
     for control_mob in sorted((e for e in candidates if casts_at_range(e)),
                               key=lambda e:not is_healer(e)):
         state=select_exact(state,control_mob,driver=driver,fresh=fresh,max_tabs=3)
@@ -924,7 +954,7 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
                     return reactive_cast(state,primary,control_mob,rule,driver=driver,fresh=fresh,
                         log=log,remaining=tuple(e for e in candidates if casts_at_range(e)
                                                 and e.guid not in (primary.guid,control_mob.guid)))
-    return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
+    return back_to(state,primary,driver=driver,fresh=fresh)
 
 
 def others_on_him(state,driver,log=lambda _:None):
@@ -1038,7 +1068,7 @@ def reactive_control(state, *, driver, fresh, log):
             idle[escort.guid]=now
             say_once(driver,f'unattached-{escort.guid}',log,f'Reactive control: {escort.name or escort.entry} '
                      'nearby is not attacking him (or could not be selected); not controlling it')
-    return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
+    return back_to(state,primary,driver=driver,fresh=fresh)
 
 
 # Live 20261219-200007: three Moonrage melee on a level 16 mage. Polymorph
@@ -1126,7 +1156,7 @@ def reactive_cast(state,primary,escort,rule,*,driver,fresh,log,remaining=()):
     if callable(face):
         state=face(state)
     if not exact_hostile(state,escort) or not state.player.in_combat:
-        return select_exact(state,primary,driver=driver,fresh=fresh)
+        return back_to(state,primary,driver=driver,fresh=fresh)
     driver.chat('/stopattack')
     state=fresh(state)
     action=control_action(state,escort,rule,driver)
@@ -1136,8 +1166,7 @@ def reactive_cast(state,primary,escort,rule,*,driver,fresh,log,remaining=()):
             driver.chat('/cast Polymorph')
         else:
             driver.cast_action_spell(state,action.spell_id)
-        for _ in range(20):
-            state=fresh(state,.12)
+        for state in while_it_lands(state,fresh):
             if state.player.target_guid!=escort.guid:
                 break
             if rule.aura in state.target_auras:
@@ -1146,5 +1175,5 @@ def reactive_cast(state,primary,escort,rule,*,driver,fresh,log,remaining=()):
                     remaining=remaining)
                 log('Reactive crowd control confirmed; finishing original attacker')
                 break
-    return select_exact(state,primary,driver=driver,fresh=fresh,max_tabs=3)
+    return back_to(state,primary,driver=driver,fresh=fresh)
 

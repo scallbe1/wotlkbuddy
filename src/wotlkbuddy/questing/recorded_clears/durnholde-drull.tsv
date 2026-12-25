@@ -1,0 +1,42 @@
+# Durnholde Keep, the prisoner Drull (quest 498), over the wall of the sunken yard. Not a recording: worked
+# out on 2026-12-25 from the realm's walking mesh, terrain and wall data. By the gate it is 390 yards past 19
+# guards; live 20261225-174857 he died on it twice, half way. The yard's wall is level with the grass outside
+# and six yards wide on top. From above the hut Drull is kept in, a jump of 12 yards out and 12 down lands
+# on the grass behind it, where nobody sees him; the drop is short enough not to hurt. Six guards in all.
+#
+# hole: the top of the wall at the take-off. out: onto it, the take-off, the landing. He stands at the hut's
+# door for the guard inside. Map 0.
+# x	y	z	entry	target x	target y	target z
+-577.90	-1385.10	64.90
+-573.30	-1381.10	65.40
+-568.60	-1377.20	66.10
+-564.00	-1373.20	66.20
+-559.30	-1369.30	65.90
+-554.70	-1365.30	65.20	2261	-539.80	-1356.70	64.80
+-550.40	-1361.80	65.10
+-546.20	-1358.30	65.10
+-541.90	-1354.70	65.00
+-537.60	-1351.20	65.00
+-533.40	-1347.70	64.90
+-529.10	-1344.10	64.90
+-524.80	-1340.60	64.80
+-520.50	-1337.10	64.80
+-516.30	-1333.50	64.70
+-512.00	-1330.00	64.70
+-508.50	-1327.80	64.80
+-505.00	-1325.70	64.90
+-502.00	-1324.40	65.00
+-497.50	-1323.00	65.30
+-486.20	-1329.20	53.40
+-489.30	-1328.90	53.50
+-492.30	-1328.50	53.70
+-497.00	-1330.50	53.80	2261	-497.50	-1340.70	53.50
+-496.80	-1333.60	53.70
+-493.90	-1336.20	53.80	2427	-489.30	-1341.90	53.60
+-491.00	-1338.80	53.80
+-488.20	-1341.30	53.80
+hole	-497.5	-1323.0	65.3
+hole	-498.5	-1323.2	65.3
+out	-502.0	-1324.4	65.0
+out	-497.5	-1323.0	65.3
+out	-486.2	-1329.2	53.4
