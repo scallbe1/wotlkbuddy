@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+from math import hypot
 from pathlib import Path
 from time import monotonic
 
@@ -592,7 +593,7 @@ class Clear:
         ran at its wall until the operator took over.
         """
         out, rim = self.route.out, self.route.rim
-        self.log('In the hole beside the route: walking to the ledge and jumping out')
+        self.log('The way goes on past a jump: walking to the take-off')
         nearest = lambda points: min(range(len(points)), key=lambda i: points[i].distance_to(here))
         for _ in range(4):
             if not on_the_rim(self.route, here):
@@ -609,14 +610,14 @@ class Clear:
                 self.run_to(rim[nearest(rim):])
                 here = self.sample()[1].position
             if not self.in_the_hole(here):
-                self.log('Out of the hole')
+                self.log('Past the jump')
                 return
         raise LiveControlError('Could not jump out of the hole beside the route')
 
     def jump_to(self, point):
         from wotlkbuddy.live.control import JUMP_SCANCODE, _MOVEMENT_SCANCODES
         state, where = self.sample()
-        gap = where.position.distance_to(point)
+        gap = hypot(point.x - where.position.x, point.y - where.position.y)     # a drop is no longer run
         self.turn_to(point, state)
         keyboard, forward = self.driver.keyboard, _MOVEMENT_SCANCODES['forward']
         if self.driver.emergency_stop_requested() or not self.driver.wow_is_foreground():

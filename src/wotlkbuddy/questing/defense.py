@@ -434,7 +434,8 @@ def note_cast_pace(state, ability, log, *, now):
     if ended is None or log is None or ability is None:
         return
     gap = now() - ended
-    if PACE_NOTE_SECONDS <= gap <= 4.:
+    # Longer than four seconds is a walk between two fights, unless the steps account for it.
+    if PACE_NOTE_SECONDS <= gap and (gap <= 4. or sum(_beat_steps.values()) > .5*gap):
         slow = sorted(((v, k) for k, v in _beat_steps.items() if v >= .05), reverse=True)[:4]
         detail = (': ' + ', '.join(f'{k} {v:.1f}s' for v, k in slow)) if slow else ''
         log(f'Cast pace: {gap:.1f}s from the last cast ending to this {ability.name} '

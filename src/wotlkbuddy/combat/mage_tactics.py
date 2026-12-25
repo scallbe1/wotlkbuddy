@@ -701,7 +701,7 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
 
 def sheep_for_first_aid(state,*,driver,fresh,log,now=monotonic):
     """Control the sole verified attacker to create a safe healing window."""
-    from wotlkbuddy.combat.crowd_control import control_action, control_rules, exact_hostile
+    from wotlkbuddy.combat.crowd_control import control_action, control_rules, exact_hostile, while_it_lands
     if (not needs_first_aid(state) or bandage_slot(state) is None
             or state.player.dead or not state.player.in_combat
             or isinstance(getattr(driver,'linked_fight',None),LinkedFight)
@@ -740,8 +740,7 @@ def sheep_for_first_aid(state,*,driver,fresh,log,now=monotonic):
             driver.chat('/cast Polymorph')
         else:
             driver.cast_action_spell(state,action.spell_id)
-        for _ in range(20):
-            state=fresh(state,.12)
+        for state in while_it_lands(state,fresh):
             if not exact_hostile(state,enemy) or state.player.dead:
                 return state
             if rule.aura in state.target_auras:

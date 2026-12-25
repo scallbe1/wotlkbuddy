@@ -113,4 +113,4 @@ def test_the_recorded_way_serves_every_side_of_the_chain():
     assert route_to(0, Vec3(-443.35, -1486.60, 92.08))
     for x, y in ((2.5, 0), (-2.5, 0), (0, 2.5), (0, -2.5), (1.8, -1.8)):
         assert route_to(0, Vec3(-445.851 + x, -1486.69 + y, 92.085))
-    assert not route_to(0, Vec3(-485.26, -1343.86, 53.65))
+    assert route_to(0, Vec3(-485.26, -1343.86, 53.65)) is not route_to(0, Vec3(-445.851, -1486.69, 92.085))

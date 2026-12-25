@@ -94,7 +94,8 @@ def observe_bandage(state,fight,driver,fresh,log,*,now,valid=None,max_ticks=16,
         state=fresh(previous,.5)
         if (not valid(state)
                 or state.player.health<previous.player.health):
-            log('Controlled recovery interrupted: aura, identity or health changed')
+            log('Controlled recovery interrupted: aura, identity or health changed; health '
+                f'{before.player.health}->{state.player.health}')
             # Do not stop a later unrelated cast, or send input on focus loss.
             if (not state.truncated and state.player.guid==before.player.guid
                     and not state.player.dead and driver.wow_is_foreground()
@@ -172,9 +173,11 @@ def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic,stamp=None):
         return state
     driver.chat('/stopattack')
     confirmed=fresh(state,.35)
-    if (not valid(confirmed) or confirmed.player.health<state.player.health
-            or bandage_slot(confirmed)!=chosen):
-        log('Rooted First Aid: unsafe or bandage readiness changed; continuing defense')
+    hit=confirmed.player.health<state.player.health
+    if hit or not valid(confirmed) or bandage_slot(confirmed)!=chosen:
+        log('Rooted First Aid: not now ('+(f'hit again, health {state.player.health}->{confirmed.player.health}' if hit
+            else 'the bandage is not ready' if bandage_slot(confirmed)!=chosen
+            else 'the enemy came loose or another one is near')+'); continuing defense')
         return confirmed
     driver.last_root_bandage=stamp
     bag,slot,item,_=chosen
