@@ -29,6 +29,12 @@ def apply_tactics(state,*,reactive=False,**kwargs):
     return (tactics.reactive_control_and_kite if reactive else tactics.frost_kite)(state,**kwargs)
 
 
+def heals_without_potion(state,driver,log):
+    """True when the class can heal itself safely right now with what is ready."""
+    instead=getattr(combat_tactics(state),'bandage_instead',None)
+    return bool(instead is not None and instead(state,driver,log))
+
+
 def finish_exchange(state,**kwargs):
     from wotlkbuddy.combat.consumables import mark_potion_combat_end
     driver=kwargs.get('driver')
