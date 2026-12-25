@@ -335,14 +335,28 @@ def choose_corpse_approach(nav,corpse_map,position,corpse,*,observe,sleep,log,ap
     return approach
 
 
+def way_to_safe_side(nav,corpse_map,position,corpse,log):
+    """Dead below a drop: to the ground above it, not to his body and the guards round it."""
+    from wotlkbuddy.questing.recorded_clear import safe_side
+    for point in safe_side(corpse_map,corpse):
+        try:
+            path=validate_nav_path(nav.find_path(corpse_map,position.position,point),position.position,point,max_step=9)
+        except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
+            continue
+        if path and path[-1].distance_to(point)<=2:
+            log(f'Coming back to life outside, above the drop, {point.distance_to(corpse):.0f}y from the body')
+            return path
+    return ()
+
+
 def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
                        read_spawn_hints, scout_surroundings, sleep, now, log,
                        breadcrumbs, work, approaches=()):
     """Report stationary planning separately from actual ghost movement."""
     state, position = observe()
     work('ghostroute')
-    approach=choose_corpse_approach(nav,corpse_map,position,corpse,
-        observe=observe,sleep=sleep,log=log,approaches=approaches)
+    approach=way_to_safe_side(nav,corpse_map,position,corpse,log) or choose_corpse_approach(
+        nav,corpse_map,position,corpse,observe=observe,sleep=sleep,log=log,approaches=approaches)
     work('clear')
     if approach:
         log(f'Running toward corpse as ghost; stopping near reclaim range '

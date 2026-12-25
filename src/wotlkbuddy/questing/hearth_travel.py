@@ -172,6 +172,13 @@ def quickest_way(initial,world,destination,*,spawns=None,capture,driver,nav,
     cooldown=getattr(hearth,'cooldown_remaining',None)
     if cooldown:
         travel_note(driver,log,f'Hearthstone: not ready ({cooldown/60:.0f} min cooldown left)')
+        if (isinstance(memory,dict) and nav is not None and not initial.truncated and not initial.player.dead
+                and not initial.player.in_combat and stone_slot(initial) is not None):
+            from wotlkbuddy.questing.recorded_clear import wait_for_the_stone
+            initial,world=wait_for_the_stone(initial,world,destination,capture=capture,driver=driver,nav=nav,
+                world_position=world_position,log=log,now=now,sleep=sleep,
+                bound=lambda:bound_anchor(initial,world,memory,spawns) is not None)
+            hearth=getattr(initial,'hearth',None)
     if (not isinstance(memory,dict) or hearth is None or initial.truncated
             or initial.player.dead or initial.player.in_combat
             or hearth.cooldown_remaining!=0 or stone_slot(initial) is None
