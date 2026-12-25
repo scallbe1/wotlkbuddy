@@ -438,12 +438,14 @@ def verified_nearby_creatures(snapshot: ClientTelemetry, *, pid: int,
 
 
 def fast_travel_observation(snapshot: ClientTelemetry, *, pid: int,
-                            radius: float = 35., patrol_observer=None) -> tuple[WorldPosition, bool]:
+                            radius: float = 35., patrol_observer=None,
+                            walk_past=None) -> tuple[WorldPosition, bool]:
     """Single read-only position sample plus a conservative creature census.
 
     The PID was resolved by the normal screenshot/dual-position preflight.
     Do not capture a screenshot, send input, or query the navmesh here.
     Unclassified units count as hazards until a stationary scan can resolve them.
+    walk_past(creature, yards): True for one the stationary scan would ignore.
     """
     from wotlkbuddy.game.win32 import ProcessMemory
     if snapshot.truncated or not snapshot.player.guid:
@@ -459,7 +461,8 @@ def fast_travel_observation(snapshot: ClientTelemetry, *, pid: int,
             raise WorldPositionError('Player moved too far during fast creature census')
         race_token = observed_race_token(snapshot)
         hazard=any(not passive_creature(m, race_token=race_token) and abs(m.position.z-latest.z)<=8 and
-                   m.position.distance_to(latest.position)<=radius+2 for m in mobs)
+                   (yards:=m.position.distance_to(latest.position))<=radius+2 and
+                   not (walk_past is not None and walk_past(m,yards)) for m in mobs)
         if patrol_observer is not None:
             hazard=bool(patrol_observer(latest,mobs)) or hazard
         return latest,hazard

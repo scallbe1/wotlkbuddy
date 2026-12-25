@@ -937,6 +937,34 @@ def spatial_corridor_candidates(enemies,origin,path_ahead,*,blocked,
 FIGHT_GRAY = False
 
 
+RUN_MARGIN_YARDS = 6.  # run between two looks, and the creature's own step
+
+
+def harmless(player,mob):
+    """Half his level or less: one Fireball. Not worth a stop even on the path."""
+    from wotlkbuddy.questing.encounter import gray_to
+    return gray_to(player,mob) and 2*mob.level<=player.level
+
+
+def gray_reach(player,mob):
+    """How near a gray creature must be before it notices him."""
+    from wotlkbuddy.navigation.patrol_model import aggro_radius
+    from wotlkbuddy.navigation.route_planner import PATH_FOLLOW_YARDS
+    return aggro_radius(mob_roles.detection_yards(mob.entry) or 20.,mob.level,player.level)+PATH_FOLLOW_YARDS
+
+
+def runs_past(player,mob,yards,quest_entries=()):
+    """Keep forward held: the stationary scan would only say 'not stopping for' it.
+
+    Live 20261225-023531: 17,000 yards of herb picking among level 5-9 mobs
+    released forward 4842 times, 3.3 yards a second instead of 7.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    if FIGHT_GRAY or mob.entry in (quest_entries or ()) or not gray_to(player,mob):
+        return False
+    return harmless(player,mob) or yards>gray_reach(player,mob)+RUN_MARGIN_YARDS
+
+
 def ignore_gray(player,enemies,log=lambda _:None,*,quest_entries=(),origin=None,path_ahead=()):
     """Gray mobs are too weak to block a route, so he runs past them.
 
@@ -958,11 +986,9 @@ def ignore_gray(player,enemies,log=lambda _:None,*,quest_entries=(),origin=None,
         # A gray still attacks inside its own (small) aggro range: walking
         # through two Giant Grizzled Bears face-pulled both and killed him.
         # Those stay route threats, to be pulled on his terms.
-        if origin is None or not path_ahead:
+        if origin is None or not path_ahead or harmless(player,e):
             return False
-        from wotlkbuddy.navigation.patrol_model import aggro_radius
-        from wotlkbuddy.navigation.route_planner import PATH_FOLLOW_YARDS
-        reach=aggro_radius(mob_roles.detection_yards(e.entry) or 20.,e.level,player.level)+PATH_FOLLOW_YARDS
+        reach=gray_reach(player,e)
         return (e.position.distance_to(origin)<=reach
                 or distance_to_corridor(e.position,origin,path_ahead)<=reach)
     skip=lambda e:gray_to(player,e) and getattr(e,'entry',None) not in wanted and not on_route(e)

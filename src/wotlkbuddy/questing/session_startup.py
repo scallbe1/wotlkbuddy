@@ -118,14 +118,15 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         require_verified_combat_key(first)
         log('Combat ready: verified damage action key')
     pid, world = verified_live_position(first, pid=pid)
-    from wotlkbuddy.questing.threat_scan import scan_and_clear_hostiles, scan_with_tactical_status
+    from wotlkbuddy.questing.threat_scan import runs_past, scan_and_clear_hostiles, scan_with_tactical_status
     from wotlkbuddy.questing.encounter import survey_pull
     from wotlkbuddy.live.world_position import fast_travel_observation
     from wotlkbuddy.questing.vendor_egress import remember_travel_observer
     from wotlkbuddy.questing.elite_avoidance import observe_dangerous_patrols
     driver.fast_travel_observe=remember_travel_observer(driver,lambda state,radius:fast_travel_observation(
         state,pid=pid,radius=radius,patrol_observer=lambda where,mobs:
-        observe_dangerous_patrols(driver,state,where,mobs)))
+        observe_dangerous_patrols(driver,state,where,mobs),
+        walk_past=lambda mob,yards:runs_past(state.player,mob,yards,getattr(driver,'active_quest_entries',()))))
     from wotlkbuddy.questing.isolation import gated_assess
     driver.assess_pull = gated_assess(survey_pull,driver=driver,capture=cap,log=log,
         player_position=lambda s: verified_live_position(s,pid=pid)[1],
