@@ -124,8 +124,7 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     from wotlkbuddy.questing.vendor_egress import remember_travel_observer
     from wotlkbuddy.questing.elite_avoidance import observe_dangerous_patrols
     driver.fast_travel_observe=remember_travel_observer(driver,lambda state,radius:fast_travel_observation(
-        state,pid=pid,radius=radius,patrol_observer=lambda where,mobs:
-        observe_dangerous_patrols(driver,state,where,mobs),
+        state,pid=pid,radius=radius,patrol_observer=lambda where,mobs:observe_dangerous_patrols(driver,state,where,mobs),
         walk_past=lambda mob,yards:runs_past(state.player,mob,yards,getattr(driver,'active_quest_entries',()))))
     from wotlkbuddy.questing.isolation import gated_assess
     driver.assess_pull = gated_assess(survey_pull,driver=driver,capture=cap,log=log,
