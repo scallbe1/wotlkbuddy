@@ -170,7 +170,7 @@ def control_action(state, enemy, rule, driver=None):
             getattr(state.combat_target,'creature_type','') not in rule.creature_types or
             state.combat_target.classification!='normal' or
             state.combat_target.level is None or
-            not 0<state.combat_target.level<=state.player.level+1 or
+            not 0<state.combat_target.level or
             not control_worthy(state.combat_target) or
             getattr(state,'current_cast_remaining_ms',0) or
             rule.aura in state.target_auras):
@@ -199,7 +199,7 @@ def control_rejection(state,enemy,rules,driver):
     t=state.combat_target
     if not any(getattr(t,'creature_type','') in r.creature_types for r in rules):
         return f'creature type {getattr(t,"creature_type","unknown") or "unknown"} not eligible'
-    if t.classification!='normal' or t.level is None or not 0<t.level<=state.player.level+1:
+    if t.classification!='normal' or t.level is None or not 0<t.level:
         return f'escort level/classification {t.level}/{t.classification}'
     if not control_worthy(t):
         return f'escort at {t.health}/{t.max_health} health; damage it instead of re-sheeping'
@@ -369,7 +369,7 @@ def required_pair_bearable(state,plan,chosen,driver,quest_entries):
     return bool(required and 1<=len(plan.enemies)<=2 and resources is not None
         and player.health>=.95*player.max_health and resources.mana>=.90*resources.max_mana
         and all(e.classification in ('normal','unknown') and e.level is not None
-                and 0<e.level<=player.level+1 and e.health>0 for e in plan.enemies)
+                and 0<e.level and e.health>0 for e in plan.enemies)
         and sum(e.health for e in plan.enemies)<=2.5*player.max_health)
 
 
@@ -393,7 +393,7 @@ def required_trio_bearable(state,plan,chosen,driver,quest_entries):
         and resources.mana>=.90*resources.max_mana
         and not any(is_healer(e) for e in escorts)
         and all(e.classification in ('normal','unknown') and e.level is not None
-                and 0<e.level<=player.level+1 and e.health>0 for e in plan.enemies)
+                and 0<e.level and e.health>0 for e in plan.enemies)
         and all(gray_to(player,e) or e.level<=player.level-3 for e in escorts)
         and sum(e.health for e in plan.enemies)<=3.0*player.max_health)
 
@@ -411,7 +411,7 @@ def control_gate_reason(state,plan,ordered,required,awareness):
         return f'health {player.health}/{player.max_health}, mana {resources.mana}/{resources.max_mana} below 95%/90%'
     odd=[f'{e.name or e.entry} (level {e.level}, {e.classification})' for e in plan.enemies
          if e.classification not in ('normal','unknown') or e.level is None
-         or not 0<e.level<=player.level+1 or e.health<=0]
+         or not 0<e.level or e.health<=0]
     return f'{len(plan.enemies)} in the pack, not all ordinary and at most a level above him: {", ".join(odd)}'
 
 
@@ -433,7 +433,7 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
             or resources is None or awareness is None or player.health<.95*player.max_health
             or resources.mana<.90*resources.max_mana
             or any(e.classification not in ('normal','unknown') or e.level is None
-                   or not 0<e.level<=player.level+1 or e.health<=0 for e in plan.enemies)):
+                   or not 0<e.level or e.health<=0 for e in plan.enemies)):
         log('Healer pull not set up: '+control_gate_reason(state,plan,ordered,required,awareness))
         return state,denied
     rules=control_rules(state,driver)
@@ -450,7 +450,7 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
                 log(f'Healer pull: exact pack member not verified: {enemy.guid}')
                 return state,denied
             t=state.combat_target
-            if t.classification!='normal' or t.level is None or not 0<t.level<=player.level+1:
+            if t.classification!='normal' or t.level is None or not 0<t.level:
                 return state,denied
             enemy=replace(enemy,classification=t.classification,level=t.level,health=t.health)
         verified.append(enemy)

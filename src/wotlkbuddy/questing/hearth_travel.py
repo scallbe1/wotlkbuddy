@@ -157,6 +157,10 @@ def consider_hearth(initial,world,destination,*,driver,log,**kw):
             if place.distance_to(where.position)<=NEXT_DOOR_YARDS:
                 raise HandInHere(state.player.guid,quest_id,f'{title!r} is handed in '
                                  f'{place.distance_to(where.position):.0f}y from here; doing that before going on')
+        repair=getattr(driver,'repair_in_town',None)
+        if callable(repair) and repair() is not None:
+            state=kw['capture']()
+            where=kw['world_position'](state)[1]
     return state,where
 
 

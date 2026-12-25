@@ -247,22 +247,31 @@ class SessionInventory:
                                        'free_slots':cap().resources.free_bag_slots}
         self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
         self.potions_for_a_fight(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,profile=quest_profile)
-        from wotlkbuddy.questing.goal_commitment import errand_waits
-        if errand_waits(args,cap(),'Repairs and potion restock',log):
-            return
         from wotlkbuddy.questing.repair import maintain_equipment
-        result=maintain_equipment(
-            profile=quest_profile, profiles_root=profiles_root, location=location,
-            cap=cap, driver=driver, pid=pid, nav=nav, db=db, hud=hud,
-            set_native_status=set_native_status, log=log,
-            memory=getattr(args,'_repair_route_memory',None))
-        if result is not None:
-            self.report['equipment_repair']=result
+        def repair():
+            driver.repair_in_town=None      # not again on the way to the smith
+            try:
+                result=maintain_equipment(
+                    profile=quest_profile, profiles_root=profiles_root, location=location,
+                    cap=cap, driver=driver, pid=pid, nav=nav, db=db, hud=hud,
+                    set_native_status=set_native_status, log=log,
+                    memory=getattr(args,'_repair_route_memory',None))
+            finally:
+                driver.repair_in_town=repair    # questing.hearth_travel, when a ride ends in a town
+            if result is not None:
+                self.report['equipment_repair']=result
+            return result
+        result=repair()
+        repaired=bool(result and result.get('status')!='deferred')
+        # Broken gear loses fights, so a repair never waits for the quest in hand.
+        from wotlkbuddy.questing.goal_commitment import errand_waits
+        if errand_waits(args,cap(),'Potion restock',log) and not repaired:
+            return
         # The run-start visit trains first and restocks after; a potion walk
         # here is where the first attempt met a fight and never trained.
         if getattr(args,'_town_start',False) is not True:
             self.replenish_potions(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,
-                                  town=bool(result and result.get('status')!='deferred'),
+                                  town=repaired,
                                   profile=quest_profile)
             self.replenish_armor(cap=cap,driver=driver,nav=nav,db=db,pid=pid,log=log,profile=quest_profile)
 

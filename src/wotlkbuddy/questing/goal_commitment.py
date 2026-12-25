@@ -6,11 +6,11 @@ an errand that had come due won over the quest in progress: a flight path
 pulled Tras away 32y from a hand-in, a trainer visit and potion runs pulled
 him off others.
 
-Once a quest is chosen, optional errands (flight paths, repairs, potion
+Once a quest is chosen, optional errands (flight paths, potion
 top-ups, trainer and First Aid visits, hearth binding) wait until that quest
 leaves the journal. The commitment ends early when he levels up (training
 then comes first, as the operator asked) or when the quest is deferred as
-blocked. Survival, combat, resting and bag space are never held back.
+blocked. Survival, combat, resting, repairs and bag space are never held back.
 """
 from time import monotonic
 
