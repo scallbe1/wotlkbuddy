@@ -216,7 +216,8 @@ def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic)
     log, started, last, misses = gatherer.log, now(), None, 0
     while now()-started < SLICE_SECONDS:
         row = state.professions
-        if row is None or row.herbalism <= 0 or row.alchemy <= 0:
+        if row is None or row.herbalism <= 0:
+            log('Herb trip: put off, he could not learn Herbalism yet; questing meanwhile')
             return False
         if state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
             log('Herbs: the bags are nearly full; selling before picking more')

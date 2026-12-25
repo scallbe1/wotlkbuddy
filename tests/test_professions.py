@@ -91,13 +91,50 @@ def test_lessons_by_skill_level_and_purse():
     assert names(row(alchemy=126, alchemy_cap=150, recipes=7), level=19) == []
 
 
-def test_expert_alchemy_is_only_taught_by_halsey():
-    db = NS(find=lambda entry, m, k: [NS(position=Vec3(entry-2300., 0, 0))])
-    world = NS(position=Vec3(90, 0, 0), map_id=0)
-    due = craft.lessons(row(alchemy=126, alchemy_cap=150, recipes=7), 24, 50000)
-    assert craft.trainer_for(due, spawns=db, world=world)[0].name == 'Doctor Herbert Halsey'
-    due = craft.lessons(row(alchemy=112, alchemy_cap=150, recipes=3), 24, 50000)
-    assert craft.trainer_for(due, spawns=db, world=world)[0].name == 'Serge Hinott'
+def trainers(r, skip=()):
+    """Trainer chosen from the middle of the Undercity Apothecarium."""
+    places = {11044: (1403, 426, -80), 4609: (1400, 384, -66), 4611: (1408, 414, -85), 2391: (-9, -905, 57),
+              2132: (2265, 347, 36), 4614: (1560, 355, -62), 2390: (21, -925, 57)}
+    db = NS(find=lambda entry, m, k: [NS(position=Vec3(*places[entry]))] if entry in places else [])
+    found = craft.trainer_for(craft.lessons(r, 24, 50000), r, skip, spawns=db,
+                              world=NS(position=Vec3(1401, 390, -66), map_id=0))
+    return found and found[0].name
+
+
+def test_a_beginner_goes_to_a_trainer_who_takes_beginners():
+    """Live 20261225-015134: Doctor Marsh offers nothing below Alchemy 50, and the whole herb trip was dropped."""
+    new = row(alchemy=0, alchemy_cap=0, free=1, recipes=-1)
+    assert trainers(new) == 'Doctor Martin Felben'
+    assert trainers(new, skip={11044}) == 'Carolai Anise'
+    assert trainers(new, skip={11044, 2132}) == 'Serge Hinott'
+    assert trainers(row(alchemy=56, alchemy_cap=75)) == 'Doctor Marsh'
+    assert trainers(row(alchemy=112, alchemy_cap=150, recipes=3)) == 'Doctor Marsh'
+    assert trainers(row(alchemy=126, alchemy_cap=150, recipes=7)) == 'Doctor Herbert Halsey'
+
+
+def test_a_trainer_that_fails_is_skipped_and_the_next_one_is_tried():
+    r = row(alchemy=0, alchemy_cap=0, free=1, recipes=-1)
+    live, called, logs = dict(row=r), [], []
+    where = {11044: 0, 2132: 900, 2391: 2500}
+    db = NS(find=lambda entry, m, k: [NS(position=Vec3(where[entry], 0, 0))] if entry in where else [])
+
+    def visit(npc_id, npc_name, service, **kw):
+        called.append(npc_name)
+        if npc_id == 11044:
+            raise LiveControlError('expected one trainer gossip service; observed []')
+        service(None)
+
+    def train(**kw):
+        live['row'] = row(alchemy=1, free=0)
+    cap = lambda: state(live['row'])
+    town = craft.Town(cap=cap, driver=driver(), location=lambda: (cap(), NS(position=Vec3(0, 0, 0), map_id=0)), pid=1,
+                      nav=None, db=db, log=logs.append, visit=visit, train=train)
+    craft_brew, craft.brew_at_safe_stop = craft.brew_at_safe_stop, lambda s, **k: s
+    try:
+        assert town.errands() is True
+    finally:
+        craft.brew_at_safe_stop = craft_brew
+    assert called == ['Doctor Martin Felben', 'Carolai Anise'] and 'not going back for 30 minutes' in logs[1]
 
 
 def test_trainer_list_is_filtered_to_the_two_skills_and_healing():
@@ -392,3 +429,8 @@ def test_a_herb_is_picked_through_the_real_object_click(monkeypatch):
     reach.pick_object(node, catalog.HERB_BY_ENTRY[1617], profile=None, cap=cap, driver=d, nav=None, db=None,
                       pid=1, log=logs.append, observe=lambda s: (node, other))
     assert any('picked 3 Silverleaf; 3 in the bags; Herbalism 1->2' in line for line in logs)
+
+
+def test_he_gathers_even_before_he_finds_an_alchemy_trainer(monkeypatch):
+    f = Field(row(alchemy=0, alchemy_cap=0, free=1, recipes=-1), monkeypatch)
+    assert f.trip() is True and f.row.held[SILVERLEAF] >= 20

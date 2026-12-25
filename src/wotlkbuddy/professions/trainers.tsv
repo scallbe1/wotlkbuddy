@@ -1,6 +1,9 @@
-# Entry TAB name TAB profession TAB highest skill cap taught (realm creature_default_trainer + trainer_spell)
-2390	Aranae Venomblood	Herbalism	300
-4614	Martha Alliestar	Herbalism	300
-2391	Serge Hinott	Alchemy	150
-4609	Doctor Marsh	Alchemy	150
-4611	Doctor Herbert Halsey	Alchemy	225
+# Entry TAB name TAB profession TAB lowest skill he teaches TAB highest skill cap taught. Realm trainer_spell for
+# the caps; realm conditions for the lowest skill: below it the trainer shows no 'Train me.' line at all.
+2390	Aranae Venomblood	Herbalism	0	300
+4614	Martha Alliestar	Herbalism	0	300
+2391	Serge Hinott	Alchemy	0	150
+2132	Carolai Anise	Alchemy	0	75
+11044	Doctor Martin Felben	Alchemy	0	75
+4609	Doctor Marsh	Alchemy	50	150
+4611	Doctor Herbert Halsey	Alchemy	125	225

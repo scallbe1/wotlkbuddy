@@ -43,6 +43,7 @@ class Trainer(NamedTuple):
     entry: int
     name: str
     profession: str
+    least: int                 # below this skill he offers no training
     cap: int
 
 
@@ -67,7 +68,7 @@ HERB_BY_ENTRY = {entry: herb for herb in HERBS for entry in herb.entries}
 HERB_BY_ITEM = {herb.item: herb for herb in HERBS}
 POTIONS = tuple(Potion(int(c), int(i), n, int(s), int(h), int(y), int(g), tuple(map(int, r.split(','))))
                 for c, i, n, s, h, y, g, r in _rows('potions.tsv'))
-TRAINERS = tuple(Trainer(int(e), n, p, int(c)) for e, n, p, c in _rows('trainers.tsv'))
+TRAINERS = tuple(Trainer(int(e), n, p, int(least), int(c)) for e, n, p, least, c in _rows('trainers.tsv'))
 VIAL_SELLERS = tuple(Seller(int(e), n) for e, n in _rows('vial_sellers.tsv'))
 MINOR, LESSER, HEALING, GREATER = POTIONS
 EMPTY_VIAL, LEADED_VIAL = 3371, 3372
