@@ -12,9 +12,13 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 
 
-def repair_threshold(profile):
-    """At 50% repair only opportunistically; respect profile minimums."""
-    return max(50,round(100*profile.min_durability))
+IN_TOWN_YARDS=200      # a repair vendor this near is part of being in town
+WORN=90                # a death takes a tenth off every piece he wears
+
+
+def trip_threshold(profile):
+    """At or below this he goes to town for it: one or two deaths before a piece breaks."""
+    return max(20,round(100*profile.min_durability))
 
 
 def repair_at_merchant(*,npc_name,npc_id,capture,driver,log,
@@ -61,29 +65,48 @@ def repair_at_merchant(*,npc_name,npc_id,capture,driver,log,
                                  now=now,npc_name=npc_name,log=log)
 
 
+def note_durability(state,memory,profile,log):
+    """Say how worn he is whenever that changed."""
+    durability=state.resources.durability_percent
+    said=('said',state.player.guid)
+    if memory is None or memory.get(said)==durability:
+        return
+    memory[said]=durability
+    if durability<0:
+        log('Equipment durability: the addon does not report it; repairs cannot be planned')
+    elif durability<100:
+        log(f'Equipment durability: the most worn piece is at {durability}%'
+            +(' and gives nothing until it is repaired' if durability==0 else '')
+            +f'; repaired in the next town he passes, or by a trip there from {trip_threshold(profile)}% down')
+
+
 def maintain_equipment(*,profile,profiles_root,location,cap,driver,pid,nav,db,
                        hud,set_native_status,log,memory=None,now=monotonic):
-    """Use reachable verified repair vendors, avoiding repeated futile trips."""
+    """Repair whenever he is in town, and go to town for it before a piece breaks.
+
+    Live 20261225-203901: repairs waited for the quest in hand and only looked
+    40 yards around. He passed Tarren Mill twice, 170 yards from its smith, and
+    died until a piece broke and 180 mana was gone with it.
+    """
     state,current=location()
     if state.resources is None:
         raise LiveControlError('Resource telemetry unavailable before equipment maintenance')
     durability=state.resources.durability_percent
-    if durability<0 or durability>repair_threshold(profile):
+    note_durability(state,memory,profile,log)
+    if durability<0 or durability>WORN or state.player.dead or state.player.in_combat:
         return None
-    if (state.truncated or state.player.dead or state.player.in_combat or
-            not state.player.guid or driver.emergency_stop_requested() or
+    if (state.truncated or not state.player.guid or driver.emergency_stop_requested() or
             not driver.wow_is_foreground()):
         raise LiveControlError('Unsafe state before equipment repair')
-    critical=durability<=max(20,round(100*profile.min_durability))
     key=(state.player.guid,state.resources.money_copper,durability)
     if memory is not None and memory.get(key,0)>now():
-        return deferred_repair(critical,'repair visit temporarily deferred',log)
+        return None
     if state.resources.money_copper<=0:
-        return deferred_repair(critical,'no copper available for repairs',log)
+        return deferred_repair('no copper available for repairs',log)
     options=service_candidates(profile=profile,profiles_root=profiles_root,
         spawns=db,origin=current.position,map_id=current.map_id,role='repair',catalog=nearby_service_npcs)
-    if not critical:
-        options=tuple(npc for npc in options if npc.position.distance_to(current.position)<=40)
+    if durability>trip_threshold(profile):
+        options=tuple(npc for npc in options if npc.position.distance_to(current.position)<=IN_TOWN_YARDS)
         if not options:
             return None
     reason='no verified repair vendor within 1800 yards'
@@ -112,11 +135,9 @@ def maintain_equipment(*,profile,profiles_root,location,cap,driver,pid,nav,db,
         break  # do not retry an unconfirmed transaction at a different vendor
     if memory is not None:
         memory[key]=now()+300
-    return deferred_repair(critical,reason,log)
+    return deferred_repair(reason,log)
 
 
-def deferred_repair(critical,reason,log):
-    if critical:
-        raise LiveControlError(f'Critical equipment durability: {reason}; repair before further quest combat')
+def deferred_repair(reason,log):
     log(f'Equipment repair deferred: {reason}; retry when funds change or after five minutes')
     return dict(status='deferred',reason=reason)

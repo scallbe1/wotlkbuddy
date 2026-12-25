@@ -1,8 +1,7 @@
 """Verify repair readiness, wallet/durability evidence and deferred attempts."""
 from types import SimpleNamespace as NS
 import pytest
-from wotlkbuddy.questing.repair import repair_at_merchant, maintain_equipment, repair_threshold
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.repair import repair_at_merchant, maintain_equipment
 
 
 class Merchant:
@@ -54,47 +53,74 @@ def test_unconfirmed_repair_does_not_repeat():
     assert not m.open
 
 
-def test_healthy_and_unaffordable_equipment_policy():
+def trip(m,vendors,monkeypatch,**more):
+    """maintain_equipment with a smith at each of these distances; returns (result, log, visits)."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import repair
+    said,visits=[],[]
+    monkeypatch.setattr(repair,'service_candidates',lambda **kw:tuple(
+        NS(name='Ott',entry=3539,position=Vec3(yards,0,0)) for yards in vendors))
+    monkeypatch.setattr(repair,'visit_service_npc',lambda **kw:visits.append(kw['destination_hint'].x))
+    monkeypatch.setattr(repair,'repair_at_merchant',lambda **kw:dict(status='repaired'))
+    result=maintain_equipment(profile=NS(min_durability=.2),profiles_root='',
+        location=lambda:(m.capture(),NS(position=Vec3(0,0,0),map_id=0)),cap=m.capture,driver=m,pid=1,nav=None,
+        db=None,hud=NS(set=lambda **kw:None),set_native_status=lambda _:None,log=said.append,**more)
+    return result,said,visits
+
+
+@pytest.mark.parametrize('durability, yards, goes', [
+    (100,30,False),
+    (95,30,False),      # less than one death's wear
+    (60,170,True),      # live 20261225-203901: Tarren Mill, twice, 170 yards from the smith
+    (60,860,False),     # far off: not yet
+    (21,860,False),
+    (20,860,True),      # two more deaths and a piece breaks
+    (0,860,True),
+    (-1,30,False),      # not reported
+])
+def test_when_he_goes_to_the_smith(durability,yards,goes,monkeypatch):
     m=Merchant()
-    p=NS(min_durability=.2)
-    assert repair_threshold(p)==50
-    assert repair_threshold(NS(min_durability=.6))==60
-    kwargs=dict(profile=p,profiles_root='',location=lambda:(m.capture(),None),
-                cap=m.capture,driver=m,pid=1,nav=None,db=None,hud=None,
-                set_native_status=lambda _:None,log=lambda _:None)
-    m.durability=80
-    assert maintain_equipment(**kwargs) is None
-    m.durability=30
+    m.durability=durability
+    result,_,visits=trip(m,(yards,),monkeypatch)
+    assert (visits==[yards]) is goes and (result is not None) is goes
+
+
+def test_out_of_money_or_out_of_reach_never_stops_the_quest(monkeypatch):
+    m=Merchant()
+    m.durability=10
+    assert trip(m,(),monkeypatch)[0]['status']=='deferred'
     m.cash=0
-    assert maintain_equipment(**kwargs)['status']=='deferred'
-    m.durability=20
-    with pytest.raises(LiveControlError,match='Critical equipment durability'):
-        maintain_equipment(**kwargs)
+    assert trip(m,(30,),monkeypatch)[0]['status']=='deferred'
     assert not m.commands
 
 
-def test_half_durability_does_not_trigger_distant_repair_trip(monkeypatch):
-    from unittest.mock import Mock
+def test_the_log_says_how_worn_he_is_once_for_every_change(monkeypatch):
+    m,memory=Merchant(),{}
+    m.durability=60
+    lines=[len([l for l in trip(m,(860,),monkeypatch,memory=memory)[1] if '60%' in l]) for _ in range(2)]
+    assert lines==[1,0]
+    m.durability=0
+    assert any('gives nothing until it is repaired' in l for l in trip(m,(),monkeypatch,memory=memory)[1])
+
+
+def test_a_repair_does_not_wait_for_the_quest_and_a_ride_into_town_asks_for_one(monkeypatch):
     from wotlkbuddy.game.types import Vec3
-    from wotlkbuddy.questing import repair
-    m=Merchant()
-    m.durability=50
-    where=NS(position=Vec3(0,0,0),map_id=0)
-    vendor=NS(name='Constance Brisboise',entry=3522,position=Vec3(860,0,0))
-    monkeypatch.setattr(repair,'service_candidates',lambda **kw:(vendor,))
-    visit=Mock()
-    monkeypatch.setattr(repair,'visit_service_npc',visit)
-    kwargs=dict(profile=NS(min_durability=.2),profiles_root='',location=lambda:(m.capture(),where),
-                cap=m.capture,driver=m,pid=1,nav=None,db=None,hud=Mock(),
-                set_native_status=lambda _:None,log=lambda _:None)
-    assert maintain_equipment(**kwargs) is None
-    visit.assert_not_called()
-    m.durability=20
-    monkeypatch.setattr(repair,'repair_at_merchant',lambda **kw:dict(status='repaired'))
-    assert maintain_equipment(**kwargs)['status']=='repaired'
-    visit.assert_called_once()
-    visit.reset_mock()
-    m.durability=50
-    vendor.position=Vec3(25,0,0)
-    assert maintain_equipment(**kwargs)['status']=='repaired'
-    visit.assert_called_once()
+    from wotlkbuddy.questing import goal_commitment, hearth_travel, repair
+    from wotlkbuddy.questing.session_inventory import SessionInventory
+    asked=[]
+    monkeypatch.setattr(repair,'maintain_equipment',lambda **kw:asked.append(kw['driver'].repair_in_town) or dict(status='repaired'))
+    monkeypatch.setattr(goal_commitment,'errand_waits',lambda *a:True)
+    inventory=SessionInventory({})
+    for name in ('discover_item_quests','potions_for_a_fight','replenish_armor'):
+        monkeypatch.setattr(inventory,name,lambda **kw:None,raising=False)
+    restocked=[]
+    monkeypatch.setattr(inventory,'replenish_potions',lambda **kw:restocked.append(kw['town']),raising=False)
+    driver=NS()
+    inventory.prepare_services(NS(only='none'),quest_profile=None,profiles_root='',pid=1,cap=lambda:None,driver=driver,
+        nav=None,db=None,location=None,hud=None,set_native_status=None,log=lambda _:None)
+    assert asked==[None] and restocked==[True]      # and potions, since he stands in town now
+    far,town=NS(position=Vec3(900,0,0)),NS(position=Vec3(0,0,0))
+    kw=dict(driver=driver,log=lambda _:None,capture=lambda:'later',world_position=lambda s:(1,'at the smith'))
+    monkeypatch.setattr(hearth_travel,'quickest_way',lambda *a,**k:('state',town))
+    assert hearth_travel.consider_hearth('state',far,None,**kw)==('later','at the smith') and len(asked)==2
+    assert hearth_travel.consider_hearth('state',town,None,**kw)==('state',town) and len(asked)==2     # he did not ride

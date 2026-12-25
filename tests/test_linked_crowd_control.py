@@ -499,3 +499,12 @@ def test_reactive_control_does_not_wait_for_a_real_blocker():
     long=state(combat=True)
     long.action_spells=(NS(name='Polymorph',spell_id=118,usable=True,in_range=True,cooldown_ms=8000),)
     assert control_when_ready(long,ESCORT,RULE,None,unexpected)==(long,None)
+
+
+def test_polymorph_has_no_level_limit():
+    """Live 20261225-203901: a level 27 shaman was never sheeped at level 25, and he stood before that camp for an hour."""
+    above=state()
+    above.combat_target.level=above.player.level+3
+    assert control_action(above,ESCORT,RULE).spell_id==118
+    above.combat_target.classification='rare'
+    assert control_action(above,ESCORT,RULE) is None
