@@ -171,7 +171,20 @@ def next_active_gameobject_quest(
             if rank is None:
                 return candidate
             eligible.append(candidate)
-    return min(eligible,key=rank,default=None)
+    return in_order(eligible,rank)
+
+
+def in_order(eligible,rank):
+    """The best-ranked quest's object; of several to use for one quest, the first in the profile.
+
+    Live 20261225-002557: the nearer prisoner of The Rescue changed with every
+    fight, and for 40 minutes he walked round Durnholde from one to the other.
+    """
+    best=min(eligible,key=rank,default=None)
+    if best is None or best.objective_type!='UseObject':
+        return best
+    return next(c for c in eligible if c.quest_id==best.quest_id and c.objective_type=='UseObject'
+                and rank(c)[0]<=rank(best)[0])      # but not into a place he has just died at
 
 
 def next_object_hotspot(hotspots,visited,origin):

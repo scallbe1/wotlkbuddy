@@ -89,3 +89,28 @@ def test_the_second_prisoner_does_not_stop_the_first_key(profile):
         for q in profile.quests))
     with pytest.raises(LiveControlError):           # an object without a key of its own is still refused
         fetch(TOGTHAR, odd)
+
+
+def test_he_stays_with_one_prisoner_wherever_a_fight_leaves_him(profile):
+    """Live 20261225-002557: the nearer of the two changed with every fight; he walked round the keep for 40 minutes."""
+    from types import SimpleNamespace as NS
+
+    from wotlkbuddy.questing.quest_priority import quest_ranker
+    state = snap(quests=(rescue(),))
+
+    def goes_to(where, risky=()):
+        rank = quest_ranker(profile, state, NS(map_id=0, position=where))
+        return next_active_gameobject_quest(
+            profile, state, map_id=0, rank=lambda c: (c.object_id in risky, *rank(c))).object_id
+    for where in (Vec3(-505., -1365., 54.), Vec3(-456., -1476., 92.), Vec3(-614., -1362., 63.), Vec3(-519., -1502., 72.)):
+        assert goes_to(where) == TOGTHAR
+    assert goes_to(Vec3(-505., -1365., 54.), risky=(TOGTHAR,)) == DRULL     # he has just died up there
+
+
+def test_the_recorded_way_serves_every_side_of_the_chain():
+    """Live 20261225-002557, 41m20s: 46 yards from the back wall, he was sent round by the front gate."""
+    from wotlkbuddy.questing.recorded_clear import route_to
+    assert route_to(0, Vec3(-443.35, -1486.60, 92.08))
+    for x, y in ((2.5, 0), (-2.5, 0), (0, 2.5), (0, -2.5), (1.8, -1.8)):
+        assert route_to(0, Vec3(-445.851 + x, -1486.69 + y, 92.085))
+    assert not route_to(0, Vec3(-485.26, -1343.86, 53.65))
