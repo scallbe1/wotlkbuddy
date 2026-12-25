@@ -27,6 +27,7 @@ from wotlkbuddy.questing.death_hazards import DeathHazards
 # the same walk: the geometry behind the verdict has not changed between cycles,
 # so neither has the verdict. Two levels, so one transient refusal stays cheap.
 LOCAL_RETRY_GIVEUP=3
+QUICK_CYCLE_SECONDS=15.
 
 
 @dataclass
@@ -57,6 +58,8 @@ class QuestSession:
     summon_memory: dict = field(default_factory=dict)
     death_hazards: DeathHazards = field(default_factory=DeathHazards)
     identity: dict = field(default_factory=dict)
+    quick_cycles: int = 0
+    cycle_mark: tuple | None = None
 
     def time_expired(self) -> bool:
         return time.monotonic() - self.start >= self.args.auto_minutes * 60
@@ -507,6 +510,35 @@ class QuestSession:
                 and not getattr(self, 'town_start_done', False)
                 and getattr(self, 'town_start_attempts', 0) < self.TOWN_START_ATTEMPTS)
 
+    def pause_after_empty_cycles(self):
+        """Several cycles that ended at once: give what blocks him time to change.
+
+        Live 20261225 two runs burned 65 and 72 cycles in eight minutes on full
+        bags and ended hours early; the Hearthstone that would have solved the
+        second one was ready 19 minutes later.
+        """
+        now, done = time.monotonic(), (len(self.quest_ids), len(self.accepted_ids))
+        before, self.cycle_mark = self.cycle_mark, (now, done)
+        if before is None or now-before[0] >= QUICK_CYCLE_SECONDS or done != before[1]:
+            self.quick_cycles = 0
+            return
+        self.quick_cycles += 1
+        if self.quick_cycles < 3:
+            return
+        pause = min(60, 10*(self.quick_cycles-2))
+        log_console(f'{self.quick_cycles} cycles in a row ended at once; looking again in {pause}s')
+        keyboard = WindowsKeyboard()
+        for _ in range(pause):
+            time.sleep(1.)
+            try:
+                state = capture_monitor(self.args.monitor)
+            except (LiveControlError, TransientFrameUnavailable):
+                break   # the next cycle knows how to handle that
+            if (self.time_expired() or keyboard.emergency_stop_requested() or not keyboard.wow_is_foreground()
+                    or state.truncated or state.player.dead or state.player.in_combat):
+                break
+        self.cycle_mark = (time.monotonic(), done)
+
     def _run_cycles(self) -> dict:
         while self.town_start_pending() and not self.time_expired():
             self.town_start_done = self.town_start()
@@ -514,6 +546,7 @@ class QuestSession:
             if self.time_expired():
                 self.reason = 'time_limit'
                 break
+            self.pause_after_empty_cycles()
             log_console(f'Continuous quest cycle {cycle}/{self.args.max_cycles}: '
                   'refreshing journal and objectives')
             report = self.guarded_phase('objectives', cycle)

@@ -254,6 +254,9 @@ def settle_fight(exc, *, capture, driver):
     return True
 
 
+ROOM_TO_LEAVE_TOWN = 10
+
+
 class Town:
     """Trainers and vial sellers, reached with the ordinary town travel."""
 
@@ -339,4 +342,20 @@ class Town:
                                       look=True).professions
             if after == before:
                 self.leave_out('had nothing to teach or sell him')
+        if done:
+            self.sell_here()
         return done
+
+    def sell_here(self):
+        """In town anyway: empty the bags. Live 20261225-143150 he bought vials, left
+        with nearly full bags, and had to stop ten minutes later at Durnholde."""
+        sell, state = getattr(self.driver, 'service_bag_pressure', None), self.cap()
+        room = getattr(getattr(state, 'resources', None), 'free_bag_slots', None)
+        if not callable(sell) or room is None or room >= ROOM_TO_LEAVE_TOWN:
+            return
+        self.log(f'Professions: {room} free bag slots; selling before leaving town')
+        try:
+            sell(state)
+        except LiveControlError as exc:
+            if not settle_fight(exc, capture=self.cap, driver=self.driver):
+                self.log(f'Professions: selling put off ({exc})')
