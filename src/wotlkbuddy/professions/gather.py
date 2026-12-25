@@ -16,7 +16,8 @@ from wotlkbuddy.questing.bag_pressure import MIN_PULL_FREE_SLOTS
 TRIP_VERSION = 2
 TRIP_LEVEL = 12            # the level that can drink a Healing Potion
 SEEN_YARDS = 70.           # the client has every herb this near loaded
-EMPTY_SECONDS = 300.       # Tirisfal herbs come back after 5 minutes
+FOE_YARDS = 60.
+QUIET_FOES = .5            # enemies worth the name per spot that make no difference
 FAILED_SECONDS = 900.
 ON_THE_WAY_YARDS = 60.
 TRIP_SIDE_YARDS = 60.      # herbs that only raise the skill, during the trip
@@ -123,12 +124,31 @@ class Gatherer:
                     and all(n.position.distance_to(spot.position) > 5 for n in nodes)):
                 self.empty[index] = self.now()
 
+    def quietest(self, spots, crowd, level):
+        """The spots of the zone where fewest enemies that can hurt him stand around them.
+
+        Live 20261225: 5 Briarthorn in 42 minutes and 8 potions among level
+        20-26 bears and cats in Hillsbrad. Silverpine has more of it, closer
+        together, and everything there is far below him.
+        """
+        from wotlkbuddy.questing.encounter import gray_level
+        zones = {}
+        for _, spot in spots:
+            foes = sum(1 for spawn in crowd.near(spot.position, FOE_YARDS)
+                       if (t := crowd.templates.get(spawn[0])) is not None
+                       and crowd.radius(t) is not None and t.maxlevel > gray_level(level))
+            zones.setdefault(spot.zone, []).append(foes)
+        mean = {zone: sum(n)/len(n) for zone, n in zones.items()}
+        least = min(mean.values(), default=0)
+        return [(i, s) for i, s in spots if mean[s.zone] <= least+QUIET_FOES]
+
     def next_spot(self, state, world, items):
         """(index, spot): the nearest unchecked one; from far away, one in the richest area."""
         crowd = self.crowd(state, world)
         open_spots = [(i, s) for i, s in enumerate(herb_spots())
                       if s.map_id == world.map_id and HERB_BY_ENTRY[s.entry].item in items
-                      and self.now()-self.empty.get(i, -1e9) >= EMPTY_SECONDS and not self.fresh_failure(('spot', i))]
+                      and self.now()-self.empty.get(i, -1e9) >= s.respawn and not self.fresh_failure(('spot', i))]
+        open_spots = self.quietest(open_spots, crowd, state.player.level)
         near = sorted((s.position.distance_to(world.position), i, s) for i, s in open_spots)
         for yards, i, spot in near:
             if yards > 2*CLUSTER_YARDS:
@@ -251,6 +271,8 @@ def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic)
             reached = gatherer.pick(state, *nodes[0])
         elif (found := gatherer.next_spot(state, world, items)) is not None:
             index, spot = found
+            if (far := spot.position.distance_to(world.position)) > 2*CLUSTER_YARDS:
+                log(f'Herb trip: going to {spot.zone}, {far:.0f}y away: fewest enemies that can hurt him there')
             reached = gatherer.attempt(('spot', index), f'the {HERB_BY_ENTRY[spot.entry].name} spot '
                                        f'{spot.position.distance_to(world.position):.0f}y away',
                                        lambda: gatherer.go(spot.position))

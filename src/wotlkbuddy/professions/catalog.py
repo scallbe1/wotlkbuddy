@@ -56,6 +56,8 @@ class Spot(NamedTuple):
     map_id: int
     entry: int
     position: Vec3
+    zone: str
+    respawn: int               # seconds after someone picked it
 
 
 def _rows(name):
@@ -81,8 +83,8 @@ ROW_ITEMS = (2447, 765, 2449, 785, 2450, 2453, 3356, 3357, 3371, 3372, 118, 858,
 
 @lru_cache(maxsize=1)
 def herb_spots():
-    return tuple(Spot(int(m), int(e), Vec3(float(x), float(y), float(z)))
-                 for m, e, x, y, z, _ in _rows('herb_spots.tsv'))
+    return tuple(Spot(int(m), int(e), Vec3(float(x), float(y), float(z)), zone, int(back))
+                 for m, e, x, y, z, zone, back in _rows('herb_spots.tsv'))
 
 
 def craft_chance(potion, skill):
