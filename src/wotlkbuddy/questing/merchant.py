@@ -14,7 +14,7 @@ from wotlkbuddy.questing.combat import creature_entry_from_guid
 from wotlkbuddy.questing.npc_catalog import nearby_service_npcs
 from wotlkbuddy.questing.npc_visit import visit_npc, NpcTargetUnavailable
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
-from wotlkbuddy.questing.bag_pressure import BagSpaceBlocked
+from wotlkbuddy.questing.bag_pressure import BagSpaceBlocked, MIN_PULL_FREE_SLOTS
 from wotlkbuddy.questing.profile import QuestingProfile
 from wotlkbuddy.live.codec import ClientTelemetry, MerchantItem
 from wotlkbuddy.live.control import LiveControlError
@@ -574,6 +574,15 @@ def patrols(spawns,target,map_id):
         return False
 
 
+FAR_MERCHANT_YARDS = 4000
+
+
+def visit_far_merchant(*,radius,**where):
+    """The ordinary town travel: safe legs, a flight or the Hearthstone when they are quicker."""
+    from wotlkbuddy.questing.service_travel import visit_service_npc
+    return visit_service_npc(visit=visit_npc,**where)
+
+
 def _free_bag_space(
     *, profile: QuestingProfile, profiles_root: str, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav, spawns,
@@ -606,6 +615,7 @@ def _free_bag_space(
         return (static_merchants(options,spawns,world.map_id,log) if local_only else
                 prefer_static_merchants(options,spawns,world.map_id,log))
     options=rank(catalog(world.position,world.map_id))
+    visit=visit_npc
     if not local_only and vendor_hearth(state=initial,where=world,options=options,catalog=catalog,
             spawns=spawns,driver=driver,capture=capture,world_position=position,log=log):
         initial=capture()
@@ -613,6 +623,11 @@ def _free_bag_space(
         if real_pid!=pid or initial.player.dead or initial.player.in_combat:
             raise LiveControlError('Unsafe player state after vendor Hearthstone')
         options=rank(catalog(world.position,world.map_id))
+    if not options and not local_only and initial.resources.free_bag_slots<MIN_PULL_FREE_SLOTS:
+        # Live 20261225-143150: inside Durnholde Keep the nearest was 671 yards
+        # off, and 72 cycles ended on 'no merchant within 600 yards'.
+        radius,visit=FAR_MERCHANT_YARDS,visit_far_merchant
+        options=rank(catalog(world.position,world.map_id))[:4]
     if not options:
         if local_only:
             return None
@@ -627,7 +642,7 @@ def _free_bag_space(
     for target in options[:24]:
         log(f'{reason}; visiting merchant {target.name} ({target.entry}), {target.distance:.1f}y from initial position; {target.source}')
         try:
-            visit_npc(npc_name=target.name,npc_id=target.entry,pid=pid,capture=capture,driver=driver,
+            visit(npc_name=target.name,npc_id=target.entry,pid=pid,capture=capture,driver=driver,
                 nav=nav,spawns=spawns,radius=radius,destination_hint=target.position,log=log)
             return sell_at_verified_merchant(npc_name=target.name,npc_id=target.entry,
                 profile=profile,capture=capture,driver=driver,min_free_slots=min_free_slots,

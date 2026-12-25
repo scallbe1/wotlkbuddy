@@ -91,7 +91,10 @@ class SessionInventory:
         except EncounterRouteUnavailable as exc:
             if state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
                 raise BagSpaceBlocked(str(exc)) from exc
-            raise
+            if force_sale:
+                raise
+            log(f'{exc}; {state.resources.free_bag_slots} free slots will do for now')
+            return None
         result=self.record_sale(sold)
         if getattr(sold, 'after_free', minimum) < MIN_PULL_FREE_SLOTS:
             raise BagSpaceBlocked('Merchant could not restore minimum loot capacity')
