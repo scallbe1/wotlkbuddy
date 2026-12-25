@@ -6,12 +6,14 @@ from pathlib import Path
 from time import monotonic
 
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.professions.catalog import (BRIARTHORN, HEALING, HERB_BY_ENTRY, HERB_BY_ITEM, HERBS, LESSER,
+from wotlkbuddy.professions.catalog import (BRIARTHORN, HERB_BY_ENTRY, HERB_BY_ITEM, HERBS, LESSER,
     PEACEBLOOM, REAGENTS, SILVERLEAF, held, herb_spots, minors_to_brew, pickable, wasted_skill)
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.professions.craft import STACK, Town, brew_at_safe_stop, lessons, room_for_both, settle_fight
 from wotlkbuddy.questing.bag_pressure import MIN_PULL_FREE_SLOTS
 
+# 2: live 20261225-043841 ended without Briarthorn, because potions he already had were counted.
+TRIP_VERSION = 2
 TRIP_LEVEL = 12            # the level that can drink a Healing Potion
 SEEN_YARDS = 70.           # the client has every herb this near loaded
 EMPTY_SECONDS = 300.       # Tirisfal herbs come back after 5 minutes
@@ -21,6 +23,7 @@ TRIP_SIDE_YARDS = 60.      # herbs that only raise the skill, during the trip
 SLICE_SECONDS = 600.       # then a cycle boundary: bags, repairs, the run's time limit
 CLUSTER_YARDS = 400.
 WORTH_BREWING = 20
+BRIAR_ALCHEMY = 90         # brewing the first stack of Lesser Healing Potions lifts him past it
 STUCK_MISSES = 5
 
 
@@ -33,8 +36,7 @@ class Trip:
         if row.alchemy >= LESSER.skill and max(self.short.values(), default=0) < STACK:
             self.short = {}   # a few short after brewing is not worth another trip to Tirisfal
         self.skill = row.herbalism < HERB_BY_ITEM[BRIARTHORN].skill
-        lesser = STACK-held(row, BRIARTHORN)-held(row, LESSER.item)
-        self.briar = lesser if row.alchemy < HEALING.skill and lesser > 0 else 0
+        self.briar = max(0, STACK-held(row, BRIARTHORN)) if row.alchemy < BRIAR_ALCHEMY else 0
 
     def items(self, row):
         """Herbs worth walking to now: the brewing herbs, then skill, then Briarthorn."""
@@ -60,7 +62,7 @@ def trip_file(state, root=None):
 
 def trip_done(state, root=None):
     try:
-        return json.loads(trip_file(state, root).read_text(encoding='utf-8')).get('trip_done') is True
+        return json.loads(trip_file(state, root).read_text(encoding='utf-8')).get('trip_done') == TRIP_VERSION
     except (OSError, ValueError, AttributeError):
         return False
 
@@ -69,7 +71,7 @@ def note_trip_done(state, root=None):
     path = trip_file(state, root)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps({'trip_done': True}), encoding='utf-8')
+    temporary.write_text(json.dumps({'trip_done': TRIP_VERSION}), encoding='utf-8')
     os.replace(temporary, path)
 
 

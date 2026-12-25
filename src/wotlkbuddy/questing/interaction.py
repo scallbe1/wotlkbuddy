@@ -273,7 +273,7 @@ class KeyboardQuestInput:
         # Explicit native First Aid commands; no arbitrary Lua or spell names.
         allowed_bandage = re.fullmatch(
             r'/wbtcraft (?:open|close|[1-9]|1[0-4])|/wbtbrew (?:open|close|[1-4] (?:[1-9]|1[0-9]|20))'
-            r'|/wbtbuyvials 337[12] [1-9][0-9]{0,5} [1-9]', command) is not None
+            r'|/wbtbuyvials 337[12] [1-9][0-9]{0,5} [1-9]|/wbtkeep [1-9][0-9]{0,5}(?:,[1-9][0-9]{0,5}){0,19}', command) is not None
         allowed_item_track = re.fullmatch(
             r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None or re.fullmatch(
             r'/wbtbuythread [1-9][0-9]{0,5} [1-9][0-9]{0,5} [1-9][0-9]{0,9}', command) is not None or re.fullmatch(

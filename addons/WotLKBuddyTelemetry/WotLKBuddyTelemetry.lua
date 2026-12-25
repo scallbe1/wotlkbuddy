@@ -290,6 +290,14 @@ do
 end
 -- END PROFESSIONS
 
+-- '/wbtkeep id,id': items the controller will not sell. They go to the end of
+-- the sale list, so they cannot fill the frame ahead of what is for sale.
+local listLast = {}
+SLASH_WOTLKBUDDYKEEP1 = '/wbtkeep'
+SlashCmdList['WOTLKBUDDYKEEP'] = function(message)
+    for id in string.gmatch(message or '','%d+') do listLast[tonumber(id)] = true end
+end
+
 local trackedQuestItemId = 0
 SLASH_WOTLKBUDDYTRACK1 = '/wbttrack'
 SlashCmdList['WOTLKBUDDYTRACK'] = function(message)
@@ -2410,7 +2418,13 @@ local function tickData()
                 return a < b
             end)
         end
+        local ordered, last = {}, {}
         for _, row in ipairs(rows) do
+            local id = tonumber(string.match(row, '^D\t%d+\t%d+\t(%d+)'))
+            table.insert(listLast[id] and last or ordered, row)
+        end
+        for _, row in ipairs(last) do table.insert(ordered, row) end
+        for _, row in ipairs(ordered) do
             local cost = string.len(row) + 1
             if #batch >= most or payloadBytes + needed + cost > room then
                 if #batch == 0 then saleScanComplete = 0 end

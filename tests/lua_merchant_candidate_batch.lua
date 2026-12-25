@@ -2,7 +2,7 @@
 local f=assert(io.open('addons/WotLKBuddyTelemetry/WotLKBuddyTelemetry.lua','r'))
 local src=f:read('*a'); f:close()
 local block=assert(src:match('%-%- BEGIN MERCHANT CANDIDATE BATCH\n(.-)    %-%- END MERCHANT CANDIDATE BATCH'))
-local scan=assert(loadstring('return function(CAPACITY, payloadBytes)\n' ..
+local scan=assert(loadstring('return function(CAPACITY, payloadBytes, listLast)\nlistLast = listLast or {}\n' ..
     [[
     local weaponSkills={}
     local lines={}
@@ -35,6 +35,13 @@ assert(#rows==3,'quest, locked and unresolved slots must remain excluded')
 local limited=scan(20+12+#rows[2]+1,0)
 assert(limited[1]=='M\t1\t1\t1')
 assert(limited[2]==rows[2] and #limited==2)
+
+-- What he keeps goes last, so the next one is listed in the same space
+-- (live 20261225-043841: potions filled the frame and hid the rest).
+local past=scan(20+12+#rows[2]+1,0,{[1002]=true})
+assert(past[1]=='M\t1\t1\t1' and past[2]==rows[3],table.concat(past,'|'))
+local both=scan(2048,0,{[1002]=true})
+assert(both[2]==rows[3] and both[3]==rows[2],'kept rows are still listed when there is room')
 
 -- Never authorize a live batch if even its first candidate cannot fit.
 assert(scan(32,0)[1]=='M\t0\t0\t1')
