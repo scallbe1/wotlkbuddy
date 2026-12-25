@@ -53,11 +53,60 @@ def recover_lateral(state, *, repeated, origin, guard, can_traverse,
             notify('No verified lateral clearance; checking alternate complete paths from current position')
 
 
+STUCK_YARDS = .35
+LOOSE_YARDS = 1.5
+AIRBORNE = .5           # seconds until he is down again after the keys are let go
+
+
+def work_loose(state, *, origin, pulse, sample, checked, guard, notify, sleep, right_sign, blink=None):
+    """He has not moved at all: press every direction for real, then with a jump, then Blink.
+
+    Live 20261225-194753: against a young pine he stood half a step off the
+    walking mesh. From there the mesh refused the step back and one of the two
+    sides, so those keys were never pressed; he pushed at the tree for three
+    minutes until he died there, and his ghost for three more at the next pine.
+    Every way he did press was blocked too, so the jump comes early.
+    What the mesh says of a place he is not on is no reason to stay in it.
+    """
+    notify('Not moved at all: trying every direction, whatever the walking mesh says')
+    for attempt in range(4):
+        jump = attempt > 0
+        for key in ('backward', 'strafe-right', 'strafe-left', 'forward'):
+            for _ in range(6):
+                guard()
+                before = state.world
+                pulse(key, .4 if jump else .25, jump=jump)
+                state.moves += 1
+                if jump:
+                    sleep(AIRBORNE)
+                state.current, state.world = checked(observation=sample(), suppress_scan=True)
+                if state.current.player.in_combat:
+                    return _distance_xy(origin, state.world.position) >= STUCK_YARDS
+                if _distance_xy(origin, state.world.position) >= LOOSE_YARDS:
+                    notify(f'  {key}{" with a jump" if jump else ""}: loose, '
+                           f'{_distance_xy(origin, state.world.position):.1f}y away')
+                    return True
+                if _distance_xy(before.position, state.world.position) < .25:
+                    break
+        pulse('turn-right' if right_sign > 0 else 'turn-left', .25)      # the ways in between
+        state.turns += 1
+        state.current, state.world = checked(observation=sample(), suppress_scan=True)
+    from wotlkbuddy.combat.blink import ready_blink
+    if blink is not None and not state.current.player.dead and ready_blink(state.current) is not None:
+        guard()
+        blink[1](state.current)
+        sleep(.6)
+        state.current, state.world = checked(observation=sample(), force_scan=True)
+    moved = _distance_xy(origin, state.world.position)
+    notify(f'  {"loose by Blink" if moved >= LOOSE_YARDS else "still stuck; nothing moves him"} ({moved:.1f}y)')
+    return moved >= LOOSE_YARDS
+
+
 def backtrack_and_replan(state, reason, *, replan_path, can_traverse, max_recoveries,
                          guard, recovery_locations, blocked_waypoints, blocked_edges,
                          breadcrumbs, notify, right_sign, turn_rate, pulse, sample,
                          checked, destination, arrival_yards, validate_nav_path,
-                         route_reuses_collision, alternate_wall_route):
+                         route_reuses_collision, alternate_wall_route, sleep=None, blink=None):
     """Retreat toward a recently measured clear position, then reroute.
 
     No guessed large reverse move. If the collision slid the character
@@ -139,6 +188,9 @@ def backtrack_and_replan(state, reason, *, replan_path, can_traverse, max_recove
     recover_lateral(state, repeated=repeated, origin=origin, guard=guard,
                     can_traverse=can_traverse, pulse=pulse, sample=sample,
                     checked=checked, notify=notify)
+    if sleep is not None and _distance_xy(origin, state.world.position) < STUCK_YARDS:
+        work_loose(state, origin=origin, pulse=pulse, sample=sample, checked=checked, guard=guard,
+                   notify=notify, sleep=sleep, right_sign=right_sign, blink=blink)
     if _distance_xy(state.world.position,destination)<=arrival_yards and abs(state.world.z-destination.z)<=5:
         state.waypoints=(state.world.position,destination)
     else:

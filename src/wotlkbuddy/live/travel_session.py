@@ -70,9 +70,9 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
 
     from wotlkbuddy.live.travel_motion import movement_pulse, calibrate_turn
 
-    def pulse(key: str, duration: float) -> float:
+    def pulse(key: str, duration: float, jump: bool = False) -> float:
         return movement_pulse(key, duration, guard=guard, now=now,
-                              sleep=sleep, travel_input=travel_input)
+                              sleep=sleep, travel_input=travel_input, jump=jump)
 
     def smooth_forward(before, waypoint, snapshot):
         from wotlkbuddy.live.travel_forward import smooth_forward as burst
@@ -96,10 +96,18 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
 
     def recover_around_wall(waypoint: Vec3) -> bool:
         from wotlkbuddy.live.travel_sidestep import recover_sidestep
-        return recover_sidestep(
-            state, can_traverse=can_traverse, max_recoveries=max_recoveries,
-            recovery_locations=recovery_locations, guard=guard, pulse=pulse,
-            checked=checked, notify=notify)
+        origin = state.world.position
+        if recover_sidestep(
+                state, can_traverse=can_traverse, max_recoveries=max_recoveries,
+                recovery_locations=recovery_locations, guard=guard, pulse=pulse,
+                checked=checked, notify=notify):
+            return True
+        from wotlkbuddy.live.travel_backtrack import STUCK_YARDS, work_loose
+        return (can_traverse is not None and state.recoveries > 0
+                and origin.distance_to(state.world.position) < STUCK_YARDS
+                and work_loose(state, origin=origin, pulse=pulse, sample=sample, checked=checked, guard=guard,
+                               notify=notify, sleep=sleep, right_sign=right_sign,
+                               blink=getattr(keyboard, 'blink', None)))
 
     def backtrack_and_replan(reason: str) -> bool:
         from wotlkbuddy.live.travel_backtrack import backtrack_and_replan as recover
@@ -111,7 +119,8 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
             turn_rate=turn_rate, pulse=pulse, sample=sample, checked=checked,
             destination=destination, arrival_yards=arrival_yards,
             validate_nav_path=validate_nav_path, route_reuses_collision=route_reuses_collision,
-            alternate_wall_route=alternate_wall_route)
+            alternate_wall_route=alternate_wall_route, sleep=sleep,
+            blink=getattr(keyboard, 'blink', None))
 
     def recover_collision(reason):
         # A failed route query does not exhaust physical escape options. Try

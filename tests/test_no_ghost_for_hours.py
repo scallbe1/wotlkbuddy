@@ -82,3 +82,27 @@ def test_a_patrol_is_one_enemy_however_long_its_way(monkeypatch):
     loop = [(Vec3(30., 0., 0.), Vec3(0., 0., 0.)), (Vec3(0., 0., 0.), Vec3(30., 0., 0.))]
     found = rs.hazards_of(PLAYER, 0, [hide(15.)], NS(guard_routes={(0, 1943): loop}))
     assert len(found) > 3 and len(rs.nearby_threats(Vec3(0., 5., 0.), found)) == 1
+
+
+def test_a_ghost_stuck_fast_gets_up_where_it_is(monkeypatch):
+    """Live 20261225-194753: 32 yards from his body, well within reach, and three minutes of trying to leave."""
+    from wotlkbuddy.questing import death_recovery as dr
+    monkeypatch.setattr(sight, 'wall_atlas', lambda: None)
+    here, walks, said, clock = Vec3(30., 0., 0.), [], [], [0.]
+    monkeypatch.setattr(dr, 'plan_resurrection_sites',
+                        lambda *a, **k: [(Vec3(0., 20.+i, 0.), ()) for i in range(0, 12, 3)])
+    monkeypatch.setattr(dr, 'validate_nav_path', lambda raw, *a, **k: raw)
+    monkeypatch.setattr(dr, 'watch_reclaim_with_status', lambda **k: None)     # a patrol is about at first
+
+    def sleep(s):
+        clock[0] += s
+
+    def walk(path, label):
+        walks.append(path)
+        return False
+    state = NS(player=PLAYER, death_state=NS(ghost=True, retrieve_ready=True))
+    spot, how = dr.scout_reclaim_site(
+        observe=lambda: (state, NS(position=here, map_id=0)), walk=walk, corpse=Vec3(0., 0., 0.), corpse_map=0,
+        nav=NS(find_path=lambda m, a, b: (a, b)), read_hazards=lambda s, c: (), read_spawn_hints=None,
+        scout_surroundings=None, sleep=sleep, now=lambda: clock[0], log=said.append, breadcrumbs=[])
+    assert spot == here and how == rs.LAST_RESORT and len(walks) == 1 and any('stuck fast' in m for m in said)

@@ -185,6 +185,12 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
                 except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
                     continue
                 if not walk(path,'Ghost scouting'):
+                    if observe()[1].position.distance_to(position.position) < .35:
+                        log('The ghost is stuck fast here; no other site can be reached')
+                        chosen = quietest_moment(observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,nav=nav,
+                            read_hazards=read_hazards,places=(position.position,),wet=wet,sleep=sleep,log=log)
+                        if chosen is not None:
+                            return chosen,LAST_RESORT
                     continue
             moved = True
             if scout_surroundings is not None:
