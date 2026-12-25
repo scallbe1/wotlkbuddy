@@ -63,8 +63,8 @@ def test_extended_rows_carry_name_and_stats():
 
 
 def test_malformed_stat_token_rejects_the_row():
-    with pytest.raises(TelemetryError):
-        parse_payload(BASE + b'W\t10\t3275\t5\t50\tFlax Gloves\tZZZ12\nZ\t1\nWG\t1\n', 3)
+    state = parse_payload(BASE + b'W\t10\t3275\t5\t50\tFlax Gloves\tZZZ12\nZ\t1\nWG\t1\n', 3)
+    assert state.equipped_armor == () and not state.gear_scan_complete
 
 
 def test_stats_humanizer():

@@ -368,7 +368,7 @@ def _parse_bag_armor_row(parts, bag_armor):
     if (not 0 <= bag <= 4 or not 1 <= slot <= 36 or
             not 1 <= item_id < 2**31 or inventory_slot not in GEAR_SLOTS or
             not 0 <= level <= 1000 or not 0 <= required <= 100 or
-            not 0 <= score <= 1000000 or parts[8] not in ('0', '1') or
+            not -1000 <= score <= 1000000 or parts[8] not in ('0', '1') or
             not parts[9] or len(parts[9]) > 55 or
             not _stat_str_ok(stats) or key in bag_armor):
         raise TelemetryError('Invalid or duplicate bag armor')
@@ -388,12 +388,24 @@ def _parse_equipped_armor_row(parts, worn_armor):
     stats = parts[6] if len(parts) == 7 else ''
     if (slot not in GEAR_SLOTS or
             not 1 <= item_id < 2**31 or
-            not 0 <= level <= 1000 or not 0 <= score <= 1000000 or
+            not 0 <= level <= 1000 or not -1000 <= score <= 1000000 or
             (len(parts) == 7 and (not name or len(name) > 55)) or
             not _stat_str_ok(stats) or
             slot in worn_armor):
         raise TelemetryError('Invalid or duplicate equipped armor')
     worn_armor[slot] = EquippedArmor(slot, item_id, level, score, name, stats)
+
+
+def _gear_row_problem(parts, bag_armor, worn_armor):
+    """Read one gear row. An odd item leaves the gear alone; it does not end the run (live 20261225-001736)."""
+    try:
+        if parts[0] == 'U':
+            _parse_bag_armor_row(parts, bag_armor)
+        else:
+            _parse_equipped_armor_row(parts, worn_armor)
+    except TelemetryError as exc:
+        return f'{exc}: {" ".join(parts)}'
+    return ''
 
 
 @dataclass(frozen=True)
@@ -496,6 +508,7 @@ class ClientTelemetry:
     bag_armor: tuple[BagArmor, ...] = ()
     equipped_armor: tuple[EquippedArmor, ...] = ()
     gear_scan_complete: bool = False
+    gear_problem: str = ''
     weapon_swap_safe: bool | None = None
     equip_bind_popup: int | None = None
     inventory_sale_scan: bool = False
@@ -873,6 +886,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
     worn_armor: dict[int, EquippedArmor] = {}
     gear_scan_complete = False
     gear_scan_seen = False
+    gear_problem = ''
     trainer_seen, trainer_frame_kind = False, 0
     trainer_count, trainer_audit = None, None
     trainer_services: dict[int, TrainerService] = {}
@@ -1381,15 +1395,13 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                 bag_candidates[(bag,slot)]=values
         elif parts[0] == 'IQ':
             parse_item_quest_starter(parts,item_quest_starters)
-        elif parts[0] == 'U':
-            _parse_bag_armor_row(parts, bag_armor)
-        elif parts[0] == 'W':
-            _parse_equipped_armor_row(parts, worn_armor)
+        elif parts[0] in ('U', 'W'):
+            gear_problem = _gear_row_problem(parts, bag_armor, worn_armor) or gear_problem
         elif parts[0] == 'Z':
             if len(parts) != 2 or parts[1] not in ('0','1') or gear_scan_seen:
                 raise TelemetryError('Invalid or repeated gear-scan status')
             gear_scan_seen = True
-            gear_scan_complete = parts[1] == '1'
+            gear_scan_complete = parts[1] == '1' and not gear_problem
         elif parts[0] in ('N', 'N2'):
             if trainer_seen:
                 raise TelemetryError('Invalid or repeated trainer state')
@@ -1536,6 +1548,7 @@ def parse_payload(data: bytes, sequence: int) -> ClientTelemetry:
                            bag_armor=tuple(bag_armor.values()),
                            equipped_armor=tuple(worn_armor.values()),
                            gear_scan_complete=gear_scan_complete,
+                           gear_problem=gear_problem,
                            weapon_swap_safe=weapon_swap_safe,equip_bind_popup=equip_bind_popup,
                            inventory_sale_scan=inventory_sale_scan,
                            trainer_open=trainer_seen, trainer_frame_kind=trainer_frame_kind,

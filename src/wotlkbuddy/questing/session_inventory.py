@@ -63,8 +63,9 @@ class SessionInventory:
         if bag_upgrades:
             self.report['equipped_bag_ids'] = bag_upgrades
         if mode in ('objectives', 'collect', 'objects', 'turnin', 'vendor', 'train', 'quests'):
-            if not cap().gear_scan_complete:
-                log('Gear check deferred: incomplete inventory scan at phase start')
+            state=cap()
+            if not state.gear_scan_complete:
+                log('Gear check deferred: '+(state.gear_problem or 'incomplete inventory scan at phase start'))
                 return
             upgraded = equip_mage_upgrades(capture=cap, driver=driver, log=log)
             if upgraded:

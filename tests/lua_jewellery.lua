@@ -43,4 +43,9 @@ worn={[11]=1,[12]=2}
 assert(slots()[3]==12,'the weaker ring is on the second finger')
 worn={[11]=2,[12]=1}
 assert(slots()[3]==11,'the weaker ring is on the first finger')
+items[7]={'INVTYPE_FINGER',20,-3}     -- Ring of Scorn: a score below nothing
+worn={[11]=7}
+assert(slots()[3]==12,'the empty finger before the bad ring')
+worn={[11]=1,[12]=7}
+assert(slots()[3]==12,'the bad ring is replaced')
 print('Jewellery scan passed')
