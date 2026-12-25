@@ -46,3 +46,22 @@ def test_the_other_slots_are_still_refused(slot):
     driver._tap = lambda *a, **k: None
     with pytest.raises(Exception):
         driver.chat(f'/wbtequip 0 2 5207 {slot}')
+
+
+HEAD = (b'P\tAarr\t0x000000000000025F\t18\t362\t362\t0\t0\t0.5\t0.6\t2\t12\tSilverpine\t\t\n'
+        b'S\t966\t966\t8\t16\t100\t0\t81\tMAGE\tScourge\n')
+
+
+def test_a_ring_that_scores_below_nothing_is_read_and_replaced():
+    """Live 20261225-001736: Ring of Scorn (-3 Spirit, +4 Stamina) scores -3, and ended the run at the start."""
+    state = parse_payload(HEAD + b'U\t0\t2\t5207\t11\t20\t15\t0\t1\tPlain Band\t\n'
+                          b'W\t11\t3235\t20\t-3\tRing of Scorn\tSPI-3,STA4\nZ\t1\nWG\t1\t0\n', 1)
+    assert state.gear_scan_complete and state.equipped_armor[0].score == -3
+    assert best_cloth_upgrade(state).name == 'Plain Band'
+    bad = ring(1, 3235, -3)
+    assert best_cloth_upgrade(snap(gear_scan_complete=True, bag_armor=(bad,), equipped_armor=())) is None
+
+
+def test_an_unreadable_item_defers_the_gear_and_does_not_end_the_run():
+    state = parse_payload(HEAD + b'W\t11\t3235\t20\t5\tOdd Ring\tXYZ9\nZ\t1\n', 1)
+    assert not state.gear_scan_complete and 'Odd Ring' in state.gear_problem

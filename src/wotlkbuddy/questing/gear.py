@@ -45,6 +45,8 @@ def skip_reason(item, existing, state, copies, excluded):
         return 'client reports item cannot be equipped'
     if copies != 1:
         return 'multiple copies in bags'
+    if existing is None and item.score < 0:
+        return 'worse than an empty slot'
     if item.inventory_slot == 16 and state.weapon_swap_safe is not True:
         return 'main-hand swap not verified safe'
     if existing and (item.score,item.item_level) <= (existing.score,existing.item_level):

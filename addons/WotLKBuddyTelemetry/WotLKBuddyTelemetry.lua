@@ -2121,7 +2121,7 @@ local function tickData()
                 if item then
                     -- A ring goes on the empty finger, or in place of the weaker ring.
                     local first = (item.inv == 11 or item.inv == 13) and item.inv
-                    if first and worn[first] and (worn[first+1] or -1) < worn[first] then
+                    if first and worn[first] and (worn[first+1] or -math.huge) < worn[first] then
                         item.inv = first+1
                     end
                     found = found + 1
