@@ -71,3 +71,5 @@ jobs:
 
       - name: Exercise native activity priority HUD
         run: lua5.1 tests/lua_activity_priority_hud.lua
+      - name: Clear the Attack button and report what the target casts
+        run: lua5.1 tests/lua_attack_button.lua

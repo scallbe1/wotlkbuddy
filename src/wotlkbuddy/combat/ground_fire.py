@@ -2,6 +2,7 @@
 from math import cos, sin, hypot, isfinite
 from time import monotonic
 
+from wotlkbuddy.combat.counterspell import counter_heal
 from wotlkbuddy.combat.keep_facing import keep_facing
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
@@ -107,7 +108,7 @@ def _casting(state):
     return bool(state.current_cast_remaining_ms or state.fireball_cast_remaining_ms)
 
 
-def watch_cast(fresh, driver):
+def watch_cast(fresh, driver, log=lambda _: None):
     """Interrupt only the cast observation, never swallow control exceptions.
 
     'No cast bar yet' is not 'cast finished'. Live 20261224-015830: the bar came
@@ -127,6 +128,9 @@ def watch_cast(fresh, driver):
                 keep_facing(state,driver)
             if new_hit(state,driver):
                 raise FireHit(state)
+            state, countered = counter_heal(state,driver=driver,fresh=fresh,log=log)
+            if countered:
+                raise FireHit(state)    # his own cast ended for it: the next decision starts anew
             delay = deadline-monotonic()
             if _casting(state):
                 seen = True

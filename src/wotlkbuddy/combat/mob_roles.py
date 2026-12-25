@@ -86,6 +86,12 @@ def is_healer(entry: object) -> bool:
 SELF_HEALS = ('heal', 'renew', 'rejuvenation', 'regrowth', 'holy light', 'flash of light')
 
 
+def is_heal(spell: str) -> bool:
+    """A cast that gives an enemy health back, by its name; a totem or ward is not one."""
+    name = spell.casefold()
+    return any(w in name for w in (*SELF_HEALS, 'mend')) and 'ward' not in name and 'totem' not in name
+
+
 def heals_itself(entry: object) -> bool:
     """A healer that casts a heal on itself (Healing Wave, Heal, Renew...), not a ward or totem.
 

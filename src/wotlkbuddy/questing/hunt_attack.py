@@ -305,7 +305,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
             log('No verified ready damage spell; waiting for cooldown/mana before pull')
             s = fresh(s, .65); continue
         try:
-            s = observe_cast(s, action=action, target_guid=target_guid, fresh=watch_cast(fresh,driver))
+            s = observe_cast(s, action=action, target_guid=target_guid, fresh=watch_cast(fresh,driver,log))
         except FireHit as hit:
             s = hit.state
             continue
