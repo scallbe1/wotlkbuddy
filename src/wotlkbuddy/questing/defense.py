@@ -212,8 +212,12 @@ def await_ready_spell(state, *, driver, fresh, log, target_guid,
     readiness_waits += 1
     if readiness_waits == 1 or readiness_waits % 4 == 0:
         log(f'Defensive spell readiness: HP {state.player.health}/{state.player.max_health}, '
-            f'mana {state.resources.mana}/{state.resources.max_mana}; '
+            f'mana {state.resources.mana}/{state.resources.max_mana}; bar page {getattr(state, "actionbar_page", None)}; '
             f'actions {[(a.name, a.usable, a.cooldown_ms, a.in_range) for a in state.action_spells]}')
+    if (getattr(state, 'actionbar_page', None) or 1) != 1:
+        # Live 20261226-180452: back in the window mid-fight, twenty seconds without a spell on the bar.
+        log(f'The action bar is on page {state.actionbar_page}; turning it back to page 1, where his spells are')
+        driver.chat('/changeactionbar 1')
     # A verified living aggressor is the only permissible melee
     # target; StartAttack never moves toward it.
     if (not (state.current_cast_remaining_ms or state.fireball_cast_remaining_ms or 0)

@@ -319,6 +319,11 @@ def _sale_skip_message(item, status, skipped_count):
             f'continuing ({skipped_count} skipped this visit)')
 
 
+def armor_note(state):
+    """Why old armor may be among what he keeps."""
+    return '' if state.gear_scan_complete else ' (armor and weapons only because the list of what he wears did not arrive)'
+
+
 def list_past(kept, state, *, driver, fresh):
     """Ask the addon to list what he keeps last; the list that follows, or None when all of it is known.
 
@@ -447,7 +452,7 @@ def sell_at_verified_merchant(
                 if (further := list_past(kept, s, driver=driver, fresh=lambda x: _capture_fresh(capture, x, guard, sleep=sleep, now=now))) is not None:
                     s = further
                     continue
-                log(f'No further verified sale candidates; items kept: {sorted(kept)}. Full bag audit: /wbt vendor; excluded items are not listed here.')
+                log(f'No further verified sale candidates; items kept: {sorted(kept)}{armor_note(s)}. Full bag audit: /wbt vendor; excluded items are not listed here.')
                 break
             item = eligible[0]
             # A consecutive fresh frame must preserve the exact slot and

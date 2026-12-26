@@ -4,7 +4,7 @@
 
 local SIDE = 4
 local COLS = 48
-local ROWS = 32
+local ROWS = 48      -- 32 held 4,570 bytes; at level 25 his gear list no longer fitted (20261226)
 local CAPACITY = (COLS * ROWS - 6) * 3
 local MAGIC = {{255, 0, 255}, {0, 255, 255}, {255, 255, 0}, {0, 0, 0}}
 local canvas = CreateFrame('Frame', 'WotLKBuddyTelemetryFrame', UIParent)
@@ -2384,8 +2384,7 @@ local function tickData()
                                 and not locked and price > 0 and
                                 -- Preserve Mage-compatible equipment we do not score yet.
                                 not (equipLoc=='INVTYPE_HOLDABLE' or equipLoc=='INVTYPE_TRINKET' or
-                                     (itemType=='Weapon' and (subtype=='Wands' or
-                                       (weaponSkills[subtype] and equipLoc=='INVTYPE_WEAPONOFFHAND')))) and
+                                     (itemType=='Weapon' and weaponSkills[subtype] and equipLoc=='INVTYPE_WEAPONOFFHAND')) and
                                 (quality == 0 or
                                  (quality <= 2 and equipTypes[equipLoc]) or
                                  -- Spare bags (Python sells only ones no bigger

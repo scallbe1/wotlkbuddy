@@ -40,7 +40,7 @@ def test_lua_capacity_and_priority_match_client():
     source=(Path(__file__).resolve().parents[1]/'addons'/'WotLKBuddyTelemetry'/
             'WotLKBuddyTelemetry.lua').read_text()
     assert f'local ROWS = {ROWS}' in source
-    assert ROWS == 32 and MAX_PAYLOAD == 4590
+    assert ROWS == 48 and MAX_PAYLOAD == 6894
     assert source.index("appendLine(table.concat({'Q'") < source.index("local services,audit = trainerServiceRows()")
     assert source.index("local services,audit = trainerServiceRows()") < source.index("local completionStates = {}")
     assert source.index("local completionStates = {}") < source.index("-- Optional bounded inventory scan")

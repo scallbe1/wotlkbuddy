@@ -62,7 +62,7 @@ GetItemInfo=function(link)
     local id=tonumber(link:match('%d+'))
     return 'known',link,0,1,0,'Miscellaneous','Junk',1,'','texture',id
 end
-local full=scan(4590,0)
+local full=scan(6894,0)
 assert(full[1]=='M\t1\t24\t0' and #full==25)
 assert(full[2]:match('\t2100\t1\t0\t2100\t'),'the most valuable first: '..full[2])
 -- A ring is sold like any other piece; a trinket is not.
@@ -73,6 +73,9 @@ GetItemInfo=function(link)
 end
 local ring=scan(2048,0)
 assert(ring[1]=='M\t1\t1\t0' and ring[2]:match('INVTYPE_FINGER'))
+-- A wand is scored now, so a worse one than he wears can go.
+GetItemInfo=function(link) return 'known',link,2,1,0,'Weapon','Wands',1,'INVTYPE_RANGEDRIGHT','texture',3 end
+assert(scan(2048,0)[2]:match('INVTYPE_RANGEDRIGHT'))
 GetContainerNumSlots,GetContainerItemQuestInfo,GetItemInfo=slots,quest,info
 visible=true
 MerchantFrame.selectedTab=2
