@@ -16,6 +16,7 @@ class Professions(NamedTuple):
     window_open: bool          # the Alchemy window
     recipes: int               # bit n-1 = craft number n is learned; -1 = window not seen yet
     held: dict                 # item id -> quantity
+    teleports: int = -1        # bit per known teleport (questing/teleports.tsv); -1 = older addon
 
     def knows(self, craft):
         return self.recipes >= 0 and bool(self.recipes >> (craft-1) & 1)
@@ -78,7 +79,7 @@ VIALS = (EMPTY_VIAL, LEADED_VIAL)
 PEACEBLOOM, SILVERLEAF, BRIARTHORN, BRUISEWEED = 2447, 765, 2450, 2453
 REAGENTS = frozenset(i for p in POTIONS for i in p.reagents)
 # The order of the item counts in the addon's PR row.
-ROW_ITEMS = (2447, 765, 2449, 785, 2450, 2453, 3356, 3357, 3371, 3372, 118, 858, 929, 1710)
+ROW_ITEMS = (2447, 765, 2449, 785, 2450, 2453, 3356, 3357, 3371, 3372, 118, 858, 929, 1710, 17031)
 
 
 @lru_cache(maxsize=1)

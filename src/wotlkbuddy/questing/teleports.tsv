@@ -1,0 +1,4 @@
+# Mage teleports (realm spell_target_position, npc_trainer). bit: place in the addon's list (professionRow).
+# team	bit	name	spell	level	cost	map	x	y	z	trainer	trainer_name
+horde	1	Teleport: Orgrimmar	3567	20	2000	1	1469.85	-4221.52	58.99	5958	Thuul
+horde	2	Teleport: Undercity	3563	20	2000	0	1773.47	61.12	-46.32	2492	Lexington Mortaim

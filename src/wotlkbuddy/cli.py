@@ -221,6 +221,8 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
                         pid=pid, nav=nav, db=db, log=log):
         report['hunt_slice_yield'] = {'quest_id': 0, 'reason': 'herb trip'}
         return True
+    from wotlkbuddy.questing.teleport import in_the_city
+    in_the_city(cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db, log=log)
     from wotlkbuddy.questing.session_training import run_training_phases
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
     town_start = getattr(args, '_town_start', False) is True

@@ -139,14 +139,16 @@ def fly(initial, source, target, *, network, masters, db, capture, driver, nav, 
         raise LiveControlError(f'no single flightmaster spawn at {source.name}')
     master, owner = candidate.master, initial.player.guid
     log(f'Flight travel: walking {candidate.approach_yards:.0f}y to {master.name} at {source.name}')
+    call = dict(npc_name=master.name, npc_id=master.entry, pid=pid, capture=capture, driver=driver, nav=nav,
+                spawns=db, destination_hint=candidate.spawn.position, log=log)
     if candidate.approach_yards > LOCAL_YARDS:
-        arrived = visit_service_npc(npc_name=master.name, npc_id=master.entry, pid=pid, capture=capture,
-                                    driver=driver, nav=nav, spawns=db, visit=visit_npc,
-                                    destination_hint=candidate.spawn.position, log=log)
+        arrived = visit_service_npc(visit=visit_npc, **call)
     else:
-        arrived = visit_npc(npc_name=master.name, npc_id=master.entry, pid=pid, capture=capture,
-                            driver=driver, nav=nav, spawns=db, radius=LOCAL_YARDS,
-                            destination_hint=candidate.spawn.position, log=log)
+        arrived = visit_npc(radius=LOCAL_YARDS, **call)
+    from wotlkbuddy.questing.teleport import in_the_city
+    if in_the_city(cap=capture, driver=driver, location=lambda: (s := capture(), world_position(s)[1]),
+                   pid=pid, nav=nav, db=db, log=log):
+        arrived = visit_service_npc(visit=visit_npc, **call)     # back to the flightmaster
     opened = open_taxi_map(arrived, master, capture=capture, driver=driver, owner=owner, sleep=sleep)
     if opened is None:
         close_taxi_map(master, capture=capture, driver=driver, owner=owner, log=log, sleep=sleep)

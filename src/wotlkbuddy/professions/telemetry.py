@@ -12,15 +12,18 @@ def parse_row(line):
         values = list(map(int, parts[1:]))
     except ValueError:
         return None
-    if len(values) != 7+len(ROW_ITEMS):
+    teleports = -1
+    if len(values) == 8+len(ROW_ITEMS):
+        teleports = values.pop()
+    elif len(values) != 6+len(ROW_ITEMS):       # an addon from before the teleports
         return None
     herb, herb_cap, alchemy, alchemy_cap, free, opened, recipes, *counts = values
     if (not 0 <= herb <= 600 or not 0 <= alchemy <= 600 or not 0 <= herb_cap <= 450
             or not 0 <= alchemy_cap <= 450 or not -1 <= free <= 2 or opened not in (0, 1)
-            or not -1 <= recipes < 16 or any(not 0 <= n <= 10000 for n in counts)):
+            or not -1 <= recipes < 16 or not -1 <= teleports < 4 or any(not 0 <= n <= 10000 for n in counts)):
         return None
     return Professions(herb, herb_cap, alchemy, alchemy_cap, free, bool(opened), recipes,
-                       dict(zip(ROW_ITEMS, counts)))
+                       dict(zip(ROW_ITEMS, counts)), teleports)
 
 
 def with_professions(decode):

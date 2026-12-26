@@ -26,7 +26,9 @@ DoTradeSkill=function(i,n) table.insert(made,i..'x'..n) end
 CloseTradeSkill=function() closed=closed+1; shown=false end
 CastSpellByName=function(n) table.insert(cast,n); shown=true; line=n end
 local row=assert(loadstring(code..'\nreturn professionRow'))()
-local tail='\t4\t9\t0\t0\t0\t0\t0\t0\t5\t0\t0\t0\t0\t0'
+GetSpellInfo=function(n) return n=='Teleport: Undercity' and n or nil end
+IsSpellKnown=function(id) return id==3567 end
+local tail='\t4\t9\t0\t0\t0\t0\t0\t0\t5\t0\t0\t0\t0\t0\t0\t3'
 assert(row()=='PR\t54\t75\t12\t75\t1\t0\t-1'..tail, row())
 local brew=SlashCmdList.WOTLKBUDDYBREW
 brew('1 5'); assert(#made==0,'brewed with the window closed')
@@ -53,4 +55,11 @@ quantity=1; buy('3371 2393 1'); quantity=5
 stock=3; buy('3371 2393 1'); stock=-1
 combat=true; buy('3371 2393 1'); combat=false
 assert(#bought==3,'an unverified vial purchase went through')
+-- teleport runes come singly and cost ten silver
+GetMerchantItemLink=function(i) return i==2 and '|Hitem:17031:0|h' or '|Hitem:3857:0|h' end
+cash,price,quantity=9000,1000,1
+buy('17031 2393 5'); assert(#bought==8)
+price=1001; buy('17031 2393 1'); price,quantity=1000,5; buy('17031 2393 1'); quantity=1
+cash=4000; buy('17031 2393 5'); assert(#bought==8,'an unverified rune purchase went through')
+IsSpellKnown,GetSpellInfo=nil,nil; assert(row():match('\t0$'),'a client without the calls knows no teleport')
 print('Professions row, brewing and vial guards verified')

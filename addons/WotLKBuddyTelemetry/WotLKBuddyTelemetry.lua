@@ -196,7 +196,8 @@ end
 -- Herbalism and Alchemy: one read-only row, one craft command, vials only.
 local professionRow
 do
-    local items = {2447,765,2449,785,2450,2453,3356,3357,3371,3372,118,858,929,1710}
+    local items = {2447,765,2449,785,2450,2453,3356,3357,3371,3372,118,858,929,1710,17031}
+    local teleports = {{3567,'Teleport: Orgrimmar'},{3563,'Teleport: Undercity'}}
     local crafts = {[118]=1,[858]=2,[929]=3,[1710]=4}
     local recipes, recipeOwner = -1, nil
     local function alchemyVisible()
@@ -238,6 +239,14 @@ do
         end
         local row = {'PR',herb,herbCap,alchemy,alchemyCap,free,visible and 1 or 0,recipes}
         for _,id in ipairs(items) do table.insert(row,GetItemCount(id) or 0) end
+        -- By name GetSpellInfo answers only for a spell in the spellbook.
+        local known = 0
+        for i,spell in ipairs(teleports) do
+            if (IsSpellKnown and IsSpellKnown(spell[1])) or (GetSpellInfo and GetSpellInfo(spell[2])) then
+                known = known + 2^(i-1)
+            end
+        end
+        table.insert(row,known)
         return table.concat(row,'\t')
     end
     SLASH_WOTLKBUDDYBREW1 = '/wbtbrew'
@@ -263,12 +272,13 @@ do
             DoTradeSkill(found[1],math.min(count,found[2]))
         end
     end
-    -- '/wbtbuyvials <item> <npc entry> <packs>': packs of five from the targeted seller.
+    -- '/wbtbuyvials <item> <npc entry> <packs>': vials in fives, or teleport runes, from the targeted seller.
     SLASH_WOTLKBUDDYBUYVIALS1 = '/wbtbuyvials'
     SlashCmdList['WOTLKBUDDYBUYVIALS'] = function(message)
         local item,npc,packs = string.match(message or '','^(%d+) (%d+) (%d)$')
         item,npc,packs = tonumber(item),tonumber(npc),tonumber(packs)
-        local limit = item==3371 and 40 or item==3372 and 400 or nil
+        local limit = item==3371 and 40 or item==3372 and 400 or item==17031 and 1000 or nil
+        local pack = item==17031 and 1 or 5
         if not limit or packs<1 or UnitAffectingCombat('player') or UnitIsDeadOrGhost('player')
                 or not (MerchantFrame and MerchantFrame:IsShown())
                 or (MerchantFrame.selectedTab and MerchantFrame.selectedTab~=1) then return end
@@ -279,7 +289,7 @@ do
             local link = GetMerchantItemLink(i)
             if link and tonumber(string.match(link,'item:(%d+)'))==item then
                 local _,_,price,quantity,stock,_,extended = GetMerchantItemInfo(i)
-                if price and price>0 and price<=limit and quantity==5 and stock==-1 and not extended
+                if price and price>0 and price<=limit and quantity==pack and stock==-1 and not extended
                         and GetMoney()>=price*packs then
                     for _=1,packs do BuyMerchantItem(i) end
                 end
