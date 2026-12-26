@@ -237,8 +237,12 @@ def change_continent(*, profile, profiles_root, location, cap, driver, nav, db, 
     from wotlkbuddy.questing.service_travel import visit_service_npc
     log(f'No quest left here that he can do at level {state.player.level}; the ones for his level are on map '
         f'{crossing.to_map}. Going to {crossing.npc_name}, who sees the zeppelin off')
-    visit_service_npc(npc_name=crossing.npc_name, npc_id=crossing.npc, pid=pid, capture=cap, driver=driver, nav=nav,
-                      spawns=db, destination_hint=crossing.wait, visit=visit_npc, log=log)
+    from wotlkbuddy.questing.elevator_exit import ride_out_transport
+    with ride_out_transport(location=location, cap=cap, driver=driver, nav=nav, pid=pid, report=report, log=log):
+        visit_service_npc(npc_name=crossing.npc_name, npc_id=crossing.npc, pid=pid, capture=cap, driver=driver,
+                          nav=nav, spawns=db, destination_hint=crossing.wait, visit=visit_npc, log=log)
+    if report.get('elevator_ride'):
+        return True             # out of the Undercity; the next cycle goes on from there
     riding(crossing, nav=nav, keyboard=WindowsKeyboard(), pid=pid, owner=state.player.guid, log=log)
     _, arrived = location()
     if arrived.map_id != crossing.to_map:
