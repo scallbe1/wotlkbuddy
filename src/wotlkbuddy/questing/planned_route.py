@@ -127,7 +127,7 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, now=mono
 
 
 AT_THE_GOAL = 30.            # a camp this near the goal is there whichever way he comes
-WAY_ROUND_SECONDS = 90.      # standing still to find a way round what he cannot fight
+WAY_ROUND_SECONDS = 15.      # standing still to find a way round what he cannot fight
 
 
 def rest_of_plan(nav, world, dest, driver, stamp):

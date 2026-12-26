@@ -24,7 +24,7 @@ RUN_YARDS = 7.0
 NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 PLAN_SHARE = 0.2            # planning should cost a small part of just walking the trip
 MIN_PLAN_SECONDS = 10.
-MAX_PLAN_SECONDS = 60.
+MAX_PLAN_SECONDS = 15.       # 153 runs: the 11 searches that found a way took under 14; 171 ran out, 66 minutes standing
 INCOMPLETE = 'plan budget ended before the search covered the ground'
 
 
