@@ -117,10 +117,13 @@ def match_journal(compiled,quest):
 def supported_sequence(specs):
     modes=['object' if o.kind=='UseObject' or any(s.kind=='gameobject' for s in o.sources)
            else 'kill' if o.kind=='KillMob' else 'collect' for o in specs]
-    # Object execution is one stage at a time. The hunt executor supports
-    # homogeneous objectives and kill-then-item stage handoff.
+    # Object execution is one stage at a time, and after every stage the live
+    # journal picks the next: kills and one object fit together (Battle of
+    # Hillsbrad, part two: five blacksmiths and a crate in the same smithy).
+    # The hunt executor supports homogeneous objectives and kill-then-item
+    # stage handoff.
     if 'object' in modes:
-        return len(modes)==1
+        return modes[:-1]==['kill']*(len(modes)-1) and modes[-1]=='object'
     return modes==sorted(modes,key=lambda m:0 if m=='kill' else 1)
 
 

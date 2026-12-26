@@ -73,6 +73,10 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None,
     options.sort(key=lambda val:(
         rank(val[2]) if rank is not None else (val[0],),
         0 if val[1]=='gameobject' else 1))
+    if options and options[0][1]=='gameobject' and (
+            getattr(kill,'quest_id',None)==getattr(options[0][2],'quest_id',0)):
+        # Those he has to kill for the same quest stand around what he picks up.
+        options.sort(key=lambda val:val[1]!='kill')
     target_mode = options[0][1] if options else None
     target_quest = options[0][2] if options else None
     if target_quest is not None and objective_risky(memory,quest_profile,state,current,target_quest):
