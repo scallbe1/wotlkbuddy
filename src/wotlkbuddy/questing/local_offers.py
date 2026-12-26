@@ -188,7 +188,7 @@ def escort_follower(args,**kwargs):
 
 
 def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
-                    hud, set_native_status, report, log):
+                    hud, set_native_status, report, log, profiles_root=None):
     memory=getattr(args,'_local_offer_memory',None)
     local=args.only=='objectives'
     recovery_memory=None
@@ -201,6 +201,9 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
     if args.only not in ('all','quests') and not (local and memory is not None):
         return
     from wotlkbuddy.questing.goal_commitment import errand_waits
+    if not local and profiles_root is not None:
+        from wotlkbuddy.questing.crossing import release_goal
+        release_goal(args,profile,cap())
     if not local and errand_waits(args,cap(),'Walking to other quest givers',log):
         # Live 20261219-234134 and the next run: he cleared the guards in
         # front of Ivar the Foul's house, a pull was refused, and this
@@ -235,6 +238,11 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
             nav=nav,db=db,pid=pid,log=log)
     if (args.only!='quests' or memory is None or any(offers.values())):
         return
+    if profiles_root is not None:
+        from wotlkbuddy.questing.crossing import change_continent
+        if change_continent(profile=profile,profiles_root=profiles_root,location=location,cap=cap,
+                            driver=driver,nav=nav,db=db,pid=pid,report=report,log=log):
+            return
     # After the ordinary offer search finds nothing, and no journal work
     # remains, allow a single bounded native XP milestone attempt.
     state,current=location()

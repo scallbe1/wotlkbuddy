@@ -6,6 +6,9 @@ from xml.etree import ElementTree as ET
 from wotlkbuddy.questing.quest_metadata import QuestCatalog, QuestMetadata, character_tokens, CLASSES
 
 
+WORTHLESS_BELOW=8   # the realm pays 40% of a quest's experience at eight levels below him, 10% from ten
+
+
 class RealmQuestCatalog(QuestCatalog):
     def __init__(self, records, source):
         self.records=records
@@ -29,6 +32,8 @@ class RealmQuestCatalog(QuestCatalog):
     def discovery_eligible(self,rule,state,active,done,*,recommended_level=False):
         if rule is None or rule.quest_id in active or rule.quest_id in done:
             return False
+        if 0<rule.level<=state.player.level-WORTHLESS_BELOW:
+            return False    # Kalimdor at 25: he would start with the quests of level 9
         node=self.records[rule.quest_id]
         if node.attrib['disabled']=='true' or not rule.character_eligible(
                 state,recommended_level=recommended_level):

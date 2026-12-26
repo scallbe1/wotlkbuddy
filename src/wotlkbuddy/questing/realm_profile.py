@@ -4,7 +4,10 @@ The loaded zone profile remains the service/legacy-mechanic fallback. New
 quests are admitted only when we can construct their full execution plan.
 """
 from dataclasses import replace
+from functools import lru_cache
+from importlib import resources
 from wotlkbuddy.questing.profile import OrderStep, QuestSpec
+from wotlkbuddy.live.faction_catalog import character_team
 from wotlkbuddy.questing.quest_metadata import metadata_for
 
 DISCOVERY_RADIUS=600.
@@ -12,6 +15,13 @@ RECEIVER_RADIUS=4000.
 
 
 PICKUP_LEVEL_MARGIN=2
+
+
+@lru_cache(maxsize=1)
+def enemy_givers():
+    """(team, entry) of quest givers of the other side, or in its towns."""
+    text=resources.files('wotlkbuddy.questing').joinpath('enemy_givers.tsv').read_text('utf-8')
+    return frozenset((c[0],int(c[1])) for c in (line.split('\t') for line in text.splitlines()) if len(c)==2)
 
 
 def object_step(node,role,rel,db,current,radius):
@@ -34,9 +44,9 @@ def object_step(node,role,rel,db,current,radius):
                      giver_type='object')
 
 
-def local_relation_step(node,role,db,current):
+def local_relation_step(node,role,db,current,pickup_radius=DISCOVERY_RADIUS):
     """Require a named creature or object relation and a bounded same-map spawn."""
-    radius=DISCOVERY_RADIUS if role=='pickup' else RECEIVER_RADIUS
+    radius=pickup_radius if role=='pickup' else RECEIVER_RADIUS
     candidates=[]
     for rel in node.findall('Giver' if role=='pickup' else 'Receiver'):
         if rel.get('kind')=='gameobject' and rel.get('name'):
@@ -81,7 +91,7 @@ def delivery_objectives(node,quest):
     return None
 
 
-def augment_profile(profile,state,current,db,log=lambda _:None):
+def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=DISCOVERY_RADIUS):
     catalog=metadata_for(db)
     if not hasattr(catalog,'records') or state.truncated:
         return profile
@@ -91,6 +101,7 @@ def augment_profile(profile,state,current,db,log=lambda _:None):
     new_steps=[]
     definitions=[]
     pickup_only=[]
+    team=character_team(state)
     for qid,rule in catalog.items():
         if qid in existing or qid in done:
             continue
@@ -99,8 +110,10 @@ def augment_profile(profile,state,current,db,log=lambda _:None):
                 rule,state,set(active),done,recommended_level=False):
             continue
         node=catalog.records[qid]
-        giver=local_relation_step(node,'pickup',db,current) if quest is None else None
-        if quest is None and giver is None:
+        giver=local_relation_step(node,'pickup',db,current,pickup_radius) if quest is None else None
+        if quest is None and (giver is None or (
+                not int(node.get('raceMask') or 0) and (team,giver.entry) in enemy_givers()) or (
+                giver.giver_type=='object' and giver.world_position.distance_to(current.position)>DISCOVERY_RADIUS)):
             continue
         receiver=local_relation_step(node,'turnin',db,current)
         if receiver is None:
@@ -111,7 +124,7 @@ def augment_profile(profile,state,current,db,log=lambda _:None):
             from wotlkbuddy.questing.realm_execution import compile_objectives
             objectives=compile_objectives(node,quest,db,current)
         if objectives is None:
-            if quest is None and giver is not None and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN:
+            if (quest is None and giver.world_position.distance_to(current.position)<=DISCOVERY_RADIUS and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN):
                 # Accept what the giver offers even before its objectives can be
                 # planned: live, Anastasia Hartwell offered the Mage quest
                 # 'Investigate the Alchemist Shop' right after a turn-in and the
@@ -211,6 +224,10 @@ def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=No
         profile=supplement_active_journal(profile,state,current,db,profiles_root,log)
     profile=classify_profile_receivers(profile,db,active_ids={q.quest_id for q in state.quests},log=log)
     profile=augment_profile(profile,state,current,db,log)
+    from wotlkbuddy.questing.crossing import workable
+    if not state.truncated and not workable(profile,state):
+        # Nothing in the journal to work on: look for quests as far as a hand-in may be.
+        profile=augment_profile(profile,state,current,db,pickup_radius=RECEIVER_RADIUS)
     from wotlkbuddy.questing.capture_quests import with_capture_objectives
     driver.followup_catalog=metadata_for(db)
     profile=with_capture_objectives(profile,state,driver.followup_catalog)

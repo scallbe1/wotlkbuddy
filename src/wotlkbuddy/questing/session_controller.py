@@ -425,6 +425,9 @@ class QuestSession:
         if offers.get('bag_space_recovery'):
             self.record_bag_recovery(offers, cycle)
             return
+        if offers.get('crossing'):
+            self.steps.append({'cycle': cycle, 'action': 'crossing', **offers['crossing']})
+            return
         self.record_item_offers(offers,cycle)
         if isinstance(offers.get('training_checked_level'), int):
             self.train_level = offers['training_checked_level']
