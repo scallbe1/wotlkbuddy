@@ -53,3 +53,30 @@ def put_off(entry, *, now=monotonic):
 def reachable_first(pairs, *, now=monotonic):
     """The first unfinished kill he has not just been turned away from, or the first."""
     return next((p for p in pairs if _put_off.get(p[0].entry, 0) <= now()), pairs[0])
+
+
+def comes_later(entry, level):
+    """The level at which he can take this creature on, if that is above his; else None.
+
+    Battle of Hillsbrad, part three: five councilmen of 25, and Magistrate
+    Burnside of 30. More than two levels up is a fight he refuses
+    (elite_avoidance.unwinnable_enemy), so that one waits and the rest goes on.
+    """
+    from wotlkbuddy.navigation.crowd_model import load_crowd
+    known = load_crowd()[0].get(entry)
+    return known.minlevel-2 if known and isinstance(level, int) and level < known.minlevel-2 else None
+
+
+def quest_comes_later(definition, journal, level, *, alone=False):
+    """The level an unfinished kill of this quest waits for, or None.
+
+    What he has to pick up or use for the same quest waits with it: it lies at
+    that creature's feet (the registry and the proclamation, five yards from Burnside).
+    alone: only when no kill is left that he can do now.
+    """
+    rows = rows_in_profile_order(definition, journal).objectives
+    if len(rows) != len(definition.objectives):
+        return None
+    waits = [comes_later(o.entry, level) for o, r in zip(definition.objectives, rows)
+             if o.kind == 'KillMob' and not r.done]
+    return None if alone and None in waits else max((n for n in waits if n), default=None)

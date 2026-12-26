@@ -47,7 +47,7 @@ def test_live_status_argument_registration_and_default_profile_root():
 
 def test_active_coverage_accounts_for_unselected_and_missing_quests():
     from wotlkbuddy.questing.objective_diagnostics import active_journal_coverage
-    profile=NS(quests=[NS(quest_id=10),NS(quest_id=11)],steps=[
+    profile=NS(quests=[NS(quest_id=10,objectives=()),NS(quest_id=11,objectives=())],steps=[
         NS(quest_id=10,kind='objective',supported=True),
         NS(quest_id=11,kind='objective',supported=True),
         NS(quest_id=12,kind='pickup',supported=True),
