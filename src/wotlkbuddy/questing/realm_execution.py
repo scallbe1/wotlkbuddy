@@ -28,7 +28,7 @@ def creature_points(db,entry,current):
                  if s.position.distance_to(current.position)<=OBJECTIVE_TRAVEL_RADIUS)[:20]
 
 
-def compile_row(obj,description,db,current,*,live=False):
+def compile_row(obj,description,db,current,*,live=False,by_hand=False):
     kind=obj.get('type')
     name=obj.get('name','').strip()
     entry=int(obj.get('entry',0))
@@ -50,8 +50,10 @@ def compile_row(obj,description,db,current,*,live=False):
         return collection_row(obj,db,current)
     if kind=='gameobject_credit':
         # Authorize only explicit direct object clicks, not item/spell use,
-        # escorts or scripted creature/gameobject credit.
-        if not re.search(r'\b(?:right-click|click|open|activate|interact with)\s+(?:the\s+)?'
+        # escorts or scripted creature/gameobject credit. "Destroy" is a click
+        # too when the quest hands him nothing to do it with.
+        verbs='right-click|click|open|activate|interact with'+('|destroy' if by_hand else '')
+        if not re.search(rf'\b(?:{verbs})\s+(?:the\s+)?'
                          +re.escape(name.casefold())+r'\b',description):
             return None
         expected=obj.get('text','').strip() or name
@@ -118,22 +120,25 @@ def supported_sequence(specs):
     modes=['object' if o.kind=='UseObject' or any(s.kind=='gameobject' for s in o.sources)
            else 'kill' if o.kind=='KillMob' else 'collect' for o in specs]
     # Object execution is one stage at a time, and after every stage the live
-    # journal picks the next: kills and one object fit together (Battle of
+    # journal picks the next: kills and then objects fit together (Battle of
     # Hillsbrad, part two: five blacksmiths and a crate in the same smithy).
     # The hunt executor supports homogeneous objectives and kill-then-item
     # stage handoff.
     if 'object' in modes:
-        return modes[:-1]==['kill']*(len(modes)-1) and modes[-1]=='object'
+        return 'collect' not in modes and modes==sorted(modes)      # 'kill' < 'object'
     return modes==sorted(modes,key=lambda m:0 if m=='kill' else 1)
 
 
 def compile_objectives(node,quest,db,current):
     req=node.find('Requirements').attrib
-    if any(int(req.get(key,0)) for key in ('TimeAllowed','RequiredPlayerKills','SpecialFlags','SourceSpellID')):
+    raw=node.findall('Objectives/Objective')
+    # 32 only says that a gameobject gives the credit, which the objective says itself.
+    known=32 if any(o.get('type')=='gameobject_credit' for o in raw) else 0
+    if (int(req.get('SpecialFlags',0))&~known
+            or any(int(req.get(key,0)) for key in ('TimeAllowed','RequiredPlayerKills','SourceSpellID'))):
         return None
     if node.find('Objectives/QuestDropItem') is not None:
         return None  # hidden item prerequisite requires mechanic data
-    raw=node.findall('Objectives/Objective')
     if not raw:
         return None
     # A supplied delivery item is not a farming target.
@@ -143,7 +148,8 @@ def compile_objectives(node,quest,db,current):
             and int(req.get('StartItem',0))>0):
         return ()
     description=(node.findtext('LogDescription') or '').casefold()
-    compiled=[compile_row(o,description,db,current,live=quest is not None) for o in raw]
+    by_hand=int(req.get('StartItem',0))==0
+    compiled=[compile_row(o,description,db,current,live=quest is not None,by_hand=by_hand) for o in raw]
     if any(row is None for row in compiled):
         return None
     specs=match_journal(compiled,quest) if quest is not None else tuple(row[0] for row in compiled)

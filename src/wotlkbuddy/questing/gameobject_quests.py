@@ -126,8 +126,11 @@ def next_active_gameobject_quest(
         definition=next(
             (q for q in profile.quests if q.quest_id==step.quest_id),None)
         from wotlkbuddy.questing.combat import profile_journal
+        from wotlkbuddy.questing.kill_order import quest_comes_later
         quest=profile_journal(definition,quest)
         if not definition or len(definition.objectives)!=len(quest.objectives):
+            continue
+        if quest_comes_later(definition,quest,snap.player.level):
             continue
         for spec, observed in zip(definition.objectives,quest.objectives):
             if (spec.kind!=step.objective_type or spec.entry!=step.entry or

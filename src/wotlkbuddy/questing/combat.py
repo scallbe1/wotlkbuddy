@@ -114,7 +114,7 @@ def next_kill_objective(profile: QuestingProfile, snap: ClientTelemetry, quest_i
         if objective.kind != 'KillMob' or objective.entry <= 0 or objective.count <= 0:
             if unfinished:
                 break
-            if index and objective.kind=='CollectItem' and any(o.kind=='KillMob' for o in spec.objectives[:index]):
+            if index and objective.kind in ('CollectItem','UseObject') and any(o.kind=='KillMob' for o in spec.objectives[:index]):
                 return None  # completed kill stage; live journal decides next stage
             raise LiveControlError('Next objective is not a supported KillMob objective')
         if observed.kind.lower() not in ('monster','killmob','kill',''):
@@ -123,8 +123,10 @@ def next_kill_objective(profile: QuestingProfile, snap: ClientTelemetry, quest_i
             raise LiveControlError(f'Journal objective type unexpected: {observed.kind}')
         unfinished.append((objective, observed))
     if unfinished:
-        from wotlkbuddy.questing.kill_order import reachable_first
-        return reachable_first(unfinished)
+        from wotlkbuddy.questing.kill_order import comes_later, reachable_first
+        level = getattr(snap.player, 'level', None)
+        now = [pair for pair in unfinished if comes_later(pair[0].entry, level) is None]
+        return reachable_first(now) if now else None    # the others wait until he is higher
     raise LiveControlError('Objective flags all complete but quest not marked complete; refusing to guess')
 
 

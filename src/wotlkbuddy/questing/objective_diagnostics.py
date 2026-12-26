@@ -57,7 +57,7 @@ def unresolved_profile_objectives(
                 reason = str(exc)
             else:
                 if match is None:
-                    reason = 'Kill objective marked complete without quest completion'
+                    reason = 'No kill left for now: done, or the target is still too strong for him'
                 else:
                     spec, _ = match
                     if not any(x.objective_type == 'KillMob'
@@ -103,6 +103,7 @@ def active_journal_coverage(profile,state,selected=None):
     for step in getattr(profile,'steps',()):
         steps.setdefault(step.quest_id,[]).append(step)
     from wotlkbuddy.questing.group_quests import waits_for_level
+    from wotlkbuddy.questing.kill_order import quest_comes_later
     selected_id=getattr(selected,'quest_id',None)
     rows=[]
     for q in state.quests:
@@ -126,7 +127,8 @@ def active_journal_coverage(profile,state,selected=None):
         elif q.quest_id not in definitions:
             status='missing_definition'
         else:
-            status='pending'
+            later=quest_comes_later(definitions[q.quest_id],q,getattr(getattr(state,'player',None),'level',None),alone=True)
+            status=f'its_strongest_target_waits_for_level_{later}' if later else 'pending'
         rows.append({'quest_id':q.quest_id,'title':q.title,'status':status,
                      'complete':q.complete,
                      'objectives':[o.description for o in getattr(q,'objectives',())]})

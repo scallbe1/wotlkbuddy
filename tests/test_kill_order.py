@@ -23,7 +23,7 @@ def battle(*rows):
         ((GETZ, 1), (RAY, 1), (FARMER, 6), (FARMHAND, 6))))
     journal = QuestRecord(527, 24, False, 'Battle of Hillsbrad', tuple(
         QuestObjective(i, done, 'monster', f'{name} slain: {n}') for i, (name, n, done) in enumerate(rows, 1)))
-    return NS(quests=(spec,)), NS(quests=(journal,))
+    return NS(quests=(spec,)), NS(quests=(journal,), player=NS(level=25))
 
 
 def target(*rows):
