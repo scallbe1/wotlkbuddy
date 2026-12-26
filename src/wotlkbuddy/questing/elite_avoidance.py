@@ -15,14 +15,25 @@ from wotlkbuddy.questing.realm_patrols import ALWAYS_AVOID
 EXCEPTIONAL_RANKS={'elite','worldboss','world boss'}
 
 
+def levels_above(mob):
+    """How far above his level an ordinary enemy may be: two, or three when it only has melee attacks.
+
+    Live 20261226-220547: he stood in front of one Wildthorn Lurker (28, melee) at
+    25 and turned back every time; the operator then killed it alone. Pulled from
+    range, a melee enemy is rooted and slowed before it gets to hit.
+    """
+    from wotlkbuddy.combat.mob_roles import known_capabilities
+    known=known_capabilities(getattr(mob,'entry',getattr(mob,'entry_id',None)))
+    return 3 if known and known[0]=='melee' and getattr(mob,'classification','')=='normal' else 2
+
+
 def unwinnable_enemy(player,mob):
     """Use observed level, classification and current HP; no entry blacklist."""
     level=getattr(mob,'level',None)
     health=getattr(mob,'health',None)
     return (getattr(mob,'entry',getattr(mob,'entry_id',None)) in ALWAYS_AVOID
             or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
-            # Orange (two levels up) normal creatures are fair fights; red ones are not.
-            or isinstance(level,int) and (level<0 or level>player.level+2)
+            or isinstance(level,int) and (level<0 or level>player.level+levels_above(mob))
             or isinstance(health,(int,float)) and health>3*player.max_health
             or self_healer_above(player,mob)
             or lost_before(player,mob))

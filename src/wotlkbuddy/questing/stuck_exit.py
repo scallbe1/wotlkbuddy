@@ -83,12 +83,17 @@ def start_over_from_the_inn(state, where, goal, *, driver, spawns, capture, posi
 
 
 def set_aside(state, quest_id, deferrals, log, now):
-    """Another ready hand-in goes first for a while. Never leaves him with none."""
+    """His other work goes first for a while: another ready hand-in, or new quests.
+
+    Live 20261226-220547: with one hand-in and nothing else ready he ran at the
+    same spot until the operator stopped him, with quests for him in the Barrens.
+    """
     owner = state.player.guid
     others = [q for q in state.quests if q.complete and q.quest_id != quest_id
               and (not isinstance(deferrals, dict) or deferrals.get((owner, q.quest_id), 0) <= now())]
-    if not isinstance(deferrals, dict) or not others:
+    if not isinstance(deferrals, dict):
         return False
     deferrals[(owner, quest_id)] = now() + SET_ASIDE_SECONDS
-    log(f'Quest {quest_id}: {others[0].title!r} goes first for {SET_ASIDE_SECONDS/60:.0f} minutes')
+    log(f'Quest {quest_id}: {repr(others[0].title) if others else "his other work"} goes first '
+        f'for {SET_ASIDE_SECONDS/60:.0f} minutes')
     return True

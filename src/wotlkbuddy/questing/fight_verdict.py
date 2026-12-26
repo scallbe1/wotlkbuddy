@@ -204,6 +204,8 @@ def needs(player, group):
                                 in ('normal', 'unknown') for m in group)))
     if weaker:
         return (.75, .65) if len(group) >= 3 else (.60, .30) if len(group) == 1 else (.60, .45)
+    if known and any(m.level > player.level + 2 for m in group):
+        return .90, .80     # three levels above him: only with full bars
     # The operator's demo 20261221-125252 (level 19, Rot Hides 16-18): he pulls the
     # next one with as little as a quarter of his mana (three or four
     # Fireballs kill one) and eats only below about 70% health. One ordinary
