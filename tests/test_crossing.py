@@ -148,3 +148,19 @@ def test_with_nothing_left_to_do_he_looks_further_but_not_in_enemy_towns(monkeyp
     empty, here = QuestingProfile('zone', 'x.xml', (), (), (), .2, 2, ()), NS(map_id=1, position=Vec3(0., 0., 0.))
     found = lambda **k: {s.quest_id for s in realm_profile.augment_profile(empty, state, here, db, **k).steps}
     assert found() == set() and found(pickup_radius=4000.) == {2, 3}
+
+
+def test_the_trip_to_the_zeppelin_may_fly(monkeypatch):
+    """Live 20261226-180452: he set off on foot, through the Plaguelands, his flight paths not loaded in that phase."""
+    from wotlkbuddy.questing import flightpath_discovery, local_offers
+    seen = []
+    monkeypatch.setattr(local_offers, 'collect_profile_offers', lambda **k: {})
+    monkeypatch.setattr(local_offers, 'escort_follower', lambda *a, **k: None)
+    monkeypatch.setattr(flightpath_discovery, 'load_flight_memo', lambda *a, driver, **k: setattr(driver, 'flight_memo', {}))
+    monkeypatch.setattr(cr, 'change_continent', lambda *, driver, **k: seen.append(driver.flight_memo) or True)
+    state, driver = journal(*HELD), NS()
+    local_offers.run_offer_phase(
+        NS(only='quests', _local_offer_memory={}, _goal_memory={}), profile=NS(quests=(), steps=()), location=None,
+        cap=lambda: state, driver=driver, nav=None, db=object(), pid=1, hud=None, set_native_status=None, report={},
+        log=lambda _: None, profiles_root='x')
+    assert seen == [{}]
