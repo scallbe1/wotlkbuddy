@@ -260,7 +260,7 @@ class KeyboardQuestInput:
             '/run RepopMe()', '/run RetrieveCorpse()',
             '/cast Arcane Intellect', '/cast [target=player] Arcane Intellect',
             '/cast Frost Armor', '/cast Fireball', '/cast Frostbolt', '/cast Shoot', '/startattack', '/stopattack', '/cast Polymorph',
-            '/cast Conjure Food', '/cast Conjure Water', '/stopcasting', '/stopspelltarget', '/cast Blizzard',
+            '/cast Conjure Food', '/cast Conjure Water', '/stopcasting', '/stopspelltarget', '/cast Blizzard', '/changeactionbar 1',
         ) or re.fullmatch(r'/run LootSlot\(([1-9]|1[0-6])\)', command) is not None
         allowed_npc_travel = (
             command.startswith('/wbttravel npc ') and

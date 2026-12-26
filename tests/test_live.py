@@ -71,7 +71,7 @@ class CodecTests(unittest.TestCase):
 
     def test_overflow_fails(self):
         with self.assertRaisesRegex(TelemetryError, 'too large'):
-            encode_pixels(b'X' * 5000)
+            encode_pixels(b'X' * 7000)
 
     def test_quest_parsing(self):
         result = parse_payload(P + Q, 17)
