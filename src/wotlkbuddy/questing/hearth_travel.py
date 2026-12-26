@@ -152,7 +152,9 @@ def flight_instead(initial,world,destination,**kw):
 
 def consider_hearth(initial,world,destination,*,driver,log,**kw):
     """The quickest way there; he stops where it lands him when a finished quest is handed in next door."""
-    state,where=quickest_way(initial,world,destination,driver=driver,log=log,**kw)
+    from wotlkbuddy.questing.teleport import quicker
+    state,where=quicker(initial,world,destination,driver=driver,log=log,**kw) or (initial,world)
+    state,where=quickest_way(state,where,destination,driver=driver,log=log,**kw)
     if where.position.distance_to(world.position)>RIDE_YARDS:
         from wotlkbuddy.questing.hunt_telemetry import HandInHere
         from wotlkbuddy.questing.quest_batching import NEXT_DOOR_YARDS

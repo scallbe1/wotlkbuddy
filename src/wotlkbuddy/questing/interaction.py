@@ -260,6 +260,7 @@ class KeyboardQuestInput:
             '/run RepopMe()', '/run RetrieveCorpse()',
             '/cast Arcane Intellect', '/cast [target=player] Arcane Intellect',
             '/cast Frost Armor', '/cast Fireball', '/cast Frostbolt', '/cast Shoot', '/startattack', '/stopattack', '/cast Polymorph',
+            '/cast Teleport: Orgrimmar', '/cast Teleport: Undercity',
             '/cast Conjure Food', '/cast Conjure Water', '/stopcasting', '/stopspelltarget', '/cast Blizzard', '/changeactionbar 1',
         ) or re.fullmatch(r'/run LootSlot\(([1-9]|1[0-6])\)', command) is not None
         allowed_npc_travel = (
@@ -273,7 +274,7 @@ class KeyboardQuestInput:
         # Explicit native First Aid commands; no arbitrary Lua or spell names.
         allowed_bandage = re.fullmatch(
             r'/wbtcraft (?:open|close|[1-9]|1[0-4])|/wbtbrew (?:open|close|[1-4] (?:[1-9]|1[0-9]|20))'
-            r'|/wbtbuyvials 337[12] [1-9][0-9]{0,5} [1-9]|/wbtkeep [1-9][0-9]{0,5}(?:,[1-9][0-9]{0,5}){0,19}', command) is not None
+            r'|/wbtbuyvials (?:337[12]|17031) [1-9][0-9]{0,5} [1-9]|/wbtkeep [1-9][0-9]{0,5}(?:,[1-9][0-9]{0,5}){0,19}', command) is not None
         allowed_item_track = re.fullmatch(
             r'/wbttrack (0|[1-9][0-9]{0,5})', command) is not None or re.fullmatch(
             r'/wbtbuythread [1-9][0-9]{0,5} [1-9][0-9]{0,5} [1-9][0-9]{0,9}', command) is not None or re.fullmatch(

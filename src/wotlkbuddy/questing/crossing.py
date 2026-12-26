@@ -236,7 +236,14 @@ def change_continent(*, profile, profiles_root, location, cap, driver, nav, db, 
     from wotlkbuddy.questing.npc_visit import visit_npc
     from wotlkbuddy.questing.service_travel import visit_service_npc
     log(f'No quest left here that he can do at level {state.player.level}; the ones for his level are on map '
-        f'{crossing.to_map}. Going to {crossing.npc_name}, who sees the zeppelin off')
+        f'{crossing.to_map}')
+    from wotlkbuddy.live.world_position import verified_live_position
+    from wotlkbuddy.questing.teleport import to_map
+    if to_map(state, crossing.to_map, capture=cap, driver=driver, log=log,
+              position=lambda s: verified_live_position(s, pid=pid)):
+        report['crossing'] = {'from_map': crossing.from_map, 'to_map': crossing.to_map}
+        return True
+    log(f'Going to {crossing.npc_name}, who sees the zeppelin off')
     from wotlkbuddy.questing.elevator_exit import ride_out_transport
     with ride_out_transport(location=location, cap=cap, driver=driver, nav=nav, pid=pid, report=report, log=log):
         visit_service_npc(npc_name=crossing.npc_name, npc_id=crossing.npc, pid=pid, capture=cap, driver=driver,

@@ -8,7 +8,7 @@ from wotlkbuddy.professions.catalog import (BRIARTHORN, BRUISEWEED, EMPTY_VIAL, 
     VIALS, craft_chance, held)
 
 STACK = 20                 # potions per bag slot, and one full supply
-VIAL_PACK = 5
+VIAL_PACK = 5              # everything else (a teleport rune) comes singly
 RETRY_SECONDS = 1800.      # after a trainer or seller he could not use
 STALLED_SECONDS = 9.       # a brew takes 3 seconds; no new potion for three of them has ended
 
@@ -143,18 +143,19 @@ def buy_vials(packs, seller, *, capture, driver, log, sleep=real_sleep, now=mono
     state = open_purchase_window(state, driver=driver, fresh=fresh)
     try:
         for item, wanted in packs.items():
+            pack = VIAL_PACK if item in VIALS else 1
             while wanted > 0 and state.professions is not None and state.resources.free_bag_slots > 0:
                 n, before = min(9, wanted), held(state.professions, item)
                 driver.chat(f'/wbtbuyvials {item} {seller.entry} {n}')
                 for _ in range(16):
                     state = fresh(state)
-                    if state.professions and held(state.professions, item) >= before+n*VIAL_PACK:
+                    if state.professions and held(state.professions, item) >= before+n*pack:
                         break
                 else:
-                    log(f'Vials: {seller.name} did not sell {n*VIAL_PACK} of item {item}; not trying again')
+                    log(f'{seller.name} did not sell {n*pack} of item {item}; not trying again')
                     return state
                 wanted -= n
-                log(f'Vials: bought {n*VIAL_PACK} from {seller.name}; {held(state.professions, item)} in the bags')
+                log(f'Bought {n*pack} of item {item} from {seller.name}; {held(state.professions, item)} in the bags')
         return state
     finally:
         seen = capture()

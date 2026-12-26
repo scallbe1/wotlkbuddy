@@ -46,6 +46,9 @@ def note_stuck_trip(state, exc, *, driver, quest_id, capture, log, pid=None, spa
     if start_over_from_the_inn(state, where, goal, driver=driver, spawns=spawns, capture=capture,
                                position=position, log=log):
         return True
+    from wotlkbuddy.questing.teleport import leave_stuck_place
+    if leave_stuck_place(state, where, driver=driver, capture=capture, position=position, log=log):
+        return True
     return set_aside(state, quest_id, deferrals, log, now)
 
 

@@ -36,6 +36,7 @@ def test_row_round_trip_and_bad_rows_never_stop_a_run():
     assert (parsed.herbalism, parsed.alchemy_cap, parsed.free_slots) == (54, 75, 1)
     assert parsed.held[PEACEBLOOM] == 0 and parsed.held[SILVERLEAF] == 1 and parsed.held[1710] == 13
     assert parsed.knows(1) and parsed.knows(2) and not parsed.knows(3)
+    assert parsed.teleports == -1 and parse_row(good+'\t4\t2').teleports == 2 and parse_row(good+'\t4\t2').held[17031] == 4
     for bad in ('PR\t1', good.replace('54', 'x'), good+'\t1', good.replace('54', '-4')):
         assert parse_row(bad) is None
     import dataclasses
