@@ -199,14 +199,14 @@ def _record_turnin_audit(report, cap, quest_profile):
         'safe reason to retry a reward')
 
 
-def _choose_live_profile(profiles_root, first, log):
+def _choose_live_profile(profiles_root, first, log, map_id=None):
     """Pick the quest profile for the live character's own race, class and journal."""
     from wotlkbuddy.questing.profile import choose_quest_profile
     from wotlkbuddy.questing.quest_metadata import character_tokens
     race, class_name = character_tokens(first)
     return choose_quest_profile(profiles_root, level=first.player.level,
         race=race, class_name=class_name or 'Mage',
-        journal_quest_ids=tuple(q.quest_id for q in first.quests), log=log)
+        journal_quest_ids=tuple(q.quest_id for q in first.quests), map_id=map_id, log=log)
 
 
 def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, driver,
@@ -324,7 +324,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         if not dll.is_file() or not (dll.parent / 'mmaps').is_dir() or not py32.is_file():
             raise ValueError('NPC visits need Navigation.dll, adjacent mmaps and x86 Python')
         profiles_root = str(Path(args.profiles_root or bundled_questing_profiles()).expanduser())
-        chosen = _choose_live_profile(profiles_root, first, log)
+        chosen = _choose_live_profile(profiles_root, first, log, world.map_id)
         quest_profile = load_questing_profile(chosen)
         from wotlkbuddy.questing.realm_profile import prepare_realm_profile
         with CreatureSpawnDatabase(resolve_creature_spawns(args.spawns_db)) as db, \
@@ -385,9 +385,9 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             from wotlkbuddy.questing.local_offers import run_offer_phase
             run_offer_phase(args,profile=quest_profile,location=location,cap=cap,
                 driver=driver,nav=nav,db=db,pid=pid,hud=hud,
-                set_native_status=set_native_status,report=report,log=log)
+                set_native_status=set_native_status,report=report,log=log,profiles_root=profiles_root)
 
-            on_herb_trip = _training_and_town(
+            on_herb_trip = bool(report.get('crossing')) or _training_and_town(
                 args, inventory=inventory, quest_profile=quest_profile, profiles_root=profiles_root,
                 cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
                 hud=hud, set_native_status=set_native_status,

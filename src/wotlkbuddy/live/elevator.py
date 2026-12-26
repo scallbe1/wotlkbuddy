@@ -202,11 +202,11 @@ def pose_from_matrix(values, elevator):
     return None
 
 
-def read_platform(memory, elevator):
-    """Live pose of this elevator's GameObject, or None when unseen/unreadable."""
+def transport_readings(memory, entry):
+    """(world matrix, stored position) of every GameObject of this entry in sight."""
     import struct
-    if not memory.read(IN_WORLD_ADDRESS, 1)[0] or memory.read_u32(WORLD_MAP_ID_ADDRESS) != elevator.map_id:
-        raise WorldPositionError('Not in the elevator map')
+    if not memory.read(IN_WORLD_ADDRESS, 1)[0]:
+        raise WorldPositionError('Not in the world')
     root = memory.read_u32(MANAGER_ROOT)
     manager = memory.read_u32(root+MANAGER_POINTER_OFFSET) if 0x10000 <= root < 0xFFFF0000 else 0
     if not 0x10000 <= manager < 0xFFFF0000:
@@ -217,12 +217,19 @@ def read_platform(memory, elevator):
         if memory.read_u32(current+0x14) == 5:
             descriptor = memory.read_u32(current+0x08)
             if (0x10000 <= descriptor < 0xFFFF0000
-                    and memory.read_u32(descriptor+4*0x3) == elevator.entry):
-                spawn = [memory.read_f32(current+0xE8+4*i) for i in range(2)]
-                if hypot(spawn[0]-elevator.x, spawn[1]-elevator.y) <= 3:
-                    values = struct.unpack('<16f', memory.read(current+MATRIX_OFFSET, 64))
-                    return pose_from_matrix(values, elevator)
+                    and memory.read_u32(descriptor+4*0x3) == entry):
+                yield (struct.unpack('<16f', memory.read(current+MATRIX_OFFSET, 64)),
+                       tuple(memory.read_f32(current+0xE8+4*i) for i in range(3)))
         current = memory.read_u32(current+NEXT_OBJECT_OFFSET)
+
+
+def read_platform(memory, elevator):
+    """Live pose of this elevator's GameObject, or None when unseen/unreadable."""
+    if not memory.read(IN_WORLD_ADDRESS, 1)[0] or memory.read_u32(WORLD_MAP_ID_ADDRESS) != elevator.map_id:
+        raise WorldPositionError('Not in the elevator map')
+    for values, spawn in transport_readings(memory, elevator.entry):
+        if hypot(spawn[0]-elevator.x, spawn[1]-elevator.y) <= 3:
+            return pose_from_matrix(values, elevator)
     return None
 
 

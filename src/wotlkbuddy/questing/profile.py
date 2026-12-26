@@ -537,7 +537,7 @@ def _profile_quest_ids(path: Path) -> frozenset[int]:
 
 
 def journal_loyal_profile(chosen: Path, journal_quest_ids,
-                          profiles_root: str | Path) -> Path | None:
+                          profiles_root: str | Path, map_id: int | None = None) -> Path | None:
     """Return a profile covering journal quests the level-selected one misses.
 
     Levelling past a band must not orphan active quests: the character at
@@ -545,7 +545,10 @@ def journal_loyal_profile(chosen: Path, journal_quest_ids,
     before The Barrens profile goes live (run 20261129-081239: the level-13
     band switch unloaded the only profile that mentioned the journal's sole
     quest, and the bot idled beside a paw that was 48y away).
+    With map_id, a profile for the other continent does not count: four quests
+    waiting in Hillsbrad are no reason to have no plan in Kalimdor.
     """
+    from wotlkbuddy.questing.crossing import profile_map
     journal = frozenset(int(i) for i in journal_quest_ids)
     if not journal or (_profile_quest_ids(chosen) & journal):
         return None
@@ -558,18 +561,18 @@ def journal_loyal_profile(chosen: Path, journal_quest_ids,
     best_hits = 0
     for path in candidates:
         hits = len(_profile_quest_ids(path) & journal)
-        if hits > best_hits:
+        if hits > best_hits and (map_id is None or profile_map(path) in (None, map_id)):
             best, best_hits = path, hits
     return best
 
 
 def choose_quest_profile(profiles_root: str | Path, *, level: int,
                          race: str, class_name: str = 'Mage',
-                         journal_quest_ids=(), log=None) -> Path:
+                         journal_quest_ids=(), map_id=None, log=None) -> Path:
     """Level-band profile, overridden by loyalty to the live journal."""
     chosen = select_quest_profile(profiles_root, level=level, race=race,
                                   class_name=class_name)
-    loyal = journal_loyal_profile(chosen, journal_quest_ids, profiles_root)
+    loyal = journal_loyal_profile(chosen, journal_quest_ids, profiles_root, map_id)
     if loyal is not None:
         if log is not None:
             log(f'Journal still holds quests from {loyal.name}; '

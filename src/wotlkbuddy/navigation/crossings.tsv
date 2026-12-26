@@ -1,0 +1,4 @@
+# Zeppelins and ships between continents. TaxiPathNode.dbc gives the two docks (both hold 60 s), the quest profiles' UseTransport steps the points beside them.
+# team from_map to_map transport npc npc_name | wait x y z | stand (on deck, docked) x y z | dock x y z | far dock x y z | get off x y z
+horde	0	1	164871	9566	Zapetta	2070.155	289.259	97.03	2067.979	295.275	97.24	2062.376	292.998	114.97	1318.107	-4658.047	71.86	1325.077	-4651.817	53.80
+horde	1	0	164871	9564	Frezza	1325.077	-4651.817	53.80	1313.980	-4653.620	54.13	1318.107	-4658.047	71.86	2062.376	292.998	114.97	2066.773	288.873	97.03
