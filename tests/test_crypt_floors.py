@@ -76,7 +76,8 @@ def test_out_of_range_or_another_floor_takes_the_next_safe_step():
     neophyte = Enemy('n', 1539, 'Scarlet Neophyte', Vec3(34., 0., 0.), 10, 'normal', 186)
     assert look([neophyte], Vec3(0., 0., 0.), [Vec3(8., 0., 0.)])
     assert 'cannot be pulled from here' in logs[0]
-    assert not look([neophyte], Vec3(0., 0., 0.), [Vec3(22., 0., 0.)])
+    pair = [neophyte, Enemy('m', 1539, 'Scarlet Neophyte', Vec3(36., 2., 0.), 25, 'normal', 900)]
+    assert not look(pair, Vec3(0., 0., 0.), [Vec3(22., 0., 0.)])
     close = Enemy('c', 1539, 'Scarlet Neophyte', Vec3(30., 0., 0.), 10, 'normal', 186)
     assert not look([close], Vec3(0., 0., 0.), [Vec3(5., 0., 0.)])
     assert look(BELOW[:1], DOOR, [Vec3(3020., 672., 90.4)])

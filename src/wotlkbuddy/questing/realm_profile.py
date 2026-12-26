@@ -218,15 +218,16 @@ def classify_profile_receivers(profile,db,*,active_ids=(),log=lambda _:None):
     return replace(profile,steps=tuple(steps))
 
 
-def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=None):
+def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=None,args=None):
     if profiles_root is not None and not state.truncated:
         from wotlkbuddy.questing.journal_profiles import supplement_active_journal
         profile=supplement_active_journal(profile,state,current,db,profiles_root,log)
     profile=classify_profile_receivers(profile,db,active_ids={q.quest_id for q in state.quests},log=log)
     profile=augment_profile(profile,state,current,db,log)
     from wotlkbuddy.questing.crossing import workable
-    if not state.truncated and not workable(profile,state):
-        # Nothing in the journal to work on: look for quests as far as a hand-in may be.
+    from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
+    if not state.truncated and not workable(profile,state,active_delivery_deferrals(args,state)):
+        # Nothing in the journal to work on now: look for quests as far as a hand-in may be.
         profile=augment_profile(profile,state,current,db,pickup_radius=RECEIVER_RADIUS)
     from wotlkbuddy.questing.capture_quests import with_capture_objectives
     driver.followup_catalog=metadata_for(db)
