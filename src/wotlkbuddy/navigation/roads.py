@@ -16,11 +16,12 @@ from math import hypot
 
 from wotlkbuddy.game.types import Vec3
 
-JOIN_YARDS = 150.       # he, or the destination, may be this far off the road
+JOIN_YARDS = 300.       # he, or the destination, may be this far off the road
 WORTH_YARDS = 800.      # shorter stretches are not worth walking over to
 ON_ROAD = 100.          # but this near a road he uses it for any stretch
 SHORT_TRIP = 100.       # steps this short are left to the navmesh
-DETOUR = 2.             # and a road this many times the straight distance is no help
+DETOUR = 2.             # and a road this many times the straight distance is no help...
+LONG_DETOUR = 3.5       # ...on a long trip, where the straight way may be the deadly one
 
 
 @lru_cache(maxsize=8)
@@ -59,14 +60,17 @@ def along_road(map_id, start, end, find):
     far = start.distance_to(end)
     if far <= SHORT_TRIP:
         return None
+    best = None
     for road in roads(map_id):
         on, off = (min(range(len(road)), key=lambda i: road[i].distance_to(p)) for p in (start, end))
         part = road[on:off+1] if on <= off else road[off:on+1][::-1]
         away, along = part[0].distance_to(start), yards(part)
         if (len(part) < 3 or away > JOIN_YARDS or part[-1].distance_to(end) > JOIN_YARDS
-                or along > DETOUR*far or (away > ON_ROAD and along < WORTH_YARDS)):
+                or along > (DETOUR if far < WORTH_YARDS else LONG_DETOUR)*far or (away > ON_ROAD and along < WORTH_YARDS)):
             continue
         join, leave = joined(find, start, part[1]), joined(find, part[-1], end)
         if join and leave:
-            return [*join, *part[2:], *leave[1:]]
-    return None
+            way = [*join, *part[2:], *leave[1:]]
+            if best is None or yards(way) < yards(best):
+                best = way
+    return best

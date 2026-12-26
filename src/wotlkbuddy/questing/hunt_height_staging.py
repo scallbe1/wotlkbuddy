@@ -15,6 +15,28 @@ def is_height_failure(error):
     return 'height/floor' in message or 'different heights/floors' in message
 
 
+def floats_above(state, where, target):
+    """He swims and it is deeper in the same water: no floor lies between them.
+
+    Live 20261226-233720: Befouled Water Elementals on the lake bed, 15-27 yards
+    under him, read as a lower storey, and he swam circles for a ramp down.
+    """
+    return getattr(state, 'swimming', None) is True and target.z < where.position.z
+
+
+def firing_spot(state, where, target, awareness, reach=28.):
+    """Where to go to have `target` in spell range; above one on a lake bed, on the surface."""
+    dx, dy = where.position.x-target.x, where.position.y-target.y
+    away = hypot(dx, dy)
+    z, keep = target.z, min(32., max(12., away-3.)) if awareness else 12.
+    if floats_above(state, where, target):
+        z = where.position.z
+        keep = min(away, max(16., reach*reach-(z-target.z)**2)**.5)
+    if away < .1:
+        raise LiveControlError('Target location equals player; range UI inconsistent')
+    return Vec3(target.x+dx/away*keep, target.y+dy/away*keep, z)
+
+
 def target_height_reachable(nav, where, target):
     """Separate a walkable hillside from an overlapping, disconnected floor."""
     origin = where.position

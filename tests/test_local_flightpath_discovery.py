@@ -138,7 +138,7 @@ def visit_targets(monkeypatch):
                    master=NS(entry=2226, name='Karos Razok'),
                    spawn=NS(position=Vec3(0., 914., 0.)))
     known = set()
-    network = NS()
+    network = NS(edges=())
     return calls, candidate, known, network
 
 
@@ -212,3 +212,27 @@ def test_completed_quests_are_handed_in_before_the_sweep(monkeypatch):
     state.quests = (NS(quest_id=366, complete=True),)
     flightpath_discovery.discover_zone_flightpath(args, **kwargs)
     assert learned == []
+
+
+def test_quests_nearer_than_the_flight_path_come_first(monkeypatch):
+    """Live 20261226-233720: Zoram'gar at 3705 yards, his quest camp at 1014."""
+    args, state, known, learned, _, kwargs = sweep_world(monkeypatch, (node(10, 440.),), [spawn(455.)])
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs, work_yards=lambda *_: 300.)
+    assert learned == []
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs, work_yards=lambda *_: 900.)
+    assert [n for n, _ in learned] == [10]
+
+
+@pytest.mark.parametrize('known_before,learned', [(set(), True), ({9}, True), ({11}, False)])
+def test_a_first_flight_path_opens_no_map_and_still_counts(monkeypatch, tmp_path, known_before, learned):
+    """Live 20261226-233720, Vhulgra: nothing opened, twice, and every run would go back to her."""
+    from wotlkbuddy.navigation.taxi_discovery import TaxiDiscoveryStore
+    from wotlkbuddy.questing import npc_visit
+    monkeypatch.setattr(npc_visit, 'visit_npc', lambda **_: NS())
+    monkeypatch.setattr(flightpath_discovery, 'observe_flightmaster', lambda *_, **__: (frozenset(), None))
+    store, known = TaxiDiscoveryStore(tmp_path/'taxi.json'), set(known_before)
+    candidate = NS(node=node(10, 5.), master=MASTER, spawn=spawn(5.), approach_yards=5.)
+    network = NS(edges=(NS(source=10, destination=11),))
+    assert flightpath_discovery.learn_flightmaster(candidate, network, cap=lambda: NS(), driver=NS(), nav=NS(),
+        db=NS(), pid=1, owner='owner', known=known, store=store, realm='r', log=lambda _: None) is False
+    assert (10 in known) is learned and (10 in store.known('r', 'owner')) is learned

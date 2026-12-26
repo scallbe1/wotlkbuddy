@@ -18,7 +18,8 @@ import gzip
 import re
 import sys
 
-TABLES = {'creature', 'creature_template', 'creature_addon', 'creature_template_addon', 'waypoint_data'}
+TABLES = {'creature', 'creature_template', 'creature_addon', 'creature_template_addon', 'waypoint_data',
+          'game_event_creature'}
 ROW = re.compile(r"\(((?:[^()'\\]|\\.|'(?:[^'\\]|\\.|'')*')*)\)")
 FIELD = re.compile(r"'((?:[^'\\]|\\.|'')*)'|([^,]+)")
 WALK, RUN = 2.5, 7.0      # yards per second at speed multiplier 1 (client base speeds)

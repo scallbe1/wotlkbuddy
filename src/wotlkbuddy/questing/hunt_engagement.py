@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot
 
-from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.hunt_routes import (
     recoverable_hunt_failure, remember_pack, transient_pull_interruption, EncounterRouteUnavailable)
 from wotlkbuddy.live.control import LiveControlError
@@ -321,7 +319,8 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                        navigate, capture, guard, clear_remaining_aggro, fresh, now, log,
                        nav=None, reposition=None):
     """Return attack, retry, or search, preserving the original target and route policy."""
-    from wotlkbuddy.questing.hunt_height_staging import target_height_reachable,FLOOR_APPROACH_HEIGHT,lower_floor_approach_prefix
+    from wotlkbuddy.questing.hunt_height_staging import (target_height_reachable,FLOOR_APPROACH_HEIGHT,
+        floats_above,firing_spot,lower_floor_approach_prefix)
     from wotlkbuddy.questing.entrance_model import valid_firing_offer
     t = s.combat_target
     if (not routes.force_spawn_search and t and t.entry_id in allowed_sources and t.attackable
@@ -337,14 +336,15 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
             _,where=world_position(s)
             dz=corpse_xyz.z-where.z
             offered=valid_firing_offer(driver,s,where,corpse_xyz)
+            floats=floats_above(s,where,corpse_xyz)
             prefix=(lower_floor_approach_prefix(nav,where,corpse_xyz,include_indirect=len(allowed_sources)==1)
-                    if not s.player.in_combat and not offered else None)
-            if not s.player.in_combat and (abs(dz)>FLOOR_APPROACH_HEIGHT or prefix):
+                    if not s.player.in_combat and not offered and not floats else None)
+            if not s.player.in_combat and not floats and (abs(dz)>FLOOR_APPROACH_HEIGHT or prefix):
                 s,action=advance_to_target_floor(s,where,corpse_xyz,nav=nav,navigate=navigate,
                     driver=driver,world_position=world_position,capture=capture,guard=guard,
                     clear_remaining_aggro=clear_remaining_aggro,fresh=fresh,log=log,prefix=prefix)
                 return s,expected,corpse_xyz,action
-            if not s.player.in_combat and not offered and not target_height_reachable(nav,where,corpse_xyz):
+            if not s.player.in_combat and not offered and not floats and not target_height_reachable(nav,where,corpse_xyz):
                 log(f'Target approach blocked: {s.player.target_guid}; height {dz:+.1f}y, no connected route')
                 driver.chat('/cleartarget')
                 return fresh(s), expected, corpse_xyz, 'search'
@@ -353,13 +353,7 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                 raise LiveControlError('Aggro target out of Fireball range')
             if corpse_xyz is not None:
                 _pid, world = world_position(s)
-                dx, dy = world.x-corpse_xyz.x, world.y-corpse_xyz.y
-                d = hypot(dx,dy)
-                if d < 0.1:
-                    raise LiveControlError('Target location equals player; range UI inconsistent')
-                stand_off=min(32., max(12., d-3.)) if getattr(driver,'awareness',None) else 12.
-                staging = Vec3(corpse_xyz.x+dx/d*stand_off,
-                               corpse_xyz.y+dy/d*stand_off, corpse_xyz.z)
+                staging = firing_spot(s,world,corpse_xyz,getattr(driver,'awareness',None))
                 try:
                     s = navigate(s, staging)
                 except LiveControlError as exc:
@@ -429,7 +423,7 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                 offered=valid_firing_offer(driver,s,where,latest)
                 if offered:
                     driver.entrance_firing_offer=None
-                if not offered and (abs(latest.z-where.position.z)>FLOOR_APPROACH_HEIGHT or not target_height_reachable(nav,where,latest)):
+                if not offered and not floats_above(s,where,latest) and (abs(latest.z-where.position.z)>FLOOR_APPROACH_HEIGHT or not target_height_reachable(nav,where,latest)):
                     log(f'Target approach blocked before cast: height {latest.z-where.z:+.1f}y, firing floor not verified')
                     driver.chat('/cleartarget')
                     return fresh(s), expected, corpse_xyz, 'search'

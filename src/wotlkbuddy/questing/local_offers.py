@@ -271,8 +271,10 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
             nav=nav,db=db,pid=pid,log=log)
         # Then, if a node in this zone is still unknown, go and get it rather
         # than waiting for questing to wander past it.
+        from wotlkbuddy.questing.quest_batching import nearest_work
         discover_zone_flightpath(args,location=location,cap=cap,driver=driver,
-            nav=nav,db=db,pid=pid,log=log)
+            nav=nav,db=db,pid=pid,log=log,
+            work_yards=lambda state,where: nearest_work(args,profile,state,where))
     if (args.only!='quests' or memory is None or any(offers.values())):
         return
     if profiles_root is not None:
