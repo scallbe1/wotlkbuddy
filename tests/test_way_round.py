@@ -233,4 +233,4 @@ def test_without_the_hearthstone_another_hand_in_goes_first(monkeypatch):
     left, rides, deferrals = stuck(monkeypatch, cooldown=900, quests=both)
     assert left[-1] and not rides and deferrals == {('me', 461): stuck_exit.SET_ASIDE_SECONDS}
     left, _, deferrals = stuck(monkeypatch, cooldown=900)
-    assert not left[-1] and not deferrals      # nothing else to do: he keeps at it
+    assert left[-1] and deferrals              # no other hand-in: new quests go first (live 20261226-220547)

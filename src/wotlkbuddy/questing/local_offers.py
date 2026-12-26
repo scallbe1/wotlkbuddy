@@ -59,7 +59,7 @@ def worth_the_walk(candidates,state,radius):
 
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                            hud, set_native_status, log, memory=None, now=monotonic,
-                           recovery_memory=None,on_accepted=None):
+                           recovery_memory=None,on_accepted=None,waiting=()):
     """Local sweeps complement, rather than replace, ordinary quest discovery."""
     local=memory is not None
     state,current=location()
@@ -92,14 +92,14 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     if local and not givers and not near_objects:
         radius = 160 if state.quests else DISCOVERY_RADIUS
         candidates=worth_the_walk(recovery_offers(profile,state,current,db,memory,now=now(),
-                                                  radius=DISCOVERY_RADIUS),state,radius)
+                                                  radius=DISCOVERY_RADIUS,waiting=waiting),state,radius)
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,nav=nav,
                                      state=state,world=current,now=now,log=log)
     elif not local and not givers and not near_objects and recovery_memory is not None:
         # In ordinary quest runs nobody is at the feet to visit, and walking
         # to the next unaccepted profile giver is exactly catch-up's job.
         candidates=recovery_offers(profile,state,current,db,recovery_memory,
-                                   now=now(),radius=DISCOVERY_RADIUS)
+                                   now=now(),radius=DISCOVERY_RADIUS,waiting=waiting)
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,
                                      nav=nav,state=state,world=current,now=now,
                                      log=log) if candidates else None
@@ -212,10 +212,11 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         # failed tries), never by an errand.
         report['accepted_quests']={}
         return
+    from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
     offers=collect_profile_offers(profile=profile,location=location,cap=cap,
         driver=driver,nav=nav,db=db,pid=pid,hud=hud,
         set_native_status=set_native_status,log=log,memory=memory if local else None,
-        recovery_memory=recovery_memory,
+        recovery_memory=recovery_memory,waiting=active_delivery_deferrals(args,cap()),
         on_accepted=escort_follower(args,profile=profile,location=location,cap=cap,driver=driver,
                                     nav=nav,db=db,pid=pid,report=report,log=log))
     report['local_accepted_quests' if local else 'accepted_quests']=offers

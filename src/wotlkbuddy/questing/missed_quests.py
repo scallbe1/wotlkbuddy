@@ -52,7 +52,7 @@ def candidate_rank(step,index,metadata,state,active,done,cutoff):
     return (inf,index) if index<cutoff else None
 
 
-def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=CATCHUP_RADIUS):
+def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=CATCHUP_RADIUS,waiting=()):
     """Discover missed opportunities on any supported profile/map/class."""
     if not 30 <= radius <= 4000:
         raise ValueError('Quest discovery radius outside travel budget')
@@ -66,10 +66,11 @@ def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=C
     # quests of 20-22 in live 20261221-010933 and was never fetched).
     # Only a hand-in he can make: Sample for Helbrim (15, receiver in the
     # Barrens) sat finished with no turn-in step and held back Until Death
-    # Do Us Part (15) all night.
+    # Do Us Part (15) all night. waiting: hand-ins set aside after he got stuck on the way.
     stranded=({s.quest_id for s in profile.steps if s.kind=='pickup'}
               -{s.quest_id for s in profile.steps if s.kind=='turnin'})
-    ready=[getattr(q,'level',None) or 0 for q in state.quests if q.complete and q.quest_id not in stranded]
+    ready=[getattr(q,'level',None) or 0 for q in state.quests
+           if q.complete and q.quest_id not in stranded and q.quest_id not in waiting]
     below=min(ready) if ready else inf
     race,cls=character_tokens(state)
     if not race or not cls:
