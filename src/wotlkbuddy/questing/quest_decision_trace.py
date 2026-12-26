@@ -25,9 +25,9 @@ class QuestDecisionTrace:
         base = ['this camp first (within 250 yards, not above his level); objective location known',
                 'quest level (lowest first)', 'objective location known', 'travel distance (nearer first)',
                 'journal progress (more is better)', 'objective distance', 'XML order']
-        if len(key) - len(labels) == len(base)+2:
-            base[0] = 'this camp first; work that fits in a pause; paused quest; long deferrals last'
-            base[3:3] = ['temporary deferral', 'deferral expiry']
+        if len(key) - len(labels) == len(base)+1:
+            base[0] = 'this camp first; quests set aside last'
+            base[1:1] = ['set aside longest ago']
         return labels + base
 
     def emit(self, profile, state, current, selected, log):

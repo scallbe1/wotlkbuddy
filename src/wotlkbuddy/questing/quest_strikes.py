@@ -9,8 +9,10 @@ happen on quests if one of them is not possible somehow to complete.'
 Each failed attempt at the selected quest is a strike; any journal progress
 clears them, and so does a kill since the last attempt (clearing a camp on
 the way down the Agamand crypt is progress). After STRIKES failures in a row with no progress the quest goes
-to the back of the line for SET_ASIDE_SECONDS (other quests and hand-ins come
-first), or until he levels, learns a spell, or the quest progresses. Fights,
+to the back of the line until he levels, learns a spell or finds better gear,
+or until nothing else is left to do. Live 20261226-031719: with fifteen minutes
+back there, The Weaver took him off five councilmen six times, a thousand yards
+each way, for one councilman a visit. Fights,
 deaths, lost focus and a stop are not the quest's fault and are not counted.
 """
 from __future__ import annotations
@@ -23,7 +25,7 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.hunt_telemetry import HandInHere
 
 STRIKES = 5
-SET_ASIDE_SECONDS = 900
+SET_ASIDE_SECONDS = 86400     # longer than a run
 NOT_THE_QUEST = ('aggro', 'combat detected', 'in combat', 'lost focus', 'foreground', 'escape',
                  'dead', 'death', 'identity', 'telemetry', 'process changed')
 
@@ -62,8 +64,8 @@ def record_strike(state, quest_id, memory, exc, *, log, now=monotonic):
     memory[(owner, quest_id)] = (now() + SET_ASIDE_SECONDS, state.player.level, progress,
                                  capability_signature(state), None, inf)
     log(f'Quest {quest_id} ({quest.title}): {count} failed attempts in a row with no progress '
-        f'(last: {exc}); other quests and hand-ins go first for {SET_ASIDE_SECONDS // 60} minutes '
-        '(or until he levels or learns a spell), then back to it')
+        f'(last: {exc}); all his other work goes first '
+        'until he levels, learns a spell or finds better gear')
     return True
 
 
