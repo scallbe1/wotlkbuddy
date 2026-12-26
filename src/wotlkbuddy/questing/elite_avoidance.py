@@ -23,8 +23,13 @@ def levels_above(mob):
     range, a melee enemy is rooted and slowed before it gets to hit.
     """
     from wotlkbuddy.combat.mob_roles import known_capabilities
-    known=known_capabilities(getattr(mob,'entry',getattr(mob,'entry_id',None)))
-    return 3 if known and known[0]=='melee' and getattr(mob,'classification','')=='normal' else 2
+    from wotlkbuddy.navigation.crowd_model import load_crowd
+    entry=getattr(mob,'entry',getattr(mob,'entry_id',None))
+    known,rank=known_capabilities(entry),getattr(mob,'classification','')
+    if rank=='unknown':     # the client names the rank only of a creature he has had selected
+        template=load_crowd()[0].get(entry)
+        rank='normal' if template is not None and template.rank==0 else rank
+    return 3 if known and known[0]=='melee' and rank=='normal' else 2
 
 
 def unwinnable_enemy(player,mob):

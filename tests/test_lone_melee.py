@@ -37,6 +37,17 @@ def test_not_two_of_them_nor_a_caster_an_elite_or_one_higher_still():
     assert unwinnable_enemy(player, foe(level=29)) and unwinnable_enemy(player, foe(rank='rareelite'))
 
 
+def test_seen_from_afar_its_rank_comes_from_the_realm():
+    """Live 20261226-224132: the client had not told the rank yet, so he turned back at it again."""
+    from wotlkbuddy.questing.isolation import isolated_choice
+    lurker, player = foe(rank='unknown'), state().player
+    assert not unwinnable_enemy(player, lurker)
+    assert isolated_choice([lurker], WHERE.position, player=player, map_id=1,
+                           driver=NS(guard_routes={}, stationary_guards=set())).chosen is lurker
+    assert unwinnable_enemy(player, foe(rank='unknown', entry=FIREBRAND))
+    assert unwinnable_enemy(NS(level=26, max_health=495), foe(entry=2447, rank='unknown', level=29))   # Narillasanz, rare elite
+
+
 def test_a_hand_in_set_aside_is_no_goal_to_finish_first():
     st = NS(player=NS(guid='me', level=25), quests=(NS(quest_id=235, title='The Ashenvale Hunt', complete=True),))
     goal = {'quest_id': 235, 'kind': 'hand-in', 'level': 25, 'announced': set()}

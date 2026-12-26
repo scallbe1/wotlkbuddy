@@ -88,11 +88,11 @@ def test_a_destination_found_unreachable_is_not_searched_again():
 
 def test_the_plan_budget_is_a_part_of_walking_the_trip_and_never_open_ended():
     # Live 20261214-221757: 300 seconds of searching for a 302 yard hop, which
-    # he could have walked in 43. A cross-zone trip keeps a wide budget, but a
-    # search may never cost more than a minute of standing still.
+    # he could have walked in 43. Every search that ever
+    # found a way took under 14 seconds, whatever the distance.
     assert plan_budget(302) == 10.0
-    assert plan_budget(700) == pytest.approx(20.0)
-    assert plan_budget(5000) == 60.0
+    assert plan_budget(420) == pytest.approx(12.0)
+    assert plan_budget(5000) == 15.0
     assert plan_budget(302) < 302/7.0
 
 

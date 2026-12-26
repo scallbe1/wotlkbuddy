@@ -6,6 +6,7 @@ process and its response stream, never reusing partial or stale responses.
 """
 from __future__ import annotations
 
+from contextlib import suppress
 import json
 from math import isfinite
 from pathlib import Path
@@ -87,7 +88,8 @@ class NavigationProxy:
         if thread is None or not thread.is_alive():
             for stream in (proc.stdin,proc.stdout):
                 if stream is not None:
-                    stream.close()
+                    with suppress(OSError):     # Ctrl-C ended the worker first; nothing left to flush
+                        stream.close()
 
     def close(self) -> None:
         if self._proc is not None and self._proc.poll() is None:

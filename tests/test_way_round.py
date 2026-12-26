@@ -170,7 +170,7 @@ def test_a_short_trip_goes_round_only_what_refused_him():
     assert got is None and asked[0]['local_only']
     drv = NS(closed_camps=[(monotonic(), 0, Vec3(50., 0., 0.))])
     got, asked, way = route(drv)
-    assert got == tuple(way) and not asked[0]['local_only'] and asked[0]['search_seconds'] > 60
+    assert got == tuple(way) and not asked[0]['local_only'] and asked[0]['search_seconds'] == 15
     old = NS(closed_camps=[(monotonic()-700, 0, Vec3(50., 0., 0.))])
     assert route(old)[0] is None
 
