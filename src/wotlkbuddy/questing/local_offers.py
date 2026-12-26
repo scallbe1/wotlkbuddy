@@ -27,7 +27,7 @@ def offer_already_open(profile,state,giver):
 
 
 def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=None):
-    """One shared acceptance path; only object-specific failures are deferred."""
+    """One shared acceptance path; a giver whose offer cannot be taken is deferred, not the end of the cycle."""
     is_object=getattr(giver,'role','quest')=='object'
     detail=getattr(visited,'dialog',None)
     try:
@@ -38,10 +38,45 @@ def accept_giver(giver,visited,*,profile,cap,driver,slots,recovery,log,allowed=N
             **({'allowed_quest_ids':allowed} if allowed is not None else
                {'allowed_quest_ids':recovery.quest_ids} if recovery and not is_object else {}))
     except LiveControlError as exc:
-        if not is_object:
+        if is_object:
+            log(f'{giver.name}: object giver stopped: {exc}; deferring')
+            return ()
+        after=cap()
+        if (after.truncated or after.player.dead or after.player.in_combat or driver.emergency_stop_requested()
+                or not driver.wow_is_foreground()):
             raise
-        log(f'{giver.name}: object giver stopped: {exc}; deferring')
+        from wotlkbuddy.questing.dialog_cleanup import dismiss_quest_dialog
+        dismiss_quest_dialog(capture=cap,driver=driver,expected_guid=after.player.guid,log=log)
+        log(f'{giver.name}: offer not taken: {exc}; going on with his other quests')
         return ()
+
+
+def hand_in_here(giver,visited,*,profile,cap,driver,log):
+    """What this giver takes back comes before what it offers; the fresh state when he handed something in.
+
+    Live 20261226-231857: Senani Thunderheart takes The Ashenvale Hunt (235) and
+    offers another quest of that name (6383). He opened the offer, could not tell
+    the two apart and gave up eight times, the finished one still in his journal.
+    """
+    finished={q.quest_id for q in getattr(visited,'quests',()) if q.complete}
+    if getattr(giver,'role','quest')=='object' or not any(
+            s.kind=='turnin' and s.entry==giver.entry and s.quest_id in finished
+            for s in getattr(profile,'steps',())):
+        return visited
+    from wotlkbuddy.questing.dialog_cleanup import dismiss_quest_dialog
+    from wotlkbuddy.questing.npc_service_turnin import turnin_ready_quests_at_npc
+    # A panel left open may belong to the other quest of that name.
+    dismiss_quest_dialog(capture=cap,driver=driver,expected_guid=visited.player.guid,log=log)
+    try:
+        turnin_ready_quests_at_npc(profile=profile,npc_name=giver.name,npc_id=giver.entry,
+                                   capture=cap,driver=driver,log=log)
+    except LiveControlError as exc:
+        after=cap()
+        if (after.player.dead or after.player.in_combat or driver.emergency_stop_requested()
+                or not driver.wow_is_foreground()):
+            raise
+        log(f'{giver.name}: hand-in put off: {exc}')
+    return cap()
 
 
 def worth_the_walk(candidates,state,radius):
@@ -158,6 +193,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                 raise LiveControlError('Unsafe state after quest giver visit') from exc
             log(f'Quest sweep: {giver.name} unavailable: {exc}; deferring this giver')
         else:
+            visited=hand_in_here(giver,visited,profile=profile,cap=cap,driver=driver,log=log)
             slots=max(0,23-len(cap().quests)) if local else 4
             if slots:
                 accepted[giver.name]=accept_giver(giver,visited,profile=profile,
