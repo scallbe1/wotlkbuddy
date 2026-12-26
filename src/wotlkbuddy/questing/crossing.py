@@ -57,8 +57,8 @@ def profile_map(path):
     return int(found[1]) if found else None
 
 
-def workable(profile, state):
-    """Some quest in his journal can be worked on or handed in at his level, here."""
+def workable(profile, state, waiting=()):
+    """Some quest in his journal can be worked on or handed in at his level, here. waiting: hand-ins set aside."""
     from wotlkbuddy.questing.group_quests import not_for_him
     from wotlkbuddy.questing.kill_order import quest_comes_later
     definitions = {q.quest_id: q for q in profile.quests}
@@ -67,7 +67,7 @@ def workable(profile, state):
     return any(q.quest_id in ends if q.complete else
                q.quest_id in definitions and not not_for_him(q.quest_id, level)
                and quest_comes_later(definitions[q.quest_id], q, level, alone=True) is None
-               for q in state.quests)
+               for q in state.quests if q.quest_id not in waiting)
 
 
 def release_goal(args, profile, state):

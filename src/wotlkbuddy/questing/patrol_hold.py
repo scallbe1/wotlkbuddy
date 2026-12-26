@@ -309,6 +309,13 @@ def blockers(driver, state, enemies, origin, spots, map_id=None):
 PULL_REACH = 33.
 
 
+def ready_for(state, group):
+    """The fight check would take these now, should they all come."""
+    from wotlkbuddy.questing.fight_verdict import fits, limit_now, rested_for
+    return (fits(state.player, group) and len(group) <= limit_now(state, group)
+            and rested_for(state.player, state.resources, group))
+
+
 def round_the_corner(state, driver, enemies, blocking, origin, spots, map_id, log, patient=False):
     """Step to where he can see them when what waits there is a fight he takes.
 
@@ -316,7 +323,6 @@ def round_the_corner(state, driver, enemies, blocking, origin, spots, map_id, lo
     corner. Standing before it, nothing can be pulled, so waiting there for
     'a pull of two or fewer' could only time out.
     """
-    from wotlkbuddy.questing.fight_verdict import fits, limit_now, rested_for
     from wotlkbuddy.questing.isolation import arrival, on_the_move
     from wotlkbuddy.questing.sight import no_shot
     if not blocking or not all(no_shot(map_id, origin, m.position) for m in blocking):
@@ -324,8 +330,7 @@ def round_the_corner(state, driver, enemies, blocking, origin, spots, map_id, lo
     close = arrival(enemies, spots[0], player=state.player, driver=driver, map_id=map_id) if spots else ()
     if patient and len(close) > 1 and on_the_move(driver, map_id, close):
         return False
-    if close and not (fits(state.player, close) and len(close) <= limit_now(state, close)
-                      and rested_for(state.player, state.resources, close)):
+    if close and not ready_for(state, close):
         return False
     log('Camp ahead: ' + ', '.join(getattr(m, 'name', None) or str(m.entry) for m in blocking)
         + ' round the corner, out of sight from here; '
@@ -342,19 +347,23 @@ def not_yet_in_reach(state, driver, enemies, blocking, origin, spots, map_id, lo
     stood, so 'no pull of two or fewer from here' repeated until the route
     gave up. If every enemy in the way is out of Fireball range or on another
     floor, and the next waypoint is outside everyone's aggro reach, the step
-    is taken and the next scan, closer or on their floor, picks the pull.
+    is taken and the next scan, closer or on their floor, picks the pull. Live
+    20261226-225639: a lone Lurker 39 yards off that would notice him one step on
+    is a fight he takes, so that step is taken too.
     """
     from wotlkbuddy.questing.isolation import apart, arrival
     if any(not apart(m.position, origin) and m.position.distance_to(origin) <= PULL_REACH
            for m in blocking):
         return False
     step = spots[0] if spots else origin
-    if arrival(enemies, step, player=state.player, driver=driver, map_id=map_id):
+    close = arrival(enemies, step, player=state.player, driver=driver, map_id=map_id)
+    if close and not ready_for(state, close):
         return False
     log('Camp ahead: ' + ', '.join(
         f'{getattr(m, "name", None) or m.entry} {m.position.distance_to(origin):.0f}y'
         + (' (another floor)' if apart(m.position, origin) else '') for m in blocking)
-        + ' cannot be pulled from here; taking the next step, outside their reach, to where they can')
+        + ' cannot be pulled from here; taking the next step, '
+        + (f'ready for the {len(close)} who may notice' if close else 'outside their reach')+', to where they can')
     return True
 
 

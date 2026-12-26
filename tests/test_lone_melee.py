@@ -48,6 +48,43 @@ def test_seen_from_afar_its_rank_comes_from_the_realm():
     assert unwinnable_enemy(NS(level=26, max_health=495), foe(entry=2447, rank='unknown', level=29))   # Narillasanz, rare elite
 
 
+def test_out_of_range_he_steps_up_to_a_fight_he_takes_and_to_no_other():
+    """Live 20261226-225639: 39 yards off, and one step on it would notice him, so he never moved."""
+    from wotlkbuddy.questing.patrol_hold import not_yet_in_reach
+    here, step, said = Vec3(2099.85, -3529.19, 63.55), Vec3(2086.5, -3507., 73.), []
+    lurker = foe(rank='unknown')
+    look = lambda st, *mobs: not_yet_in_reach(st, NS(guard_routes={}, stationary_guards=set()), mobs, mobs, here,
+                                              [step], 1, said.append)
+    assert look(state(), lurker) and 'ready for the 1 who may notice' in said[0]
+    assert not look(state(health=.7), lurker)
+    assert not look(state(), lurker, foe('b', x=2083.)) and not look(state(), foe(entry=FIREBRAND))
+
+
+def test_he_walks_up_and_pulls_it_however_far_apart_the_waypoints_are():
+    from itertools import count
+    from wotlkbuddy.questing.patrol_hold import camp_boundary
+    near, other = (Enemy(g, LURKER, 'Wildthorn Lurker', Vec3(*p), 28, 'unknown', 900)
+                   for g, p in (('a', (2080., -3498., 76.)), ('b', (2147., -3530., 49.))))
+    start, end = Vec3(2099.85, -3529.19, 63.55), Vec3(2084., -3503., 76.)
+    at = lambda yards: Vec3(*(getattr(start, k)+(getattr(end, k)-getattr(start, k))*yards/start.distance_to(end) for k in 'xyz'))
+    for apart in (4, 12, 18, 22):
+        d, walked = NS(guard_routes={}, stationary_guards=set(), camp_pull_pending=None), 0
+        d.awareness = NS(survey=lambda s, w, probe=False: (s, (near, other), ()))
+        while d.camp_pull_pending is None and walked < 30:
+            ticks = count(0, .5)
+            camp_boundary(state(), driver=d, player_position=NS(position=at(walked), map_id=1), fresh=lambda s, _: s,
+                          path_ahead=[at(y) for y in range(walked+apart, 60, apart)], log=lambda _: None, now=lambda: next(ticks))
+            walked += min(apart, 14) if d.camp_pull_pending is None else 0
+        assert d.camp_pull_pending == 'a' and at(walked).distance_to(near.position) > 21    # before it notices him
+
+
+def test_with_its_hand_in_set_aside_he_looks_for_quests_far_off():
+    from wotlkbuddy.questing.crossing import workable
+    st = NS(player=NS(level=25), quests=(NS(quest_id=235, complete=True),))
+    profile = NS(quests=(), steps=(NS(kind='turnin', quest_id=235),))
+    assert workable(profile, st) and not workable(profile, st, waiting=(235,))
+
+
 def test_a_hand_in_set_aside_is_no_goal_to_finish_first():
     st = NS(player=NS(guid='me', level=25), quests=(NS(quest_id=235, title='The Ashenvale Hunt', complete=True),))
     goal = {'quest_id': 235, 'kind': 'hand-in', 'level': 25, 'announced': set()}
