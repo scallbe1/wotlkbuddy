@@ -273,7 +273,7 @@ def needs_rest_only(exc):
 
 
 def rank_with_deferrals(rank,state,memory,*,now=monotonic):
-    """Quests he cannot win yet (capability blocks) go last; nothing else waits."""
+    """Quests set aside go last, the one that has waited longest first; those he cannot win yet after them."""
     if rank is None:
         return None
     deferred=active_deferrals(state,memory,now=now)
@@ -281,10 +281,9 @@ def rank_with_deferrals(rank,state,memory,*,now=monotonic):
         return rank
     def ranked(candidate):
         base=rank(candidate)
-        head,level,band,rest=base[0],base[1],base[2],base[3:]
         if candidate.quest_id in deferred:
-            return (3,level,band,True,0.,*rest)
-        return (head,level,band,False,0.,*rest)
+            return (3,deferred[candidate.quest_id],*base[1:])
+        return (base[0],0.,*base[1:])
     return ranked
 
 

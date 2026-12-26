@@ -34,6 +34,7 @@ def audit_deferrals(args, state, report, log, *, now=monotonic):
         log('Global deferred journal: '+ '; '.join(
             f"{r['quest_id']} {r['title']} ({r['kind']}, "
             + ('waits until he can win it)' if r['retry_in_seconds'] is None
+               else 'after his other work)' if r['retry_in_seconds'] > 3600
                else f"retry in {r['retry_in_seconds']}s)")
             for r in rows))
     report['deferred_journal'] = rows

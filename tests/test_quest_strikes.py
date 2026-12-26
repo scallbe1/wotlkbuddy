@@ -24,15 +24,18 @@ def fail(memory, state, exc=BOOK, logs=None, now=0.):
             raise exc
 
 
-def test_five_failures_in_a_row_put_the_quest_behind_the_others_for_a_while():
+def test_five_failures_in_a_row_put_the_quest_behind_the_others():
     memory, logs = {}, []
     for _ in range(STRIKES - 1):
         fail(memory, arlan(), logs=logs)
     assert not active_deferrals(arlan(), memory) and '4/5' in logs[-1]
     fail(memory, arlan(), logs=logs)
     assert 422 in active_deferrals(arlan(), memory, now=lambda: 100.)
-    assert 'other quests and hand-ins go first for 15 minutes' in logs[-1]
-    assert not active_deferrals(arlan(), memory, now=lambda: 901.)       # then back to it
+    assert 'all his other work goes first until he levels' in logs[-1]
+    assert 422 in active_deferrals(arlan(), memory, now=lambda: 3600.)   # not back to it after a while
+    older = arlan()
+    older.player.level = 16
+    assert not active_deferrals(older, memory, now=lambda: 3600.)
 
 
 def test_progress_kills_success_and_fights_do_not_count_as_strikes():
@@ -65,3 +68,24 @@ def test_a_set_aside_quest_ranks_last_not_out():
         fail(memory, arlan(), now=monotonic())          # ranking reads the real clock
     rank = rank_with_deferrals(lambda c: (0, c.level, 0, c.quest_id), arlan(), memory)
     assert rank(NS(quest_id=422, level=11)) > rank(NS(quest_id=447, level=12))
+
+
+def test_of_two_set_aside_the_one_that_waited_longest_goes_first():
+    from time import monotonic
+    state = arlan()
+    state.quests += (QuestRecord(447, 12, False, 'Other', ()),)
+    memory, start = {}, monotonic()
+    for quest_id, when in ((422, start), (447, start + 60)):
+        for _ in range(STRIKES):
+            with pytest.raises(LiveControlError):
+                with strikes_for(state, quest_id, memory, now=lambda: when):
+                    raise BOOK
+    base = lambda c: (0, c.level, 0, c.quest_id)
+    both = NS(quest_id=422, level=11), NS(quest_id=447, level=12)
+    assert min(both, key=rank_with_deferrals(base, state, memory)).quest_id == 422
+    memory.pop(('p', 422))
+    for _ in range(STRIKES):
+        with pytest.raises(LiveControlError):
+            with strikes_for(state, 422, memory, now=lambda: start + 120):
+                raise BOOK
+    assert min(both, key=rank_with_deferrals(base, state, memory)).quest_id == 447

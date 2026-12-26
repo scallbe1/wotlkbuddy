@@ -20,3 +20,33 @@ def test_the_stone_set_to_tarren_mill_leads_to_innkeeper_shay(monkeypatch):
     monkeypatch.setattr(hearth_travel, 'quickest_seconds',
                         lambda nav, map_id, a, b, **k: 489. if a == CAMP else 5.)
     assert hearth_travel.travel_saving(None, 0, CAMP, inn, DARTHALIA) > hearth_travel.MIN_SAVING_SECONDS
+
+
+def test_stopped_in_the_same_place_again_and_again_he_leaves_by_the_stone(monkeypatch):
+    """Live 20261226-031719: half an hour in Ambermill, the stone ready the whole time."""
+    here, vendor, rides, said = Vec3(-124.7, 811.1, 66.), Vec3(549.6, 1603., 128.6), [], []
+    spot = {'at': here}
+    state = NS(hearth=NS(bind_name='Tarren Mill', bind_map_id=None, cooldown_remaining=0), truncated=False,
+               player=NS(guid='me', dead=False, in_combat=False))
+    monkeypatch.setattr(hearth_travel, 'stone_slot', lambda s: (0, 3))
+    monkeypatch.setattr(hearth_travel, 'travel_saving', lambda *a, **k: -334.)
+    monkeypatch.setattr(hearth_travel, 'flight_instead', lambda s, w, d, **k: (s, w))
+
+    def ride(**kw):
+        rides.append(kw['dest'])
+        spot['at'] = SHAY
+        return state
+    monkeypatch.setattr(hearth_travel, 'ride_hearthstone', ride)
+    memory = {}
+    driver = NS(hearth_memory=memory, emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
+    go = lambda: hearth_travel.quickest_way(
+        state, NS(map_id=0, position=spot['at']), vendor, capture=lambda: state, driver=driver, nav=None, pid=1,
+        spawns=NS(find=lambda entry, m, n: [NS(position=SHAY)] if entry == 2388 else []),
+        world_position=lambda s: (1, NS(map_id=0, position=spot['at'])), log=said.append)
+    memory['stuck_cycles'] = hearth_travel.STUCK_CYCLES - 1
+    assert go()[1].position == here and not rides
+    memory['stuck_cycles'] = hearth_travel.STUCK_CYCLES
+    assert go()[1].position == SHAY and rides == [SHAY] and '4 cycles stopped here' in said[-1]
+    memory['stuck_cycles'] = 9           # he is at the inn: nothing to leave
+    go()
+    assert len(rides) == 1

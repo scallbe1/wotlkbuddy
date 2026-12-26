@@ -521,8 +521,10 @@ class QuestSession:
         before, self.cycle_mark = self.cycle_mark, (now, done)
         if before is None or now-before[0] >= QUICK_CYCLE_SECONDS or done != before[1]:
             self.quick_cycles = 0
+            self.hearth_memory.pop('stuck_cycles', None)
             return
         self.quick_cycles += 1
+        self.hearth_memory['stuck_cycles'] = self.quick_cycles   # hearth_travel leaves by the stone
         if self.quick_cycles < 3:
             return
         pause = min(60, 10*(self.quick_cycles-2))

@@ -15,6 +15,9 @@ HEARTH_SECONDS=15.
 # him walking 2,400 yards to the Undercity when Hearthstone plus the
 # Sepulcher bat saved 80 seconds, before counting fights on the way.)
 MIN_SAVING_SECONDS=30.
+# Live 20261226-031719: 31 cycles in a row, half an hour, each stopped at the same
+# Voidwalker on the way out of Ambermill with the stone ready ('saves -334s').
+STUCK_CYCLES=4
 
 
 def bound_anchor(state,world,memory,spawns):
@@ -191,7 +194,8 @@ def quickest_way(initial,world,destination,*,spawns=None,capture,driver,nav,
             nav=nav,world_position=world_position,pid=pid,log=log)
     entry,anchor=resolved
     saving=travel_saving(nav,world.map_id,world.position,anchor,destination,state=initial,driver=driver)
-    if saving is None or saving<=MIN_SAVING_SECONDS:
+    stuck=memory.get('stuck_cycles',0)>=STUCK_CYCLES and anchor.distance_to(world.position)>RIDE_YARDS
+    if not stuck and (saving is None or saving<=MIN_SAVING_SECONDS):
         travel_note(driver,log,'Hearthstone: not used ('+('no comparable route from the inn' if saving is None
                     else f'saves {saving:.0f}s, needs over {MIN_SAVING_SECONDS:.0f}s')+')')
         return flight_instead(initial,world,destination,capture=capture,driver=driver,
@@ -208,7 +212,8 @@ def quickest_way(initial,world,destination,*,spawns=None,capture,driver,nav,
     if current_name!=memory.get('anchor_name'):
         return current,where
     memory.update(bind_entry=entry,bind_map=world.map_id)
-    log(f'Strategic travel: Hearthstone via {current_name} saves estimated {saving:.0f}s; original destination retained')
+    log(f'Strategic travel: Hearthstone via {current_name} '+(f'after {memory.pop("stuck_cycles")} cycles stopped here'
+        if stuck else f'saves estimated {saving:.0f}s')+'; original destination retained')
     try:
         state=ride_hearthstone(dest=anchor,memory=memory,capture=capture,
             driver=driver,world_position=world_position,log=log,now=now,
