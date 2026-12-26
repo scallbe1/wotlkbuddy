@@ -73,7 +73,7 @@ def turnin_ready_quests_at_npc(
             log(f'{npc_name}: quest {quest.quest_id} has unverified turn-in conditions')
             continue
         log(f'{npc_name}: profile-matched ready turn-in {quest.title!r} '
-            f'(quest {quest.quest_id}) before class training')
+            f'(quest {quest.quest_id}) first')
         # Source XML can omit TurnInName while retaining the exact TurnInID.
         # Filling that one missing field from the already verified target name
         # is safe; the NPC entry and quest ID/title still come from the profile.
