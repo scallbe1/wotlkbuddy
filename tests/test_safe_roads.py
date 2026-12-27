@@ -162,3 +162,13 @@ def test_every_way_between_orgrimmar_the_crossroads_and_splintertree_is_by_road(
 def test_of_two_roads_he_takes_the_shorter():
     path = StraightProxy().find_path(1, SPLINTERTREE, CROSSROADS)
     assert roads.yards(path) < 3400
+
+
+def test_the_roads_to_stonetalon_and_the_great_lift_have_nothing_he_cannot_beat():
+    """The operator 20261227, on safe roads to Stonetalon and Thousand Needles: 'yes'."""
+    crossroads, crowd = Vec3(-441.8, -2596.1, 96.2), Crowd(1, 27, 'Scourge')
+    for there in (Vec3(967., 1042., 104.8), Vec3(-2384., -1880., 96.), Vec3(-4617., -1852., 86.2)):    # Sun Rock, Taurajo, the lift
+        way = StraightProxy().find_path(1, crossroads, there)
+        assert len(way) > 100 and way[-1].distance_to(there) < 3
+        points = [p for p, _ in samples(way)]
+        assert not crowd.blocked(points) and len(crowd.fights(points)) <= 3
