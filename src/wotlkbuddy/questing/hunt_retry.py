@@ -1,7 +1,7 @@
 """Bounded hunt-route retry state and patrol recovery coordination."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import hypot
 from wotlkbuddy.questing.route_diagnostics import watch_spawn_route
 
@@ -613,7 +613,9 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
         guard(s)
         return  # Refresh goal and threats from the new origin.
     key=(round(goal.x),round(goal.y),round(goal.z))
-    from wotlkbuddy.questing.hunt_height_staging import recover_height_staging
+    from wotlkbuddy.questing.hunt_height_staging import floats_above,recover_height_staging
+    if floats_above(s,world,goal.position):
+        goal=replace(goal,z=world.position.z)   # over a spawn on the lake bed, not down to it
     def retry_height():
         return recover_height_staging(goal,routes=routes,driver=driver,nav=nav,
             capture=capture,guard=guard,world_position=world_position,pid=pid,
@@ -650,7 +652,6 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
                 world_position=world_position,clear_remaining_aggro=clear_remaining_aggro,
                 drain_travel_corpses=drain_travel_corpses,log=log):
             return
-    key = (round(goal.x), round(goal.y), round(goal.z))
     dx,dy = world.x-goal.x,world.y-goal.y
     d = hypot(dx,dy)
     if d < 0.1:

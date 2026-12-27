@@ -67,6 +67,9 @@ class HuntTelemetry:
         from wotlkbuddy.questing.sustain import maintain_mage_supplies
         from wotlkbuddy.combat.encounter_reserve import reserve_for
         reserve=reserve_for(self.driver)
+        # In the water he can neither eat nor drink: live 20261227-001248, half a
+        # minute of waiting after every fight for the last tenth of his mana.
+        full = full and getattr(s, 'swimming', None) is not True
         health_goal, mana_goal = (.98, .95) if full else (.70, .45)
         if reserve.pressure:
             mana_goal=max(mana_goal,reserve.mana_goal)

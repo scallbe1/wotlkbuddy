@@ -90,6 +90,8 @@ class HuntTerrain:
             navigate=navigate,nav=nav,driver=driver,log=log)
         if advanced is not None:
             return advanced
+        if getattr(state,'swimming',None) is True:
+            self.failures=0         # no floors in a lake to be confused by
         if self.failures<3 or state.player.in_combat:
             return False
         _,where=world_position(state)

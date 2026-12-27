@@ -18,6 +18,44 @@ def above_him(mob, state):
     return max(0, level - mine)
 
 
+def select_quest_creature(s, ranked, where, *, driver, nav, log):
+    """Select the best live quest creature, or the one of its kind the client picked instead.
+
+    Selecting by name gives whichever stands nearest. Live 20261227-001248: that was
+    a Befouled Water Elemental too, dropped 13 times in four minutes for being
+    another one than planned. The fight check judges whichever he selected.
+    """
+    from wotlkbuddy.questing.hunt_height_staging import floats_above, target_height_reachable
+    from wotlkbuddy.questing.rejected_encounters import recent_rejection
+    def in_reach(mob):
+        return (offered_here(driver,where,mob) or floats_above(s,where,mob.position)
+                or target_height_reachable(nav,where,mob.position))
+    live={m.guid:m for m in ranked}
+    attempts=0
+    for mob in ranked[:6]:
+        if not in_reach(mob):
+            log(f'Target approach blocked: {mob.entry} {mob.guid}; '
+                f'height {mob.position.z-where.z:+.1f}y, no verified connected route')
+            continue
+        if attempts>=3:
+            break
+        attempts+=1
+        s=driver.awareness.acquire(s,mob.guid,mob.entry)
+        if s.player.in_combat:
+            break
+        got,t=live.get(s.player.target_guid),s.combat_target
+        if got is None or not t or t.entry_id!=got.entry or not t.attackable or t.dead:
+            continue
+        if got is not mob and (above_him(got,s)>above_him(mob,s) or recent_rejection(driver,where,got)
+                               or not in_reach(got)):
+            continue
+        log(f'Object-selected quest creature {got.entry} {got.guid}, '
+            f'{got.position.distance_to(where.position):.1f}y, height {got.position.z-where.z:+.1f}y'
+            + ('' if got is mob else f'; the client chose it over {mob.guid}, and it counts the same'))
+        return s,True
+    return s,False
+
+
 def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                         unhittable_guids, force_spawn_search, world_position,
                         fresh, log, creature_entry_from_guid, terrain=None, nav=None) -> ClientTelemetry:
@@ -34,8 +72,7 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             possible=[m for m in rows if m.entry in allowed_sources and
                       m.guid not in unhittable_guids and
                       (getattr(m, 'health', None) is None or m.health > 0)]
-            from wotlkbuddy.questing.hunt_height_staging import (FLOOR_APPROACH_HEIGHT, floats_above,
-                                                                  target_height_reachable)
+            from wotlkbuddy.questing.hunt_height_staging import FLOOR_APPROACH_HEIGHT, floats_above
             memory=getattr(terrain,'entrance',None)
             if memory is not None and memory.map_id==where.map_id:
                 tracked=next((m for m in possible if m.guid==memory.guid),None)
@@ -74,26 +111,7 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                         abs(m.position.z-where.position.z)>FLOOR_APPROACH_HEIGHT and not floats_above(s,where,m.position),
                         distance > 35,
                         target_surface_penalty(getattr(where,'map_id',None),m.position), distance)
-            selected=False
-            attempts=0
-            for mob in sorted(possible,key=rank)[:6]:
-                if not offered_here(driver,where,mob) and not floats_above(s,where,mob.position) and not target_height_reachable(nav,where,mob.position):
-                    log(f'Target approach blocked: {mob.entry} {mob.guid}; '
-                        f'height {mob.position.z-where.z:+.1f}y, no verified connected route')
-                    continue
-                if attempts>=3:
-                    break
-                attempts+=1
-                s=awareness.acquire(s,mob.guid,mob.entry)
-                if s.player.in_combat:
-                    break
-                t=s.combat_target
-                if (s.player.target_guid==mob.guid and t and
-                        t.entry_id==mob.entry and t.attackable and not t.dead):
-                    selected=True
-                    log(f'Object-selected quest creature {mob.entry} {mob.guid}, '
-                        f'{mob.position.distance_to(where.position):.1f}y, height {mob.position.z-where.z:+.1f}y')
-                    break
+            s,selected=select_quest_creature(s,sorted(possible,key=rank),where,driver=driver,nav=nav,log=log)
             if terrain is not None and not s.player.in_combat:
                 terrain.scan(where,failed=not selected and any(m.entry in allowed_sources and m.guid not in unhittable_guids for m in rows))
             if not selected and not s.player.in_combat and s.player.target_guid:
