@@ -6,6 +6,7 @@ quests are admitted only when we can construct their full execution plan.
 from dataclasses import replace
 from functools import lru_cache
 from importlib import resources
+from wotlkbuddy.questing.group_quests import is_group_quest
 from wotlkbuddy.questing.profile import OrderStep, QuestSpec
 from wotlkbuddy.live.faction_catalog import character_team
 from wotlkbuddy.questing.quest_metadata import metadata_for
@@ -109,7 +110,7 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
     pickup_only=[]
     team=character_team(state)
     for qid,rule in catalog.items():
-        if qid in existing or qid in done:
+        if qid in existing or qid in done or is_group_quest(qid):
             continue
         quest=active.get(qid)
         if quest is None and not catalog.discovery_eligible(

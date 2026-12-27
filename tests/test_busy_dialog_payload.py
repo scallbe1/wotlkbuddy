@@ -44,4 +44,4 @@ def test_lua_capacity_and_priority_match_client():
     assert source.index("appendLine(table.concat({'Q'") < source.index("local services,audit = trainerServiceRows()")
     assert source.index("local services,audit = trainerServiceRows()") < source.index("local completionStates = {}")
     assert source.index("local completionStates = {}") < source.index("-- Optional bounded inventory scan")
-    assert "if payloadBytes + string.len(row) + 1 > CAPACITY - 20 then break end" in source
+    assert "if count >= 100 or payloadBytes + string.len(row) + 1 > CAPACITY - 20 then break end" in source

@@ -6,6 +6,7 @@ from math import hypot, inf
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.interaction import navigate_with_status
 from wotlkbuddy.questing.height_recovery import HeightRecovery
+from wotlkbuddy.questing.patrol_hold import replans
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError, TurnInterrupted
 from wotlkbuddy.live.world_travel import validate_nav_path, report_needs_replan, interruption_kind, invalidate_turn_cache
@@ -413,7 +414,7 @@ def navigate_hunt(s: ClientTelemetry, dest: Vec3, *, camp_transit=False, approac
             verify_replan_position(out,world_position,pid,guid,world.map_id)
             if displacement_replans>=8:
                 raise EncounterRouteUnavailable('Encounter displacement retry budget exhausted; refresh objective next cycle')
-            displacement_replans+=1
+            displacement_replans = replans(driver, displacement_replans)
             log(f'Route interrupted ({report.stopped_reason}); replanning from measured XYZ ({displacement_replans}/8)')
             s=out
             continue

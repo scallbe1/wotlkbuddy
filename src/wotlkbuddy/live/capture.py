@@ -12,6 +12,7 @@ from math import ceil, floor
 from time import sleep as real_sleep
 from typing import Callable
 
+from wotlkbuddy.live.quest_history import with_history
 from wotlkbuddy.live.codec import (COLS, MAGIC, ROWS, ClientTelemetry,
                                    TelemetryError, decode_pixels, parse_payload)
 
@@ -241,7 +242,7 @@ def capture_monitor(monitor_index: int = 0, *,
     def grab():
         for attempt in range(1, PAYLOAD_REDRAW_GRABS + 1):
             try:
-                return _capture_once(mss, monitor_index, sleep)
+                return with_history(_capture_once(mss, monitor_index, sleep))
             except _ValidChecksumPayloadError:
                 if attempt >= PAYLOAD_REDRAW_GRABS:
                     raise

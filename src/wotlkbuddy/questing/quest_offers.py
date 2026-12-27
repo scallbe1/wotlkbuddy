@@ -8,6 +8,8 @@ from __future__ import annotations
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
+from wotlkbuddy.live.quest_history import finished
+from wotlkbuddy.questing.instant_quests import past_progress, repeatable_quests
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.combat import creature_entry_from_guid
@@ -131,7 +133,7 @@ def note_no_offer(driver,log,message):
     log(message)
 
 
-def selected_panel(verified, option, source, fresh, now):
+def selected_panel(verified, option, source, fresh, now, *, driver, log):
     # The 3.3.5 UI and our read-only addon update asynchronously. The
     # first fresh telemetry frame after /click can still show the previous
     # gossip menu or a transitional 'none' panel. Do not treat that as a
@@ -150,6 +152,11 @@ def selected_panel(verified, option, source, fresh, now):
                     f'{ui.kind} id={ui.quest_id} title={ui.title!r}')
         if ui is None:
             continue
+        if ui.kind == 'progress' and ui.title == option.title:
+            frame = past_progress(frame, driver=driver, fresh=fresh, now=now, log=log)
+            ui = frame.dialog
+            if ui is None or ui.kind != 'reward':
+                raise LiveControlError(f'{option.title!r} asks for something he does not have')
         if ui.kind in ('detail', 'reward'):
             if ui.title not in ('', option.title) or (ui.kind == 'reward' and not ui.title):
                 raise LiveControlError(
@@ -200,12 +207,18 @@ def claim_instant_reward(state, target, *, profile, npc_id, npc_name, allowed,
     log(f'{npc_name}: {step.name!r} ({step.quest_id}) opened directly at reward; claiming option {choice}')
     driver.chat(f'/run GetQuestReward({choice})')
     deadline = now()+10
-    last = again
+    last, closed = again, 0
     while now() < deadline:
         last = fresh(last)
         if dict(last.quest_completions).get(step.quest_id) is True:
             log(f'Completed {step.name!r} ({step.quest_id}); server history confirmed')
             return step.quest_id
+        closed = closed+1 if last.dialog is not None and last.dialog.kind != 'reward' else 0
+    if closed > 3 and step.quest_id in repeatable_quests():
+        # The server lists no repeatable quest as finished; a refused reward leaves its window open.
+        finished(last, {step.quest_id})     # once is enough: the item goes with it
+        log(f'Completed {step.name!r} ({step.quest_id}); the reward window closed')
+        return step.quest_id
     raise LiveControlError(f'Instant quest {step.quest_id} reward submitted once; completion unverified')
 
 
@@ -301,6 +314,8 @@ def accept_npc_offers(
                     break
                 raise LiveControlError(
                     f'{npc_name}: interaction opened no verifiable quest dialogue')
+        if opened_by_us and not object_giver:
+            state = past_progress(state, driver=driver, fresh=fresh, now=now, log=log)
         if opened_by_us and state.dialog.kind == 'reward' and not object_giver:
             state = claim(state, previous_target)
             break
@@ -370,8 +385,6 @@ def accept_npc_offers(
             break
         if state.dialog.kind not in ('gossip', 'greeting'):
             if state.dialog.kind in ('progress', 'reward', 'detail'):
-                # An active quest's objective/turn-in panel has no *available*
-                # quest list. Never call CompleteQuest for an incomplete quest.
                 note_no_offer(driver,log,f'{npc_name}: saw {state.dialog.kind} panel, not available '
                     'quests; closing without quest completion')
                 state = dismiss()
@@ -398,7 +411,7 @@ def accept_npc_offers(
         command = offer_selection_command(option,source)
         log(f'{npc_name}: selecting observed quest {option.title!r}: {command}')
         driver.chat(command)
-        detail = selected_panel(verified, option, source, fresh, now)
+        detail = selected_panel(verified, option, source, fresh, now, driver=driver, log=log)
         if detail.dialog.kind == 'reward':
             state = claim(detail, verified.player.target_guid)
             break

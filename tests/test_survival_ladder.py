@@ -33,7 +33,7 @@ def test_report_names_each_option(monkeypatch):
     options(monkeypatch)
     monkeypatch.setattr(survival.mob_roles, 'is_caster', lambda _e: True)
     text = survival.ladder_report(state())
-    assert 'potion not available' in text and 'caster, so no root' in text
+    assert 'potion none in the bags' in text and 'caster, so no root' in text
 
 
 def test_ladder_is_logged_once_per_attacker(monkeypatch):

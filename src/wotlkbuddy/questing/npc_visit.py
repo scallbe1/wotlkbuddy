@@ -20,6 +20,7 @@ from wotlkbuddy.live.world_position import verified_live_position
 from wotlkbuddy.live.world_travel import validate_nav_path, follow_world_path, report_needs_replan
 from wotlkbuddy.questing.combat import creature_entry_from_guid
 from wotlkbuddy.questing.dialog_cleanup import dismiss_quest_dialog
+from wotlkbuddy.questing.patrol_hold import replans
 from wotlkbuddy.questing.return_turnin import encounter_route_failure, height_route_failure
 from wotlkbuddy.questing.hunt_routes import (unsafe_route_encounter, detour_around_encounters,
                                          EncounterRouteUnavailable)
@@ -406,7 +407,7 @@ def visit_npc(
                     route=defend_and_replan()
                     continue
                 if encounter:
-                    encounter_replans+=1
+                    encounter_replans=replans(driver,encounter_replans)
                     if encounter_replans>12:
                         raise EncounterRouteUnavailable(f'NPC visit to {npc_name} exhausted encounter replan budget: {reason}')
                     log(f'Encounter displacement recovery {encounter_replans}/12; retaining NPC {npc_name}')

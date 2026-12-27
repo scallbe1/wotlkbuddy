@@ -600,6 +600,28 @@ def pull_groups(reachable, enemies, origin, player, driver, map_id):
     return (best.chosen, *best.joiners) if best else ()
 
 
+def herb_beside_the_way(driver, state):
+    """Pick a herb he walks past; the walk is planned again from there."""
+    look, target = getattr(driver, 'look_for_herbs', None), getattr(state, 'combat_target', None)
+    if (not callable(look) or target is not None and target.attackable and not target.dead     # going for it
+            or getattr(driver, '_withdrawing_to_rest', False)
+            or getattr(driver, 'hunt_travel_kind', None) in ('retreat', 'elite_evacuation')
+            or getattr(getattr(driver, 'hunt_terrain', None), 'entrance', None) is not None):
+        return
+    if look(state):
+        from wotlkbuddy.live.control import LiveControlError
+        driver.stepped_aside = True         # not a failed try at this trip (replans)
+        raise LiveControlError('Threat scan changed player position; fresh Detour replan is required')
+
+
+def replans(driver, count):
+    """One more replan of a trip, unless he only stepped aside for a herb."""
+    aside = getattr(driver, 'stepped_aside', False) is True
+    if aside:
+        driver.stepped_aside = False
+    return count if aside else count+1
+
+
 def before_advance(driver, state, player_position, path_ahead, fresh, log):
     """Realm route gate, patrol hold, then the camp boundary: checks before a step."""
     driver.corner_step = ()
@@ -612,6 +634,7 @@ def before_advance(driver, state, player_position, path_ahead, fresh, log):
                             path_ahead=path_ahead, fresh=fresh, log=log)
     if state.player.in_combat:
         return state
+    herb_beside_the_way(driver, state)
     return camp_boundary(state, driver=driver, player_position=player_position,
                          path_ahead=path_ahead, fresh=fresh, log=log)
 

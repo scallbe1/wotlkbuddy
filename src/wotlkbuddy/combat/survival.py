@@ -38,11 +38,22 @@ def critical(state) -> bool:
                 and getattr(player, 'in_combat', False) and recovery_needed(state))
 
 
+def why_no_potion(state):
+    """What 'no potion now' means: 'not available' was read as none left, with 46 in the bags."""
+    from wotlkbuddy.combat.consumables import HEALING_POTIONS
+    stacks = [s for s in getattr(getattr(state, 'potion_inventory', None), 'stacks', ()) or ()
+              if s.item in HEALING_POTIONS and s.quantity > 0]
+    if not stacks:
+        return 'none in the bags'
+    count = sum(s.quantity for s in stacks)
+    return f'{count} in the bags, ' + ('not needed yet or mid-cast' if any(s.ready for s in stacks) else 'cooling down')
+
+
 def ladder_report(state) -> str:
     """One line describing the escape options available right now."""
     player = state.player
     health = 100 * player.health // max(1, player.max_health)
-    potion = 'ready' if ready_healing_potion(state) is not None else 'not available'
+    potion = 'ready' if ready_healing_potion(state) is not None else why_no_potion(state)
     bandage = 'in bags' if bandage_slot(state) is not None else 'not available'
     target = state.combat_target
     entry = getattr(target, 'entry_id', None)

@@ -1,4 +1,4 @@
-"""Quests marked Group, Dungeon, Raid or Heroic are never taken or worked.
+"""Quests marked Group, Dungeon, Raid, Heroic or PvP, and battleground quests, are never taken or worked.
 
 A solo character cannot finish them (the operator's rule). Arugal's Folly and
 Pyrewood Ambush are Group quests and were accepted and worked anyway.

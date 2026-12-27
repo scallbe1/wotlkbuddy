@@ -77,6 +77,7 @@ MINOR, LESSER, HEALING, GREATER = POTIONS
 EMPTY_VIAL, LEADED_VIAL = 3371, 3372
 VIALS = (EMPTY_VIAL, LEADED_VIAL)
 PEACEBLOOM, SILVERLEAF, BRIARTHORN, BRUISEWEED = 2447, 765, 2450, 2453
+POTION_STACK = 20
 REAGENTS = frozenset(i for p in POTIONS for i in p.reagents)
 # The order of the item counts in the addon's PR row.
 ROW_ITEMS = (2447, 765, 2449, 785, 2450, 2453, 3356, 3357, 3371, 3372, 118, 858, 929, 1710, 17031)
@@ -132,6 +133,16 @@ def minors_to_brew(row):
         if skill >= HEALING.skill:
             return brewed
     return 200
+
+
+def potion_herbs(row):
+    """The herbs his next better potions wait for: Briarthorn turns a Minor into a Lesser one."""
+    return frozenset((BRIARTHORN, BRUISEWEED)) if row.alchemy > 0 else frozenset()
+
+
+def potions_short(row):
+    """True while he has fewer than a stack of potions better than the Minor ones."""
+    return row.alchemy > 0 and sum(held(row, p.item) for p in (LESSER, HEALING, GREATER)) < POTION_STACK
 
 
 def heals_enough(item, player):

@@ -7,7 +7,19 @@ from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.quest_offers import accept_npc_offers
 from wotlkbuddy.questing.missed_quests import offer_retry_due, CATCHUP_RADIUS
+from wotlkbuddy.questing.givers_on_the_way import asked
 from wotlkbuddy.questing.quest_travel import DISCOVERY_RADIUS, plan_recovery_offer, visit_remote_quest_giver
+
+
+def remembered_checks(memo,profile,state,db,current,stamp):
+    """Bring back who had nothing for him, and do not stop a trip for those either."""
+    from wotlkbuddy.questing.offer_memory import offer_context,restore_offer_checks
+    context=offer_context(profile,state,db,current.map_id) if memo is not None else None
+    restore_offer_checks(memo,context,state.player,stamp)
+    for key in tuple(memo or ()):
+        if isinstance(key,tuple) and key[0]=='no_offer':
+            asked(state,db,current,key[-1])
+    return context
 
 
 def offer_already_open(profile,state,giver):
@@ -101,10 +113,9 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     if local and len(state.quests)>=23:
         log('Local quest sweep: reserving journal space')
         return {}
-    from wotlkbuddy.questing.offer_memory import offer_context,restore_offer_checks,save_offer_check
+    from wotlkbuddy.questing.offer_memory import offer_context,save_offer_check
     memo=memory if local else recovery_memory
-    context=offer_context(profile,state,db,current.map_id) if memo is not None else None
-    restore_offer_checks(memo,context,state.player,now())
+    remembered_checks(memo,profile,state,db,current,now())
     givers=nearby_profile_quest_givers(profile=profile,telemetry=state,
         spawns=db,origin=current.position,map_id=current.map_id,note=log)
     objects=list(profile_object_givers(profile=profile,telemetry=state,
@@ -200,6 +211,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                     cap=cap,driver=driver,slots=slots,recovery=recovery,log=log,allowed=allowed)
                 if on_accepted is not None and accepted[giver.name]:
                     on_accepted(accepted[giver.name])
+        asked(before,db,where,giver.entry)
         if memo is not None:
             key=(before.player.guid,before.player.level,giver.entry)
             memo[key]=now()
