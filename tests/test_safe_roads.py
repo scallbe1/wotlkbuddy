@@ -136,11 +136,11 @@ TELEPORT, SPLINTERTREE, CROSSROADS = Vec3(1469.85, -4221.52, 58.99), Vec3(2310.5
 def test_kalimdor_roads_pass_nothing_he_cannot_beat():
     """Live 20261226: the straight way to Ashenvale runs through level 28-30 demons."""
     crowd = Crowd(1, 25, 'Scourge')
-    assert len(roads.roads(1)) == 4
+    assert len(roads.roads(1)) == 6
     for road in roads.roads(1):
         assert len(validate_nav_path(road, road[0], road[-1], max_step=18.)) < 512
         points = [p for p, _ in samples(road)]
-        assert not crowd.blocked(points) and not crowd.fights(points)
+        assert not crowd.blocked(points) and len(crowd.fights(points)) <= 3     # the lift road: thunder lizards
 
 
 def test_creatures_of_a_world_event_are_not_there_all_year():
@@ -162,3 +162,13 @@ def test_every_way_between_orgrimmar_the_crossroads_and_splintertree_is_by_road(
 def test_of_two_roads_he_takes_the_shorter():
     path = StraightProxy().find_path(1, SPLINTERTREE, CROSSROADS)
     assert roads.yards(path) < 3400
+
+
+def test_the_roads_to_stonetalon_and_the_great_lift_have_nothing_he_cannot_beat():
+    """The operator 20261227, on safe roads to Stonetalon and Thousand Needles: 'yes'."""
+    crossroads, crowd = Vec3(-441.8, -2596.1, 96.2), Crowd(1, 27, 'Scourge')
+    for there in (Vec3(967., 1042., 104.8), Vec3(-2384., -1880., 96.), Vec3(-4617., -1852., 86.2)):    # Sun Rock, Taurajo, the lift
+        way = StraightProxy().find_path(1, crossroads, there)
+        assert len(way) > 100 and way[-1].distance_to(there) < 3
+        points = [p for p, _ in samples(way)]
+        assert not crowd.blocked(points) and len(crowd.fights(points)) <= 3

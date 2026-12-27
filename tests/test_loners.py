@@ -138,3 +138,25 @@ def test_a_plan_keeps_as_far_from_the_sentinels_as_the_live_check_wants(realm):
     next_door = mob(4054, 2425., -1670., 139., level=25)        # 38 yards from one: no room to fight there
     assert loners.loners_only(driver, state(), NS(map_id=1, position=Vec3(2378., -1665., 142.)), [next_door], [next_door],
                               lambda _: None) == []
+
+
+def test_the_next_one_is_one_with_a_clear_way_and_not_the_nearest_past_the_sentinels(realm):
+    """Live 20261227-234220: 73 yards along the ledge below them, and back, and again."""
+    ledge = NS(map_id=1, position=Vec3(2378., -1665., 142.))
+
+    class Nav:
+        asked = 0
+
+        def find_path(self, map_id, a, b):
+            Nav.asked += 1
+            by = [Vec3(2407., -1672., 146.)] if b.y > -1690 and b.x < 2500 else [Vec3(2380., -1560., 126.), Vec3(2520., -1560., 140.)]
+            return [a, *by, b]
+    driver, logs = NS(guard_routes=realm[1]), []
+    loners.hunt_loners(driver, realm[0], (4054,), NS(recently_visited={}, failed_navigation={}), Nav())
+    seen = mob(4054, 2445., -1670., 135., level=25)
+    assert loners.loners_only(driver, state(), ledge, [seen], [seen], logs.append) == [] and 'safe way' in logs[0]
+    spawns = sorted(realm[0].find(4054, 1, 100), key=lambda s: s.position.distance_to(ledge.position))
+    order, asked = loners.lone_sites(driver, state(), spawns, logs.append), Nav.asked
+    assert order and all(not (s.y > -1690 and s.x < 2500) for s in order)
+    loners.lone_sites(driver, state(), spawns, logs.append)
+    assert Nav.asked == asked       # looked up once from one place

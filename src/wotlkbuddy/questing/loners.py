@@ -23,6 +23,9 @@ REACH_YARDS = 360.      # the hunt's own search radius
 TOO_STRONG = 10         # one of those counts as a crowd: no spot beside it while another is left
 FEW = 1                 # neighbours within those reaches that he times his pull around
 APART_YARDS = 40.       # walked for each neighbour less
+LOOK_AT = 12            # places whose way he looks up at a time
+WAY_CELL = 10.          # yards he moves before he looks again
+THERE_YARDS = 6.
 EMPTY_SECONDS = 300.    # then it may have come back
 
 
@@ -60,7 +63,8 @@ def _xyz(p):
 class Loners:
     """The lone spawns of what he hunts now, and which of them he found empty."""
 
-    def __init__(self, driver, spawns, entries, routes, *, now=monotonic):
+    def __init__(self, driver, spawns, entries, routes, *, nav=None, now=monotonic):
+        self.nav, self.ways = nav, {}
         self.driver, self.spawns, self.entries, self.routes, self.now = driver, spawns, tuple(entries), routes, now
         self.empty = getattr(driver, 'lone_spawns_empty', None)
         if not isinstance(self.empty, dict):
@@ -70,12 +74,44 @@ class Loners:
     def company(self, state, map_id, entry, place):
         key = map_id, entry, round(place.x), round(place.y), state.player.level
         if key not in self.known:
+            self.known[key] = company(self.crowd(state, map_id), entry, place,
+                                      legs=getattr(self.driver, 'guard_routes', None))
+        return self.known[key]
+
+    def crowd(self, state, map_id):
+        key = map_id, state.player.level
+        if key not in self.known:
             from wotlkbuddy.live.world_position import observed_race_token
             from wotlkbuddy.navigation.crowd_model import Crowd
-            crowd = self.known.setdefault((map_id, state.player.level),
-                                          Crowd(map_id, state.player.level, observed_race_token(state)))
-            self.known[key] = company(crowd, entry, place, legs=getattr(self.driver, 'guard_routes', None))
+            self.known[key] = Crowd(map_id, state.player.level, observed_race_token(state))
         return self.known[key]
+
+    def way(self, state, where, place):
+        """Yards on foot, or None when it does not get there or leads past one far too strong for him.
+
+        Live 20261227-234220: from the ledge below the Sentinels to the Sister 73 yards
+        on, past them, over and over; others were a clear walk away.
+        """
+        from wotlkbuddy.navigation.route_planner import length, samples
+        at = where.position
+        key = where.map_id, round(at.x/WAY_CELL), round(at.y/WAY_CELL), round(place.x), round(place.y), round(place.z)
+        if key not in self.ways:
+            path = self.nav.find_path(where.map_id, at, place)
+            there = bool(path) and hypot(path[-1].x-place.x, path[-1].y-place.y) <= THERE_YARDS
+            crowd = self.crowd(state, where.map_id)
+            past = there and any(crowd.templates[s[0]].maxlevel > crowd.level+2
+                                 for s in crowd.fights([p for p, _ in samples(path)]))
+            self.ways[key] = length(path) if there and not past else None
+        return self.ways[key]
+
+    def clear_sites(self, state, where):
+        """{spawn: yards on foot} of the nearest worth a visit with a clear way; empty without a navmesh."""
+        if self.nav is None:
+            return {}
+        left, most = self.left(state, where), self.fewest(state, where)
+        near = sorted((s for s, n in left.items() if n <= most), key=lambda s: s.position.distance_to(where.position))
+        ways = ((s, self.way(state, where, s.position)) for s in near[:LOOK_AT])
+        return {_key(s): yards for s, yards in ways if yards is not None}
 
     def note(self, where, living):
         """Which of the spawns close by have nobody at home."""
@@ -121,13 +157,13 @@ def _key(spawn):
     return spawn.entry, round(spawn.x), round(spawn.y), round(spawn.z)
 
 
-def hunt_loners(driver, spawns, entries, routes):
+def hunt_loners(driver, spawns, entries, routes, nav=None):
     """Start of a hunt step: remember what is hunted (combat._run_hunt)."""
     last = _loners(driver)
     if last is not None and last.routes is routes and last.entries == tuple(entries):
         return
     try:
-        driver.loners = Loners(driver, spawns, entries, routes) if hasattr(spawns, 'find') else None
+        driver.loners = Loners(driver, spawns, entries, routes, nav=nav) if hasattr(spawns, 'find') else None
     except AttributeError:
         pass
 
@@ -149,6 +185,12 @@ def loners_only(driver, state, where, targets, living, log):
     good = [m for m in targets if loners.around(state, where, m, living) <= most]
     if not good:
         log(f'{len(targets)} of them here, all in a crowd; going to one that stands apart')
+    elif loners.nav is not None and len(loners.left(state, where)) > len(good):
+        # From here only straight past an enemy far too strong: the planner takes him round to a place.
+        clear = [m for m in good if loners.way(state, where, m.position) is not None]
+        if not clear:
+            log(f'{len(good)} of them here, none with a safe way straight to it; going round to one')
+        return clear
     return good
 
 
@@ -163,9 +205,12 @@ def lone_sites(driver, state, candidates, log):
     chosen = [c for c in candidates if _key(c) in crowds]
     if not chosen:
         return candidates
-    chosen.sort(key=lambda c: c.position.distance_to(where.position)+APART_YARDS*crowds[_key(c)])
+    ways = loners.clear_sites(state, where)
+    chosen = [c for c in chosen if _key(c) in ways] or chosen
+    yards = lambda c: ways.get(_key(c), c.position.distance_to(where.position))
+    chosen.sort(key=lambda c: yards(c)+APART_YARDS*crowds[_key(c)])
     log(f'{len(chosen)} of {len(candidates)} places to hunt have at most {most} other enemy near; '
-        f'the next is {chosen[0].position.distance_to(where.position):.0f} yards away')
+        f'the next is {yards(chosen[0]):.0f} yards away')
     return chosen
 
 
