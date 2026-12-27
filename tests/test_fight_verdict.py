@@ -160,8 +160,8 @@ def test_two_at_once_needs_a_healing_potion(monkeypatch):
     me = NS(level=19, max_health=312)
     pair = (NS(level=17, health=386, classification='normal'), NS(level=18, health=377, classification='normal'))
     monkeypatch.setattr(fv, 'healing_potions', lambda state: 0)
-    assert fv.pair_needs_potion(None, me, pair)
-    assert not fv.pair_needs_potion(None, me, pair[:1])
+    assert fv.pair_needs_potion(NS(player=me), me, pair)     # no Polymorph
+    assert not fv.pair_needs_potion(NS(player=me), me, pair[:1])
     monkeypatch.setattr(fv, 'healing_potions', lambda state: 2)
     assert not fv.pair_needs_potion(None, me, pair)
     monkeypatch.setattr(fv, 'healing_potions', lambda state: None)   # bags not read: no claim

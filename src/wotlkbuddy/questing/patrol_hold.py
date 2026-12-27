@@ -351,9 +351,9 @@ PULL_REACH = 33.
 
 def ready_for(state, group):
     """The fight check would take these now, should they all come."""
-    from wotlkbuddy.questing.fight_verdict import fits, limit_now, rested_for
+    from wotlkbuddy.questing.fight_verdict import bars, fits, limit_now, rested_for
     return (fits(state.player, group) and len(group) <= limit_now(state, group)
-            and rested_for(state.player, state.resources, group))
+            and rested_for(state.player, state.resources, group, bars(state, group)))
 
 
 def round_the_corner(state, driver, enemies, blocking, origin, spots, map_id, log, patient=False):
@@ -441,7 +441,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
     """
     from wotlkbuddy.questing.isolation import (isolated_choice, note_positions, floor_distance,
                                                on_the_move, remember_choice)
-    from wotlkbuddy.questing.fight_verdict import limit_now, want_potions
+    from wotlkbuddy.questing.fight_verdict import bars, limit_now, want_potions
     from wotlkbuddy.questing.patrol_walk import second_look
     from wotlkbuddy.live.control import LiveControlError
     awareness = getattr(driver, 'awareness', None)
@@ -487,7 +487,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         res = state.resources
         # Rest for the fight he is about to take, not for everyone in the crypt.
         fight = (pick.chosen, *pick.joiners) if pick is not None else blocking
-        need_hp, need_mana = camp_levels(state.player, fight)
+        need_hp, need_mana = bars(state, fight)
         most = limit_now(state, fight)
         if (res is None or state.player.health < need_hp * state.player.max_health
                 or res.mana < need_mana * res.max_mana):

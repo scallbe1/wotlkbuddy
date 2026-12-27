@@ -37,6 +37,9 @@ class LinkedFight:
 # hostile spell, and how far each one detects.
 
 
+SHEEPABLE=frozenset(kind for r in CONTROL_RULES['MAGE'] if r.spell=='Polymorph' for kind in r.creature_types)
+
+
 def is_healer(enemy):
     return mob_roles.is_healer(enemy.entry)
 
@@ -52,21 +55,27 @@ def casts_at_range(enemy):
     return mob_roles.casts_at_range(enemy.entry)
 
 
-def summoner_and_voidwalker(player, enemies):
-    """(summoner, Voidwalker) when these two, both below his level, are the whole fight.
+def sheep_pair(player, enemies):
+    """(the one to sheep, the one to kill first) when these two, both below his level, are the whole fight.
 
-    Live 20261223-215429, level 22: he beat a level 17 Dalaran Conjuror and its
-    Voidwalker, but too low on mana to sheep the Conjuror first he took both at
-    once and needed his only potion. The operator: without a potion he may take
-    this pair, but only rested and with the Conjuror sheeped first.
+    The operator 20261227: without a strong potion he may take two at once, but only
+    rested and with one of them sheeped first. First done for a Dalaran Conjuror and its
+    Voidwalker (live 20261223-215429). A healer goes to sleep before a caster, a caster
+    before a fighter, and of two fighters the one with more health.
     """
     if len(enemies)!=2 or any(type(getattr(e,'level',None)) is not int or not 0<e.level<player.level
                               or getattr(e,'classification','') not in ('normal','unknown') for e in enemies):
         return None
-    summoner=next((e for e in enemies if mob_roles.summons_voidwalker(getattr(e,'entry',None))
-                   and mob_roles.creature_type(e.entry)=='Humanoid'),None)
-    pet=next((e for e in enemies if getattr(e,'entry',None)==mob_roles.VOIDWALKER),None)
-    return (summoner,pet) if summoner is not None and pet is not None else None
+    ranged=[e for e in enemies if casts_at_range(e)] or list(enemies)
+    if len(ranged)==2:
+        able=[e for e in ranged if mob_roles.creature_type(e.entry) in SHEEPABLE]
+        if casts_at_range(ranged[0]) and len(able)<2:
+            return None         # controlled_pack_order may pick the one that cannot be
+        ranged=able
+    if not ranged or mob_roles.creature_type(ranged[0].entry) not in SHEEPABLE:
+        return None
+    asleep=max(ranged,key=lambda e:(is_healer(e),getattr(e,'health',0) or 0,e.guid))
+    return asleep,next(e for e in enemies if e is not asleep)
 
 
 def polymorph_ready(state):
@@ -428,7 +437,7 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
     required=(chosen.entry in quest_entries or
               getattr(driver,'assessing_travel_corridor',False) is True or
               isinstance(getattr(driver,'entrance_approach_guid',None),str) or
-              summoner_and_voidwalker(player,plan.enemies) is not None)
+              sheep_pair(player,plan.enemies) is not None)
     if (not ordered or not required or player.dead or player.in_combat
             or resources is None or awareness is None or player.health<.95*player.max_health
             or resources.mana<.90*resources.max_mana
@@ -488,7 +497,8 @@ def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries
     on_entrance=isinstance(getattr(driver,'entrance_approach_guid',None),str)
     on_corridor=getattr(driver,'assessing_travel_corridor',False) is True
     required=chosen.entry in quest_entries
-    if (len(plan.enemies)!=2 or not (required or on_entrance or on_corridor)
+    asleep=(sheep_pair(state.player,plan.enemies) or (None,))[0]
+    if (len(plan.enemies)!=2 or not (required or on_entrance or on_corridor or asleep)
             or state.player.in_combat or state.resources is None):
         log(f'Linked pull deferred: {len(plan.enemies)} linked enemies; required entries {quest_entries}; primary {chosen.entry}')
         return state,denied
@@ -504,7 +514,8 @@ def prepare_linked_pull(state, plan, chosen, *, driver, awareness, quest_entries
                 for e in plan.enemies) or chosen.classification!='normal'):
         log(f'Linked pull deferred: HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}; enemies {[(e.entry,e.level,e.classification) for e in plan.enemies]}')
         return state,denied
-    escort=next(e for e in plan.enemies if e.guid!=chosen.guid)
+    escort=asleep or next(e for e in plan.enemies if e.guid!=chosen.guid)
+    chosen=next(e for e in plan.enemies if e.guid!=escort.guid)
     if not control_candidate(state,escort,rules):
         return state,plan if plan.allowed else denied
     log(f'Linked pull: evaluating {escort.name or escort.entry} {escort.guid} for control before damage; primary {chosen.entry}; corridor={on_corridor}')

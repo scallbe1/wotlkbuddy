@@ -8,7 +8,7 @@ from time import monotonic
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.professions.catalog import (BRIARTHORN, HERB_BY_ENTRY, HERB_BY_ITEM, HERBS, LESSER,
     PEACEBLOOM, REAGENTS, SILVERLEAF, held, herb_spots, minors_to_brew, pickable, potion_herbs, potions_short,
-    wasted_skill)
+    stack_herbs, wasted_skill)
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.professions.craft import STACK, Town, brew_at_safe_stop, lessons, room_for_both, settle_fight
 from wotlkbuddy.questing.bag_pressure import MIN_PULL_FREE_SLOTS
@@ -18,7 +18,8 @@ TRIP_VERSION = 2
 TRIP_LEVEL = 12            # the level that can drink a Healing Potion
 SEEN_YARDS = 70.           # the client has every herb this near loaded
 FOE_YARDS = 60.
-QUIET_FOES = .5            # enemies worth the name per spot that make no difference
+SPOT_SECONDS = 20.
+SPOT_FIGHTS = 3            # of the enemies round a spot, how many he meets at most
 FAILED_SECONDS = 900.
 ON_THE_WAY_YARDS = 60.
 POTION_HERB_YARDS = 100.   # for one his potions wait for he goes as far as he sees it
@@ -59,6 +60,18 @@ class Trip:
         if self.briar:
             parts.append(f'{self.briar} more Briarthorn')
         return ', '.join(parts)
+
+
+class PotionTrip(Trip):
+    """No good potion left: the herbs for the next stack of them.
+
+    The operator 20261227: 'if he is out of good potions I would expect him to travel to
+    gather herbs to make the potions he needs'.
+    """
+
+    def __init__(self, row):
+        self.skill, self.briar = False, 0
+        self.short = {i: n-held(row, i) for i, n in stack_herbs(row).items() if n > held(row, i)}
 
 
 def trip_file(state, root=None):
@@ -130,44 +143,40 @@ class Gatherer:
                     and all(n.position.distance_to(spot.position) > 5 for n in nodes)):
                 self.empty[index] = self.now()
 
-    def quietest(self, spots, crowd, level):
-        """The spots of the zone where fewest enemies that can hurt him stand around them.
-
-        Live 20261225: 5 Briarthorn in 42 minutes and 8 potions among level
-        20-26 bears and cats in Hillsbrad. Silverpine has more of it, closer
-        together, and everything there is far below him.
-        """
+    def seconds(self, index, spot, crowd, level):
+        """What looking at this spot costs him: the steps between two, and the fights there."""
+        from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
         from wotlkbuddy.questing.encounter import gray_level
-        zones = {}
-        for _, spot in spots:
+        known, key = self.memory.setdefault('seconds', {}), (index, level)
+        if key not in known:
             foes = sum(1 for spawn in crowd.near(spot.position, FOE_YARDS)
                        if (t := crowd.templates.get(spawn[0])) is not None
                        and crowd.radius(t) is not None and t.maxlevel > gray_level(level))
-            zones.setdefault(spot.zone, []).append(foes)
-        mean = {zone: sum(n)/len(n) for zone, n in zones.items()}
-        least = min(mean.values(), default=0)
-        return [(i, s) for i, s in spots if mean[s.zone] <= least+QUIET_FOES]
+            known[key] = SPOT_SECONDS+FIGHT_SECONDS*min(foes, SPOT_FIGHTS)
+        return known[key]
 
     def next_spot(self, state, world, items):
-        """(index, spot): the nearest unchecked one; from far away, one in the richest area."""
-        crowd = self.crowd(state, world)
-        open_spots = [(i, s) for i, s in enumerate(herb_spots())
-                      if s.map_id == world.map_id and HERB_BY_ENTRY[s.entry].item in items
-                      and self.now()-self.empty.get(i, -1e9) >= s.respawn and not self.fresh_failure(('spot', i))]
-        open_spots = self.quietest(open_spots, crowd, state.player.level)
-        near = sorted((s.position.distance_to(world.position), i, s) for i, s in open_spots)
-        for yards, i, spot in near:
-            if yards > 2*CLUSTER_YARDS:
-                break
-            if self.safe(spot.position, crowd):
-                return i, spot
-        best = None
-        for i, spot in open_spots:
-            around = sum(1 for _, s in open_spots if s.position.distance_to(spot.position) <= CLUSTER_YARDS)
-            key = around, -spot.position.distance_to(world.position)
-            if (best is None or key > best[0]) and self.safe(spot.position, crowd):
-                best = key, i, spot
-        return best and best[1:]
+        """(index, spot): the nearest unchecked one of the area that gives the most for the time.
+
+        Many spots close together, few enemies that can hurt him, not far off. Live
+        20261225: 5 Briarthorn in 42 minutes among Hillsbrad's level 20-26 bears and cats,
+        then 15 in 12 minutes in Silverpine, where everything is far below him.
+        """
+        from wotlkbuddy.questing.hearth_travel import RUN_YARDS_PER_SECOND
+        crowd, level = self.crowd(state, world), state.player.level
+        spots = [(i, s, self.seconds(i, s, crowd, level), s.position.distance_to(world.position))
+                 for i, s in enumerate(herb_spots())
+                 if s.map_id == world.map_id and HERB_BY_ENTRY[s.entry].item in items
+                 and self.now()-self.empty.get(i, -1e9) >= s.respawn and not self.fresh_failure(('spot', i))
+                 and self.safe(s.position, crowd)]
+        best, area = 0., ()
+        for _, middle, _, away in spots:
+            around = [x for x in spots if x[1].position.distance_to(middle.position) <= CLUSTER_YARDS]
+            rate = len(around)/(away/RUN_YARDS_PER_SECOND+sum(x[2] for x in around))
+            if rate > best:
+                best, area = rate, around
+        found = min(area, key=lambda x: x[3], default=None)
+        return found and found[:2]
 
     def _go(self, point):
         from wotlkbuddy.professions.reach import walk_to
@@ -322,7 +331,7 @@ class Gatherer:
         return f'{len(foes)} enemies stand there' if len(foes) > 1 else None
 
 
-def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic):
+def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic, trip=Trip):
     """Pick until the trip has what it needs. True while it has more to do."""
     log, started, last, misses = gatherer.log, now(), None, 0
     while now()-started < SLICE_SECONDS:
@@ -336,7 +345,7 @@ def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic)
             if state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
                 return False
             continue
-        need = Trip(row)
+        need = trip(row)
         if town_first(row, need, state) and town.errands():
             state = gatherer.cap()
             continue
@@ -361,7 +370,7 @@ def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic)
         elif (found := gatherer.next_spot(state, world, items)) is not None:
             index, spot = found
             if (far := spot.position.distance_to(world.position)) > 2*CLUSTER_YARDS:
-                log(f'Herb trip: going to {spot.zone}, {far:.0f}y away: fewest enemies that can hurt him there')
+                log(f'Herb trip: going to {spot.zone}, {far:.0f}y away: many herbs close together, few enemies that can hurt him')
             reached = gatherer.attempt(('spot', index), f'the {HERB_BY_ENTRY[spot.entry].name} spot '
                                        f'{spot.position.distance_to(world.position):.0f}y away',
                                        lambda: gatherer.go(spot.position))
@@ -412,7 +421,6 @@ def profession_phase(args, *, profile, cap, driver, location, pid, nav, db, log)
                 'not learning them')
         return False
     from wotlkbuddy.questing.escort import running_escort
-    from wotlkbuddy.questing.quest_batching import NEXT_DOOR_YARDS, ready_receivers
     if running_escort(args, state) is not None:
         return False
     where = dict(cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db, log=log, memory=memory)
@@ -423,16 +431,14 @@ def profession_phase(args, *, profile, cap, driver, location, pid, nav, db, log)
         driver.pick_herbs = gatherer.on_the_way   # and after each fight (session_inventory.drain_and_equip)
         driver.look_for_herbs = gatherer.while_walking      # and on every walk (patrol_hold.before_advance)
         if trip_done(state) and potions_short(state.professions):
+            if out_of_potions(state, memory):
+                return potion_trip(gatherer, town, args, profile, state=state, memory=memory)
             before = state.professions
             state = gatherer.around_here(state, lambda s: rested(s, cap=cap, driver=driver, log=log))
             if state.professions != before:
                 brew_at_safe_stop(state, capture=cap, driver=driver, log=log)
         return False
-    _, world = location()
-    ready = next((title for title, place in ready_receivers(args, profile, state).values()
-                  if place.distance_to(world.position) <= NEXT_DOOR_YARDS), None)
-    if ready is not None:
-        log(f'Herb trip: handing in {ready!r} first, it is next door')
+    if hand_in_first(args, profile, state, location, log):
         return False
     if row.herbalism <= 0 or row.alchemy <= 0:
         town.errands()
@@ -440,6 +446,49 @@ def profession_phase(args, *, profile, cap, driver, location, pid, nav, db, log)
     from wotlkbuddy.questing.activity_priority_hud import activity_priority
     with activity_priority(driver, 'herbs'):
         return run_trip(gatherer, town, state=state, rest=lambda s: rested(s, cap=cap, driver=driver, log=log))
+
+
+def hand_in_first(args, profile, state, location, log):
+    from wotlkbuddy.questing.quest_batching import NEXT_DOOR_YARDS, ready_receivers
+    _, world = location()
+    ready = next((title for title, place in ready_receivers(args, profile, state).values()
+                  if place.distance_to(world.position) <= NEXT_DOOR_YARDS), None)
+    if ready is not None:
+        log(f'Herb trip: handing in {ready!r} first, it is next door')
+    return ready is not None
+
+
+def out_of_potions(state, memory):
+    """None left that heals enough; or the trip for them has begun and is not over."""
+    from wotlkbuddy.questing.fight_verdict import healing_potions
+    return monotonic() >= memory.get('potion_trip_after', 0.) and (
+        memory.get('potion_trip') is True or healing_potions(state) == 0)
+
+
+def potion_trip(gatherer, town, args, profile, *, state, memory):
+    """True while he is gathering for the next stack of good potions."""
+    from wotlkbuddy.questing.activity_priority_hud import activity_priority
+    log, cap, driver = gatherer.log, gatherer.cap, gatherer.driver
+    herbs = PotionTrip(state.professions).short
+    if any(not pickable(HERB_BY_ITEM[i], state.professions) for i in herbs):
+        return False
+    if hand_in_first(args, profile, state, gatherer.location, log):
+        return False
+    if memory.get('potion_trip') is not True:
+        memory['potion_trip'] = True
+        log('Potions: none left that heals enough; '
+            + ('gathering herbs for new ones first' if herbs else 'he has the herbs, now vials and brewing'))
+    with activity_priority(driver, 'herbs'):
+        if not herbs:
+            town.errands()      # everything but the vials, or a recipe
+            state = cap()
+        if run_trip(gatherer, town, state=state, trip=PotionTrip, done=lambda s: None,
+                    rest=lambda s: rested(s, cap=cap, driver=driver, log=log)):
+            return True
+    memory['potion_trip'] = False
+    if out_of_potions(cap(), memory):
+        memory['potion_trip_after'] = monotonic()+AROUND_SECONDS
+    return False
 
 
 def rested(state, *, cap, driver, log):
