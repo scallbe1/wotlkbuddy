@@ -257,9 +257,9 @@ def first_aid_gate(prepare):
     def ready(s,expected,**kwargs):
         driver=kwargs.get('driver')
         from wotlkbuddy.questing.encounter_loot import quest_loot_pending
-        if (getattr(s,'recently_bandaged',None) is True and not s.player.in_combat
+        from wotlkbuddy.combat.controlled_recovery import wait_first_aid_ready, waits_for_first_aid
+        if (waits_for_first_aid(s)
                 and not (driver is not None and quest_loot_pending(driver))):
-            from wotlkbuddy.combat.controlled_recovery import wait_first_aid_ready
             s=wait_first_aid_ready(s,fresh=kwargs['fresh'],log=kwargs['log'])
             if s.player.in_combat:
                 s=kwargs['clear_remaining_aggro'](s)

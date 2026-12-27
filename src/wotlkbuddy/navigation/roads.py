@@ -19,6 +19,7 @@ from wotlkbuddy.game.types import Vec3
 JOIN_YARDS = 300.       # he, or the destination, may be this far off the road
 WORTH_YARDS = 800.      # shorter stretches are not worth walking over to
 ON_ROAD = 100.          # but this near a road he uses it for any stretch
+BESIDE = 20.            # yards from the nearest road point that still count as on it
 SHORT_TRIP = 100.       # steps this short are left to the navmesh
 DETOUR = 2.             # and a road this many times the straight distance is no help...
 LONG_DETOUR = 3.5       # ...on a long trip, where the straight way may be the deadly one
@@ -34,6 +35,29 @@ def roads(map_id):
                              for line in source.read_text('utf-8').splitlines()
                              if line and line[0] != '#'))
     return tuple(out)
+
+
+@lru_cache(maxsize=8)
+def _road_cells(map_id):
+    cells = {}
+    for road in roads(map_id):
+        for p in road:
+            cells.setdefault((int(p.x//BESIDE), int(p.y//BESIDE)), []).append(p)
+    return cells
+
+
+def by_road(map_id, p, within=BESIDE):
+    """True when a known road runs this near the point."""
+    cells, cx, cy = _road_cells(map_id), int(p.x//BESIDE), int(p.y//BESIDE)
+    span = range(-int(within//BESIDE)-1, int(within//BESIDE)+2)
+    return any(hypot(p.x-q.x, p.y-q.y) <= within for i in span for j in span
+               for q in cells.get((cx+i, cy+j), ()))
+
+
+def mostly_road(map_id, path):
+    """True when most of the way is along a known road."""
+    legs = [(a.distance_to(b), by_road(map_id, a) and by_road(map_id, b)) for a, b in zip(path, path[1:])]
+    return sum(d for d, on in legs if on) > .7*sum(d for d, _ in legs)
 
 
 def yards(path):

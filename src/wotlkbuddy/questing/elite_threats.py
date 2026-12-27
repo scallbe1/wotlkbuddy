@@ -70,19 +70,24 @@ def hostile(threat, race):
 def static_zones(map_id, level, race):
     """Zones for every hostile gold elite in the realm data on this map."""
     from wotlkbuddy.navigation.patrol_model import Patrol, load_threats
+    from wotlkbuddy.navigation.roads import by_road
+    from wotlkbuddy.navigation.route_planner import SELDOM
     zones = []
     for threat in load_threats().get(map_id, ()):
         if not hostile(threat, race):
             continue
         radius = threat.radius(level)
         if isinstance(threat, Patrol):
+            long_round = threat.yards > SELDOM*radius
             points = [p for p, _, _ in threat.points]
             for a, b in zip(points, points[1:]+points[:1]):
                 steps = max(1, int(a.distance_to(b)//LOOP_STEP))
                 for k in range(steps):
                     f = k/steps
-                    zones.append(Zone(a.x+(b.x-a.x)*f, a.y+(b.y-a.y)*f, a.z+(b.z-a.z)*f,
-                                      radius, threat.name))
+                    zone = Zone(a.x+(b.x-a.x)*f, a.y+(b.y-a.y)*f, a.z+(b.z-a.z)*f, radius, threat.name)
+                    # Where a long round crosses a known road he counts when he is seen.
+                    if not (long_round and by_road(map_id, zone, radius)):
+                        zones.append(zone)
         else:
             p = threat.position
             zones.append(Zone(p.x, p.y, p.z, radius, threat.name,

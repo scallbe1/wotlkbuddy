@@ -22,7 +22,7 @@ class CampSegmentPlanning(TestCase):
     def test_weaver_uses_only_first_segment_for_optional_detours(self):
         crowd = Mock()
         crowd.cost.return_value = float('inf')
-        crowd.fights.return_value = [1]
+        crowd.fights.return_value = [(1, 9000., 9000., 0.)]
         crowd.unwinnable.return_value = True
         crowd.blocked.return_value = [(1, 100., 900., 100.)]
         crowd.refused.return_value = False

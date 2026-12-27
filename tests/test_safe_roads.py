@@ -136,7 +136,7 @@ TELEPORT, SPLINTERTREE, CROSSROADS = Vec3(1469.85, -4221.52, 58.99), Vec3(2310.5
 def test_kalimdor_roads_pass_nothing_he_cannot_beat():
     """Live 20261226: the straight way to Ashenvale runs through level 28-30 demons."""
     crowd = Crowd(1, 25, 'Scourge')
-    assert len(roads.roads(1)) == 3
+    assert len(roads.roads(1)) == 4
     for road in roads.roads(1):
         assert len(validate_nav_path(road, road[0], road[-1], max_step=18.)) < 512
         points = [p for p, _ in samples(road)]

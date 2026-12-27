@@ -17,6 +17,7 @@ from wotlkbuddy.questing.training import train_available_mage_spells
 from wotlkbuddy.combat.mage_hotbar import reconcile_mage_hotbar, outdated_damage_ranks
 from wotlkbuddy.questing.sustain import maintain_mage_supplies
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.transport_route import TransportRequired
 
 
 def training_priority(args, *, cap, quest_profile, log):
@@ -160,7 +161,7 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
             if memory is not None and ((frost_recheck and getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None))) or (rank_recheck and outdated_damage_ranks(cap()))):
                 memory[key]=time.monotonic()+300
                 log('Combat spell or rank still unresolved after trainer visit; retry deferred for five minutes')
-        except (EncounterRouteUnavailable,NpcTargetUnavailable) as exc:
+        except (EncounterRouteUnavailable,NpcTargetUnavailable,TransportRequired) as exc:
             if not automatic:
                 raise
             observed=cap()
@@ -246,10 +247,17 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
             action='Navigating to class trainer')
     log(f'Profile-selected Mage trainer: {trainer.name} '
         f'({trainer.entry}); source={trainer.source}')
-    visit_service_npc(npc_name=trainer.name, npc_id=trainer.entry,
-              pid=pid, capture=cap, driver=driver, nav=nav,
-              spawns=db, visit=visit_npc,
-              destination_hint=trainer.position, log=log)
+    try:
+        visit_service_npc(npc_name=trainer.name, npc_id=trainer.entry,
+                  pid=pid, capture=cap, driver=driver, nav=nav,
+                  spawns=db, visit=visit_npc,
+                  destination_hint=trainer.position, log=log)
+    except TransportRequired:
+        # Thunder Bluff's lifts: five tries in two minutes at a trainer he
+        # cannot walk to (live 20261227-013107). The next one is asked instead.
+        from wotlkbuddy.questing.trainer_eligibility import remember_empty_trainer
+        remember_empty_trainer(driver, cap(), trainer)
+        raise
     # NPC services and quest turn-in are not mutually exclusive.
     # Complete only ready quests explicitly targeting this verified
     # NPC in the selected profile before opening class training.

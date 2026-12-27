@@ -1116,8 +1116,8 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
                 return state,enemies,unknown,[],[],[],True
             state=fresh(state)
             continue
-        if getattr(state,'recently_bandaged',None) is True and getattr(driver,'active_quest_entries',()):
-            from wotlkbuddy.combat.controlled_recovery import wait_first_aid_ready
+        from wotlkbuddy.combat.controlled_recovery import wait_first_aid_ready, waits_for_first_aid
+        if getattr(driver,'active_quest_entries',()) and waits_for_first_aid(state):
             state=wait_first_aid_ready(state,fresh=fresh,log=log,driver=driver)
             if state.player.in_combat:
                 return state,enemies,unknown,[],[],[],True

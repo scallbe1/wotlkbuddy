@@ -25,7 +25,8 @@ from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
-from wotlkbuddy.navigation.patrol_model import (MARGIN, MAX_AGGRO, MAX_WANDER, PHASE_STEP, Patrol, Standing)
+from wotlkbuddy.navigation.patrol_model import (MARGIN, MAX_AGGRO, MAX_WANDER, PHASE_STEP, SIGHT_YARDS, Patrol,
+                                                Standing)
 
 RUN_YARDS = 7.0             # player run speed
 SAMPLE_YARDS = 2.0
@@ -37,6 +38,7 @@ PATH_FOLLOW_YARDS = 2.0
 # Game rule: no elite notices anyone farther than its largest aggro range
 # plus its wander, so nothing past that can matter to a route.
 REACH = MAX_AGGRO+MAX_WANDER+MARGIN
+SELDOM = 20.                # a round this many times his range: at one place a tenth of the time at most
 
 
 @dataclass
@@ -172,8 +174,21 @@ def hostile_threat(threat, race):
 def threats_on(map_id, points, player_level, race=''):
     """Hostile elites whose own range (at this level) reaches any of the points."""
     from wotlkbuddy.navigation.patrol_model import closest_threats
-    return [t for t, gap in closest_threats(map_id, list(points), REACH)
+    return [t for t, gap in closest_threats(map_id, list(points), REACH, aggro_only=True)
             if gap <= min(REACH, t.radius(player_level)) and hostile_threat(t, race)]
+
+
+def seldom_on_road(threat, points, player_level):
+    """An elite on a long round that only crosses a known road: a hazard when he is seen, not before.
+
+    Live 20261227-013107: a Wandering Protector who needs 16 minutes for his
+    round through Ashenvale crosses the way west once. Four trips were turned
+    back there; he was nowhere near. When he does come he is seen from 80
+    yards, and the way is planned again round where he is.
+    """
+    from wotlkbuddy.navigation.roads import by_road
+    return (isinstance(threat, Patrol) and threat.yards > SELDOM*threat.radius(player_level)
+            and all(by_road(threat.map_id, p) for p in points))
 
 
 def evaluate(path, threats, player_level, sightings, now, max_wait, slack=0.0):
@@ -192,6 +207,8 @@ def evaluate(path, threats, player_level, sightings, now, max_wait, slack=0.0):
             continue
         phase_list = phases(threat, sightings, now)
         if phase_list is None or isinstance(threat, Standing):
+            if phase_list is None and seldom_on_road(threat, (p for p, _ in points), player_level):
+                continue
             gap = closest_pass(threat, points, None, 0, radius)
             if gap < radius:
                 return None
@@ -429,6 +446,18 @@ def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, lo
     return RoutePlan(path, 0.0, seconds, [], 'long route over safe ground')
 
 
+def leaving(path, spawn):
+    """True when he already stands in this spawn's range and the way only leads out of it.
+
+    Live 20261227-013107: he stopped 30 yards from two level 40 Astranaar
+    guards, and every way out was then refused for starting beside them.
+    """
+    def off(p):
+        return hypot(p.x-spawn[1], p.y-spawn[2])
+    start = off(path[0])
+    return start <= SIGHT_YARDS and min(off(p) for p, _ in samples(path)) >= start-1.
+
+
 def best_candidate(candidates, threats, map_id, player_level, race, sightings, now, max_wait, crowd,
                    slack):
     best = None
@@ -447,7 +476,7 @@ def best_candidate(candidates, threats, map_id, player_level, race, sightings, n
             continue
         wait, approaches = result
         on_path = crowd.fights([p for p, _ in samples(path)]) if crowd is not None else ()
-        if crowd is not None and any(crowd.unwinnable(s) for s in on_path):
+        if crowd is not None and any(crowd.unwinnable(s) and not leaving(path, s) for s in on_path):
             continue   # a camp he could not survive (live 20261213-051047, Vile Fins)
         fights = len(on_path)
         total = walk+wait+FIGHT_SECONDS*fights
@@ -475,14 +504,39 @@ def recorded_candidate(nav, map_id, origin, destination, points):
     return None
 
 
+ENTRY_STEP = 6              # road points between two places tried for getting onto it
+
+
+def road_entries(nav, map_id, origin, destination):
+    """Other places to get onto a road, for when the nearest one lies past a camp."""
+    from wotlkbuddy.navigation.roads import JOIN_YARDS, roads
+    found = []
+    for road in roads(map_id):
+        near = [p for p in road if p.distance_to(origin) <= JOIN_YARDS]
+        for p in sorted(near[::ENTRY_STEP], key=lambda p: p.distance_to(origin)):
+            route = _route(nav, map_id, [origin, p, destination])
+            if route:
+                found.append(('road, joined farther along', route))
+    return found
+
+
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
                corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race='', local_only=False, search_seconds=None):
     """The quickest safe route, or None when every option comes within an elite's range."""
+    from wotlkbuddy.navigation.roads import mostly_road
     if crowd is None and race:
         from wotlkbuddy.navigation.crowd_model import Crowd
         crowd = Crowd(map_id, player_level, race)
     direct = _route(nav, map_id, [origin, destination])
     threats = threats_on(map_id, direct or (origin, destination), player_level, race)
+    if direct and mostly_road(map_id, direct):
+        # Its spawns and patrols were checked when it was laid: nothing to search for.
+        for ways in ([('road', direct)], road_entries(nav, map_id, origin, destination)):
+            by_the_road = best_candidate(ways, threats, map_id, player_level, race, sightings,
+                                         now, max_wait, crowd, MARGIN-PATH_FOLLOW_YARDS)
+            if by_the_road is not None:
+                log('Route planner: ' + by_the_road.explain())
+                return by_the_road
     candidates = []
     if direct:
         candidates.append(('direct', direct))

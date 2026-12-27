@@ -187,6 +187,18 @@ def recover_rooted(state,*,driver,fresh,log,valid,now=monotonic,stamp=None):
     return observe_bandage(confirmed,None,driver,fresh,log,now=now,valid=valid,max_ticks=15)
 
 
+def waits_for_first_aid(state):
+    """Before a pull: only when he would go in without anything to heal with.
+
+    Live 20261227-013107: five waits of 25-43 seconds, some of them at full
+    health with healing potions in the bags. The operator: no idle time.
+    """
+    from wotlkbuddy.questing.fight_verdict import healing_potions
+    if getattr(state,'recently_bandaged',None) is not True or state.player.in_combat:
+        return False
+    return state.player.health<.9*state.player.max_health or not healing_potions(state)
+
+
 def wait_first_aid_ready(state,*,fresh,log,driver=None):
     """Use the live Recently Bandaged aura, not a guessed elapsed timer.
 
