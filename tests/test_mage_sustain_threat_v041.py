@@ -142,23 +142,23 @@ class SlowHealSupplies(FakeSupplies):
 
 
 class HealingWhileMovingTests(unittest.TestCase):
-    def setUp(self):
-        from wotlkbuddy.combat.mage_supplies import HEALING_WINDOW_SECONDS
-        self.window=HEALING_WINDOW_SECONDS
-
     def eat(self, game):
         return maintain_mage_supplies(
             capture=game.capture,driver=game,sleep=game.sleep,
             health_goal=.90,mana_goal=.85,restock=False)
 
-    def test_rising_food_aura_ends_the_waiting_loop_early(self):
+    def test_he_stays_seated_until_the_meal_has_filled_him(self):
+        """The operator 20261227: 'he should be drinking ... but is just standing still'."""
         game=SlowHealSupplies()
         state=self.eat(game)
         self.assertEqual(game.commands.count('/use 0 2'),1)
-        # He left while the meal was still healing him rather than standing for
-        # the full duration: health is up, but still below the 90% goal.
-        self.assertGreater(state.player.health,20)
-        self.assertLess(state.player.health,54)
+        self.assertGreaterEqual(state.player.health,54)
+
+    def test_a_small_portion_is_followed_by_another_one(self):
+        game=SlowHealSupplies(aura_frames=6,heal_per_frame=4)
+        state=self.eat(game)
+        self.assertEqual(game.commands.count('/use 0 2'),2)
+        self.assertGreaterEqual(state.player.health,54)
 
     def test_a_second_food_is_not_sent_while_the_meal_is_healing(self):
         game=SlowHealSupplies()
@@ -166,15 +166,6 @@ class HealingWhileMovingTests(unittest.TestCase):
         state=self.eat(game)
         self.assertEqual(game.commands.count('/use 0 2'),1)
         self.assertGreater(state.player.health,20)
-
-    def test_a_finished_aura_allows_the_next_portion(self):
-        game=SlowHealSupplies()
-        self.eat(game)
-        game.aura_frames=0
-        record=game.mage_supply_healing[(GUID,'food')]
-        game.mage_supply_healing[(GUID,'food')]=(record[0]-self.window-1,record[1])
-        self.eat(game)
-        self.assertEqual(game.commands.count('/use 0 2'),2)
 
 
 class SupplyTests(unittest.TestCase):
