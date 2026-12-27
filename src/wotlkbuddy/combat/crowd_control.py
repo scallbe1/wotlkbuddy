@@ -983,6 +983,9 @@ def others_on_him(state,driver,log=lambda _:None):
     held=fight.secondary.guid if isinstance(fight,LinkedFight) and fight.secondary is not None else None
     on_him=[e for e in enemies if getattr(e,'on_him',None) is True and e.health>0]
     seen=frozenset(e.guid for e in on_him)
+    from wotlkbuddy.questing.lost_fights import note_attacker
+    for e in on_him:
+        note_attacker(state.player.guid,e.entry,e.level,guid=e.guid)
     if len(on_him)>1 and seen!=getattr(driver,'_on_him_said',None):
         log('On him now: '+', '.join(f'{e.name or e.entry} L{e.level} {e.position.distance_to(where.position):.0f}y'
             f'{" (casts)" if casts_at_range(e) else ""}{" (sheeped)" if e.guid==held else ""}' for e in on_him))

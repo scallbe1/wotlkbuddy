@@ -278,7 +278,7 @@ def attack_target(s: ClientTelemetry, expected: int, objective_index: int,
         if t.fireball_in_range is not True:
             if s.player.in_combat:
                 return recover(s)
-            raise UnhittableMobError(target_guid,'Enemy moved out of Fireball range; reassess target')
+            raise TargetReassessment('it moved out of Fireball range')
         if s.resources.mana < 20:
             if s.player.in_combat:
                 return recover(s)

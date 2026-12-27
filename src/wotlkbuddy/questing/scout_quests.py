@@ -1,0 +1,80 @@
+"""Quests that ask him to go and stand somewhere: walk there once that is all that is left.
+
+Live 20261227-002339: with 12 of 12 Befouled Water Elementals killed, Stonetalon
+Standstill still wanted the gazebo on Mystral Lake scouted, 98 yards away. No
+profile lists such a row, so he walked off to the next quest with it unfinished.
+"""
+from functools import lru_cache
+from pathlib import Path
+from typing import NamedTuple
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.live.control import LiveControlError
+
+TRIES = 3
+
+
+class ScoutPlace(NamedTuple):
+    map_id: int
+    position: Vec3
+    reach: float
+
+
+@lru_cache(maxsize=1)
+def scout_places():
+    text = Path(__file__).with_name('scout_places.tsv').read_text('utf-8')
+    rows = (line.split('\t') for line in text.splitlines() if line and line[0] != '#')
+    return {int(r[0]): ScoutPlace(int(r[1]), Vec3(*map(float, r[2:5])), float(r[5])) for r in rows}
+
+
+def only_the_place_left(quest):
+    rows = [r for r in quest.objectives if not r.done]
+    return not quest.complete and bool(rows) and all(str(r.kind).lower() == 'event' for r in rows)
+
+
+def pending_scout(state, current, *, level=None, nearest=float('inf'), skip=()):
+    """(quest, place) to go to now: at or below his other work's level, or nearer than it."""
+    from wotlkbuddy.questing.group_quests import is_group_quest
+    found = []
+    for quest in state.quests:
+        place = scout_places().get(quest.quest_id)
+        if (place is None or place.map_id != current.map_id or quest.quest_id in skip
+                or is_group_quest(quest.quest_id) or not only_the_place_left(quest)):
+            continue
+        yards = place.position.distance_to(current.position)
+        if level is None or quest.level <= level or yards <= nearest:
+            found.append((yards, quest.quest_id, quest, place))
+    return min(found, key=lambda f: f[:2])[2:] if found else None
+
+
+def maybe_run_scout(args, *, profile, state, current, cap, driver, nav, pid, report, log, walk=None):
+    """Walk to a place a quest wants scouted; True when this cycle went to it."""
+    from wotlkbuddy.professions.reach import walk_to
+    from wotlkbuddy.questing.quest_batching import nearest_objective
+    tried = args.__dict__.setdefault('_scout_tries', {})
+    skip = {q for (owner, q), n in tried.items() if owner == state.player.guid and n >= TRIES}
+    if pending_scout(state, current, skip=skip) is None:
+        return False
+    work, yards = nearest_objective(args, profile, state, current)
+    level = next((q.level for q in state.quests if work is not None and q.quest_id == work.quest_id), None)
+    found = pending_scout(state, current, level=level, nearest=yards, skip=skip)
+    if found is None:
+        return False
+    quest, place = found
+    from wotlkbuddy.questing.goal_commitment import remember_goal
+    remember_goal(args, state, quest.quest_id, 'objective', log)
+    log(f'Scouting for {quest.title!r}: all that is left is to stand at ({place.position.x:.0f}, '
+        f'{place.position.y:.0f}), {place.position.distance_to(current.position):.0f} yards away')
+    key = (state.player.guid, quest.quest_id)
+    try:
+        (walk or walk_to)(place.position, cap=cap, driver=driver, nav=nav, pid=pid, log=log)
+        latest = next((q for q in cap().quests if q.quest_id == quest.quest_id), None)
+        done = latest is not None and latest.complete
+    except LiveControlError:
+        tried[key] = tried.get(key, 0) + .5     # a fight on the way: twice as many goes
+        raise
+    tried[key] = 0 if done else tried.get(key, 0) + 1
+    log(f'Scouting for {quest.title!r}: ' + ('done; the quest is complete' if done else
+        f'he stands there and the journal has not changed (try {tried[key]:.0f} of {TRIES})'))
+    report['active_objective'] = {'status': 'scouted' if done else 'scout_not_credited', 'quest_id': quest.quest_id}
+    return True
