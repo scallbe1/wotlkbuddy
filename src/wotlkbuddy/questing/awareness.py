@@ -222,6 +222,7 @@ class ObjectAwareness:
                 inferred+=1
             if enemy is not None:
                 enemies.append(replace(enemy,guid=mob.guid,position=mob.position,on_him=getattr(mob,'on_him',None),
+                                       target=getattr(mob,'target',None),
                                        health=mob.health if mob.health is not None else enemy.health,
                                        level=mob.level if mob.level is not None else enemy.level))
         # A repeat of the same census is console noise, not information: live

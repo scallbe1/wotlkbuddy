@@ -18,6 +18,7 @@ from wotlkbuddy.combat.class_runtime import apply_tactics
 from wotlkbuddy.combat.close_in import close_then_health
 from wotlkbuddy.questing.attacker_diagnostics import observe_attacker_frames
 from wotlkbuddy.questing.activity_priority_hud import priority_text
+from wotlkbuddy.questing.ward import goes_for_ward, next_attacker
 
 # Spells the rotation can select that resolve without a cast bar. They must
 # not inherit the Fireball wait, which idles out the cast budget on a beat
@@ -66,7 +67,7 @@ def proven_fight_attacker(snapshot, driver):
     guid = snapshot.player.target_guid
     if monotonic() - _unseen.get(guid, -99.) <= 4. and beside_him(snapshot, driver, guid):
         return False      # it went behind a wall and another one is hitting him
-    return bool(((proven and guid in proven) or opened_on(driver, guid)) and target is not None
+    return bool(((proven and guid in proven) or opened_on(driver, guid) or goes_for_ward(guid)) and target is not None
                 and target.entry_id > 0 and target.attackable
                 and not target.dead and target.health > 0
                 and creature_entry_from_guid(guid) == target.entry_id)
@@ -185,8 +186,10 @@ def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,tar
             return state,not escaping
         if attempt==max_acquire:
             raise CombatInterrupted('Aggro persists but no exact living attacker could be verified')
-        driver.chat('/targetenemy')
-        state=fresh(state)
+        state,found=next_attacker(state,driver=driver,fresh=fresh,log=log)     # of the one he escorts
+        if not found:
+            driver.chat('/targetenemy')
+            state=fresh(state)
 
 
 def wand_equipped(state):

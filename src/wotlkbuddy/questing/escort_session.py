@@ -3,10 +3,36 @@ from time import sleep as real_sleep
 
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.escort import (EscortFailed, escort_memory, pending_escort,
-                                        run_escort, ESCORT_TRIES)
+                                        load_routes, run_escort, ESCORT_TRIES)
+from wotlkbuddy.questing.ward import attackers
 
 
+RESTED = .95
 ESCORT_CAST_YARDS = 30.  # beyond this from the attacker he walks closer; within it he casts
+
+
+def visit_rested(**visit):
+    """npc_visit.visit_npc, and full health and mana first beside one who walks off when his quest is taken.
+
+    Live 20261227-183637 he took Freedom to Ruul with two thirds of his mana,
+    and the first three enemies came 37 seconds later.
+    """
+    from wotlkbuddy.combat.mage_supplies import maintain_mage_supplies
+    from wotlkbuddy.questing.npc_visit import visit_npc
+    there = visit_npc(**visit)
+    if visit.get('object_giver') or visit.get('_waypoint') is not None or visit['npc_id'] not in load_routes() or rested(there):
+        return there
+    log = visit.get('log', lambda _: None)
+    log('Resting before he takes the escort')
+    maintain_mage_supplies(capture=visit['capture'], driver=visit['driver'], log=log,
+                           health_goal=RESTED, mana_goal=RESTED, restock=False)
+    return visit_npc(**visit)
+
+
+def rested(state):
+    player, resources = state.player, state.resources
+    return (player.health >= RESTED*max(1, player.max_health)
+            and resources is not None and resources.mana >= RESTED*max(1, resources.max_mana))
 
 
 def casting(state):
@@ -20,6 +46,7 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
     from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
     from wotlkbuddy.questing.defense import defend_against_aggro
     from wotlkbuddy.combat.runtime import selected_action
+    from wotlkbuddy.questing.encounter import Enemy
 
     if getattr(driver, 'awareness', None) is None:
         from wotlkbuddy.questing.combat_awareness import bind_combat_awareness
@@ -37,7 +64,10 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
 
     def enemies(state, where):
         _, found, _ = driver.awareness.survey(state, where, probe=False)
-        return found
+        known = {e.guid for e in found}     # a neutral beast that attacks him is not in the survey
+        return (*found, *(Enemy(m.guid, m.entry, driver.awareness.names.get(m.entry, ''), m.position, m.level,
+                                'unknown', m.health, on_him=m.on_him, target=m.target)
+                          for m in attackers(census(state, where)) if m.guid not in known))
 
     def walk(state, where, point):
         if driver.emergency_stop_requested() or not driver.wow_is_foreground():
@@ -96,7 +126,6 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
 def escort_visit(*, location, cap, driver, nav, db, pid, log):
     """Travel to the escort NPC from anywhere on this map, then open him."""
     from types import SimpleNamespace
-    from wotlkbuddy.questing.npc_visit import visit_npc
     from wotlkbuddy.questing.quest_travel import visit_remote_quest_giver
 
     def visit(escort, profile=None):
@@ -109,7 +138,7 @@ def escort_visit(*, location, cap, driver, nav, db, pid, log):
         log(f'Escort {escort.title!r}: {escort.npc_name} is '
             f'{where.position.distance_to(spawn):.0f}y away')
         return visit_remote_quest_giver(giver, location=location, driver=driver, nav=nav,
-                                        visit=visit_npc, pid=pid, capture=cap, spawns=db, log=log)
+                                        visit=visit_rested, pid=pid, capture=cap, spawns=db, log=log)
     return visit
 
 

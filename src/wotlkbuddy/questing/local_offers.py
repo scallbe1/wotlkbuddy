@@ -2,7 +2,8 @@
 from time import monotonic
 from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers, profile_object_givers
-from wotlkbuddy.questing.npc_visit import visit_npc, NpcTargetUnavailable
+from wotlkbuddy.questing.escort_session import visit_rested as visit_npc     # rests first beside an escort
+from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.quest_offers import accept_npc_offers

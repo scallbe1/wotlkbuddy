@@ -94,3 +94,4 @@ def test_the_target_of_each_creature_is_read_from_the_client():
         last = at
     seen = wp.observe_nearby_creature_details(memory, expected_guid=f'0x{GUID:016X}', center=Vec3(1690, 1660, 122))
     assert [(m.entry, m.on_him) for m in seen] == [(MAGE, True), (WATCHMAN, False)]
+    assert [m.target for m in seen] == [f'0x{GUID:016X}', '']
