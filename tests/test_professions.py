@@ -335,12 +335,12 @@ def test_on_the_way_only_close_herbs_with_nobody_there(monkeypatch):
     monkeypatch.setattr('wotlkbuddy.questing.elite_avoidance.unwinnable_enemy', lambda p, m: m.level > 28)
     for foes, why in (((strong,), 'too strong'), ((NS(level=20),)*2, '2 enemies')):
         f.g.told.clear()
-        f.driver.loot_threats = lambda s, p, r, foes=foes: foes
+        f.driver.creatures_near = lambda s, p, r, foes=foes: foes
         f.g.on_the_way(f.cap())
         f.g.on_the_way(f.cap())
         assert not f.picked and why in f.logs[-1]
         assert len({line for line in f.logs if why in line}) == sum(why in line for line in f.logs), 'each herb once'
-    f.driver.loot_threats = lambda s, p, r: ()
+    f.driver.creatures_near = lambda s, p, r: ()
     f.g.on_the_way(f.cap())
     assert 1 <= len(f.picked) <= 3
 
@@ -470,3 +470,16 @@ def test_briarthorn_is_picked_where_nothing_can_hurt_him(monkeypatch):
         if s.zone == 'Silverpine':
             f.g.empty[i] = f.clock
     assert f.g.next_spot(*f.g.location(), {BRIARTHORN})[1].zone == 'Hillsbrad'
+
+
+def test_harmless_enemies_at_a_herb_do_not_count(monkeypatch):
+    """Live 20261227-211933: the herb check asked for creatures and was given places; the run ended."""
+    from wotlkbuddy.live.world_position import NearbyCreature
+    f = Field(row(), monkeypatch)
+    here = Vec3(0, 0, 0)
+    tame = [NearbyCreature(str(n), 3280+n, here, 300, 14, 12) for n in range(4)]
+    f.driver.creatures_near = lambda s, p, r: tuple(tame)
+    s = f.cap()
+    assert f.g.company(s, NS(position=here)) is None
+    tame[:] = [m.__class__(m.guid, m.entry, here, 300, 14, 24) for m in tame[:2]]
+    assert f.g.company(s, NS(position=here)) == '2 enemies stand there'

@@ -852,6 +852,13 @@ def execute_cli_command(args):
             from wotlkbuddy.live import console_log
             console_log.write_details(''.join(traceback.format_exception(exc)))
             return 1
+        except Exception as exc:        # not one of the bot's own refusals: a fault in its code
+            from wotlkbuddy.live import console_log, self_update
+            if not self_update.kept():
+                raise
+            console_log.log_fault(exc)
+            self_update.let_go_of_keys()
+            return self_update.FAULT
         return 0
 
 
