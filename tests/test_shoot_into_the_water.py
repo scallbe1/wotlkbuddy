@@ -69,3 +69,68 @@ def test_he_looks_for_no_way_down_into_a_lake():
     assert advance_entrance(terrain, state(''), **kw) is None
     assert terrain.entrance is None
     kw['navigate'].assert_not_called()
+
+
+def pick(rows, selected, **row_changes):
+    """What he ends up with when the client answers every selection with `selected`."""
+    acquired = Mock(side_effect=lambda s, guid, entry: state(selected))
+    d = driver()
+    d.awareness = NS(read=lambda *_: rows, acquire=acquired)
+    logs = []
+    s = acquire_hunt_target(state(''), driver=d, spec=NS(sources=()), allowed_sources=(3917,),
+                            unhittable_guids={'tried'}, force_spawn_search=False,
+                            world_position=lambda _: (1, WHERE), fresh=lambda _: state(''), log=logs.append,
+                            creature_entry_from_guid=lambda _: 3917, nav=NO_WAY_DOWN)
+    return s.player.target_guid, acquired.call_count, logs
+
+
+def elemental(guid, x, level=24):
+    return NS(guid=guid, entry=3917, position=Vec3(x, -1234.5, 75.), health=600, level=level)
+
+
+def test_another_of_the_same_kind_is_as_good_as_the_planned_one():
+    """Live 20261227-001248: 13 elementals selected and dropped again, one killed in four minutes."""
+    near, far = elemental('near', 1905.), elemental('far', 1885.)
+    guid, tries, logs = pick([near, far], 'near')
+    assert (guid, tries) == ('near', 1)
+    assert any('Object-selected quest creature 3917 near' in line for line in logs)
+
+
+def test_not_one_he_already_failed_on_and_a_stronger_one_only_in_its_turn():
+    assert pick([elemental('tried', 1905.), elemental('far', 1885.)], 'tried')[0] == ''
+    guid, tries, _ = pick([elemental('strong', 1905., level=28), elemental('far', 1885.)], 'strong')
+    assert (guid, tries) == ('strong', 2)
+
+
+def test_a_spawn_on_the_lake_bed_is_searched_from_above(monkeypatch):
+    from wotlkbuddy.questing import camp_access, hearth_travel, hunt_retry
+    from wotlkbuddy.questing.worlddata import Spawn
+    monkeypatch.setattr(hearth_travel, 'consider_hearth', lambda s, w, *_, **__: (s, w))
+    monkeypatch.setattr(camp_access, 'recover_camp_access', lambda *_, **__: pytest.fail('looked for a way down'))
+    surface = NS(find_path=lambda _, a, b: [a, b], nearest_point=lambda _, p: p)
+    went, routes = [], HuntRouteState()
+    goal = Spawn(3917, 1, 1930.4, -1241.9, 58.4)
+    swim = state('')
+    hunt_retry.run_spawn_route(
+        swim, routes=routes, goal=goal, nearby=[goal], world=WHERE, reference_only=False, remote_camp=False,
+        allowed_sources=(3917,), driver=NS(awareness=True), nav=surface, now=lambda: 0, rest=Mock(),
+        fresh=Mock(), clear_remaining_aggro=Mock(), navigate=lambda s, p, **_: went.append(p) or swim,
+        capture=lambda: swim, guard=Mock(), world_position=lambda _: (1, WHERE), pid=1,
+        drain_travel_corpses=lambda s: s, log=Mock())
+    assert went and went[0].z == pytest.approx(HERE.z)
+    assert (1930, -1242, 58) in routes.recently_visited
+
+
+def test_no_long_rest_in_the_water(monkeypatch):
+    from wotlkbuddy.questing import sustain
+    from wotlkbuddy.questing.hunt_telemetry import HuntTelemetry
+    goals = []
+
+    def supplies(**kw):
+        goals.append((kw['health_goal'], kw['mana_goal']))
+        return NS(resources=None)
+    monkeypatch.setattr(sustain, 'maintain_mage_supplies', supplies)
+    me = NS(driver=NS(), capture=Mock(), sleep=Mock(), log=Mock())
+    for swimming in (True, False):
+        HuntTelemetry.rest(me, state('', swimming), full=True)
+    assert goals == [(.70, .45), (.98, .95)]
