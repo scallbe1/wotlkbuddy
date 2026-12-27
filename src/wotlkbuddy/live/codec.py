@@ -578,7 +578,9 @@ def _parse_hearth_row(parts, hearth):
     if parts[2] == '-1':
         cooldown = None
     elif parts[2].isdigit() and int(parts[2]) <= 7200:
-        cooldown = int(parts[2])
+        # Up to two seconds is the global cooldown of the spell he just cast
+        # (live 20261227-002339: 'not ready (0 min cooldown left)' after every buff).
+        cooldown = 0 if int(parts[2]) <= 2 else int(parts[2])
     else:
         raise TelemetryError('Malformed hearthstone cooldown')
     # Optional 4th column: the 3.3.5 GetBindLocation town name ('Brill').

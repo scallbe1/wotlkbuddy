@@ -89,7 +89,7 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None,
 
 
 def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,current=None,
-                                location=None,driver=None,sleep=None,cap=None):
+                                location=None,driver=None,sleep=None,cap=None,pid=None,spawns=None):
     if not getattr(args,'_session_identity',None) or target is None:
         return False
     from wotlkbuddy.questing.quest_priority import active_deferrals
@@ -104,6 +104,8 @@ def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,curr
         kills=clear_nearby(location=location,cap=cap,driver=driver,log=log)
         if kills:
             report['clear_nearby']={'kills':kills}
+        elif spawns is not None and leave_for_the_inn(*location(),driver=driver,capture=cap,pid=pid,spawns=spawns,log=log):
+            pass            # there, the trainer, the merchants and other quests are his other work
         elif isfinite(expires):
             # Live 20261224-174931: with no other work he stood among the
             # farmhands for minutes on end, 'he cannot do this one yet'.
@@ -112,6 +114,29 @@ def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,curr
             log(f'Quest {target.quest_id}: nothing else to do here; back to it now')
             return False
     return True
+
+
+def capture_or_scout(args,profile,*,db,**kw):
+    """Something to capture, or a place to go and look at. True when this cycle went to it."""
+    from wotlkbuddy.questing.capture_session import maybe_run_capture
+    from wotlkbuddy.questing.scout_quests import maybe_run_scout
+    return maybe_run_capture(args,db=db,**kw) or maybe_run_scout(args,profile=profile,**kw)
+
+
+def leave_for_the_inn(state,where,*,driver,capture,pid,spawns,log):
+    """Nothing here he can do: back to town by the stone, or a teleport.
+
+    Live 20261227-002339: he slid into a hollow among the satyrs that the navmesh
+    has no way out of, and tried the same quest from it 9 times in seven minutes.
+    """
+    from wotlkbuddy.questing.stuck_exit import start_over_from_the_inn
+    from wotlkbuddy.questing.teleport import leave_stuck_place
+    if state.player.dead or state.player.in_combat:
+        return False
+    from wotlkbuddy.live.world_position import verified_live_position
+    io=dict(driver=driver,capture=capture,position=lambda s:verified_live_position(s,pid=pid),log=log)
+    return (start_over_from_the_inn(state,where,None,spawns=spawns,**io)
+            or leave_stuck_place(state,where,**io) is not None)
 
 
 def defer_unsupported_collection(args,state,collection,log):
@@ -138,9 +163,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
     if maybe_run_summon(args,profile=quest_profile,state=state,current=current,location=location,
                         cap=cap,driver=driver,nav=nav,db=db,pid=pid,report=report,log=log):
         return
-    from wotlkbuddy.questing.capture_session import maybe_run_capture
-    if maybe_run_capture(args,state=state,current=current,cap=cap,driver=driver,nav=nav,db=db,
-                         pid=pid,report=report,log=log):
+    if capture_or_scout(args,quest_profile,state=state,current=current,cap=cap,driver=driver,nav=nav,
+                        db=db,pid=pid,report=report,log=log):
         return
     from wotlkbuddy.questing.quest_batching import local_batch_plan, ready_receivers
     driver.ready_receivers = ready_receivers(args, quest_profile, state)
@@ -149,7 +173,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
         or select_objective(args, quest_profile, state, current, decision_log=log))
     collecting = target_mode == 'collect'
     if wait_for_deferred_objective(args,state,target_quest,report,log,
-            profile=quest_profile,current=current,location=location,driver=driver,cap=cap):
+            profile=quest_profile,current=current,location=location,driver=driver,cap=cap,pid=pid,spawns=db):
         return
     report_active_journal(quest_profile,state,target_quest,report,log,db=db,current=current)
     if target_quest is not None:

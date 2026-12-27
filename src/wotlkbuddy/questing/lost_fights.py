@@ -12,15 +12,15 @@ from __future__ import annotations
 from time import monotonic
 
 RECENT_SECONDS = 45.     # attackers verified this long before the death count
-_RECENT = []             # (time, player guid, entry, level) of verified attackers
+_RECENT = []             # (time, player guid, entry, level, creature guid) of verified attackers
 _LOST = {}               # (player guid, player level) -> {entry: name}
 
 
-def note_attacker(player_guid, entry, level, now=monotonic):
-    """Called for every verified attacker (attacker_diagnostics)."""
+def note_attacker(player_guid, entry, level, now=monotonic, guid=None):
+    """Called for every verified attacker (attacker_diagnostics) and every enemy seen on him."""
     t = now()
     _RECENT[:] = [r for r in _RECENT if t - r[0] <= RECENT_SECONDS]
-    _RECENT.append((t, player_guid, entry, level))
+    _RECENT.append((t, player_guid, entry, level, guid))
 
 
 def record_death(player_guid, player_level, log=lambda _: None, now=monotonic, names=None):
@@ -29,6 +29,9 @@ def record_death(player_guid, player_level, log=lambda _: None, now=monotonic, n
     recent = [r for r in _RECENT if r[1] == player_guid and t - r[0] <= RECENT_SECONDS]
     _RECENT[:] = [r for r in _RECENT if r[1] != player_guid]
     entries = {r[2] for r in recent}
+    # Two of a kind are not one either: live 20261227-002339, two Felmusk Satyrs.
+    if len({r[4] for r in recent if r[4]}) > 1:
+        return None
     # Only a creature at or above his level: losing to a weaker one means
     # something else went wrong (low health going in, an unseen attacker).
     if len(entries) != 1 or any(isinstance(r[3], int) and r[3] < player_level for r in recent):

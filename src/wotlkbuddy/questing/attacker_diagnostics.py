@@ -53,7 +53,7 @@ def observe_attacker_frames(fresh,initial,log,*,encounter_attackers=None,seen_at
             log(attacker_description(state))
             from wotlkbuddy.questing.lost_fights import note_attacker
             note_attacker(state.player.guid, state.combat_target.entry_id,
-                          getattr(state.combat_target, 'level', None))
+                          getattr(state.combat_target, 'level', None), guid=state.player.target_guid)
     observe(initial)
     def wrapped(*args,**kwargs):
         state=fresh(*args,**kwargs)

@@ -1,5 +1,6 @@
 """Short, GUID-checked diversion from a verified enemy to its combat-log ward."""
 import re
+from time import monotonic
 
 
 def live(state):
@@ -37,11 +38,40 @@ def hover(state, owner, guid, driver, fresh):
     return state
 
 
+SILENCE_SECONDS = 5.        # what is left of a 6 second silence once a cast has told him of it
+
+
 class WardResponse:
     def __init__(self):
         self.attempts = {}
+        self.heard = None       # the last client error he has dealt with
+        self.silent_until = 0.
+
+    def shoot_while_silenced(self, state, *, driver, fresh, log, now=monotonic):
+        """The wand works through a silence; spells do not.
+
+        Live 20261227-002339: two Felmusk Satyrs silenced him in turn, and he died
+        after 26 seconds and eight Fireballs that never left his hand.
+        """
+        from wotlkbuddy.questing.defense import wand_equipped
+        error = getattr(state, 'ui_error', None)
+        count, _, message = error if isinstance(error, tuple) and len(error) == 3 else (0, '', '')
+        before, self.heard = self.heard, count      # an error from before this fight says nothing
+        if before not in (None, count) and 'while silenced' in str(message).lower():
+            self.silent_until = now()+SILENCE_SECONDS
+            shoot, target = getattr(driver, 'shoot_wand', None), state.combat_target
+            if callable(shoot) and wand_equipped(state) and target and not target.dead:
+                shoot()
+                log('Silenced: shooting the wand until his spells are back')
+        if now() >= self.silent_until:
+            return state, False
+        return fresh(state, .5), True
 
     def respond(self, state, *, driver, fresh, log):
+        if live(state):
+            state, silenced = self.shoot_while_silenced(state, driver=driver, fresh=fresh, log=log)
+            if silenced:
+                return state, True
         ward = getattr(state, 'target_ward', None)
         if not ward or not live(state):
             return state, False
