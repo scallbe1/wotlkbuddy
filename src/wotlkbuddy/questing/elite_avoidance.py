@@ -52,16 +52,34 @@ def hard_pack_rejection(plan,player):
     return bool(plan is not None and any(unwinnable_enemy(player,m) for m in plan.enemies))
 
 
+FAR_ABOVE=4             # levels: he keeps out of its sight, as with an elite
+
+
+def far_above(player,mob):
+    """An ordinary creature so far above him that he must not be seen by it.
+
+    Live 20261227-061327: Sharptalon (31, he was 26) walks its round past the
+    Ashenvale Outrunners. He saw it 42 yards off, stood in its way to pull it,
+    then sat down to eat beside its path, and died to it twice.
+    """
+    level=getattr(mob,'level',None)
+    mine=getattr(player,'level',None)
+    return (isinstance(level,int) and isinstance(mine,int)
+            and (level<0 or level>=mine+FAR_ABOVE))
+
+
 def patrol_relevant(player,mob,origin):
-    """A gold elite (or always-avoid creature) to keep a route clear of.
+    """A gold elite, an always-avoid creature or one far above him: to keep a route clear of.
 
     Only those: a level 21 Gray Bear in Hillsbrad (normal, two levels above
     him) was remembered as an 'elite patrol', and every route past where it
     had stood was refused until the run gave up (live 20261213-061106). A
-    strong normal creature is the pull check's business, not a wall.
+    strong normal creature up to three levels above is the pull check's
+    business, not a wall.
     """
     gold=(getattr(mob,'entry',getattr(mob,'entry_id',None)) in ALWAYS_AVOID
-          or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS)
+          or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
+          or far_above(player,mob))
     return (gold and abs(mob.position.z-origin.z)<=8
             and mob.position.distance_to(origin)<=80)
 
@@ -167,6 +185,9 @@ def reject_selected_threat(state,driver,target_position,origin,path,log,*,map_id
         remember_pack(driver,[point],monotonic())
         remember_patrol(driver,getattr(state.player,'target_guid',None) or target.entry_id,point,map_id,
                         entry=getattr(target,'entry_id',None))
+    if (getattr(driver,'hunt_travel_kind',None)=='elite_evacuation'
+            and patrol_path_clear((origin,*path),remembered_patrols(driver,map_id))):
+        return      # he is walking away from it; being selected does not stop that
     log(f'Avoiding unwinnable selected enemy {target.entry_id}: level {target.level}, HP {target.health}')
     raise LiveControlError('Unsafe encounter: rare/elite or stronger selected enemy; detour or defer')
 

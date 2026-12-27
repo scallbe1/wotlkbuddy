@@ -140,6 +140,9 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         # holding, no stepping back; the camp boundary picks the pulls.
         return state
     name = getattr(patrol, 'name', None) or patrol.entry
+    from wotlkbuddy.questing.elite_avoidance import far_above
+    if far_above(state.player, patrol):
+        return let_it_pass(state, patrol, driver=driver, where=where, spots=spots, fresh=fresh, log=log, now=now)
     from wotlkbuddy.questing.isolation import weaker
     gap = patrol.position.distance_to(origin)
     if weaker(state.player, patrol) and gap > PULL_RANGE + 8 and patrol.position.distance_to(spots[-1]) >= gap:
@@ -220,6 +223,43 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
     return state
 
 
+def let_it_pass(state, patrol, *, driver, where, spots, fresh, log, now=monotonic):
+    """One far above him: watch it from here, and be gone before it can see him. Never a pull."""
+    from wotlkbuddy.questing.elite_avoidance import remember_patrol
+    from wotlkbuddy.questing.isolation import note_positions
+    from wotlkbuddy.questing.planned_route import elite_radius
+    from wotlkbuddy.questing.patrol_walk import coming
+    origin, map_id = where.position, where.map_id
+    name = getattr(patrol, 'name', None) or patrol.entry
+    reach = elite_radius(patrol.entry, map_id, state.player.level)
+    log(f'{name} (level {patrol.level}) is far too strong and walks past here, '
+        f'{patrol.position.distance_to(origin):.0f}y away; keeping out of its sight')
+    deadline, current = now() + HOLD_SECONDS, patrol
+    while current is not None:
+        remember_patrol(driver, current.guid, current.position, map_id, entry=current.entry)
+        if (current.position.distance_to(origin) <= reach + STEP_AWAY
+                or coming(driver, map_id, current, origin, reach, within=AWAY_SECONDS)):
+            withdraw = getattr(driver, 'withdraw_before_rest', None)
+            if not callable(withdraw):
+                return state
+            driver._withdrawing_to_rest = True
+            try:
+                return withdraw(state)
+            finally:
+                driver._withdrawing_to_rest = False
+        if reach_to_route(driver, map_id, current, spots) > reach or now() >= deadline:
+            break       # its round does not cross his way; the route checks keep watching it
+        state = fresh(state, .5)
+        if state.player.in_combat:
+            return state
+        state, enemies, _ = driver.awareness.survey(state, where, probe=False)
+        note_positions(driver, enemies)
+        current = next((e for e in enemies if e.guid == patrol.guid), None)
+    return state
+
+
+STEP_AWAY = 8.        # yards: he leaves this long before it could notice him
+AWAY_SECONDS = 12.
 SAFE_GAP = 22.        # never walk this close to a live hostile he is not fighting
 CAMP_HEALTH = .85     # every camp pull starts rested: a patrol may join mid-fight
 CAMP_MANA = .75

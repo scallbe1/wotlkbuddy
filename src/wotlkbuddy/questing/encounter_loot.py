@@ -216,6 +216,27 @@ def loot_walk_risk(state,where,point,threats):
     return None
 
 
+def beside_a_strong_one(state,point,threats):
+    """The body lies in sight of a creature far above him: no quest item is worth that walk.
+
+    Live 20261227-061327: he went for an Outrunner's body with Sharptalon (31) 13 yards
+    from the way, and died. The kill had counted already.
+    """
+    from wotlkbuddy.live.world_position import observed_race_token,passive_creature
+    from wotlkbuddy.questing.elite_avoidance import far_above
+    from wotlkbuddy.questing.planned_route import elite_radius
+    if not callable(threats):
+        return False
+    try:
+        near=threats(state,point,45.)
+    except (OSError,ValueError,RuntimeError):
+        return False
+    race=observed_race_token(state)
+    return isinstance(near,(tuple,list)) and any(
+        far_above(state.player,m) and not passive_creature(m,race_token=race)
+        and m.position.distance_to(point)<=elite_radius(m.entry,None,state.player.level) for m in near)
+
+
 def loot_candidates(state,where,*,driver,corpse_position,retry_after,attempted,deferred,
                     nearby_only,now,log):
     """Reachable remembered corpses, leaving unsafe walks for after recovery."""
@@ -242,7 +263,8 @@ def loot_candidates(state,where,*,driver,corpse_position,retry_after,attempted,d
         risk=(loot_walk_risk(state,where,point,getattr(driver,'loot_threats',None))
               if distance>UNDERFOOT_YARDS else None)
         if (risk is not None and quest_corpse(driver,cg,entry)
-                and state.player.health>=QUEST_LOOT_HEALTH*max(1,state.player.max_health)):
+                and state.player.health>=QUEST_LOOT_HEALTH*max(1,state.player.max_health)
+                and not beside_a_strong_one(state,point,getattr(driver,'loot_threats',None))):
             # Live 20261219-051805: Captain Dargol's corpse (the quest skull)
             # was 'deferred' for a living Ancestor 19y off; he walked away to
             # rest and the corpse could have despawned. A quest kill's corpse
