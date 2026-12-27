@@ -14,7 +14,8 @@ from time import monotonic
 
 HELPER_YARDS = 20.      # its own kind: they answer the call, or wander up to it
 STRANGER_YARDS = 15.    # anyone else hostile: notices him, but does not come for its sake
-STRONG_YARDS = 35.      # an enemy too strong for him
+STRONG_YARDS = 45.      # an enemy too strong for him, and room to back off in
+STRONG_FLOOR = 20.      # and it looks down on him from a ledge or a tower's first floor
 LOOP_YARDS = 25.        # a patrol's route
 AT_HOME_YARDS = 6.      # past its own circle and still the creature of that spawn
 SEEN_YARDS = 35.        # this near he sees whether anyone stands there
@@ -34,10 +35,11 @@ def company(crowd, entry, place, *, legs=None):
     others = 0
     for other, x, y, z in crowd.near(place, STRONG_YARDS):
         gap, kind = hypot(x-place.x, y-place.y), crowd.templates.get(other)
-        if (kind is None or not crowd.hostile(kind) or abs(z-place.z) > 10
-                or other == entry and gap < .5):
+        if kind is None or not crowd.hostile(kind) or other == entry and gap < .5:
             continue
         strong = kind.rank or kind.maxlevel > crowd.level+2
+        if abs(z-place.z) > (STRONG_FLOOR if strong else 10):
+            continue
         reach = STRONG_YARDS if strong else HELPER_YARDS if helps(other, entry) else STRANGER_YARDS
         if gap <= reach and (strong or helps(other, entry) or kind.maxlevel > gray_level(crowd.level)):
             others += TOO_STRONG if strong else 1
