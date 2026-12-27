@@ -97,6 +97,33 @@ def object_name(entry: int) -> str:
     return next(iter(names)) if len(names) == 1 else ''
 
 
+def name_conflicts(state,name):
+    return bool(state.tracked_item_name) and state.tracked_item_name.casefold()!=name.casefold()
+
+
+def bag_journal(capture,owner,quest_id,item_id,item_name,item_count):
+    """Captures whose journal has one row for this quest: how many of the tracked item he carries."""
+    def adapted():
+        state=capture()
+        live_quest=next((q for q in state.quests if q.quest_id==quest_id),None)
+        if (state.truncated or state.player.guid!=owner or state.player.dead or
+                state.tracked_item_id!=item_id or state.tracked_item_count is None or live_quest is None):
+            raise LiveControlError(f'{item_name}: its tracker or the real quest changed during the fight')
+        if live_quest.complete:
+            raise LiveControlError(f'Quest {quest_id} unexpectedly completed during item farm')
+        if name_conflicts(state,item_name):
+            raise LiveControlError(f'Tracked item name conflicts with source-verified {item_name}')
+        count=min(item_count,state.tracked_item_count)
+        # GetItemInfo can be uncached before the first drop; the count stays
+        # bound to the client's numeric item ID.
+        name=state.tracked_item_name or item_name
+        row=QuestObjective(1,count>=item_count,'item',f'{name}: {count}/{item_count}')
+        simulated=QuestRecord(quest_id,live_quest.level,count>=item_count,live_quest.title,(row,))
+        return replace(state,tracked_item_name=name,quests=tuple(
+            simulated if q.quest_id==quest_id else q for q in state.quests))
+    return adapted
+
+
 def collect_prerequisite_item(
     prereq: ObjectPrerequisite, *, profile: QuestingProfile, pid: int,
     capture: Callable, driver, nav, spawns, log=lambda _:None,
@@ -134,10 +161,7 @@ def collect_prerequisite_item(
     else:
         raise LiveControlError(
             f'{prereq.item_name} item tracker unavailable; updated addon required')
-    def name_conflicts(state):
-        return (state.tracked_item_name and
-                state.tracked_item_name.casefold()!=prereq.item_name.casefold())
-    if name_conflicts(latest):
+    if name_conflicts(latest,prereq.item_name):
         raise LiveControlError(
             f'Tracked item name conflicts with source-verified {prereq.item_name}')
     if latest.tracked_item_count>=prereq.item_count:
@@ -157,37 +181,8 @@ def collect_prerequisite_item(
         *tuple(q for q in profile.quests if q.quest_id!=prereq.quest_id),
         fake_spec),steps=fake_steps)
 
-    def capture_adapted():
-        state=capture()
-        if (state.truncated or state.player.guid!=original.player.guid or
-                state.player.dead or
-                state.tracked_item_id!=prereq.item_id or
-                state.tracked_item_count is None or
-                not any(q.quest_id==prereq.quest_id for q in state.quests)):
-            raise LiveControlError(
-                f'{prereq.source_name} prerequisite tracker or real quest changed during fight')
-        live_quest=next(q for q in state.quests if q.quest_id==prereq.quest_id)
-        if live_quest.complete:
-            raise LiveControlError(
-                f'Quest {prereq.quest_id} unexpectedly completed during item farm')
-        if name_conflicts(state):
-            raise LiveControlError(
-                f'Tracked item name conflicts with source-verified {prereq.item_name}')
-        count=min(prereq.item_count,state.tracked_item_count)
-        done=count>=prereq.item_count
-        # GetItemInfo can be uncached before the first drop. The trusted
-        # source name is only a local report label; the collected item count
-        # remains bound to the client's numeric item ID.
-        item_name=state.tracked_item_name or prereq.item_name
-        simulated=QuestRecord(
-            prereq.quest_id,live_quest.level,done,live_quest.title,
-            (QuestObjective(
-                1,done,'item',
-                f'{item_name}: {count}/{prereq.item_count}'),))
-        adapted=replace(state, tracked_item_name=item_name)
-        return replace(adapted, quests=tuple(
-            simulated if q.quest_id==prereq.quest_id else q
-            for q in state.quests))
+    capture_adapted=bag_journal(capture,original.player.guid,prereq.quest_id,prereq.item_id,
+                                prereq.item_name,prereq.item_count)
 
     log(f'{prereq.item_name} missing; collecting item {prereq.item_id} from '
         f'source-confirmed {prereq.source_name} NPC {prereq.source_entry} '

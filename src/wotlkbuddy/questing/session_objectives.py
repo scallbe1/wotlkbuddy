@@ -117,10 +117,12 @@ def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,curr
 
 
 def capture_or_scout(args,profile,*,db,**kw):
-    """Something to capture, or a place to go and look at. True when this cycle went to it."""
+    """Something to capture, a place to look at, an item to use or someone to talk to. True when he went to it."""
     from wotlkbuddy.questing.capture_session import maybe_run_capture
     from wotlkbuddy.questing.scout_quests import maybe_run_scout
-    return maybe_run_capture(args,db=db,**kw) or maybe_run_scout(args,profile=profile,**kw)
+    from wotlkbuddy.questing.use_quests import maybe_run_errand
+    return (maybe_run_capture(args,db=db,**kw) or maybe_run_scout(args,profile=profile,**kw)
+            or maybe_run_errand(args,profile=profile,db=db,**kw))
 
 
 def leave_for_the_inn(state,where,*,driver,capture,pid,spawns,log):

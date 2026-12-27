@@ -32,32 +32,36 @@ def only_the_place_left(quest):
     return not quest.complete and bool(rows) and all(str(r.kind).lower() == 'event' for r in rows)
 
 
-def pending_scout(state, current, *, level=None, nearest=float('inf'), skip=()):
-    """(quest, place) to go to now: at or below his other work's level, or nearer than it."""
-    from wotlkbuddy.questing.group_quests import is_group_quest
-    found = []
-    for quest in state.quests:
-        place = scout_places().get(quest.quest_id)
-        if (place is None or place.map_id != current.map_id or quest.quest_id in skip
-                or is_group_quest(quest.quest_id) or not only_the_place_left(quest)):
-            continue
-        yards = place.position.distance_to(current.position)
-        if level is None or quest.level <= level or yards <= nearest:
-            found.append((yards, quest.quest_id, quest, place))
-    return min(found, key=lambda f: f[:2])[2:] if found else None
+def pending_scouts(state, current, *, skip=()):
+    """(yards, quest, place) of the places left to go to on this map."""
+    from wotlkbuddy.questing.group_quests import not_for_him
+    found = [(p.position.distance_to(current.position), q, p) for q in state.quests
+             if (p := scout_places().get(q.quest_id)) and p.map_id == current.map_id and q.quest_id not in skip
+             and not not_for_him(q.quest_id, state.player.level) and only_the_place_left(q)]
+    return sorted(found, key=lambda f: f[0])
+
+
+def comes_first(args, profile, state, current, errands):
+    """The nearest errand at or below the level of his other work, or nearer than it; else None.
+
+    errands: (yards, quest, whatever is to be returned).
+    """
+    from wotlkbuddy.questing.quest_batching import nearest_objective
+    if not errands:
+        return None
+    work, nearest = nearest_objective(args, profile, state, current)
+    level = next((q.level for q in state.quests if work is not None and q.quest_id == work.quest_id), None)
+    return next((what for yards, quest, what in sorted(errands, key=lambda e: e[0])
+                 if level is None or quest.level <= level or yards <= nearest), None)
 
 
 def maybe_run_scout(args, *, profile, state, current, cap, driver, nav, pid, report, log, walk=None):
     """Walk to a place a quest wants scouted; True when this cycle went to it."""
     from wotlkbuddy.professions.reach import walk_to
-    from wotlkbuddy.questing.quest_batching import nearest_objective
     tried = args.__dict__.setdefault('_scout_tries', {})
     skip = {q for (owner, q), n in tried.items() if owner == state.player.guid and n >= TRIES}
-    if pending_scout(state, current, skip=skip) is None:
-        return False
-    work, yards = nearest_objective(args, profile, state, current)
-    level = next((q.level for q in state.quests if work is not None and q.quest_id == work.quest_id), None)
-    found = pending_scout(state, current, level=level, nearest=yards, skip=skip)
+    found = comes_first(args, profile, state, current,
+                        [(y, q, (q, p)) for y, q, p in pending_scouts(state, current, skip=skip)])
     if found is None:
         return False
     quest, place = found
