@@ -85,7 +85,7 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
     state,where=consider_hearth(first,where,dest,spawns=spawns,capture=capture,
         driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
     guard(state)
-    started,been,rides=now(),[],0
+    been,rides=[],0
     while True:   # each leg must gain ground; that, not a clock, ends a stuck trip
         actual,where=world_position(state)
         if actual!=pid or where.map_id!=map_id or state.player.guid!=owner:
@@ -120,7 +120,7 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         state=transit(state,aim,camp_transit=True,pid=pid,guid=owner,quest_id=None,
             capture=capture,driver=driver,nav=nav,world_position=world_position,
             guard=guard,fresh=fresh,travel=follow_world_path,max_seconds=450,
-            now=now,started=started,log=log)
+            now=now,started=now(),log=log)      # the clock is for one leg; a trip takes as long as it takes
         guard(state)
         if state.player.in_combat:
             state=driver.on_aggro(state)

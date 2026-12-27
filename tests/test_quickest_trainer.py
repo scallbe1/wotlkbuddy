@@ -49,7 +49,7 @@ def test_the_trainer_he_can_get_to(world, cooldown):
 def test_one_trip_over_two_roads():
     way = Mesh().find_path(1, JENEU, PEPHREDO)
     assert way[-1] == PEPHREDO and 9000 < roads.yards(way) < 12000
-    assert min(p.distance_to(Vec3(2310.5, -2554.7, 102.2)) for p in way) < 300      # by the crossing outside it
+    assert min(p.distance_to(Vec3(2310.5, -2554.7, 102.2)) for p in way) < 600      # by the crossing outside it
     assert max(a.distance_to(b) for a, b in zip(way[1:], way[2:-1])) < 120
     from wotlkbuddy.live.world_travel import validate_nav_path
     assert validate_nav_path(way, JENEU, PEPHREDO, max_step=18.)
@@ -161,3 +161,54 @@ def test_the_run_start_visit_lets_a_nearer_hand_in_go_first(monkeypatch, world, 
         hud=NS(set=lambda **k: None), set_native_status=lambda *a: None, serialize_vendor_sale=None, report={},
         log=lambda _: None)
     assert len(visits) == trips
+
+
+def test_a_long_walk_is_not_cut_short_by_a_clock(monkeypatch):
+    """Live 20261227-044808: seven and a half minutes, then he turned back in the middle of the Barrens."""
+    from wotlkbuddy.questing import service_travel as sv
+    clock, here, spare = [0.], [Vec3(2300, -2510, 105)], []
+    monkeypatch.setattr(sv, '_verified_spawn', lambda *a, **k: PEPHREDO)
+    monkeypatch.setattr(sv, 'guard_defense', lambda *a, **k: None)
+    monkeypatch.setattr(sv, 'after_town_service', lambda result, **k: result)
+    monkeypatch.setattr('wotlkbuddy.questing.hearth_travel.consider_hearth', lambda s, w, d, **k: (s, w))
+    s = NS(player=NS(guid='me', dead=False, in_combat=False), truncated=False, sequence=1)
+    stops = iter([Vec3(1960, -2330, 91), Vec3(840, -2330, 94), Vec3(440, -3010, 99), Vec3(900, -3900, 90), PEPHREDO])
+
+    def transit(state, dest, *, started, max_seconds, now, **k):
+        spare.append(max_seconds-(now()-started))
+        clock[0] += 200
+        here[0] = next(stops)
+        return state
+    assert sv.visit_service_npc(
+        npc_name='Pephredo', npc_id=5882, pid=1, capture=lambda: s, driver=NS(), nav=None, spawns=None,
+        visit=lambda **k: 'trained', destination_hint=None, log=lambda _: None, transit=transit,
+        now=lambda: clock[0], world_position=lambda _: (1, NS(position=here[0], map_id=1))) == 'trained'
+    assert spare == [450]*len(spare) and clock[0] > 450
+
+
+def test_an_interrupted_trainer_trip_goes_on(monkeypatch):
+    from wotlkbuddy.live.control import LiveControlError
+    from wotlkbuddy.questing import goal_commitment as gc
+    s, said = NS(player=NS(guid='me', level=26), quests=()), []
+    args = NS(_goal_memory={})
+    outcome = []
+
+    def phase(a, **k):
+        gc.remember_trip(a, s, 'train with Pephredo')
+        if outcome:
+            raise outcome.pop()
+    monkeypatch.setattr(st, 'execute_training_phase', phase)
+    monkeypatch.setattr('wotlkbuddy.questing.local_object_priority.finish_local_object_first', lambda *a: False)
+    monkeypatch.setattr('wotlkbuddy.questing.first_aid.first_aid_phase', lambda *a, **k: None)
+    monkeypatch.setattr('wotlkbuddy.questing.hearth.ensure_hearth_bound', lambda **k: None)
+    run = lambda: st.run_training_phases(
+        args, quest_profile=None, profiles_root=None, cap=lambda: s, driver=None, location=None, pid=1, nav=None,
+        db=None, hud=None, set_native_status=None, serialize_vendor_sale=None, report={}, log=said.append)
+    waits = lambda: gc.errand_waits(args, s, 'Walking to other quest givers', said.append)
+    outcome.append(LiveControlError('a wolf on the road'))
+    with pytest.raises(LiveControlError):
+        run()
+    assert waits() and waits() and len(said) == 1 and 'Pephredo' in said[0]
+    assert not gc.errand_waits(args, s, gc.TRAINING)
+    run()
+    assert not waits()

@@ -83,8 +83,36 @@ def current_goal(args, state):
     return goal
 
 
+TRAINING = 'Trainer and town visits'
+
+
+def remember_trip(args, state, what):
+    """He is on his way to the trainer: an interruption on the road does not end that trip.
+
+    Live 20261227-044808: a third of the way down the Barrens road to Orgrimmar
+    the trip was cut short, a quest giver back in Ashenvale was next in line,
+    and he turned round for him.
+    """
+    memory = goal_memory(args)
+    if memory is not None:
+        memory['trip', state.player.guid] = {'what': what, 'announced': set()}
+
+
+def end_trip(args, state):
+    memory = goal_memory(args)
+    if memory is not None:
+        memory.pop(('trip', state.player.guid), None)
+
+
 def errand_waits(args, state, errand, log=lambda _: None):
-    """True when an optional errand must wait for the current goal."""
+    """True when an optional errand must wait for the current goal, or for the trip he is on."""
+    memory = goal_memory(args)
+    trip = memory.get(('trip', state.player.guid)) if memory else None
+    if trip is not None and errand != TRAINING:
+        if errand not in trip['announced']:
+            trip['announced'].add(errand)
+            log(f'{errand} waits: he is on his way to {trip["what"]}')
+        return True
     goal = current_goal(args, state)
     if goal is None:
         return False

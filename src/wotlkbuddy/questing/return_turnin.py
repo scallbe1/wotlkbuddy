@@ -189,6 +189,9 @@ def patrol_delivery(*,profile,step,quest_id,pid,capture,driver,nav,spawns,world,
         max_seconds=max_seconds,turnin=turnin,log=log,moving=True)
 
 
+NEW_GROUND_YARDS=40.
+
+
 class DeliverySliceExpired(EncounterRouteUnavailable):
     """A verified progressing delivery has yielded, not encountered a blocked route."""
 
@@ -200,7 +203,8 @@ def delivery_timeout(sample,driver,origin,destination,reason,log):
             or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
         raise LiveControlError(reason)
     advanced=origin.distance_to(destination)-where.position.distance_to(destination)
-    if advanced<15:
+    # A road may lead away from the receiver first; new ground is progress too.
+    if advanced<15 and where.position.distance_to(origin)<NEW_GROUND_YARDS:
         raise LiveControlError(reason+'; no meaningful progress toward NPC')
     log(f'Delivery time slice exhausted after advancing {advanced:.1f}y toward NPC; '
         f'{where.position.distance_to(destination):.1f}y remaining; resuming from measured position next cycle')
