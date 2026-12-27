@@ -143,8 +143,13 @@ class Crowd:
         return out
 
     def refused(self, spawn):
-        """He stood in front of this one lately and found no pull he could take."""
-        return any(hypot(c.x-spawn[1], c.y-spawn[2]) <= CLOSED_YARDS and abs(c.z-spawn[3]) <= 8
+        """He stood in front of this one lately and found no pull he could take, or it is far too strong for him.
+
+        Live 20261227-234220: 73 yards past level 40 Sentinels was 'no clear local
+        shortcut', over and over; the way round is 500 yards.
+        """
+        template = self.templates.get(spawn[0])
+        return template is not None and template.maxlevel > self.level+5 or any(hypot(c.x-spawn[1], c.y-spawn[2]) <= CLOSED_YARDS and abs(c.z-spawn[3]) <= 8
                    for c in self.closed)
 
     def unwinnable(self, spawn):

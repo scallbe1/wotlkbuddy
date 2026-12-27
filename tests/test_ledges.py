@@ -89,7 +89,7 @@ def test_only_the_place_he_stands_at_is_helped():
 def test_the_roads_still_join_all_the_towns():
     every = roads(1)
     ends = [(i, k) for i, r in enumerate(every) for k in (0, len(r)-1)]
-    assert len(every) == 4 and all(stretch(1, ends[0], e) for e in ends[1:])
+    assert len(every) == 6 and all(stretch(1, ends[0], e) for e in ends[1:])
     # The bank beside the road west where three trips ended.
     assert all(hypot(p.x-2518, p.y+753) > 20 for r in every for p in r)
 
