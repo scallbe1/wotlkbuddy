@@ -62,7 +62,9 @@ def plan_flight(state, world, destination, *, driver, nav, log):
         return None
     context = flight_context(driver, world.map_id)
     if context is None:
-        travel_note(driver, log, f'Travel: walking {yards:.0f} yards (known flight paths not loaded yet)')
+        travel_note(driver, log, f'Travel: walking {yards:.0f} yards (' + (
+            'he knows fewer than two flight paths on this continent' if getattr(driver, 'flight_memo', None)
+            else 'known flight paths not loaded yet') + ')')
         return None
     network, _, known, _, memo = context
     if monotonic() < memo.get('flight_retry', 0):
