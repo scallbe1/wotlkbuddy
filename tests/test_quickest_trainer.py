@@ -69,3 +69,53 @@ def test_a_nearer_hand_in_comes_before_the_trainer(monkeypatch, world, ready, fi
     assert st.hand_in_first(NS(), quest_profile=None, profiles_root=None, location=lambda: (state(), world),
                             cap=state, driver=NS(), nav=None, db=None, goal=None, log=lambda _: None) is first
     assert 3500 < asked[0] < 4500
+
+
+class Lifted(Mesh):
+    """Mulgore: walk to the foot of Thunder Bluff's lift, ride it, walk to the trainer."""
+    FOOT, TOP = Vec3(-1314.9, 181.9, 68.8), Vec3(-1307.4, 177.7, 130.3)
+
+    def raw(self, a, b):
+        return [a, b] if (a.z > 90) == (b.z > 90) else [a, self.FOOT, self.TOP, b]
+
+    find_path = lambda self, m, a, b, smooth=True: self.raw(a, b)
+
+
+def test_a_known_lift_is_part_of_the_way():
+    from wotlkbuddy.questing.hearth_travel import walking_cost
+    camp, ursyn = Vec3(-1500, 100, 40), Vec3(-1100, 200, 131)
+    cost = walking_cost(Lifted(), 1, camp, ursyn)
+    assert 400 < cost-7*30 < 440           # the walk, and one round of the lift
+
+
+def test_the_undercity_is_not_ruled_out_for_its_lifts(monkeypatch):
+    monkeypatch.setattr('wotlkbuddy.questing.teleport.castable', lambda s: ())
+    here = NS(position=Vec3(-1500, 100, 40), map_id=1)
+    up = trainer('Up the lift', Vec3(-1100, 200, 131))
+    known, _ = te.by_travel_time((up,), state=state(900), where=here, nav=Lifted(),
+                                 driver=NS(hearth_memory={}), spawns=None)
+    assert known == (up,)
+
+
+def test_a_long_trip_walks_to_the_lift_and_rides_it(monkeypatch):
+    from wotlkbuddy.questing import service_travel as sv
+    trainer_at, here, done = Vec3(-400, 900, 131), [Vec3(-2500, 100, 40)], []
+    monkeypatch.setattr(sv, '_verified_spawn', lambda *a, **k: trainer_at)
+    monkeypatch.setattr(sv, 'guard_defense', lambda *a, **k: None)
+    monkeypatch.setattr(sv, 'after_town_service', lambda result, **k: result)
+    monkeypatch.setattr('wotlkbuddy.questing.hearth_travel.consider_hearth', lambda s, w, d, **k: (s, w))
+    s = NS(player=NS(guid='me', dead=False, in_combat=False), truncated=False, sequence=1)
+
+    def transit(state, dest, **k):
+        done.append(('walk', round(dest.z)))
+        here[0] = dest
+        return state
+
+    def ride(crossing, **k):
+        done.append(('ride', crossing.elevator.entry))
+        here[0] = Lifted.TOP
+    assert sv.visit_service_npc(
+        npc_name='Ursyn', npc_id=3048, pid=1, capture=lambda: s, driver=NS(keyboard=None), nav=Lifted(), spawns=None,
+        visit=lambda **k: 'trained', destination_hint=None, log=lambda _: None, transit=transit, ride=ride,
+        world_position=lambda _: (1, NS(position=here[0], map_id=1))) == 'trained'
+    assert done == [('walk', 69), ('ride', 4171), ('walk', 131)]

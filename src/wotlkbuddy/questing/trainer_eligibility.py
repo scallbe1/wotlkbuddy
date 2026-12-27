@@ -68,11 +68,11 @@ def eligible_trainers(trainers,db,state,goal,driver):
 
 
 def by_travel_time(trainers,*,state,where,nav,driver,spawns):
-    """(trainers he knows a way to, quickest first; the rest), without those behind a lift.
+    """(trainers he knows a way to, quickest first; the rest), without those behind an unknown lift.
 
     Live 20261227-040901: standing in Ashenvale with his Hearthstone ready he
     chose the three mages of Thunder Bluff in turn, the nearest in a straight
-    line, on a mesa only its lifts reach. Orgrimmar has a road to its gate.
+    line, 9000 yards off by land. Orgrimmar has a road to its gate.
     """
     from wotlkbuddy.live.transport_route import transport_edges
     from wotlkbuddy.navigation.route_planner import _route
