@@ -18,7 +18,8 @@ from pathlib import Path
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.control import LiveControlError, TaskInterrupted
+from wotlkbuddy.questing.ward import attackers, release, watch_over
 
 ROUTES = Path(__file__).with_name('escort_routes.tsv')
 ESCORT_TRIES = 2         # accept attempts per quest per run
@@ -26,6 +27,7 @@ ESCORT_SECONDS = 480.    # whole escort, after acceptance
 FOLLOW_CLOSE = 6.        # stay within this of the NPC
 FOLLOW_BEHIND = 3.       # stand this far behind him when catching up
 DEFEND_YARDS = 12.       # hostiles this close to the NPC are attacked
+ABSENT_SECONDS = 300.    # not at his place: he comes back about this long after
 LOST_SECONDS = 8.        # NPC unseen this long: escort lost
 
 
@@ -118,7 +120,8 @@ def pending_escort(state, current, catalog, memory, *, routes=None, deferred=())
         started = memory.get(('started', *key))
         running = (started is not None and monotonic()-started < ESCORT_SECONDS
                    and not getattr(quest, 'failed', False))
-        if memory.get(key, 0) >= ESCORT_TRIES and not running:
+        if not running and (memory.get(key, 0) >= ESCORT_TRIES
+                            or monotonic()-memory.get(('absent', *key), -1e9) < ABSENT_SECONDS):
             continue
         if running:
             return escort
@@ -146,8 +149,13 @@ def nearest_npc(rows, entry, last):
 
 
 def threat_to(npc_position, enemies, yards=DEFEND_YARDS):
-    """The closest live hostile within `yards` of the escorted NPC."""
-    close = [e for e in enemies if getattr(e, 'health', 1) and e.position.distance_to(npc_position) <= yards]
+    """The closest one that is after him or the mage; one whose target cannot be read counts within `yards`.
+
+    A camp guard who has not noticed them stays out of it.
+    """
+    living = [e for e in enemies if getattr(e, 'health', 1)]
+    close = attackers(living) or [e for e in living if getattr(e, 'target', None) is None
+                                  and e.position.distance_to(npc_position) <= yards]
     return min(close, key=lambda e: e.position.distance_to(npc_position), default=None)
 
 
@@ -209,11 +217,19 @@ def follow(escort, *, cap, position, census, enemies, walk, engage, defend, log,
             return state
         if state.player.dead:
             raise EscortFailed(f'Escort {escort.title!r}: died during the escort')
-        if state.player.in_combat:
-            defend(state)
-            continue
         where = position(state)
         npc = nearest_npc(census(state, where), escort.npc_entry, last_npc)
+        if npc is not None:
+            watch_over(npc, escort.npc_name)
+        if state.player.in_combat:
+            last_seen = now()
+            try:
+                defend(state)
+            except TaskInterrupted as exc:
+                # A fight that lost its target is no reason to leave him.
+                log(f'Escort: {exc}; staying with {escort.npc_name}')
+                sleep(.2)
+            continue
         if npc is None:
             if now() - last_seen > LOST_SECONDS:
                 raise EscortFailed(f'Escort {escort.title!r}: lost sight of {escort.npc_name}')
@@ -264,12 +280,22 @@ def run_escort(escort, *, args, profile, cap, driver, nav, db, pid, log, visit, 
             f'attempt {memory[key]}/{ESCORT_TRIES}; {escort.npc_name} walks {len(escort.route)} waypoints')
         if quest is not None:
             abandon(escort, cap=cap, driver=driver, log=log, sleep=sleep, now=now)
-        accept(escort, profile=profile, cap=cap, driver=driver, nav=nav, db=db, pid=pid, log=log,
-               visit=visit, take=take)
+        from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
+        try:
+            accept(escort, profile=profile, cap=cap, driver=driver, nav=nav, db=db, pid=pid, log=log,
+                   visit=visit, take=take)
+        except NpcTargetUnavailable:
+            memory[key] -= 1        # nobody there is not a failed escort
+            memory[('absent', *key)] = now()
+            log(f'Escort {escort.title!r}: {escort.npc_name} is not at his place; looking again in five minutes')
+            raise
         memory[('started', *key)] = now()
     try:
-        return follow(escort, cap=cap, log=log, sleep=sleep, now=now, **follow_kwargs)
+        done = follow(escort, cap=cap, log=log, sleep=sleep, now=now, **follow_kwargs)
+        release()
+        return done
     except EscortFailed as exc:
+        release()
         memory.pop(('started', *key), None)
         log(f'{exc}; ' + ('will accept it again and retry' if memory.get(key, 0) < ESCORT_TRIES
                           else 'giving up on it this run'))
