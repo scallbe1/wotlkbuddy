@@ -218,7 +218,9 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
     """
     from wotlkbuddy.professions.gather import profession_phase
     from wotlkbuddy.questing.quest_containers import open_quest_containers
+    from wotlkbuddy.questing.quest_sets import make_quest_items
     open_quest_containers(cap=cap, driver=driver, log=log)
+    make_quest_items(cap=cap, driver=driver, log=log)
     if profession_phase(args, profile=quest_profile, cap=cap, driver=driver, location=location,
                         pid=pid, nav=nav, db=db, log=log):
         report['hunt_slice_yield'] = {'quest_id': 0, 'reason': 'herb trip'}

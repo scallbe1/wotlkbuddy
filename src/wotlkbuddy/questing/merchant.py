@@ -134,7 +134,9 @@ def safe_sale_candidates(
                 item.equip_loc == 'VENDOR_GEM') or (
                 item.equip_loc == 'INVTYPE_BAG' and spare_bag(state, item)):
             allowed.append(item)
-    return tuple(allowed)
+    from wotlkbuddy.questing.quest_sets import spare_pieces
+    return (*allowed, *(MerchantItem(p.bag, p.slot, p.item, p.quantity, 1, p.price, 0, False, 'VENDOR_JUNK')
+                        for p in spare_pieces(state) if p.item not in protected_item_ids))
 
 
 def spare_bag(state, item):
