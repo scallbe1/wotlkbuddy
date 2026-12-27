@@ -82,7 +82,7 @@ def _relation_step(node,role,db,current,radius):
     return min(candidates,key=lambda s:s.world_position.distance_to(current.position),default=None)
 
 
-def delivery_objectives(node,quest):
+def delivery_objectives(node,quest,state):
     """Accept only explicit plain talk/delivery quests with no numeric work."""
     req=node.find('Requirements').attrib
     objectives=node.findall('Objectives/Objective')
@@ -95,7 +95,8 @@ def delivery_objectives(node,quest):
     # A live completed quest has already satisfied all objective mechanics.
     if quest is not None and quest.complete:
         return ()
-    return None
+    from wotlkbuddy.questing.quest_sets import all_made
+    return () if all_made(int(node.attrib['id']),state) else None
 
 
 def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=DISCOVERY_RADIUS):
@@ -126,7 +127,7 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
         if receiver is None:
             log(f'Realm catalog: eligible quest {qid} ({node.attrib["title"]}) deferred: no verified same-map receiver within travel budget')
             continue
-        objectives=delivery_objectives(node,quest)
+        objectives=delivery_objectives(node,quest,state)
         if objectives is None:
             from wotlkbuddy.questing.realm_execution import compile_objectives
             objectives=compile_objectives(node,quest,db,current)

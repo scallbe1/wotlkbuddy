@@ -1765,6 +1765,26 @@ local function tickData()
         tostring(skill), tostring(skillCap), table.concat(clothTotals,'\t'),
         table.concat(bandageTotals,'\t'), tostring(aidOpen)}, '\t'))
     if not UnitAffectingCombat('player') then appendLine(professionRow()) end
+    -- BEGIN QUEST ITEMS
+    -- Loose quest items: pages and parts that make one item when all are held.
+    if not UnitAffectingCombat('player') then
+        local cells = {}
+        for bag = 0, 4 do
+            for slot = 1, (GetContainerNumSlots(bag) or 0) do
+                local link = GetContainerItemLink(bag, slot)
+                local id = link and tonumber(string.match(link, 'item:(%d+)'))
+                local name, _, _, _, _, itemType, _, _, _, _, price = GetItemInfo(link or 0)
+                local _, qty, locked = GetContainerItemInfo(bag, slot)
+                if id and name and qty and not locked and #cells < 40
+                        and (itemType == ITEM_CLASS_QUEST or itemType == 'Quest') then
+                    table.insert(cells, table.concat({bag, slot, id, qty, price or 0}, ':'))
+                end
+            end
+        end
+        local row = 'QB\t'..table.concat(cells, ',')
+        if payloadBytes + string.len(row) + 1 <= CAPACITY - 120 then appendLine(row) end
+    end
+    -- END QUEST ITEMS
     -- BEGIN HEARTHSTONE TELEMETRY
     do
     -- Bind map and remaining stone cooldown, from the server's own state.

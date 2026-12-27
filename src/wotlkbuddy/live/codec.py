@@ -555,6 +555,7 @@ class ClientTelemetry:
     item_quest_starters: tuple[tuple[int,int,int,int,int,int], ...] = ()  # bag, slot, item, quest, active, locked
     potion_inventory: object | None = None
     professions: object | None = None  # professions.catalog.Professions
+    quest_items: tuple | None = None   # quest_sets.Loose rows; None: not sent this frame
     recently_bandaged: bool | None = None
     fire_blast_samples: tuple[tuple[int,int,int,int,int,int], ...] = ()
     taxi: object | None = None  # TaxiObservation; absent with older addons
@@ -751,6 +752,7 @@ from wotlkbuddy.live.bandage_telemetry import with_bandage_status
 
 from wotlkbuddy.live.potion_telemetry import with_potion_status
 from wotlkbuddy.professions.telemetry import with_professions
+from wotlkbuddy.live.quest_item_telemetry import with_quest_items
 
 
 def _parse_fire_blast_sample(parts, samples):
@@ -860,6 +862,7 @@ def _parse_fire_hit(parts, previous):
     return int(parts[1])
 
 
+@with_quest_items
 @with_professions
 @with_potion_status
 @with_bandage_status
