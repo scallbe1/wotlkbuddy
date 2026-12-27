@@ -728,6 +728,8 @@ def _add_run_parser(sub):
                              help='Stop after this many cycles in a row that got nothing done (1..250)')
     progression.add_argument('--no-town-start', dest='town_start', action='store_false',
                              help='Skip the run-start town visit (sell, restock potions, train)')
+    progression.add_argument('--no-update', dest='self_update', action='store_false',
+                             help='Run the version in this folder; do not fetch newer ones')
     progression.add_argument('--auto-minutes', type=int, default=180,
                              help='Bound total continuous questing session (5..720)')
     progression.add_argument('--no-hud', action='store_true',
@@ -817,6 +819,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if getattr(args, "ticks", 0) < 0:
         parser.error("--ticks must be nonnegative")
+    from wotlkbuddy.live import self_update
+    if self_update.keeper_wanted(args):
+        return self_update.keep_running(sys.argv[1:] if argv is None else argv,
+                                        minutes=args.auto_minutes, root=self_update.checkout())
     return execute_cli_command(args)
 
 

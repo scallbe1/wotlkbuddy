@@ -258,7 +258,7 @@ class KeyboardQuestInput:
             '/wbttravel corpse', '/wbttravel firing', '/wbttravel deathrun',
             '/wbttravel planning', '/wbttravel retreat', '/wbttravel detour',
             '/wbttravel activityclear', '/wbttravel assess', '/wbttravel range',
-            '/run RepopMe()', '/run RetrieveCorpse()',
+            '/run RepopMe()', '/run RetrieveCorpse()', '/reload',
             '/cast Arcane Intellect', '/cast [target=player] Arcane Intellect',
             '/cast Frost Armor', '/cast Fireball', '/cast Frostbolt', '/cast Shoot', '/startattack', '/stopattack', '/cast Polymorph',
             '/cast Teleport: Orgrimmar', '/cast Teleport: Undercity',
