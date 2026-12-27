@@ -6,7 +6,8 @@ Rows:
   T entry minlevel maxlevel faction_template rank detection
   S entry map x y z roam   (yards it wanders from there, 0 stands still, w walks a waypoint route)
 Only the open-world maps (0, 1, 530, 571), and only creatures that can be
-attacked: no quest givers, vendors or other NPC services (npcflag), no
+attacked, those with something to say or sell included (an Alliance town's guards
+and vendors fight the Horde: live 20261227-212924, Ashenvale Sentinels): no
 critters (type 8), nothing flagged non-attackable or unselectable. Whether a
 creature is hostile to this character is decided at run time from the realm
 faction catalog, so the file serves either faction. Creatures that appear only
@@ -29,7 +30,7 @@ def main(source, target):
     rows = tables(source)
     keep = {}
     for t in rows['creature_template']:
-        if (int(t['npcflag'] or 0) or int(t['type'] or 0) == 8
+        if (int(t['type'] or 0) == 8
                 or int(t['unit_flags'] or 0) & NON_ATTACKABLE):
             continue
         keep[int(t['entry'])] = t

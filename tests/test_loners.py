@@ -113,3 +113,15 @@ def test_the_guard_pulled_first_needs_full_bars_too(monkeypatch):
     said = fight_verdict.decide(state(457, 1069), KNOT[0], KNOT, HERE, NS())
     assert said.kind == 'rest' and '90%' in said.reason
     assert fight_verdict.decide(state(), KNOT[0], KNOT, HERE, NS()).kind == 'clear_first'
+
+
+def test_the_sister_beside_the_level_40_sentinels_is_left_for_the_twenty_others(realm):
+    """Live 20261227-212924: 25 minutes and 511 refusals at that one, none at the rest."""
+    sister, here = 4054, NS(map_id=1, position=Vec3(2346., -1678., 134.))
+    driver, spawns = hunt(realm, sister), [s for s in realm[0].find(sister, 1, 100)]
+    beside = min(spawns, key=lambda s: s.position.distance_to(Vec3(2378., -1686., 149.)))
+    loners.loners_only(driver, state(), here, [], [], lambda _: None)
+    order = loners.lone_sites(driver, state(), sorted(spawns, key=lambda s: s.position.distance_to(here.position)), lambda _: None)
+    assert len(order) >= 15 and beside not in order
+    seen = mob(sister, 2378., -1686., 149., level=25)
+    assert loners.loners_only(driver, state(), here, [seen], [seen], lambda _: None) == []

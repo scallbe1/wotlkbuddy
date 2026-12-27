@@ -35,6 +35,9 @@ def test_unique_required_target_unsafe_pack_remains_retryable():
     assert routes.force_spawn_search and routes.route_replans == 1
     assert routes.recently_visited[(1, 2, 3)] == 0
     assert not routes.failed_navigation
+    for _ in range(2):
+        handle_spawn_failure(LiveControlError('unsafe encounter: pack'), **args)
+    assert routes.recently_visited[(1, 2, 3)] == 2      # the third time another one's turn has come
 
 
 def test_second_collision_stops_route_retries():
