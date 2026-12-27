@@ -72,9 +72,10 @@ class HuntObjectiveState:
         spec, observed = current_objective
         allowed_sources = (
             tuple(dict.fromkeys(
-                source.entry for source in spec.sources
-                if source.kind == 'mob' and 0 < source.entry < 2**24))
-            if collect_items else (spec.entry,))
+                source.entry for source in getattr(spec, 'sources', ())
+                if source.kind == 'mob' and 0 < source.entry < 2**24)))
+        if not collect_items and not (allowed_sources and getattr(spec, 'realm_journal_name', '')):
+            allowed_sources = (spec.entry,)     # several creatures count for one row only where the realm says so
         from_catalog = False
         if collect_items and not allowed_sources:
             # Same pinned catalog as the collect planner: candidate creature

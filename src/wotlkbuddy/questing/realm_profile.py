@@ -123,6 +123,10 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
         if objectives is None:
             from wotlkbuddy.questing.realm_execution import compile_objectives
             objectives=compile_objectives(node,quest,db,current)
+            if (objectives is None and quest is None
+                    and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN):
+                from wotlkbuddy.questing.quest_ways import plan_before_accepting
+                objectives=plan_before_accepting(node,db,current)
         if objectives is None:
             if (quest is None and giver.world_position.distance_to(current.position)<=DISCOVERY_RADIUS and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN):
                 # Accept what the giver offers even before its objectives can be
@@ -234,6 +238,8 @@ def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=No
     profile=with_capture_objectives(profile,state,driver.followup_catalog)
     from wotlkbuddy.questing.drop_objectives import with_drop_objectives
     profile=with_drop_objectives(profile,state,driver.followup_catalog,log)
+    from wotlkbuddy.questing.quest_ways import with_quest_ways
+    profile=with_quest_ways(profile,state,current,db,log)
     driver.awareness.names.update({src.entry:src.name
         for quest in profile.quests for objective in quest.objectives
         for src in objective.sources if src.kind=='mob' and src.name})
