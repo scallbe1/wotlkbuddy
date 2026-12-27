@@ -77,7 +77,30 @@ def profile_journal(spec, journal):
     if spec is None or journal is None:
         return journal
     from wotlkbuddy.questing.kill_order import rows_in_profile_order
-    return rows_in_profile_order(spec, _without_extra_events(spec, journal))
+    return named_rows(spec, journal) or rows_in_profile_order(spec, _without_extra_events(spec, journal))
+
+
+def named_rows(spec, journal):
+    """The journal entry cut to the rows a plan from the realm names, in the plan's order.
+
+    Such a plan can be one stage of the quest (quest_ways): what is left after
+    it is the next plan's.
+    """
+    from wotlkbuddy.questing.quest_ways import row_name
+    names = [getattr(o, 'realm_journal_name', '').casefold() for o in spec.objectives]
+    if not names or not all(names):
+        return None
+    rows = [next((r for r in journal.objectives if row_name(r) == name), None) for name in names]
+    if None in rows or tuple(rows) == tuple(journal.objectives):
+        return None
+    from dataclasses import replace
+    return replace(journal, objectives=tuple(rows))
+
+
+def rest_of_the_quest(snap, quest_id, rows):
+    """The journal has rows beside these: with these done, his stage of the quest is."""
+    quest = next((q for q in snap.quests if q.quest_id == quest_id), None)
+    return quest is not None and len(quest.objectives) > len(rows)
 
 
 def _without_extra_events(spec, journal):
@@ -127,6 +150,8 @@ def next_kill_objective(profile: QuestingProfile, snap: ClientTelemetry, quest_i
         level = getattr(snap.player, 'level', None)
         now = [pair for pair in unfinished if comes_later(pair[0].entry, level) is None]
         return reachable_first(now) if now else None    # the others wait until he is higher
+    if rest_of_the_quest(snap, quest_id, journal.objectives):
+        return None
     raise LiveControlError('Objective flags all complete but quest not marked complete; refusing to guess')
 
 
@@ -214,6 +239,8 @@ def next_collect_objective(
             return spec, candidate
     if item_rows and all(row.done for row in item_rows) and any(not row.done for row in other_rows):
         return None  # verified collection stage complete; hand off to next executor
+    if item_rows and all(row.done for row in item_rows) and rest_of_the_quest(snap, quest_id, journal.objectives):
+        return None
     raise LiveControlError(
         'No pending CollectItem stage can be verified against live journal')
 

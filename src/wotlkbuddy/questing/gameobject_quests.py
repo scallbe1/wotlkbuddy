@@ -42,6 +42,7 @@ class ActiveGameObjectQuest:
     hotspots: tuple[Vec3, ...]
     objective_index: int
     source_from_catalog: bool = False
+    kin: tuple[int, ...] = ()       # other objects of the same name that serve as well
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,17 @@ class ObjectQuestReport:
         return data
 
 
+def object_entries(goal):
+    return getattr(goal,'kin',()) or (goal.object_id,)
+
+
+def live_objects(goal,pid):
+    def observe(snap,entry):
+        kinds=object_entries(goal) if entry==goal.object_id else (entry,)
+        return tuple(o for one in kinds for o in verified_visible_gameobjects(snap,pid=pid,entry=one))
+    return observe
+
+
 def collect_object_source(spec):
     """Resolve the game object for a CollectItem objective.
 
@@ -71,7 +83,8 @@ def collect_object_source(spec):
     """
     gos = [src for src in spec.sources if src.kind == 'gameobject']
     if gos:
-        if len(gos) != 1 or not gos[0].name.strip():
+        # Several objects of one name hold the same item (two kinds of Deepmoss Eggs).
+        if len({src.name for src in gos}) != 1 or not gos[0].name.strip():
             return None
         return gos[0].entry, gos[0].name, False
     from wotlkbuddy.questing.quest_loot import gameobject_sources_for_item
@@ -170,7 +183,8 @@ def next_active_gameobject_quest(
             candidate = ActiveGameObjectQuest(
                 step.quest_id,quest.title,index,step.objective_type,
                 object_id,object_name,item_id,spec.count,spec.hotspots,
-                observed.index,source_from_catalog)
+                observed.index,source_from_catalog,
+                tuple(s.entry for s in spec.sources if s.kind=='gameobject' and s.name==object_name))
             if rank is None:
                 return candidate
             eligible.append(candidate)
@@ -811,7 +825,7 @@ def eligible_objects(goal,state,world,observe_objects,visited_guids,preferred_gu
     # Exact live template/identity, map, range, hover and journal verification
     # remain mandatory; retain location restrictions for unique use objectives.
     options=(o for o in observe_objects(state,goal.object_id)
-             if o.entry==goal.object_id
+             if o.entry in object_entries(goal)
              and (repeatable_collection(goal) or
                   min(o.position.distance_to(h) for h in goal.hotspots)<40)
              and o.position.distance_to(world.position)<175 and o.guid not in visited_guids)
@@ -824,13 +838,13 @@ def mark_exhausted_hotspots(goal,visible_now,visited_guids,visited_hotspots):
     if repeatable_collection(goal):
         return
     for i,hotspot in enumerate(goal.hotspots):
-        if any(loaded.guid in visited_guids and loaded.entry==goal.object_id
+        if any(loaded.guid in visited_guids and loaded.entry in object_entries(goal)
                and loaded.position.distance_to(hotspot)<=12 for loaded in visible_now):
             visited_hotspots.add(i)
 
 
 def exhausted_object_search(goal,visible,visited,blocked_hotspots,current,log):
-    exact=[o for o in visible if o.entry==goal.object_id]
+    exact=[o for o in visible if o.entry in object_entries(goal)]
     log(f'{goal.object_name}: {current}/{goal.required_count}; '
         f'{len(exact)} exact live objects loaded, '
         f'{sum(o.guid in visited for o in exact)} already attempted; '
@@ -1013,8 +1027,7 @@ def execute_gameobject_quest(
     if not 60 <= max_seconds <= 3600 or not 1 <= max_interactions <= 40:
         raise ValueError('Bounded GameObject limits required')
     world_position=world_position or (lambda snap:verified_live_position(snap,pid=pid))
-    observe_objects=observe_objects or (
-        lambda snap,entry:verified_visible_gameobjects(snap,pid=pid,entry=entry))
+    observe_objects=observe_objects or live_objects(goal,pid)
     mouse=mouse or WorldObjectMouse(pid=pid)
     started=now()
     first=capture()
@@ -1092,7 +1105,7 @@ def execute_gameobject_quest(
         matching=tuple(
             candidate for candidate in observe_objects(s,goal.object_id)
             if candidate.guid==obj.guid and
-               candidate.entry==goal.object_id and
+               candidate.entry in object_entries(goal) and
                candidate.position.distance_to(obj.position)<=.5)
         if len(matching)!=1:
             log('Previously clicked GameObject disappeared or moved; '
@@ -1183,7 +1196,7 @@ def execute_gameobject_quest(
         after_object=tuple(
             candidate for candidate in observe_objects(current,goal.object_id)
             if candidate.guid==obj.guid and
-               candidate.entry==goal.object_id and
+               candidate.entry in object_entries(goal) and
                candidate.position.distance_to(obj.position)<=.5)
         if len(after_object)!=1:
             log('GO not present after close-range step; '
