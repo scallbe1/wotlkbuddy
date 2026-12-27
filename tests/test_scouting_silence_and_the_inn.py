@@ -9,7 +9,8 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live import codec
 from wotlkbuddy.questing import lost_fights, scout_quests, session_objectives, stuck_exit, teleport
 from wotlkbuddy.questing.hearth import bind_matches_inn
-from wotlkbuddy.questing.scout_quests import maybe_run_scout, only_the_place_left, pending_scout, scout_places
+from wotlkbuddy.questing.scout_quests import (comes_first, maybe_run_scout, only_the_place_left,
+                                               pending_scouts, scout_places)
 
 LAST_KILL = NS(map_id=1, position=Vec3(2068.7, -1190.6, 90.7))
 
@@ -21,22 +22,24 @@ def standstill(kills=True, seen=False, complete=False, level=25):
 
 
 def me(*quests):
-    return NS(quests=quests, player=NS(guid='me', dead=False, in_combat=False))
+    return NS(quests=quests, player=NS(guid='me', level=26, dead=False, in_combat=False))
 
 
 def test_the_place_counts_once_it_is_all_that_is_left():
     assert scout_places()[25].position.distance_to(LAST_KILL.position) < 120
     assert only_the_place_left(standstill()) and not only_the_place_left(standstill(kills=False))
     assert not only_the_place_left(standstill(seen=True, complete=True))
-    assert pending_scout(me(standstill()), LAST_KILL)[0].quest_id == 25
-    assert pending_scout(me(standstill()), NS(map_id=0, position=LAST_KILL.position)) is None
+    assert [q.quest_id for _, q, _ in pending_scouts(me(standstill()), LAST_KILL)] == [25]
+    assert not pending_scouts(me(standstill()), NS(map_id=0, position=LAST_KILL.position))
 
 
-def test_lower_level_or_nearer_goes_first():
-    s = me(standstill())
-    assert pending_scout(s, LAST_KILL, level=26, nearest=10.)
-    assert pending_scout(s, LAST_KILL, level=24, nearest=10.) is None
-    assert pending_scout(s, LAST_KILL, level=24, nearest=500.)
+@pytest.mark.parametrize('level,nearest,goes', [(26, 10., True), (24, 10., False), (24, 500., True)])
+def test_lower_level_or_nearer_goes_first(monkeypatch, level, nearest, goes):
+    from wotlkbuddy.questing import quest_batching
+    other = NS(quest_id=9, level=level, complete=False, objectives=())
+    monkeypatch.setattr(quest_batching, 'nearest_objective', lambda *_: (other, nearest))
+    s = me(standstill(), other)
+    assert (comes_first(NS(), NS(), s, LAST_KILL, pending_scouts(s, LAST_KILL)) is not None) is goes
 
 
 @pytest.mark.parametrize('credited', [True, False])

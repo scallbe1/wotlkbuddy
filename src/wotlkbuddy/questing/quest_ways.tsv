@@ -22,6 +22,10 @@
 21	kill	80	12	80	Kobold Laborer slain
 22	loot	723	8	454	Goretusk Liver
 25	kill	3917	12	3917	Befouled Water Elemental slain
+28	find	15877	1	177785=Bauble Container	Shrine Bauble
+29	find	15877	1	177785=Bauble Container	Shrine Bauble
+30	find	15882	1	177790=Strange Lockbox|177844=Strange Lockbox	Half Pendant of Aquatic Endurance
+30	find	15883	1	177792=Strange Lockbox|177794=Strange Lockbox	Half Pendant of Aquatic Agility
 33	loot	750	8	704|705|69|299	Tough Wolf Meat
 34	loot	3631	1	345	Bellygrub's Tusk
 38	loot	729	3	199	Stringy Vulture Meat
@@ -158,6 +162,8 @@
 263	kill	1164	10	1164	Stonesplinter Bonesnapper slain
 263	kill	1197	10	1197	Stonesplinter Shaman slain
 267	loot	2536	8	1161|1162	Trogg Stone Tooth
+272	find	15882	1	177790=Strange Lockbox|177844=Strange Lockbox	Half Pendant of Aquatic Endurance
+272	find	15883	1	177792=Strange Lockbox|177794=Strange Lockbox	Half Pendant of Aquatic Agility
 275	kill	1040	12	1040	Fen Creeper slain
 276	kill	1007	15	1007	Mosshide Gnoll slain
 276	kill	1008	10	1008	Mosshide Mongrel slain
@@ -316,6 +322,8 @@
 496	loot	3477	1	2350	Creeper Ichor
 498	click	1721	1	1721=Locked ball and chain	Rescue Drull
 498	click	1722	1	1722=Locked ball and chain	Rescue Tog'thar
+498	fetch	3467	1	2427	Dull Iron Key
+498	fetch	3499	1	2428	Burnished Gold Key
 500	loot	2843	9	2252	Dirty Knucklebones
 501	loot	3496	10	2384	Mountain Lion Blood
 503	loot	3704	1	2431	Rusted Iron Key
@@ -438,6 +446,9 @@
 651	pick	4484	1	2691=Stone of East Binding	Cresting Key
 651	pick	4485	1	2690=Stone of Outer Binding	Thundering Key
 654	buy	8523	1	7683	Field Testing Kit
+654	fetch	9437	999	5419|5420|5421	Untested Basilisk Sample
+654	fetch	9439	999	5425|8208|5426|5427	Untested Hyena Sample
+654	fetch	9442	999	5422|5423|5424	Untested Scorpid Sample
 658	loot	4482	1	2714	Sealed Folder
 662	pick	4487	1	2707=Maiden's Folly Charts	Maiden's Folly Charts
 662	pick	4488	1	2708=Spirit of Silverpine Charts	Spirit of Silverpine Charts
@@ -491,6 +502,7 @@
 745	kill	2949	10	2949	Palemane Tanner slain
 745	kill	2950	8	2950	Palemane Skinner slain
 745	kill	2951	5	2951	Palemane Poacher slain
+746	fetch	4702	5	2989	Prospector's Pick
 747	loot	4739	7	2955	Plainstrider Meat
 747	loot	4740	7	2955	Plainstrider Feather
 748	loot	4758	6	2958	Prairie Wolf Paw
@@ -612,6 +624,7 @@
 879	loot	5073	1	3434	Nak's Skull
 879	loot	5074	1	3436	Kuz's Skull
 880	loot	5098	8	3461	Altered Snapjaw Shell
+882	fetch	10338	1	3242	Fresh Zhevra Carcass
 887	kill	3381	12	3381	Southsea Brigand slain
 887	kill	3382	6	3382	Southsea Cannoneer slain
 888	pick	5076	1	3767=Drizzlik's Emporium	Shipment of Boots
@@ -636,6 +649,7 @@
 905	click	6906	1	6906=Red Raptor Nest	Visit Red Raptor Nest
 905	click	6907	1	6907=Blue Raptor Nest	Visit Blue Raptor Nest
 905	click	6908	1	6908=Yellow Raptor Nest	Visit Yellow Raptor Nest
+905	fetch	5165	3	3254	Sunscale Feather
 907	loot	5143	3	3240	Thunder Lizard Blood
 913	loot	5164	1	3247	Thunderhawk Wings
 915	buy	7228	1	6496|18913|18914	Tigule and Foror's Strawberry Ice Cream
@@ -685,6 +699,7 @@
 1012	kill	3940	1	3940	Taneel Darkwood slain
 1012	kill	3941	1	3941	Uthil Mooncall slain
 1012	kill	3942	1	3942	Mavoris Cloudsbreak slain
+1016	fetch	12220	5	3917	Intact Elemental Bracer
 1017	loot	5537	1	3986	Sarilus Foulborne's Head
 1022	click	19027	1	19027=Tome of Mel'Thandris	View the Tome of Mel'Thandris
 1023	loot	5463	1	3737|3739	Glowing Gem
@@ -692,6 +707,7 @@
 1025	kill	3746	1	3746	Foulweald Den Watcher slain
 1025	kill	3749	2	3749	Foulweald Ursa slain
 1025	kill	3750	10	3750	Foulweald Totemic slain
+1026	fetch	5475	1	3919	Wooden Key
 1026	pick	5464	1	19022=Worn Chest	Iron Shaft
 1031	loot	5461	1	4619	Branch of Cenarius
 1032	loot	5481	16	3758|3762|3759|3763|3765|3771	Satyr Horns
@@ -741,10 +757,12 @@
 1116	loot	5803	10	740|741	Speck of Dream Dust
 1125	kill	12178	8	12178	Tortured Druid slain
 1125	kill	12179	8	12179	Tortured Sentinel slain
+1126	find	17345	1	178553=Hive'Ashi Pod	Silithid Goo
 1127	loot	4016	12	1488|1489|2536|2537	Zanzil's Mixture
 1131	loot	5837	1	4548	Steelsnap's Rib
 1134	loot	5808	12	4011|4012	Pridewing Venom Sac
 1135	loot	5809	10	4107|4109|5934	Highperch Venom Sac
+1136	fetch	5810	1	2384|2385|2406|2407	Fresh Carcass
 1138	loot	12237	6	2235	Fine Crab Chunks
 1140	click	19901	1	19901=Circle of Imprisonment	Free the Highborne soul in Night Run
 1140	click	20352	1	20352=Circle of Imprisonment	Free the Highborne soul in Satyrnaar
@@ -767,8 +785,10 @@
 1175	kill	4151	10	4151	Saltstone Crystalhide slain
 1176	loot	5848	10	4154|4158	Hollow Vulture Bone
 1177	loot	5847	12	4359	Mirefin Head
+1182	fetch	5851	1	4723	Cozzle's Key
 1182	pick	5852	1	20691=Cozzle's Footlocker	Fuel Regulator Blueprints
 1187	pick	5862	1	20727=Gizmorium Shipping Crate	Seaforium Booster
+1195	fetch	5867	1	4054	Etched Phial
 1197	pick	5869	1	20807=Ancient Brazier	Cloven Hoof
 1201	kill	4834	9	4834	Theramore Infiltrator slain
 1202	pick	5882	1	20925=Captain's Footlocker	Captain's Documents
@@ -847,6 +867,7 @@
 1648	buy	2589	10	16631	Linen Cloth
 1648	loot	2589	10	3578|1197|121|1065|1166|1202|1236|1675|3577|6909|1161|1162|1163|1164|1426|3528|13157|6133|6494|6497|17210|95|117|1172|1174|1175|1176|1177|1865|1866	Linen Cloth
 1648	pick	2589	10	2039=Hidden Strongbox	Linen Cloth
+1667	fetch	6783	1	6093	Dead-tooth's Key
 1667	pick	6782	1	85563=Dead-tooth's Strongbox	Marshal Haggard's Badge
 1678	loot	6799	1	6113	Vejrek's Head
 1681	pick	6800	1	85562=Ironband's Strongbox	Umbral Ore
@@ -890,6 +911,7 @@
 1838	loot	7127	10	2269	Powdered Azurite
 1842	loot	7128	7	3752|3754|3755|3757|3758|3759|3762|3763|3765|3767|3770|3771	Uncloven Satyr Hoof
 1844	loot	6840	1	6167	Galvanized Horn
+1846	fetch	7131	8	1034|1035|1036|1037|1038|1057|2108	Dragonmaw Shinbone
 1878	loot	8483	5	5616	Wastewander Water Pouch
 1880	pick	7226	1	102984=Bink's Toolbox	Mage-tastic Gizmonitor
 1882	pick	7227	1	102985=Balnir Snapdragons	Balnir Snapdragons
@@ -905,6 +927,7 @@
 1938	pick	7266	1	103628=Ur's Treatise on Shadow Magic	Ur's Treatise on Shadow Magic
 1940	loot	7267	8	930|949	Pristine Spider Silk
 1945	loot	7270	12	4054	Laughing Sister's Hair
+1948	fetch	7273	10	2552|2553|2554|2555|2556|2557|2558	Witherbark Totem Stick
 1948	loot	1529	1	12397|5935|12836|5937|2749|5930|3984|5934|1200|5859|5916|3985|5827|2417|334	Jade
 1948	pick	1529	1	1732=Tin Vein|1735=Iron Deposit|2054=Tin Vein|3764=Tin Vein|103711=Tin Vein|181249=Tin Vein|2852=Solid Chest|2855=Solid Chest|2857=Solid Chest|4096=Tattered Chest|4149=Solid Chest|105578=Tattered Chest|105579=Tattered Chest|105581=Tattered Chest|179490=Battered Footlocker|179491=Waterlogged Footlocker|179492=Dented Footlocker|179493=Mossy Footlocker	Jade
 1954	loot	7291	1	4668	Infernal Orb
@@ -939,6 +962,7 @@
 2418	loot	8009	8	4844|4845|4846	Dentrium Power Stone
 2418	loot	8052	8	4844|4845|4846	An'Alleum Power Stone
 2438	pick	8048	1	126158=Tallonkai's Dresser	Emerald Dreamcatcher
+2459	fetch	8049	1	7234	Gnarlpine Necklace
 2459	kill	7235	7	7235	Gnarlpine Mystic slain
 2500	loot	7846	10	2727	Crag Coyote Fang
 2500	loot	7847	5	2829	Buzzard Gizzard
@@ -1030,6 +1054,7 @@
 2877	kill	2656	10	2656	Jade Ooze slain
 2880	loot	9259	5	2649	Troll Tribal Necklace
 2881	loot	9259	5	2649	Troll Tribal Necklace
+2932	fetch	9320	20	2649|2650	Witherbark Skull
 2934	loot	9322	1	2686	Undamaged Venom Sac
 2948	loot	1206	1	7067|5864|5932|335|5799|2477|5797|16329|5800|14267|5798|16246|5842|14357|16245|5916	Moss Agate
 2948	pick	1206	1	1732=Tin Vein|1733=Silver Vein|2054=Tin Vein|3764=Tin Vein|103711=Tin Vein|105569=Silver Vein|181249=Tin Vein|2847=Tattered Chest|2849=Battered Chest|2850=Solid Chest|2852=Solid Chest|2855=Solid Chest|3715=Tattered Chest|4096=Tattered Chest|105578=Tattered Chest|105579=Tattered Chest|106319=Battered Chest|111095=Tattered Chest|179486=Battered Footlocker|179487=Waterlogged Footlocker|179488=Battered Footlocker|179489=Waterlogged Footlocker	Moss Agate
@@ -1135,7 +1160,12 @@
 3901	kill	1890	12	1890	Rattlecage Skeleton slain
 3902	pick	11127	6	164662=Equipment Boxes	Scavenged Goods
 3904	pick	11119	8	161557=Milly's Harvest	Milly's Harvest
+3909	find	11242	1	164798=Evoroot	Evoroot
 3922	pick	11143	15	161752=Tool Bucket	Nugget Slug
+3924	fetch	11147	1	9336	Samophlange Manual Cover
+3924	fetch	11148	5	3283	Samophlange Manual Page
+4005	fetch	11172	11	8956|8957|8958|8959|8960|8961|14339|14344	Silvery Claws
+4005	fetch	11173	1	7138|7139	Irontree Heart
 4022	loot	10575	1	5854	Black Dragonflight Molt
 4041	pick	11242	1	164798=Evoroot	Evoroot
 4061	loot	11266	10	7039	Fractured Elemental Shard
@@ -1172,6 +1202,8 @@
 4289	loot	11479	2	6513	Un'Goro Stomper Pelt
 4289	loot	11480	2	6516	Un'Goro Thunderer Pelt
 4290	pick	11504	1	166863=Fresh Threshadon Carcass	Piece of Threshadon Carcass
+4293	fetch	12230	15	7086|7092|14345	Felwood Slime Sample
+4294	fetch	12235	15	6556|6557|6559	Un'Goro Slime Sample
 4297	loot	11472	5	2926	Silvermane Stalker Flank
 4300	loot	11477	8	6505|6506|6507|6508|6581	White Ravasaur Claw
 4301	loot	11476	1	9622	U'cha's Pelt
@@ -1246,6 +1278,9 @@
 4721	kill	7454	10	7454	Berserk Owlbeast slain
 4740	kill	10323	1	10323	Murkdeep slain
 4741	kill	7453	13	7453	Moontouched Owlbeast slain
+4763	find	12341	1	175330=Blackwood Fruit Stores	Blackwood Fruit Sample
+4763	find	12342	1	175331=Blackwood Grain Stores	Blackwood Grain Sample
+4763	find	12343	1	175329=Blackwood Nut Stores	Blackwood Nut Sample
 4767	pick	12356	10	175384=Highperch Wyvern Egg	Highperch Wyvern Egg
 4781	pick	3577	1	2852=Solid Chest|4096=Tattered Chest|2857=Solid Chest|105581=Tattered Chest|2849=Battered Chest|2850=Solid Chest|3715=Tattered Chest|111095=Tattered Chest|4149=Solid Chest|2855=Solid Chest|105578=Tattered Chest|105579=Tattered Chest	Gold Bar
 4783	loot	6989	10	4670|4671|4672|4673|4674|4675|14225	Vial of Hatefury Blood
@@ -1286,6 +1321,7 @@
 5045	pick	5075	4	3763=Copper Vein|3764=Tin Vein	Blood Shard
 5046	loot	5075	4	3260	Blood Shard
 5046	pick	5075	4	3763=Copper Vein|3764=Tin Vein	Blood Shard
+5051	fetch	12722	1	10801	Good Luck Other-Half-Charm
 5052	loot	5075	1	3260	Blood Shard
 5052	pick	5075	1	3763=Copper Vein|3764=Tin Vein	Blood Shard
 5059	loot	12738	1	10816	Dalson Outhouse Key
@@ -1299,6 +1335,7 @@
 5087	loot	12829	1	10916	Winterfall Crate
 5092	kill	1783	10	1783	Skeletal Flayer slain
 5092	kill	1791	10	1791	Slavering Ghoul slain
+5096	find	12814	1	176092=Box of Incendiaries	Flame in a Bottle
 5101	kill	1933	6	1933	Sheep slain
 5141	loot	8165	10	5317|12498|12478|12477	Worn Dragonscale
 5144	loot	7075	2	11747|7032|11746|7137|2752|7031|8278|7136|9396|11782|5465|2736|2791|11781|10119|11778|11777	Core of Earth
@@ -1311,6 +1348,9 @@
 5146	loot	7079	2	8837|7132|8522|5462|5461|8520|8521|8519	Globe of Water
 5146	loot	7081	2	8667|9397|11745|11744	Breath of Wind
 5147	loot	12884	1	10896	Arnak's Hoof
+5149	find	12886	1	176116=Pamela's Doll's Head	Pamela's Doll's Head
+5149	find	12887	1	176142=Pamela's Doll's Left Side	Pamela's Doll's Left Side
+5149	find	12888	1	176143=Pamela's Doll's Right Side	Pamela's Doll's Right Side
 5150	pick	11315	15	164958=Bloodpetal Sprout	Bloodpetal Sprout
 5154	pick	12900	1	176150=Musty Tome|176151=Musty Tome	Annals of Darrowshire
 5155	kill	7112	6	7112	Jaedenar Cultist slain
@@ -1326,6 +1366,7 @@
 5201	kill	7438	5	7438	Winterfall Ursa slain
 5201	kill	7439	5	7439	Winterfall Shaman slain
 5204	kill	9518	1	9518	Rakaiah slain
+5206	fetch	13157	5	8529	Fetid Skull
 5218	buy	13320	1	11056|11057	Arcane Quickener
 5218	loot	13357	6	1783	Osseous Agitator
 5218	loot	14047	4	7980	Runecloth
@@ -1399,6 +1440,7 @@
 6004	kill	1833	2	1833	Scarlet Knight slain
 6004	kill	10605	2	10605	Scarlet Medic slain
 6021	loot	15785	1	12250	Zaeldarr's Head
+6022	fetch	15447	7	8525|8538|8541	Living Rot
 6023	kill	11611	1	11611	Cavalier Durgen slain
 6023	kill	11613	1	11613	Huntsman Radley slain
 6024	loot	15767	1	12248	Hameya's Key
@@ -1421,6 +1463,8 @@
 6133	kill	8564	8	8564	Ranger slain
 6133	kill	8565	8	8565	Pathstrider slain
 6133	pick	15847	1	177747=Quel'Thalas Registry	Quel'Thalas Registry
+6142	fetch	15874	10	12347	Soft-shelled Clam
+6142	find	15874	10	177784=Giant Softshell Clam	Soft-shelled Clam
 6142	loot	15924	10	12347	Soft-shelled Clam Meat
 6143	kill	4711	7	4711	Slitherblade Naga slain
 6143	kill	4712	5	4712	Slitherblade Sorceress slain
@@ -1449,6 +1493,7 @@
 6393	loot	16312	10	4036|4037	Incendrites
 6394	pick	16332	1	178087=Thazz'ril's Pick	Thazz'ril's Pick
 6395	click	178090	1	178090=Marla's Grave	Samuel's Remains Buried
+6395	fetch	16333	1	1919	Samuel's Remains
 6421	loot	16581	10	11915|11917	Resonite Crystal
 6421	pick	16581	10	178104=Resonite Crystal|178105=Resonite Crystal|178106=Resonite Crystal	Resonite Crystal
 6441	loot	5481	16	3758|3762|3759|3763|3765|3771	Satyr Horns
@@ -1920,6 +1965,7 @@
 9163	pick	22591	1	181139=Night Elf Plans: An'owyn	Night Elf Plans: An'owyn
 9163	pick	22592	1	181140=Night Elf Plans: Scrying on the Sin'dorei	Night Elf Plans: Scrying on the Sin'dorei
 9169	click	181359	1	181359=Night Elf Moon Crystal	Night Elf Moon Crystal Deactivated
+9169	fetch	23191	1	16333	Crystal Controlling Orb
 9170	kill	16247	1	16247	Borgoth the Bloodletter slain
 9170	kill	16248	1	16248	Jurion the Deceiver slain
 9170	kill	16249	1	16249	Masophet the Black slain
@@ -2001,6 +2047,7 @@
 9352	kill	15968	1	15968	Intruder Defeated
 9355	kill	16857	15	16857	Marauding Crust Burster slain
 9356	loot	23239	12	16972	Plump Buzzard Wing
+9361	fetch	23270	8	16879	Tainted Helboar Meat
 9362	loot	23250	1	8408	Prismatic Shell
 9366	loot	23269	6	16951	Felblood Sample
 9367	click	181332	1	181332=Flame of Stormwind	Flame of Stormwind
@@ -2011,6 +2058,7 @@
 9368	click	181337	1	181337=Flame of Thunder Bluff	Flame of Thunder Bluff
 9369	loot	22889	8	16520	Vial of Moth Blood
 9372	loot	23336	6	16880	Helboar Blood Sample
+9374	find	31955	1	184115=Arelion's Knapsack	Arelion's Knapsack
 9374	loot	23339	1	16903	Arelion's Journal
 9376	pick	23343	1	184478=Torn Pilgrim's Pack	Torn Pilgrim's Pack
 9381	loot	23387	8	16973	Bonestripper Tail Feather
@@ -2093,6 +2141,7 @@
 9536	kill	6072	1	6072	Diathorus the Seeker slain
 9536	kill	17300	1	17300	Gorgannon slain
 9537	loot	23899	1	17243	Traitor's Communication
+9544	fetch	23801	8	17183|17184	Bristlelimb Key
 9548	pick	23830	1	181746=Clopper's Equipment	Clopper's Equipment
 9549	loot	23833	6	17328	Crude Murloc Knife
 9549	loot	23834	3	17330	Crude Murloc Idol
@@ -2137,6 +2186,7 @@
 9648	pick	24043	1	181894=Fel Cone Fungus	Fel Cone Fungus
 9649	pick	24049	2	181897=Ysera's Tear	Ysera's Tear
 9666	kill	17701	1	17701	Lord Xiz slain
+9667	fetch	24099	1	17702	The High Chief's Key
 9669	kill	17522	8	17522	Myst Spinner slain
 9669	kill	17523	8	17523	Myst Leecher slain
 9669	kill	17683	1	17683	Zarakh slain
@@ -2275,6 +2325,8 @@
 9921	kill	17135	8	17135	Boulderfist Mystic slain
 9922	kill	17136	10	17136	Boulderfist Warrior slain
 9922	kill	17137	10	17137	Boulderfist Mage slain
+9923	fetch	25490	1	17134|17135	Boulderfist Key
+9924	fetch	25509	1	17136|17137	Northwind Cleft Key
 9925	kill	17981	8	17981	Voidspawn slain
 9928	loot	25554	10	17147	Kil'sorrow Armaments
 9928	pick	25554	10	182355=Kil'sorrow Armaments	Kil'sorrow Armaments
@@ -2290,6 +2342,7 @@
 9940	kill	18413	1	18413	Zorbo the Advisor slain
 9945	kill	18037	8	18037	Warmaul Warlock slain
 9945	kill	18065	8	18065	Warmaul Brute slain
+9948	fetch	25604	5	18037|18065	Warmaul Prison Key
 9949	pick	25638	1	185200=Eye of Veil Reskk	Eye of Veil Reskk
 9949	pick	25642	1	185201=Eye of Veil Shienor	Eye of Veil Shienor
 9950	pick	25638	1	185200=Eye of Veil Reskk	Eye of Veil Reskk
@@ -2427,6 +2480,7 @@
 10142	kill	19434	1	19434	Dreadcaller slain
 10144	click	184414	1	184414=Portal Grimh	Disrupt Portal Grimh
 10144	click	184415	1	184415=Portal Kaalez	Disrupt Portal Kaalez
+10144	fetch	28513	8	16950|18975|19190	Demonic Rune Stone
 10145	kill	18975	8	18975	Wrathguard slain
 10145	kill	19190	4	19190	Fel Handler slain
 10145	kill	19335	1	19335	Subjugator Yalqiz slain
@@ -2443,6 +2497,8 @@
 10162	kill	19398	20	19398	Gan'arg Peon slain
 10163	kill	19397	5	19397	Mo'arg Overseer slain
 10163	kill	19398	20	19398	Gan'arg Peon slain
+10173	fetch	29205	1	19852	Inquisitor's Crest - Top Half
+10173	fetch	29206	1	19852	Inquisitor's Crest - Bottom Half
 10176	kill	19494	1	19494	Ar'kelos slain
 10184	kill	19881	20	19881|20934	Severed Spirit slain
 10185	kill	18866	10	18866	Mageslayer slain
@@ -2470,6 +2526,7 @@
 10206	pick	28457	10	183813=Ethereal Technology|183814=Ethereal Technology	Ethereal Technology
 10208	click	184289	1	184289=Portal Kruul	Disrupt Port Kruul
 10208	click	184290	1	184290=Portal Xilus	Disrupt Port Xilus
+10208	fetch	28513	8	16950|18975|19190	Demonic Rune Stone
 10209	loot	28479	1	19657	Stone of Glacius
 10214	kill	18827	15	18827	Gan'arg Sapper slain
 10220	kill	16904	12	16904	Unyielding Footman slain
@@ -2482,6 +2539,7 @@
 10230	loot	28562	1	16978	Unyielding Battle Horn
 10232	kill	16944	5	16944	Mo'arg Doomsmith slain
 10232	kill	16948	15	16948	Gan'arg Engineer slain
+10233	fetch	28550	1	20221	Flaming Torch
 10234	pick	28551	10	183935=Fel Reaver Part	Fel Reaver Part
 10235	loot	28563	1	19738	Doomclaw's Hand
 10236	pick	28554	6	183934=Shredder Parts	Shredder Spare Parts
@@ -2576,6 +2634,7 @@
 10380	kill	20285	6	20285	Gan'arg Warp-Tinker slain
 10380	kill	20326	3	20326	Mo'arg Warp-Master slain
 10384	pick	29582	1	184560=Ethereum Data Cell	Ethereum Data Cell
+10385	fetch	29482	5	20452|20453	Ethereum Essence
 10385	loot	29459	15	20619	Ethereum Relay Data
 10389	kill	16951	10	16951	Terrorfiend slain
 10390	kill	16947	10	16947	Gan'arg Servant slain
@@ -2604,12 +2663,15 @@
 10419	loot	29739	1	18697|19795|22016|22093|19657|20248|21089|22017|22018|24976|24978|24979|25087|18850|18852|18853|18857|19643|19707|19792|19796|19806|20221|21180|21503|18855|19453|19779|20136|20139	Arcane Tome
 10420	loot	29740	1	19852|18858|19961|19978|20285|20326|20803|20878|20929|21516|24999|25001|25002|16949|18859|18860|19756|19853|19960|20930|19740|19754|19755|19979|21302|21519|16943|16945|20928|18567	Fel Armament
 10421	loot	29740	1	19852|18858|19961|19978|20285|20326|20803|20878|20929|21516|24999|25001|25002|16949|18859|18860|19756|19853|19960|20930|19740|19754|19755|19979|21302|21519|16943|16945|20928|18567	Fel Armament
+10422	fetch	29742	1	20770	The Warden's Key
 10429	loot	29768	1	20775	Hulking Hydra Heart
 10432	loot	29797	8	20285	Orders From Kael'thas
 10433	loot	29801	10	20671	Ripfang Lynx Pelt
 10435	pick	29798	10	184607=Dome Generator Segment	Dome Generator Segment
 10436	kill	20634	12	20634	Scythetooth Raptor slain
 10437	loot	29822	8	18869|18870	Fragment of Dimensius
+10446	fetch	29912	1	18554	The Final Code
+10447	fetch	29912	1	18554	The Final Code
 10450	loot	30327	12	16876|16925|18952|19701	Bonechewer Blood
 10455	kill	21022	12	21022	Grovestalker Lynx slain
 10456	loot	30184	4	20748	Thunderlord Dire Wolf Tail
@@ -2638,12 +2700,14 @@
 10516	loot	30413	1	20731	Vindicator Vuuleen's Blade
 10516	loot	30415	1	20726	Vindicator Vuuleen's Shield
 10517	kill	20732	1	20732	Gorr'Dim slain
+10522	fetch	30426	1	19762|19768|20684|20795	Coilskar Chest Key
 10522	pick	30428	1	184716=Coilskar Chest	First Fragment of the Cipher of Damnation
 10524	pick	30432	1	184726=Thunderlord Clan Drum	Thunderlord Clan Drum
 10524	pick	30433	1	184727=Thunderlord Clan Arrow	Thunderlord Clan Arrow
 10524	pick	30434	1	184728=Thunderlord Clan Tablet	Thunderlord Clan Tablet
 10528	loot	30442	1	21309	Crystalline Key
 10537	loot	30451	1	19800|19802	Lohn'goron, Bow of the Torn-heart
+10538	fetch	30425	12	16907	Bleeding Hollow Blood
 10542	loot	29443	10	19957	Bloodmaul Brutebane Brew
 10542	pick	29443	10	184504=Bloodmaul Brew Keg	Bloodmaul Brutebane Brew
 10542	pick	30468	1	184744=T'chali's Hookah	T'chali's Hookah
@@ -2653,6 +2717,9 @@
 10548	pick	30503	1	184793=Primitive Chest	Archeologist's Shrunken Head
 10549	pick	30503	1	184793=Primitive Chest	Archeologist's Shrunken Head
 10555	loot	30529	18	19943|19944|19945	Plucked Lashh'an Feather
+10565	fetch	30561	1	19982|19983|19984	Vekh'nir Crystal
+10566	fetch	30655	4	19982|19983|19984	Infused Vekh'nir Crystal
+10567	fetch	30704	6	19985|19986|19987	Ruuan'ok Claw
 10568	loot	30596	12	21455	Baa'ri Tablet Fragment
 10568	pick	30596	12	184869=Baa'ri Tablet Fragment|184870=Baa'ri Tablet Fragment	Baa'ri Tablet Fragment
 10569	loot	31260	1	19826|21386	Sketh'lon Commander's Journal - Page 1
@@ -2682,8 +2749,10 @@
 10603	kill	21287	1	21287	Warbringer Razuun slain
 10603	loot	30689	1	21287	Razuun's Orders
 10604	loot	30695	1	19755	Legion Teleporter Control
+10606	fetch	30712	1	21778|21779	The Doctor's Key
 10606	pick	30713	1	184947=The Doctor's Strongbox|185233=The Doctor's Strongbox	The Art of Fel Reaver Maintenance
 10608	kill	21189	10	21189	Crystal Flayer slain
+10611	fetch	30712	1	21778|21779	The Doctor's Key
 10611	pick	30713	1	184947=The Doctor's Strongbox|185233=The Doctor's Strongbox	The Art of Fel Reaver Maintenance
 10617	loot	30791	8	20747	Silkwing Cocoon
 10618	loot	30792	12	21839	Iridescent Wing
@@ -2697,6 +2766,8 @@
 10630	kill	18976	1	18976	Urga'zz slain
 10632	loot	30798	5	20751	Extra Sharp Daggermaw Tooth
 10635	loot	30799	1	21815	Gorefiend's Cloak
+10637	fetch	30811	1	21503|21505	Scroll of Demonic Unbanishing
+10641	fetch	30850	1	18859	Freshly Drawn Blood
 10641	kill	21925	1	21925	Avatar of Sathal slain
 10642	pick	30716	15	184948=Ever-burning Ash	Ever-burning Ash
 10643	kill	21795	12	21795	Shadowmoon Harbinger slain
@@ -2726,6 +2797,7 @@
 10685	loot	30693	1	21416	Lakaan's Medallion Fragment
 10685	loot	30694	1	21710	Uylaru's Medallion Fragment
 10687	loot	30679	8	21179|21180	Sunfury Glaive
+10688	fetch	30811	1	21503|21505	Scroll of Demonic Unbanishing
 10690	kill	21956	1	21956	Rema slain
 10702	kill	21978	20	21878	Shadowmoon Valley Wildlife slain
 10703	kill	21978	20	21878	Shadowmoon Valley Wildlife slain
@@ -2733,6 +2805,7 @@
 10715	loot	31132	7	21381	Crust Burster Venom Gland
 10717	loot	31119	5	21809	Wyrmcult Net
 10721	pick	31349	1	185152=Grulloc's Sack	Grulloc's Sack
+10723	fetch	31754	3	21046|21047	Grisly Totem
 10748	kill	21389	1	21389	Maxnar the Ashmaw slain
 10753	kill	21123	4	21123	Felsworn Scalewing slain
 10753	kill	21124	4	21124	Felsworn Daggermaw slain
@@ -2760,13 +2833,17 @@
 10784	kill	19994	5	19994	Bloodmaul Warlock slain
 10786	kill	21046	5	21046	Boulder'mok Brute slain
 10786	kill	21047	3	21047	Boulder'mok Shaman slain
+10792	fetch	31347	4	16907	Bleeding Hollow Torch
 10795	kill	20753	1	20753	Dorgok slain
 10796	kill	19993	10	19993	Bloodmaul Mauler slain
 10796	kill	19994	5	19994	Bloodmaul Warlock slain
 10799	loot	31132	7	21381	Crust Burster Venom Gland
 10800	pick	31349	1	185152=Grulloc's Sack	Grulloc's Sack
+10802	fetch	31754	3	21046|21047	Grisly Totem
 10803	kill	21046	5	21046	Boulder'mok Brute slain
 10803	kill	21047	3	21047	Boulder'mok Shaman slain
+10804	fetch	31372	8	21477	Rocknail Flayer Carcass
+10804	fetch	31373	5	21478	Rocknail Flayer Giblets
 10807	kill	21453	6	21453	Ashtongue Shaman slain
 10807	kill	21454	4	21454	Ashtongue Warrior slain
 10807	kill	21803	3	21803	Ashtongue Handler slain
@@ -2800,7 +2877,9 @@
 10848	kill	21324	2	21324	Spirit Raven slain
 10850	loot	31653	5	16949	Condensed Nether Gas
 10851	loot	31651	5	20765|20766	Bladespire Totem
+10852	fetch	31655	4	18452|18453	Veil Skith Prison Key
 10853	loot	31656	8	21004	Lesser Nether Drake Spirit
+10855	fetch	31653	5	16949	Condensed Nether Gas
 10856	kill	18858	12	18858	Wrathbringer slain
 10860	loot	31670	3	20728|22052	Raptor Ribs
 10860	loot	31671	3	20749|21123	Serpent Flesh
@@ -2840,6 +2919,7 @@
 10963	buy	31951	1	21643	Toy Dragon
 10970	loot	31956	1	20452|20453	Salvaged Ethereum Prison Key
 10973	loot	29460	5	23008	Ethereum Prison Key
+10980	fetch	32567	1	22181	Aether Ray Eye
 10999	loot	2536	1	1161|1162|1163|1164|1165|1166|1167|1197|1393	Trogg Stone Tooth
 11004	loot	32388	6	21644|21649|21650|21911|23066|23067|23068	Shadow Dust
 11005	kill	23066	1	23066	Talonpriest Ishaal slain
@@ -2851,6 +2931,7 @@
 11017	pick	32468	40	185881=Netherdust Bush	Netherdust Pollen
 11018	loot	32464	40	23169	Nethercite Ore
 11018	pick	32464	40	185877=Nethercite Deposit	Nethercite Ore
+11020	fetch	32502	12	21305|21408|21878	Fel Gland
 11025	loot	32569	5	18692|19973|20557|22180|22181|22182|22195|22241|22242|22244|22254|22291|22298|23386	Apexis Shard
 11025	pick	32569	5	185911=Apexis Shard Formation	Apexis Shard
 11029	buy	32742	1	23363	Adversarial Bloodlines
@@ -2871,9 +2952,12 @@
 11089	buy	23784	1	19575|20981	Adamantite Frame
 11089	buy	23786	1	19575	Khorium Power Core
 11128	pick	33008	1	186266=Deserter Propaganda	Deserter Propaganda
+11129	fetch	33009	1	2956	Tender Strider Meat
 11137	loot	33037	1	23679	Defias Orders
 11139	pick	33038	1	186273=Damaged Diving Gear	Damaged Diving Gear
 11139	pick	33039	1	186272=Tool Kit	Tool Kit
+11144	fetch	33050	1	23714	Grimtotem Note
+11145	fetch	33061	5	23592|23593|23714	Grimtotem Key
 11148	loot	33071	7	4341|4382	Blackhoof Armaments
 11148	pick	33071	7	186301=Blackhoof Armaments	Blackhoof Armaments
 11153	kill	23755	25	23755	Blockade Pirate slain
@@ -2896,10 +2980,14 @@
 11192	loot	33126	4	4388	Thresher Oil
 11200	loot	33071	7	4341|4382	Blackhoof Armaments
 11200	pick	33071	7	186301=Blackhoof Armaments	Blackhoof Armaments
+11201	fetch	33050	4	23714	Grimtotem Note
 11207	pick	33163	8	186450=Zeppelin Cargo	Zeppelin Cargo
 11218	loot	33187	18	23967	Whisper Gulch Gem
 11218	loot	33188	6	23967	Whisper Gulch Ore Fragment
+11227	fetch	33238	5	23945	Crow Meat
 11230	kill	23983	15	23983	North Fleet Marine slain
+11231	fetch	33284	1	23989|23990|23991	Gjalerbron Cage Key
+11231	fetch	33290	1	23989|23990|23991	Large Gjalerbron Cage Key
 11233	kill	23962	1	23962	Captain Olster slain
 11233	kill	23963	1	23963	Sergeant Lorric slain
 11233	kill	23964	1	23964	Lieutenant Celeyne slain
@@ -2912,10 +3000,13 @@
 11239	kill	24073	4	24073	Fearsome Horror slain
 11240	kill	24048	1	24048	Squeeg Idolhunter slain
 11243	kill	24051	12	24051|24128	Dragonflayer Invader slain
+11255	fetch	33308	3	23651|23658|23660|24635	Dragonflayer Cage Key
 11263	kill	23989	8	23989	Gjalerbron Sleep-Watcher slain
 11263	kill	23990	8	23990	Gjalerbron Rune-Caster slain
 11263	kill	23991	15	23991	Gjalerbron Warrior slain
 11264	kill	24018	1	24018	Necro Overlord Mezhen slain
+11265	fetch	33284	1	23989|23990|23991	Gjalerbron Cage Key
+11265	fetch	33290	1	23989|23990|23991	Large Gjalerbron Cage Key
 11268	kill	23992	2	23992	Putrid Wight slain
 11268	kill	24013	10	24013	Deathless Watcher slain
 11268	kill	24073	4	24073	Fearsome Horror slain
@@ -2926,6 +3017,7 @@
 11275	loot	33351	6	23740	Undamaged Ram Horn
 11277	loot	33355	10	24250	Wyrmskull Tablet
 11277	pick	33355	10	186587=Wyrmskull Tablet|186595=Wyrmskull Tablet	Wyrmskull Tablet
+11284	fetch	33352	4	23740	Tough Ram Meat
 11286	loot	33109	10	24400|24398	Steel Gate Artifact
 11286	pick	33109	10	186397=Steel Gate Artifact	Steel Gate Artifact
 11288	pick	33485	1	186607=Sacred Artifact	Sacred Artifact
@@ -2943,10 +3035,17 @@
 11326	kill	24277	1	24277	Garwal slain
 11327	pick	33620	1	186679=Apothecary's Package	Apothecary's Package
 11333	pick	33635	1	186662=Reagent Pouch	Reagent Pouch
+11346	fetch	33778	1	23796	Book of Runes - Chapter 1
+11346	fetch	33779	1	23796	Book of Runes - Chapter 2
+11346	fetch	33780	1	23796	Book of Runes - Chapter 3
 11348	kill	24334	1	24334	Binder Murdis slain
 11349	pick	33794	1	186684=Iron Rune Carving Tools	Iron Rune Carving Tools
+11350	fetch	33778	1	23796	Book of Runes - Chapter 1
+11350	fetch	33779	1	23796	Book of Runes - Chapter 2
+11350	fetch	33780	1	23796	Book of Runes - Chapter 3
 11351	pick	33794	1	186684=Iron Rune Carving Tools	Iron Rune Carving Tools
 11352	kill	24334	1	24334	Binder Murdis slain
+11377	fetch	33838	1	23051	Giant Kaliri Wing
 11380	pick	33849	15	186729=Mana Berry Bush	Mana Berry
 11394	kill	23645	15	23643|24485	Chillmere Coast Scourge Killed
 11397	kill	23645	15	23643|24485	Chillmere Coast Scourge Killed
@@ -2966,6 +3065,8 @@
 11426	loot	34032	1	24635	Harpoon Control Mechanism
 11428	kill	24638	1	24638	Keeper Witherleaf slain
 11430	kill	24644	1	24644	Harpoon Master Yavus slain
+11432	fetch	34083	5	24014	Awakening Rod
+11433	fetch	34083	5	24014	Awakening Rod
 11434	loot	34070	1	24637	Eagle Figurine
 11434	pick	34069	1	186885=Amani Vase	Amani Vase
 11434	pick	34070	1	186886=Eagle Figurine	Eagle Figurine
@@ -2976,8 +3077,12 @@
 11456	loot	36776	6	24681	Island Shoveltusk Meat
 11457	loot	34101	3	24673	Chimaera Horn
 11458	kill	24676	8	24676	Crazed Northsea Slaver slain
+11460	find	34102	1	186938=Loose Rock	Fjord Grub
+11465	find	34102	5	186938=Loose Rock	Fjord Grub
 11467	loot	34118	1	24790	Black Conrad's Treasure
+11468	find	34102	10	186938=Loose Rock	Fjord Grub
 11469	loot	34122	1	24785	Big Roy's Blubber
+11472	fetch	34127	250	24637	Tasty Reef Fish
 11475	pick	34131	1	186950=Building Tools	Building Tools
 11476	buy	35813	1	24539	Shiny Knife
 11477	kill	23674	2	23674	Iron Rune Sage slain
@@ -2989,6 +3094,7 @@
 11483	pick	34134	1	186955=Industrial Strength Rope	Industrial Strength Rope
 11484	loot	34136	1	23690|24791	Pristine Shoveltusk Hide
 11484	loot	34137	1	23653|23654|23655|23656|23657	Steel Ribbing
+11496	fetch	34338	4	24960|24966	Mana Remnants
 11504	pick	34222	1	187022=Mound of Debris	Fengir's Clue
 11504	pick	34223	1	187023=Unlocked Chest	Rodin's Clue
 11504	pick	34224	1	187026=Long Tail Feather	Isuldof's Clue
@@ -2996,15 +3102,23 @@
 11510	loot	34235	1	24899	Sin'dorei Scrying Crystal
 11511	pick	34236	1	187033=The Staff of Storm's Fury	The Staff of Storm's Fury
 11512	pick	34237	1	187032=The Frozen Heart of Isuldof	The Frozen Heart of Isuldof
+11513	fetch	34248	1	22241|22242|22244	Bash'ir Phasing Device
 11513	pick	34246	10	187039=Smuggled Mana Cell	Smuggled Mana Cell
+11514	fetch	34248	1	22241|22242|22244	Bash'ir Phasing Device
 11514	pick	34246	10	187039=Smuggled Mana Cell	Smuggled Mana Cell
+11515	fetch	34259	4	24919	Demonic Blood
+11520	fetch	34255	5	24920	Razorthorn Flayer Gland
+11521	fetch	34255	5	24920	Razorthorn Flayer Gland
+11523	fetch	34338	4	24960|24966	Mana Remnants
 11532	kill	25030	12	25030	Wrath Enforcer slain
 11532	kill	25031	2	25031	Pit Overlord slain
 11532	kill	25033	3	25033	Eredar Sorcerer slain
 11533	kill	25030	12	25030	Wrath Enforcer slain
 11533	kill	25031	2	25031	Pit Overlord slain
 11533	kill	25033	3	25033	Eredar Sorcerer slain
+11535	fetch	34477	3	25060	Darkspine Chest Key
 11535	pick	34479	3	187264=Darkspine Ore Chest	Darkspine Iron Ore
+11536	fetch	34477	3	25060	Darkspine Chest Key
 11536	pick	34479	3	187264=Darkspine Ore Chest	Darkspine Iron Ore
 11537	kill	25068	6	24999|25001|25002	Burning Legion Demon slain
 11538	kill	25068	6	24999|25001|25002	Burning Legion Demon slain
@@ -3014,8 +3128,10 @@
 11540	kill	24976	6	24976	Dawnblade Blood Knight slain
 11540	kill	24978	6	24978	Dawnblade Summoner slain
 11540	kill	24979	3	24979	Dawnblade Marksman slain
+11541	fetch	34483	10	25073	Orb of Murloc Control
 11542	kill	25087	6	25087	Dawnblade Reservist slain
 11543	kill	25087	6	25087	Dawnblade Reservist slain
+11544	fetch	34500	5	22082	Ata'mal Armament
 11546	pick	34502	5	187333=Bloodberry Bush	Bloodberry
 11559	loot	34597	5	25215|25216|25217	Winterfin Clam
 11559	pick	34597	5	187367=Winterfin Clam	Winterfin Clam
@@ -3027,6 +3143,7 @@
 11569	loot	34600	1	25210	Urmgrgl's Key
 11578	kill	6	3	6	Kobold Vermin slain
 11579	kill	6	3	6	Kobold Vermin slain
+11587	fetch	34688	1	25585	Beryl Prison Key
 11598	kill	25382	15	24562|24566|25445	Nerub'ar slain
 11602	click	187655	10	187655=Nerub'ar Egg Sac	Nerub'ar Egg Sac Destroyed
 11603	pick	34714	1	188131=Wine Crate	Kul Tiras Wine
@@ -3035,8 +3152,10 @@
 11605	click	187664	1	187664=\"Elder Takret\"	Elder Takret identified
 11606	loot	34709	15	24566|25445	Warsong Munitions
 11606	pick	34709	15	187659=Warsong Munitions Crate|187660=Warsong Munitions Crate|187661=Warsong Munitions Crate	Warsong Munitions
+11607	fetch	34711	6	25355	Core of Malice
 11609	pick	34713	6	187670=Tuskarr Ritual Object|187671=Tuskarr Ritual Object	Tuskarr Ritual Object
 11612	kill	25353	12	25353	Beryl Treasure Hunter slain
+11617	fetch	34772	3	25449	Gnomish Grenade
 11623	kill	25448	1	25448	Curator Insivius slain
 11625	loot	35774	1	26451	Trident of Naz'jan
 11628	loot	34775	5	25452	Scourged Mammoth Pelt
@@ -3061,12 +3180,15 @@
 11658	pick	34690	1	187577=Warsong Banner	Warsong Banner
 11671	loot	34909	1	25585	Salrand's Broken Key
 11675	kill	25615	10	25615	Plagued Magnataur slain
+11676	fetch	34908	5	25609|25611	Scourge Cage Key
 11683	kill	25660	20	24957|25660|26126	Talramas Scourge Destroyed
 11685	loot	34956	5	25715	Elemental Heart
 11687	kill	25678	1	25678	Doctor Razorgrin slain
 11687	kill	25682	1	25682	Lich-Lord Chillwinter slain
 11688	kill	25600	10	25600	Unliving Swine slain
 11693	kill	25615	10	25615	Plagued Magnataur slain
+11695	fetch	34961	1	25726	Burblegobble's Key
+11695	fetch	34962	1	25725	Gurgleboggle's Key
 11695	pick	34963	1	187885=Gurgleboggle's Bauble	Lower Horn Half
 11695	pick	34964	1	187886=Burblegobble's Bauble	Upper Horn Half
 11698	kill	25660	20	24957|25660|26126	Talramas Scourge Destroyed
@@ -3097,12 +3219,14 @@
 11875	pick	35229	8	181276=Flame Cap|181277=Terocone|181279=Netherbloom|181280=Nightmare Vine|181281=Mana Thistle|181555=Fel Iron Deposit|181556=Adamantite Deposit|181557=Khorium Vein|181569=Rich Adamantite Deposit	Nether Residue
 11877	loot	35231	1	18850|18852|18853|18855|19707|19779|20134|20136	Sunfury Attack Plans
 11889	kill	25582	6	25582	Scourged Flamespitter slain
+11894	fetch	35288	5	25680|25750	Uncured Caribou Hide
 11900	click	188100	1	188100=Coldarra Geological Monitor	Nexus Geological Reading
 11900	click	188101	1	188101=Coldarra Geological Monitor	Southern Coldarra Reading
 11900	click	188102	1	188102=Coldarra Geological Monitor	Northern Coldarra Reading
 11900	click	188103	1	188103=Coldarra Geological Monitor	Western Coldarra Reading
 11903	kill	25650	14	25650	Plagued Scavenger slain
 11904	click	188104	1	188104=Cart Release	Ore Cart released
+11904	fetch	35705	1	26252	Cart Release Key
 11906	loot	34972	15	25752|25753|25758	Fizzcrank Spare Parts
 11906	pick	34972	15	187897=Fizzcrank Spare Parts|187898=Fizzcrank Spare Parts|187899=Fizzcrank Spare Parts|187900=Fizzcrank Spare Parts|187901=Fizzcrank Spare Parts	Fizzcrank Spare Parts
 11908	pick	35481	1	188120=Fields, Factories and Workshops	Fields, Factories and Workshops
@@ -3115,6 +3239,7 @@
 11931	loot	35628	1	25720	Azure Codex
 11931	loot	35629	3	25719	Shimmering Rune
 11936	click	188133	5	188133=Blue Dragon Egg	Dragon Eggs destroyed
+11936	fetch	35586	5	25728	Frozen Axe
 11942	loot	35355	1	25392	High Priest Andorath's Scroll
 11943	loot	35668	1	25716	Prison Casing
 11943	loot	35669	1	25712	Energy Core
@@ -3125,17 +3250,22 @@
 11951	loot	35685	10	25718	Crystallized Mana Shard
 11951	pick	35685	10	188140=Crystallized Mana	Crystallized Mana Shard
 11958	loot	35686	6	26197|26198|26199|26201	Stolen Moa'ki Goods
+11959	fetch	35688	1	26196	Blood of Loguhn
 11965	click	188163	1	188163=Bell Rope	Farshire Bell Rung
 11968	kill	26266	1	26266	Heigarr the Horrible slain
 11978	loot	35726	10	26402|26413|26616	Horde Armaments
 11978	pick	35726	10	188236=Horde Armaments|188237=Horde Armaments|188238=Horde Armaments	Horde Armaments
 11980	kill	26402	15	26402	Anub'ar Ambusher slain
+11982	find	35734	5	188260=Boulder	Boulder
 11985	kill	26348	1	26348	Iron Thane Argrum slain
+11986	find	35737	8	188262=Missing Journal Page|188263=Missing Journal Page	Missing Journal Page
 11988	loot	35747	5	26270	Runic Keystone Fragment
+11989	find	38083	1	190208=Dull Carving Knife	Dull Carving Knife
 11990	buy	18256	1	844|958|983|989|1148|1257|1286|1313|1453|2380|2480|2481|2810|2812|2821|2848|3010|3014|3348|3367|3405|3548|3779|3954|3955|3956|4216|4226|4229|4561	Imbued Vial
 11990	loot	35795	1	27617	Waterweed Frond
 11990	pick	35795	1	188351=Waterweed	Waterweed Frond
 11990	pick	37085	3	188600=Hazewood Bush	Haze Leaf
+11991	fetch	35799	5	26425|26447	Frozen Mojo
 11993	click	188264	1	188264=First Rune Plate	First Prophecy Deciphered
 11993	click	188288	1	188288=Second Rune Plate	Second Prophecy Deciphered
 11993	click	188289	1	188289=Third Rune Plate	Third Prophecy Deciphered
@@ -3147,11 +3277,13 @@
 12005	loot	35800	1	26496	Wind Trader Mu'fah's Remains
 12005	loot	35801	1	26349	The Scales of Goramosh
 12006	kill	26280	15	26257|26280|26281|26816|32572	Blue Dragonflight forces at Moonrest Gardens slain
+12007	fetch	35836	1	26544	Zim'bo's Mojo
 12009	loot	35802	8	26511	Tua'kea Crab Trap
 12009	pick	35802	8	188359=Tua'kea Crab Trap	Tua'kea Crab Trap
 12013	kill	26370	1	26370	Arcanimus slain
 12014	loot	35837	1	26522	Portable Seismograph
 12016	loot	35831	1	26521	The Flesh of \"Two Huge Pincers\"
+12026	find	35737	8	188262=Missing Journal Page|188263=Missing Journal Page	Missing Journal Page
 12039	pick	36725	10	188432=Black Blood of Yogg-Saron	Black Blood of Yogg-Saron Sample
 12040	kill	26605	6	26605	Anub'ar Underlord slain
 12043	kill	26492	12	26492	Wastes Digger slain
@@ -3172,11 +3304,18 @@
 12064	loot	36752	1	26769	Anok'ra's Key Fragment
 12064	loot	36753	1	26770	Tivax's Key Fragment
 12064	loot	36754	1	26771	Sinok's Key Fragment
+12065	fetch	36751	1	26762	Ley Line Focus Control Ring
+12066	fetch	36751	1	26762	Ley Line Focus Control Ring
+12068	fetch	36758	5	26795|26797	Sacred Mojo
 12068	pick	36757	1	188461=Drakkari Tablets	Drakkari Tablets
 12072	kill	26607	25	26607	Anub'ar Blightbeast slain
 12073	kill	26270	10	26270	Iron Dwarf Defenders Killed
 12079	kill	26358	8	26358	Ice Heart Jormungar Feeder slain
+12083	fetch	36779	1	26815	Ley Line Focus Control Amulet
+12084	fetch	36779	1	26815	Ley Line Focus Control Amulet
 12087	kill	26202	8	26202	Ziggurat Defender slain
+12092	fetch	36786	3	26421	Bark of the Walkers
+12096	fetch	36786	3	26421	Bark of the Walkers
 12100	kill	26874	15	26643	Infected Wildlife slain
 12100	loot	36800	1	26643	Rot Resistant Organ
 12102	loot	36803	1	27680	Ruby Lilac
@@ -3190,6 +3329,9 @@
 12116	loot	36825	5	26811|26812	Drakkari Canopic Jar
 12116	pick	36825	5	188499=Drakkari Canopic Jar	Drakkari Canopic Jar
 12120	loot	36826	1	26919	Drakil'jin Mallet
+12129	fetch	36849	1	26408	Golem Blueprint Section 1
+12129	fetch	36850	1	26408	Golem Blueprint Section 2
+12129	fetch	36851	1	26408	Golem Blueprint Section 3
 12130	loot	36852	8	26347|26408|26409	War Golem Part
 12130	pick	36852	8	188501=War Golem Part|188502=War Golem Part|188503=War Golem Part	War Golem Part
 12131	loot	36857	1	26409	Durar's Power Cell
@@ -3198,7 +3340,11 @@
 12137	pick	36859	1	188518=Gan'jo's Chest	Snow of Eternal Slumber
 12143	kill	27005	1	27005	Chilltusk slain
 12145	kill	27004	1	27004	Icefist slain
+12152	find	36870	1	188530=Sacred Drakkari Offering	Sacred Drakkari Offering
 12153	kill	26405	1	26405	Iron Thane Furyhammer slain
+12165	fetch	36849	1	26408	Golem Blueprint Section 1
+12165	fetch	36850	1	26408	Golem Blueprint Section 2
+12165	fetch	36851	1	26408	Golem Blueprint Section 3
 12167	loot	36957	5	26319	Functional Cultist Suit
 12169	kill	26655	1	26655	High Cultist Zangus slain
 12170	kill	27121	10	27117|27118	Alliance in Blackriver slain
@@ -3209,6 +3355,7 @@
 12177	loot	3857	1	5850|5852|5855|9376|9878|9879|6520|6521|2745|2760|9026|10119|8281|4038|4036|4041|4042|4035|4044|4034|4029|4027|4037|4024|4023|4030|4028|4022|4026|4025	Coal
 12179	loot	3300	1	2960|4316|833|525|10356|2959|1133|1132|1131|2958|3056|118|1138|1922|1547|1548|1549|1766|12431|834|1765	Rabbit's Foot
 12179	pick	3300	1	1765=Worn Wooden Chest	Rabbit's Foot
+12180	fetch	37013	3	26347|26407|26409|26410|26414|27177	Dun Argol Cage Key
 12183	loot	37035	1	27177	Overseer's Uniform
 12188	loot	37121	10	27224|27225|27226|27229	Ectoplasmic Residue
 12195	loot	37104	5	27230	Mature Stag Horn
@@ -3270,6 +3417,7 @@
 12269	loot	37411	10	27401	Wintergarde Miner's Card
 12272	loot	37359	10	27401	Strange Ore
 12272	pick	37359	10	188699=Strange Ore	Strange Ore
+12277	find	37465	1	189288=Wintergarde Mine Bomb	Wintergarde Mine Bomb
 12280	loot	37412	4	27463	Grooved Cog
 12280	pick	37412	4	188702=Grooved Cog	Grooved Cog
 12280	pick	37413	3	188703=Notched Sprocket	Notched Sprocket
@@ -3295,8 +3443,11 @@
 12412	kill	27546	8	27546	Silverbrook Hunter slain
 12412	kill	27547	1	27547	Vladek slain
 12413	kill	27676	8	27676	Silverbrook Defender slain
+12414	find	37707	5	189983=Wild Carrot	Wild Carrot
 12416	kill	27531	1	27531	Frigid Abomination Attacker slain
 12416	kill	27686	8	27686	Frigid Geist Attacker slain
+12417	fetch	37727	6	26926|27539	Ruby Acorn
+12417	find	37727	6	189992=Ruby Acorn	Ruby Acorn
 12418	kill	27539	6	27539	Frigid Necromancer slain
 12433	pick	37664	1	189976=Element 115	Element 115
 12434	pick	37664	1	189976=Element 115	Element 115
@@ -3306,6 +3457,8 @@
 12446	pick	37664	1	189976=Element 115	Element 115
 12448	kill	27531	1	27531	Frigid Abomination Attacker slain
 12448	kill	27686	8	27686	Frigid Geist Attacker slain
+12449	fetch	37727	6	26926|27539	Ruby Acorn
+12449	find	37727	6	189992=Ruby Acorn	Ruby Acorn
 12450	kill	27539	6	27539	Frigid Necromancer slain
 12454	kill	27244	5	27244	Emerald Skytalon slain
 12455	loot	37879	8	27283	Wintergarde Munitions
@@ -3328,10 +3481,12 @@
 12483	loot	35798	5	26446|29693	Ice Serpent Eye
 12483	pick	35782	5	188345=Shimmering Snowcaps	Shimmering Snowcap
 12483	pick	37087	5	188601=Sweetroot	Sweetroot
+12484	find	38149	1	190223=Scourged Troll Mummy	Scourged Troll Mummy
 12493	kill	7379	5000	7379	Deadwind Ogre Mage slain
 12498	kill	28005	30	28005	Wastes Scavenger slain
 12503	kill	28022	10	28022|28026|28162|28246	Scourge at The Argent Stand destroyed
 12508	kill	28036	10	28034|28035|28036	Followers of Sseratus slain
+12510	fetch	38323	3	16570	Water Elemental Link
 12514	loot	38326	10	28145	Muddlecap Fungus
 12514	pick	38326	10	190399=Muddlecap Fungus	Muddlecap Fungus
 12520	kill	28009	15	28009	Shardhorn Rhino slain
@@ -3402,6 +3557,7 @@
 12639	loot	38681	7	28411	Essence of the Frozen Earth
 12643	loot	38686	5	28564	Putrid Abomination Guts
 12646	loot	38695	1	28442	Arctic Bear God Mojo
+12647	fetch	38696	1	28575	Tormentor's Incense
 12648	buy	38698	1	28589	Bitter Plasma
 12649	buy	38698	1	28589	Bitter Plasma
 12650	loot	38700	7	28417|28418	Rhunokian Artifact
@@ -3418,15 +3574,32 @@
 12684	loot	39167	7	28779	Blood of Mam'toth
 12691	loot	39227	1	28069	Huge Stone Key
 12699	pick	39264	1	190778=Raised Mud	Vic's Keys
+12703	fetch	39265	1	28111|28112	Oracle Blood
 12703	kill	28111	50	28111|28112	Sparktouched Gorloc slain
+12705	fetch	39266	1	28078|28079	Tainted Crystal
 12705	kill	28078	50	28078|28079	Frenzyheart Attacker slain
 12708	kill	28882	12	28882	Enchanted Tiki Warriors destroyed
+12709	fetch	39305	3	28882	Tiki Hex Remover
 12709	loot	39301	12	28882	Zol'Maz Stronghold Cache
 12709	pick	39301	12	190836=Zol'Maz Stronghold Cache	Zol'Maz Stronghold Cache
+12712	fetch	39313	1	28917	Yara's Sword
+12712	fetch	39315	1	28918	Drek'Maz's Tiki
+12712	fetch	39316	1	28916	Tiri's Magical Incantation
+12732	fetch	39573	1	29044	Matriarch's Heartblood
+12741	fetch	39616	3	28862	Essence of the Monsoon
+12741	fetch	39643	3	28858	Essence of the Storm
+12758	fetch	39651	1	28123|28124	Venture Co. Explosives
+12759	find	39695	1	191210=Zepik's Trap Stash	Ensnaring Trap
+12759	find	39696	1	191210=Zepik's Trap Stash	Volatile Trap
+12759	find	39697	1	191210=Zepik's Trap Stash	Spike Bomb
+12761	find	39689	1	191209=Sparktouched Crystal Defenses	Crystal of the Frozen Grip
+12761	find	39693	1	191209=Sparktouched Crystal Defenses	Crystal of Unstable Energy
+12761	find	39694	1	191209=Sparktouched Crystal Defenses	Crystal of the Violent Storm
 12790	click	191229	1	191229=Teleport to Violet Stand Crystal	Teleport to Violet Stand Crystal used
 12790	click	191230	1	191230=Teleport to Dalaran Crystal	Teleport to Dalaran Crystal used
 12799	loot	40066	5	29129	Ancient Ectoplasm
 12804	loot	40394	5	28129	Longneck Grazer Steak
+12814	fetch	40970	1	29333	Onslaught Gryphon Reins
 12815	kill	29333	10	29333	Onslaught Gryphon Rider slain
 12818	pick	40603	10	191530=Charred Wreckage|191531=Charred Wreckage|191532=Charred Wreckage|191533=Charred Wreckage|191534=Charred Wreckage|191537=Charred Wreckage	Charred Wreckage
 12819	pick	40642	1	191519=Sparksocket's Tools	Sparksocket's Tools
@@ -3443,18 +3616,25 @@
 12835	kill	29553	6	29409	Garm Watcher slain
 12835	kill	29554	8	29407	Snowblind Devotee slain
 12836	kill	30003	1	30003	Gnarlhide slain
+12838	fetch	40652	5	29329|29330|29333|29338	Scarlet Onslaught Trunk Key
 12838	pick	40640	5	191543=Scarlet Onslaught Trunk	Onslaught Intel Documents
 12840	kill	29489	1	29489	Captain Welsington beaten for information and killed
 12840	kill	29490	1	29490	Captain Hartford beaten for information and killed
 12841	loot	40690	1	29518	Runes of the Yrkvinn
+12843	fetch	40641	5	29323	Cold Iron Key
 12844	pick	40726	8	191568=K3 Equipment	K3 Equipment
 12854	pick	40947	1	191708=Disturbed Snow	Burlap-Wrapped Note
 12855	kill	29695	1	29695	Tracker Thulin slain
+12858	fetch	41130	6	29724	Inventor's Disk Fragment
+12861	fetch	41161	8	29654|29697	Drakuru \"Lock Opener\"
+12865	fetch	41340	8	29469|30445	Fresh Ice Rhino Meat
 12866	kill	29792	8	29792	Frostfeather Screecher slain
 12866	kill	29793	8	29793	Frostfeather Witch slain
 12867	pick	41341	15	191770=Eagle Egg|191773=Eagle Egg	Stormcrest Eagle Egg
 12869	kill	29753	16	29753	Stormpeak Wyrm slain
 12870	loot	42780	10	29323|29369|29374|29376|29377|29586|29652|29724|29792|29793|29843|29862|30146	Relic of Ulduar
+12871	fetch	40971	1	29695	Brann's Communicator
+12874	find	42624	1	192243=Battered Storm Hammer	Battered Storm Hammer
 12874	kill	30142	1	30142	The Iron Watcher slain
 12876	kill	29586	10	29586|29843|29862	Stormforged Invaders slain
 12877	loot	41393	1	29862	Frostgrip's Signet Ring
@@ -3469,12 +3649,15 @@
 12910	kill	29695	1	29695	Tracker Thulin slain
 12914	loot	41503	6	29436	Diatomaceous Earth
 12914	loot	41504	6	29646	Banshee Essence
+12915	find	41506	1	191814=Granite Boulder|191815=Granite Boulder	Granite Boulder
 12917	loot	41514	5	29624	Voice of the Wind
 12918	pick	36926	2	191133=Titanium Vein|189978=Cobalt Deposit|189979=Rich Cobalt Deposit|189980=Saronite Deposit|189981=Rich Saronite Deposit	Shadow Crystal
 12918	pick	36929	2	191133=Titanium Vein|189978=Cobalt Deposit|189979=Rich Cobalt Deposit|189980=Saronite Deposit|189981=Rich Saronite Deposit	Huge Citrine
 12918	pick	36932	2	191133=Titanium Vein|189978=Cobalt Deposit|189979=Rich Cobalt Deposit|189980=Saronite Deposit|189981=Rich Saronite Deposit	Dark Jade
 12922	loot	41558	10	29504	Furious Spark
 12925	click	191840	30	191840=Plagued Proto-Drake Egg	Plagued Proto-Drake Egg
+12925	fetch	41612	30	29569	Vial of Frost Oil
+12926	fetch	41130	6	29724	Inventor's Disk Fragment
 12930	loot	33470	5	31691|34734	Frostweave Cloth
 12930	pick	41614	7	191844=Enchanted Earth|191845=Enchanted Earth	Enchanted Earth
 12931	kill	29377	10	29377	Stormforged Attacker slain
@@ -3485,6 +3668,12 @@
 12952	pick	36929	2	191133=Titanium Vein|189978=Cobalt Deposit|189979=Rich Cobalt Deposit|189980=Saronite Deposit|189981=Rich Saronite Deposit	Huge Citrine
 12952	pick	36932	2	191133=Titanium Vein|189978=Cobalt Deposit|189979=Rich Cobalt Deposit|189980=Saronite Deposit|189981=Rich Saronite Deposit	Dark Jade
 12957	kill	29369	3	29369	Stormforged Taskmaster slain
+12958	fetch	41989	1	23651|23652|23653|23654|23655|23656|23657|23658|23660|23661|23662|23663|23664|23665|23666|23667|23668|23669|23670|23871|23932|23940|23989|23990|23991|24015|24016|24116|24161|24162	Vrykul Amulet
+12959	fetch	42104	1	23690|23691|24614|24681|24791|25452|25743|26271|26272|26273|26418|28379|28380|28381|28851|29402|29479|29486|29487|30448|32400	Northern Ivory
+12960	fetch	42105	1	23672|23673|23674|23675|23676|23711|23796|24030|24212|24334|26268|26270|26334|26348|26405|26408|26409|26410|26820|27177|29369|29370|29374|29376|29377|29586|29652|29695|29843|29862	Iron Dwarf Brooch
+12961	fetch	42106	1	23680|23688|23689|28378|28389|28467|29590|29753|29755	Proto Dragon Bone
+12962	fetch	42107	1	21223|24228|24229|24271|24316|24601|25707|26283|26284|26316|26407|26421|27254|27382|28323|28858|28877|29013|29124|29436|29504|29624|29844|30040	Elemental Armor Scrap
+12963	fetch	42108	1	23643|23644|23645|23992|23993|24013|24073|24485|24562|24563|24789|24871|24872|25224|25227|25294|25350|25351|25383|25386|25393|25396|25445|25582|25619|25622|25650|25668|25684|25981	Scourge Curio
 12964	pick	42109	5	192058=Ore Cart	Dark Ore Sample
 12965	click	192120	1	192120=Loken's Fury	Loken's Fury destroyed
 12965	click	192121	1	192121=Loken's Power	Loken's Power destroyed
@@ -3494,6 +3683,7 @@
 12971	kill	30012	6	30012	Victorious Challenger slain
 12975	pick	42162	8	192081=Horn Fragment	Horn Fragment
 12978	kill	30152	10	29374|29370|29380|30152	Nidavelir Stormforged slain
+12982	fetch	42422	8	29880|30037|30243|30250|30632|30725	Jotunheim Cage Key
 12989	kill	29605	8	29605	Ravenous Jormungar slain
 12991	kill	29376	10	29376	Stormforged Artificer slain
 12992	kill	29880	15	29880|30037|30243|30250|30632|30725|30751	Jotunheim vrykul slain
@@ -3531,9 +3721,22 @@
 13090	loot	43013	4	29590|29562|29958|28467|28098|28096|29319|28213|28378|29327|28097|28145|28002|28129|28404|28003|28001|28297|28010|25482|29559|23887|25750|26613|26615|24863|26482|27230|24901|27294	Chilled Meat
 13092	loot	43089	15	29880|30037|30243|30250|30632|30725|30751	Vrykul Bones
 13093	loot	43089	15	29880|30037|30243|30250|30632|30725|30751	Vrykul Bones
+13100	find	43100	4	192818=Infused Mushroom	Infused Mushroom
 13101	pick	43128	1	192823=Full Jug of Wine	Jug of Wine
+13102	fetch	43148	4	31233	Crystalsong Carrot
+13102	find	43148	4	192828=Crystalsong Carrot	Crystalsong Carrot
+13103	find	43137	1	192825=Aged Dalaran Limburger	Aged Dalaran Limburger
+13103	find	43138	6	192824=Half Full Glass of Wine	Half Full Dalaran Wine Glass
+13107	find	43143	4	192827=Wild Mustard	Wild Mustard
+13112	find	43100	4	192818=Infused Mushroom	Infused Mushroom
 13113	pick	43128	1	192823=Full Jug of Wine	Jug of Wine
+13114	fetch	43148	4	31233	Crystalsong Carrot
+13114	find	43148	4	192828=Crystalsong Carrot	Crystalsong Carrot
+13115	find	43137	1	192825=Aged Dalaran Limburger	Aged Dalaran Limburger
+13115	find	43138	6	192824=Half Full Glass of Wine	Half Full Dalaran Wine Glass
+13116	find	43143	4	192827=Wild Mustard	Wild Mustard
 13117	click	192858	1	192858=Summoning Altar	Summoning Altar investigated
+13119	fetch	43159	1	30746	Master Summoner's Staff
 13120	click	192914	1	192914=Abomination Lab Orb Stand	Orb placed in abomination lab
 13120	click	192915	1	192915=Flesh Giant Lab Orb Stand	Orb placed in flesh giant lab
 13120	click	192916	1	192916=Cauldron Area Orb Stand	Orb placed in cauldron area
@@ -3568,18 +3771,37 @@
 13212	loot	43527	1	30696	Olakin's Legs
 13212	loot	43528	1	30696	Olakin's Left Arm
 13212	loot	43529	1	30696	Olakin's Right Arm
+13220	find	43567	1	193091=Spool of Thread	Spool of Thread
+13220	find	43568	1	193092=The Doctor's Cleaver	The Doctor's Cleaver
 13230	kill	31304	5	31304	Dying Alliance Soldiers Slain
 13237	kill	31140	5	31140	Hulking Abominations Slain
 13237	kill	31145	5	31145	Shadow Adepts Slain
 13237	kill	31155	5	31155	Malefic Necromancers Slain
+13239	find	43609	3	193199=Pile of Bones	Pile of Bones
+13239	find	43610	3	193200=Abandoned Helm	Abandoned Helm
+13239	find	43616	3	193201=Abandoned Armor	Abandoned Armor
 13242	pick	43615	1	193197=Saurfang's Battle Armor	Saurfang's Battle Armor
+13261	find	43609	3	193199=Pile of Bones	Pile of Bones
+13261	find	43610	3	193200=Abandoned Helm	Abandoned Helm
+13261	find	43616	3	193201=Abandoned Armor	Abandoned Armor
+13264	fetch	43966	1	31140	Chilled Abomination Guts
 13273	pick	43983	1	193560=Prospector Soren's Maps	Prospector Soren's Maps
 13273	pick	43984	1	193561=Prospector Khrona's Notes	Prospector Khrona's Notes
 13274	loot	44047	1	31798	Norgannon's Core
 13275	loot	44001	3	31691	Faceless One's Blood
+13276	fetch	43966	1	31140	Chilled Abomination Guts
+13285	fetch	40971	1	29695	Brann's Communicator
 13287	kill	31140	5	31140	Hulking Abominations killed
 13287	kill	31145	5	31145	Shadow Adepts killed
 13287	kill	31155	5	31155	Malefic Necromancers killed
+13288	fetch	43966	1	31140	Chilled Abomination Guts
+13289	fetch	43966	1	31140	Chilled Abomination Guts
+13291	find	43609	3	193199=Pile of Bones	Pile of Bones
+13291	find	43610	3	193200=Abandoned Helm	Abandoned Helm
+13291	find	43616	3	193201=Abandoned Armor	Abandoned Armor
+13292	find	43609	3	193199=Pile of Bones	Pile of Bones
+13292	find	43610	3	193200=Abandoned Helm	Abandoned Helm
+13292	find	43616	3	193201=Abandoned Armor	Abandoned Armor
 13304	loot	44529	5	31847	Demolisher Parts
 13305	kill	31812	150	31812	Decomposed Ghoul slain
 13305	kill	31813	20	31813	Frostskull Magus slain
@@ -3588,10 +3810,14 @@
 13307	kill	32255	20	32255	Converted Hero slain
 13307	kill	32257	5	32257	Scourge Converter slain
 13314	loot	44220	6	32201	Orgrim's Hammer Dispatch
+13318	fetch	44246	3	32238	Orb of Illusion
 13319	kill	32250	1	32250	Overseer Faedris Killed
 13319	kill	32263	1	32263	Overseer Veraj Killed
 13319	kill	32285	1	32285	Overseer Jhaeqon Killed
 13319	kill	32291	1	32291	Overseer Savryn Killed
+13321	fetch	44301	10	32259|32262|32268|32276|32279|32289|32290	Tainted Essence
+13322	fetch	44301	10	32259|32262|32268|32276|32279|32289|32290	Tainted Essence
+13323	fetch	44246	3	32238	Orb of Illusion
 13330	kill	31258	20	31258|31262|31267|31399|31746	Ymirheim Vrykul slain
 13333	loot	44220	6	32201	Orgrim's Hammer Dispatch
 13334	kill	31900	5	31900	Scourge Banner-Bearer slain
@@ -3602,11 +3828,16 @@
 13349	kill	31731	5	31731	Wyrm Reanimator slain
 13349	kill	31738	8	31738	Cultist Corrupter slain
 13349	kill	31783	3	31783	Vrykul Necrolord slain
+13352	fetch	44246	3	32238	Orb of Illusion
+13353	fetch	44246	3	32238	Orb of Illusion
 13354	kill	32250	1	32250	Overseer Faedris Killed
 13354	kill	32263	1	32263	Overseer Veraj Killed
 13354	kill	32285	1	32285	Overseer Jhaeqon Killed
 13354	kill	32291	1	32291	Overseer Savryn Killed
+13356	fetch	44301	10	32259|32262|32268|32276|32279|32289|32290	Tainted Essence
+13357	fetch	44301	10	32259|32262|32268|32276|32279|32289|32290	Tainted Essence
 13359	loot	44631	6	31718	Whelp Bone Dust
+13364	fetch	44784	1	32507	Cultist Acolyte's Hood
 13373	kill	32188	15	32769	Gargoyle Ambusher slain
 13373	kill	32399	40	32770	Bombardment Infantry slain
 13373	kill	32410	8	32771	Bombardment Captain slain
@@ -3638,6 +3869,7 @@
 13397	kill	31738	8	31738	Cultist Corrupter slain
 13397	kill	31783	3	31783	Vrykul Necrolord slain
 13398	loot	44631	6	31718	Whelp Bone Dust
+13403	fetch	44784	1	32507	Cultist Acolyte's Hood
 13404	kill	32188	20	32769	Gargoyle Ambusher slain
 13404	kill	32399	50	32770	Bombardment Infantry slain
 13404	kill	32410	10	32771	Bombardment Captain slain
@@ -3650,28 +3882,54 @@
 13423	kill	30012	6	30012	Victorious Challenger slain
 13424	kill	30174	6	30174	Hyldsmeet Warbear slain
 13425	click	191840	30	191840=Plagued Proto-Drake Egg	Plagued Proto-Drake Egg
+13425	fetch	41612	30	29569	Vial of Frost Oil
 13556	loot	44921	12	26852	Gundrak Raptor Egg
 13556	pick	44921	12	194126=Gundrak Raptor Egg	Gundrak Raptor Egg
 13559	loot	42780	10	29323|29369|29374|29376|29377|29586|29652|29724|29792|29793|29843|29862|30146	Relic of Ulduar
 13592	kill	32255	10	32255	Converted Hero slain
+13600	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13616	fetch	45005	1	33289	Everburning Ember
 13633	pick	45058	1	194340=Dusty Journal	Dusty Journal
 13634	pick	45062	1	194340=Dusty Journal	Dusty Journal
 13641	loot	45064	1	33422	Seer's Crystal
 13643	click	194537	1	194537=Sir Wendell's Grave	Sir Wendell Balfour's death investigated
 13643	click	194538	1	194538=Connall's Grave	Conall Irongrip's death investigated
 13643	click	194539	1	194539=Lorien's Grave	Lorien Sunblaze's death investigated
+13654	fetch	45080	1	33499	Large Femur
 13663	pick	45121	1	194423=Stolen Tournament Invitation	Stolen Tournament Invitation
 13663	pick	45122	1	194424=Black Knight's Orders	Black Knight's Orders
+13669	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13670	fetch	45005	1	33289	Everburning Ember
 13671	kill	33192	8	29880|30243|30250|30430|30597|30632|30687|30689|30696|30701|30725|30920|30921|30922|30949|30951|30952|30988|31012|31037|31039|31042|31043|31139|31140|31142|31150|31152|31155|31205	Icecrown Scourge slain
+13674	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13675	fetch	45005	1	33289	Everburning Ember
 13676	kill	33192	8	29880|30243|30250|30430|30597|30632|30687|30689|30696|30701|30725|30920|30921|30922|30949|30951|30952|30988|31012|31037|31039|31042|31043|31139|31140|31142|31150|31152|31155|31205	Icecrown Scourge slain
+13742	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13743	fetch	45005	1	33289	Everburning Ember
 13744	kill	32255	10	32255	Converted Hero slain
+13747	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13748	fetch	45005	1	33289	Everburning Ember
 13749	kill	32255	10	32255	Converted Hero slain
+13753	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13754	fetch	45005	1	33289	Everburning Ember
 13755	kill	32255	10	32255	Converted Hero slain
+13758	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13759	fetch	45005	1	33289	Everburning Ember
 13760	kill	32255	10	32255	Converted Hero slain
+13763	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13764	fetch	45005	1	33289	Everburning Ember
 13765	kill	32255	10	32255	Converted Hero slain
+13769	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13770	fetch	45005	1	33289	Everburning Ember
 13771	kill	32255	10	32255	Converted Hero slain
+13774	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13775	fetch	45005	1	33289	Everburning Ember
 13776	kill	32255	10	32255	Converted Hero slain
+13779	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13780	fetch	45005	1	33289	Everburning Ember
 13781	kill	32255	10	32255	Converted Hero slain
+13784	find	45000	4	194213=Winter Hyacinth	Winter Hyacinth
+13785	fetch	45005	1	33289	Everburning Ember
 13786	kill	32255	10	32255	Converted Hero slain
 13789	kill	35297	15	31145|31731|31738|32236|32238|32250|32259|32262|32263|32268|32276|32279|32285|32289|32290|32291|32297|32349|33537|34728|34734|34808	Cult of the Damned member slain
 13791	kill	35297	15	31145|31731|31738|32236|32238|32250|32259|32262|32263|32268|32276|32279|32285|32289|32290|32291|32297|32349|33537|34728|34734|34808	Cult of the Damned member slain
@@ -3679,34 +3937,45 @@
 13813	kill	35297	15	31145|31731|31738|32236|32238|32250|32259|32262|32263|32268|32276|32279|32285|32289|32290|32291|32297|32349|33537|34728|34734|34808	Cult of the Damned member slain
 13840	buy	11109	1	233|33996	Special Chicken Feed
 13887	pick	46364	4	195022=Venomhide Egg	Venomhide Ravasaur Egg
+13889	fetch	46367	15	9165	Fresh Dinosaur Meat
+13903	fetch	46380	10	6551|6552|6553	Silithid Meat
+13904	find	46382	12	195037=Silithid Egg	Silithid Egg
 13905	loot	46381	5	5430	Searing Roc Plumage
 13906	loot	14047	20	1756|466|7939|853|7980|8147|13840|13841|9520|866|12160|5546|11878|16904|16905|16906|10036|11180|13776|1842|12263|1885|4979|12396|8155|11383|7851|1845|1836|9516	Runecloth
 13906	pick	14047	20	181800=Heavy Fel Iron Chest|181802=Adamantite Bound Chest|181804=Felsteel Chest	Runecloth
 13908	loot	14047	20	1756|466|7939|853|7980|8147|13840|13841|9520|866|12160|5546|11878|16904|16905|16906|10036|11180|13776|1842|12263|1885|4979|12396|8155|11383|7851|1845|1836|9516	Runecloth
 13908	pick	14047	20	181800=Heavy Fel Iron Chest|181802=Adamantite Bound Chest|181804=Felsteel Chest	Runecloth
 13914	loot	46381	5	5430	Searing Roc Plumage
+13915	fetch	46367	15	9165	Fresh Dinosaur Meat
+13916	find	46382	12	195037=Silithid Egg	Silithid Egg
+13917	fetch	46380	10	6551|6552|6553	Silithid Meat
 14017	loot	47048	1	35113	Doctor Kohler's Orders
 14032	kill	6	10	6	Kobold Vermin slain
 14032	kill	46	10	46	Murloc Forager slain
 14074	loot	46859	10	34838|34839	Stolen Tallstrider Leg
 14074	pick	46859	10	195274=Stolen Tallstrider Leg	Stolen Tallstrider Leg
 14080	kill	34838	10	34838|34839	Kvaldir slain
+14096	fetch	46895	5	34728|34734	Black Cage Key
 14105	kill	34808	1	34808	Deathspeaker Kharos slain
+14106	fetch	24926	1	19261|19263|19443|16928|18977|16907|16901|16974|16975|17014|17039|19295|19408|19527|16857|16904|16905|18827|18975|19190|19434|16879|16906|18981|19458|16871|16873|16878|16946|16960	Ango'rosh Belt
 14106	kill	721	1	721	Rabbit slain
 14106	kill	2442	10	2442	Cow slain
 14106	loot	3509	1	2368|2369|2370|2371|14277	Daggerspine Scale
 14106	loot	4587	20	6507|6508|6506|6505|730|6498|6581|4357|687|23873|4356|4351|14232|4352|6584|854	Tribal Raptor Feathers
 14106	pick	13703	1	176751=Kodo Bones|176752=Kodo Bones	Kodo Bone
+14107	find	47035	6	195344=Discarded Soul Crystal	Discarded Soul Crystal
 14108	kill	35092	3	35092	Kvaldir Deepcaller slain
 14136	kill	34907	3	34907	Kvaldir Harpooner slain
 14136	kill	34947	8	34947	Kvaldir Berserker slain
 14140	kill	34838	10	34838|34839	Kvaldir slain
+14142	fetch	46895	5	34728|34734	Black Cage Key
 14143	loot	46859	10	34838|34839	Stolen Tallstrider Leg
 14143	pick	46859	10	195274=Stolen Tallstrider Leg	Stolen Tallstrider Leg
 14152	kill	34907	3	34907	Kvaldir Harpooner slain
 14152	kill	34947	8	34947	Kvaldir Berserker slain
 14420	loot	7231	1	6497	Astor's Letter of Introduction
 14421	pick	7294	1	103600=Andron's Bookshelf	Andron's Ledger
+14436	fetch	4702	5	2989	Prospector's Pick
 14438	kill	2949	10	2949	Palemane Tanner slain
 14438	kill	2950	8	2950	Palemane Skinner slain
 14438	kill	2951	5	2951	Palemane Poacher slain
