@@ -125,13 +125,28 @@ def pair_needs_potion(state, player, group):
     need a potion or I'll die'. His three fights against two Rot Hides went to
     63 and 90 health, with a potion, and the third killed him.
     """
-    from wotlkbuddy.combat.crowd_control import polymorph_ready, summoner_and_voidwalker
+    return needs_help(player, group) and healing_potions(state) == 0 and not sheep_first(state, group)
+
+
+def needs_help(player, group):
+    """Two or more that are not a walkover: he needs a potion in the bags, or one of the two asleep."""
     from wotlkbuddy.questing.encounter import gray_to
-    if summoner_and_voidwalker(player, group) and polymorph_ready(state):
-        return False        # the sheep stands in for the potion (encounter.open_with_control)
-    if len(group) < 2 or strong_advantage(player, group) or all(gray_to(player, m) for m in group):
-        return False
-    return healing_potions(state) == 0
+    return not (len(group) < 2 or strong_advantage(player, group) or all(gray_to(player, m) for m in group))
+
+
+def sheep_first(state, group):
+    """No strong potion for these two, but one can be sheeped (encounter.open_with_control does it)."""
+    from wotlkbuddy.combat.crowd_control import polymorph_ready, sheep_pair
+    return (healing_potions(state) == 0 and needs_help(state.player, group) and polymorph_ready(state)
+            and sheep_pair(state.player, group) is not None)
+
+
+def bars(state, group):
+    """needs(), and nearly full when the opening is a sheep: crowd_control asks for that much."""
+    from wotlkbuddy.combat.crowd_control import is_healer, sheep_pair
+    group = tuple(group)
+    asleep = sheep_first(state, group) or (any(map(is_healer, group)) and sheep_pair(state.player, group))
+    return (.95, .90) if asleep and needs_help(state.player, group) else needs(state.player, group)
 
 
 def limit_now(state, group):
@@ -188,16 +203,12 @@ def needs(player, group):
     a group on average more than 3 below: 60/45 (live 20261219-013549 walked
     30-40 yards back to drink after every one-Ancestor fight). Three of them:
     75/65 (two deaths to Moonrage trios at full bars). Otherwise one 70/30
-    (demo 20261221-125252), two 90/80, three 90/85. A summoner and its
-    Voidwalker: 95/90, so that the summoner can be sheeped first.
+    (demo 20261221-125252), two 90/80, three 90/85.
     """
     from wotlkbuddy.questing.encounter import gray_to
-    from wotlkbuddy.combat.crowd_control import summoner_and_voidwalker
     group = tuple(group)
     if group and all(gray_to(player, m) for m in group):
         return .60, .40
-    if summoner_and_voidwalker(player, group):
-        return .95, .90     # what the opening sheep asks for
     known = all(isinstance(getattr(m, 'level', None), int) and m.level > 0 for m in group)
     weaker = known and group and (outclassed(player, group) or (
         len(group) <= 2 and all(m.level <= player.level - 3 and getattr(m, 'classification', 'normal')
@@ -235,11 +246,11 @@ def fits(player, group):
         len(group) <= fight_limit(player, group) and not too_much_health(player, group))
 
 
-def rested_for(player, resources, group):
+def rested_for(player, resources, group, bars=None):
     """Health and mana for this group, from the one table."""
     if resources is None:
         return False
-    hp_need, mana_need = needs(player, tuple(group))
+    hp_need, mana_need = bars or needs(player, tuple(group))
     return (player.health >= hp_need * max(1, player.max_health)
             and resources.mana >= mana_need * max(1, resources.max_mana))
 
@@ -295,7 +306,7 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
                 'it no longer counts')
     if len(group) <= limit and not too_much_health(player, group):
         memory.pop(key, None)
-        hp_need, mana_need = needs(player, group)
+        hp_need, mana_need = bars(state, group)
         hp = player.health / max(1, player.max_health)
         mana = resources.mana / max(1, resources.max_mana) if resources is not None else 0.
         who = ', '.join(map(label, group))
@@ -313,9 +324,9 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
     if alternative is not None:
         remember_choice(driver, alternative.chosen)
         pair = (alternative.chosen, *alternative.joiners)
-        if not rested_for(player, resources, pair):
+        if not rested_for(player, resources, pair, bars(state, pair)):
             # Live 20261227-172153: a Shaman and a Pathfinder opened on at 87% health and 63% mana.
-            driver.pull_rest_goal = needs(player, pair)
+            driver.pull_rest_goal = bars(state, pair)
             return Verdict('rest', pair, f'{", ".join(map(label, pair))} first: needs {driver.pull_rest_goal[0]:.0%} '
                            f'health and {driver.pull_rest_goal[1]:.0%} mana')
         return Verdict('clear_first', group, f'{why}; clear {label(alternative.chosen)} first '

@@ -145,6 +145,18 @@ def potions_short(row):
     return row.alchemy > 0 and sum(held(row, p.item) for p in (LESSER, HEALING, GREATER)) < POTION_STACK
 
 
+def stack_herbs(row):
+    """{herb: how many} to fill up to a stack of good potions, with what he can brew now."""
+    n, minors = POTION_STACK-sum(held(row, p.item) for p in (LESSER, HEALING, GREATER)), held(row, MINOR.item)
+    if n <= 0:
+        return {}
+    if row.knows(HEALING.craft) and pickable(HERB_BY_ITEM[BRUISEWEED], row):
+        return {BRIARTHORN: n, BRUISEWEED: n}
+    if minors and row.alchemy >= LESSER.skill:
+        return {BRIARTHORN: min(n, minors)}
+    return {SILVERLEAF: n, PEACEBLOOM: n}
+
+
 def heals_enough(item, player):
     """A potion counts for a hard fight when it gives back a fifth of his health.
 

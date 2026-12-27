@@ -1,8 +1,11 @@
 """Live 20261223-215429: a Dalaran Conjuror and its Voidwalker at 22, with no healing potion."""
+from dataclasses import replace
 from types import SimpleNamespace as NS
 
 import pytest
 
+from wotlkbuddy.combat import mob_roles
+from wotlkbuddy.combat.crowd_control import sheep_pair
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing import fight_verdict as fv
 from wotlkbuddy.questing.encounter import Enemy, PullPlan, open_with_control
@@ -45,8 +48,30 @@ def test_without_a_potion_he_takes_the_pair_only_rested_and_with_polymorph(potio
     assert verdict(me(), *pair, WARDER) == 'avoid'          # three at once is still no
 
 
-def test_any_other_pair_still_needs_a_potion(potions):
-    assert verdict(me(), CONJUROR, WARDER) == 'avoid'
+def test_any_pair_of_which_one_can_be_sheeped_is_taken_rested(potions):
+    """The operator 20261227, on a Totemic and a Pathfinder standing together: 'Yes'."""
+    assert verdict(me(), CONJUROR, WARDER) == 'take' and verdict(me(mana=1050), CONJUROR, WARDER) == 'rest'
+    skeleton = Enemy('bones', 1789, 'Skeletal Flayer', Vec3(26, 0, 0), 18, 'normal', 354)
+    assert mob_roles.creature_type(1789) == 'Undead'
+    assert sheep_pair(me().player, (skeleton, replace(skeleton, guid='more'))) is None
+    assert sheep_pair(me().player, (replace(CONJUROR, level=22), WARDER)) is None       # not below his level
+    totemic = replace(CONJUROR, guid='heals', entry=3922, health=300)
+    pathfinder = replace(CONJUROR, guid='fights', entry=3926, health=400)
+    assert [e.guid for e in sheep_pair(me().player, (pathfinder, totemic))] == ['heals', 'fights']
+
+
+def test_of_two_fighters_the_tougher_sleeps_and_the_other_is_killed_first(potions):
+    small, big = replace(WARDER, guid='small', level=20), replace(WARDER, guid='big', level=20, health=400)
+    pressed, said = [], []
+    frames = iter([me(big), me(big, aura=('Polymorph',)), me(small)])
+    driver = NS(chat=pressed.append, cast_action_spell=lambda s, i: pressed.append(i), potion_need={},
+                target_objective_name=lambda name: pressed.append(name) or True,
+                awareness=NS(_fresh=lambda _: next(frames), names={}))
+    plan = PullPlan(True, (big, small), 'fight check: take')
+    _, result = open_with_control(me(big), plan, big, plan.enemies, driver=driver, awareness=driver.awareness,
+                                  quest_entries=(), log=said.append)
+    assert result.allowed and 12824 in pressed, said
+    assert driver.linked_fight.primary.guid == 'small' and driver.linked_fight.secondary.guid == 'big'
 
 
 def opened(frames, **state):
@@ -101,7 +126,6 @@ def test_he_rests_as_far_as_the_pull_he_was_sent_back_for(potions, monkeypatch):
 
 def test_a_missed_opening_sheep_is_tried_again_from_where_the_conjuror_casts(monkeypatch):
     # Live 20261223-233932: it stood 32 yards off, beyond the 25-yard look, and killed him.
-    from dataclasses import replace
     from wotlkbuddy.combat import crowd_control as cc
     far = replace(CONJUROR, position=Vec3(32, 0, 0))
     near = replace(VOIDWALKER, classification='normal', position=Vec3(2, 0, 0))
