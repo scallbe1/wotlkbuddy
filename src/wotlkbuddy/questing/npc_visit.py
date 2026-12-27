@@ -403,7 +403,7 @@ def visit_npc(
                 state,measured=confirm_stopped_position(sample,sleep,reason)
                 if (state.player.dead or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
                     raise LiveControlError(f'Unsafe state after interrupted NPC route: {reason}')
-                if state.player.in_combat:
+                if state.player.in_combat or rested_for_pack(reason,state,driver,capture,log):
                     route=defend_and_replan()
                     continue
                 if encounter:
@@ -463,6 +463,21 @@ def visit_npc(
     if _waypoint is not None:
         return after
     return _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver, sleep, now, log, object_giver, pid, dest, world_position)
+
+
+def rested_for_pack(reason,state,driver,capture,log):
+    """True when the walk stopped only for want of health or mana and he has filled up.
+
+    Live 20261227-194221: on the way to Ruul the camp ahead asked for a rest;
+    he looked for a way round it instead, found no positions and gave the trip up.
+    """
+    player,resources=state.player,state.resources
+    if ('resource-gated' not in reason or resources is None
+            or (player.health>=.9*player.max_health and resources.mana>=.85*resources.max_mana)):
+        return False
+    from wotlkbuddy.questing.gameobject_quests import rest_before_pack
+    rest_before_pack(state,driver=driver,capture=capture,log=log)
+    return True
 
 
 def _hover_confirmed(snapshot, name):

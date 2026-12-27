@@ -26,6 +26,9 @@ MANA_AFTER_COMBAT_FLOOR = .60
 # A conjured portion heals over 24 seconds; the client rejects another portion
 # while that aura runs. This slightly wider window keeps a re-entry observing
 # instead of repeating an input the client would refuse.
+SEATED_GOAL=.85          # once he sits down he fills up this far at least
+MAX_PORTIONS=4
+SIP_SECONDS=1.6
 HEALING_WINDOW_SECONDS = 30.
 
 
@@ -180,7 +183,36 @@ class SupplySession:
         self.mark_healing(state,'food')
         return self.fresh(state,.4)
 
+    def stay_seated(self,state,kind,goal):
+        """Sit until the goal is reached or this portion is used up; standing up ends it.
+
+        The operator 20261227: 'he should be drinking or double drinking right now
+        but is just standing still'. He got up after a fifth of his mana, made
+        bandages, and stood for a minute with water still in his bags. A portion
+        is used up when his bar rises at less than half its best pace.
+        """
+        rises,ratio,best=[],self.observe_healing(kind,state),0.
+        while ratio<goal:
+            state=self.fresh(state,SIP_SECONDS)
+            now=self.observe_healing(kind,state)
+            rises,ratio=[*rises[-2:],now-ratio],now
+            best=max(best,sum(rises))
+            if len(rises)==3 and sum(rises)<=best/2:
+                break
+        return state
+
     def consume(self,state,kind,low_mark):
+        """Eat or drink to the mark, with as many portions as that takes."""
+        goal=max(SEATED_GOAL,low_mark)
+        for portion in range(MAX_PORTIONS):
+            before=self.resource_ratio(state,kind)
+            state=self.one_portion(state,kind,low_mark if portion==0 else goal,goal)
+            ratio=self.resource_ratio(state,kind)
+            if ratio>=goal or ratio<=before or self.supply_count(state,kind)<1:
+                break
+        return state
+
+    def one_portion(self,state,kind,low_mark,goal):
         state = self.capture()
         self.guard(state)
         ratio = self.resource_ratio(state,kind)
@@ -197,7 +229,7 @@ class SupplySession:
                 'natural regeneration remains available')
             return state
         if self.healing_in_progress(state,kind):
-            return state
+            return self.stay_seated(state,kind,goal)
         if not (0 <= bag <= 4 and 1 <= slot <= 36 and item > 0):
             raise LiveControlError('Invalid exact conjured item bag identity')
         self.log(f'Using verified conjured {kind} item {item} from bag {bag} slot {slot}; '
@@ -208,14 +240,7 @@ class SupplySession:
         if self.supply_count(after,kind)>=count:
             self.log(f'{kind.title()} consumption unconfirmed, but live resource goal recovered; no duplicate /use')
             return after
-        previous = ratio
-        for _ in range(16):
-            now_ratio = self.observe_healing(kind,after)
-            if now_ratio >= max(.85,low_mark) or now_ratio >= previous + .20:
-                if now_ratio < max(.85,low_mark):
-                    self.log(f'{kind.title()} is healing in transit; not waiting for the full duration')
-                break
-            after = self.fresh(after, 1.6)
+        after = self.stay_seated(after,kind,goal)
         self.log(f'Finished {kind} regeneration observation: HP {after.player.health}/{after.player.max_health}, '
             f'mana {after.resources.mana}/{after.resources.max_mana}')
         return after
@@ -418,7 +443,7 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
                 log('Supply upkeep interrupted by verified aggro; defending')
                 state=check(defend(state))
             continue
-        for _ in range(30):
+        for waited in range(30):
             state=check(state)
             if state.player.in_combat:
                 log('New aggro during regeneration; defending')
@@ -426,6 +451,8 @@ def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:No
                 break
             if _post_recovery_satisfied(state,mana_goal):
                 return state
+            if waited>=2 and state.mage_supplies is not None and state.mage_supplies.water_count>0:
+                break       # there is water: sit down again instead of standing here
             sleep(2)
             state=capture()
     state=check(capture())

@@ -206,11 +206,36 @@ def in_order(eligible,rank):
                 and rank(c)[0]<=rank(best)[0])      # but not into a place he has just died at
 
 
-def next_object_hotspot(hotspots,visited,origin):
+ON_FOOT=12      # of the nearest in a straight line, how many get their walk measured
+
+
+def on_foot(items,where,place,nav,map_id):
+    """`items` with the shortest walk first; one no way leads to comes last.
+
+    Live 20261227-194221, the troll chests: from the mouth of the cave he set
+    out for one 60 yards off, through a wall. It is the farthest of the fifteen
+    on foot, 300 yards round and past nearly everyone in there.
+    """
+    items=sorted(items,key=lambda item:place(item).distance_to(where))
+    if len(items)<2 or nav is None or place(items[0]).distance_to(where)<=8:
+        return items
+    def walk(item):
+        straight=place(item).distance_to(where)
+        try:
+            path=nav.find_path(map_id,where,place(item))
+        except (OSError,ValueError,RuntimeError,TimeoutError):
+            path=None
+        if not path or path[-1].distance_to(place(item))>8:
+            return 1e6+straight
+        return max(straight,sum(a.distance_to(b) for a,b in zip(path,path[1:])))
+    return sorted(items[:ON_FOOT],key=walk)+items[ON_FOOT:]
+
+
+def next_object_hotspot(hotspots,visited,origin,nav=None,map_id=None):
     """A distant source hotspot is not exhausted just because it is unloaded."""
     candidates=[(i,h) for i,h in enumerate(hotspots)
                 if i not in visited and h.distance_to(origin)<=MAP_YARDS]
-    return min(candidates,key=lambda pair:pair[1].distance_to(origin),default=None)
+    return next(iter(on_foot(candidates,origin,lambda pair:pair[1],nav,map_id)),None)
 
 
 def recent_object_hazards(driver):
@@ -243,8 +268,8 @@ def camp_here(driver,world,destination,tries):
 def leave_for_potions(state,driver,blocked):
     from wotlkbuddy.questing.fight_verdict import potions_wanted
     if blocked and potions_wanted(state,driver):
-        raise EncounterRouteUnavailable('Two enemies at once hold the way and there is no healing '
-                                        'potion for that fight; buying some first')
+        raise EncounterRouteUnavailable('Two enemies at once hold the way and he has no healing '
+                                        'potion strong enough for that fight')
 
 
 def clear_object_camp(s,destination,*,map_id,sample,driver,nav,travel,capture,goal,sleep,now,log,fresh):
@@ -1295,6 +1320,7 @@ def execute_gameobject_quest(
         if opid!=pid:
             raise LiveControlError('WoW process changed during object selection')
         options=eligible_objects(goal,state,world,observe_objects,visited_guids,preferred_guid)
+        if preferred_guid is None: options=on_foot(options,world.position,lambda o:o.position,nav,world.map_id)
         if preferred_guid is not None and not any(
                 o.guid==preferred_guid for o in options):
             log('Previously selected box is no longer loaded; '
@@ -1302,13 +1328,12 @@ def execute_gameobject_quest(
             preferred_guid=None
         if not options:
             mark_exhausted_hotspots(goal,observe_objects(state,goal.object_id),visited_guids,visited_hotspots)
-            unexplored=next_object_hotspot(goal.hotspots,visited_hotspots|blocked_hotspots,world.position)
+            unexplored=next_object_hotspot(goal.hotspots,visited_hotspots|blocked_hotspots,world.position,nav,world.map_id)
             if unexplored is None:
                 exhausted_object_search(goal,observe_objects(state,goal.object_id),
                     visited_guids,blocked_hotspots,current,log)
             i,spot=unexplored
-            log(f'No loaded GameObject yet; travelling to XML hotspot '
-                f'{i+1}/{len(goal.hotspots)}')
+            log(f'No loaded GameObject yet; travelling to XML hotspot {i+1}/{len(goal.hotspots)}')
             try:
                 state=navigate(state,spot)
             except EncounterRouteUnavailable as exc:
