@@ -63,6 +63,17 @@ def test_good_ground_is_left_alone_and_costs_nothing():
     assert off(near, start=start, goal=Vec3(80., 0., 10.)) == [start, start]
 
 
+def test_a_place_with_a_long_way_or_no_way_off_is_not_searched_again():
+    """Live 20261227-172153: nine trial points nobody can reach, six seconds each, before every walk."""
+    clock = [0.]
+    ledge, ground = Ledges(now=lambda: clock[0]), Ground()
+    ledge.settle(HERE)
+    asked = ground.asked
+    assert off(ground, ledge=ledge)[-1] != GOAL and ground.asked == asked+1
+    clock[0] = 61.
+    assert off(ground, ledge=ledge)[-1] == GOAL
+
+
 def test_steep_ground_and_deep_falls():
     a, b = Vec3(0., 0., 0.), Vec3(10., 0., 0.)
     assert walkable(lambda x, y: .9*x, a, b) and not walkable(lambda x, y: 1.3*x, a, b)

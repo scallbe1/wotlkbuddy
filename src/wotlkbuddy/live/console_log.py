@@ -96,10 +96,31 @@ def start_run_log(directory, *, version, stamp=None, force=False):
         handle = open(path, 'a', encoding='utf-8')
     except OSError:
         return None
+    from wotlkbuddy.live.plain_log import PlainLog
     _run_log = {'path': path, 'handle': handle, 'version': str(version),
-                'stamp': stamp}
+                'stamp': stamp, 'plain': PlainLog(), 'details': _open_details(path)}
     atexit.register(stop_run_log)
     return path
+
+
+def _open_details(path):
+    """The full log, every measurement in it: logs/details/ under the same name."""
+    folder, name = os.path.split(path)
+    try:
+        os.makedirs(os.path.join(folder, 'details'), exist_ok=True)
+        return open(os.path.join(folder, 'details', name), 'a', encoding='utf-8')
+    except OSError:
+        return None
+
+
+def write_details(text):
+    handle = (_run_log or {}).get('details')
+    if handle is not None:
+        try:
+            handle.write(text)
+            handle.flush()
+        except (OSError, ValueError):
+            _run_log['details'] = None
 
 
 def set_run_log_identity(name, player_class, level):
@@ -120,6 +141,12 @@ def set_run_log_identity(name, player_class, level):
         os.replace(old, target)
         _run_log['handle'] = open(target, 'a', encoding='utf-8')
         _run_log['path'] = target
+        if _run_log['details'] is not None:
+            _run_log['details'].close()
+            folder, name = os.path.split(old)
+            os.replace(os.path.join(folder, 'details', name),
+                       os.path.join(folder, 'details', os.path.basename(target)))
+            _run_log['details'] = _open_details(target)
         # Re-print the path: the startup line named the pre-rename file, and
         # a stale path sent both the operator and me hunting for a missing log.
         log_console(f'Run log file: {target}')
@@ -135,10 +162,12 @@ def stop_run_log():
     global _run_log
     if _run_log is None:
         return
-    try:
-        _run_log['handle'].close()
-    except OSError:
-        pass
+    for handle in (_run_log['handle'], _run_log['details']):
+        try:
+            if handle is not None:
+                handle.close()
+        except OSError:
+            pass
     _run_log = None
 
 
@@ -148,6 +177,11 @@ def log_console(line: str, *, stream=None) -> None:
     _last_console_line = monotonic()
     stream=sys.stderr if stream is None else stream
     color=category_color(line)
+    if _run_log is not None:
+        write_details(''.join(elapsed_prefix()+part+'\n' for part in line.split('\n')))
+        line='\n'.join(filter(None,map(_run_log['plain'].line,line.split('\n'))))
+        if not line:
+            return
     enabled=bool(color and 'NO_COLOR' not in os.environ and stream.isatty())
     if enabled and os.name=='nt':
         try:
@@ -176,11 +210,20 @@ class _MirroredStream:
         self._pending = ''
 
     def write(self, text):
-        written = self._stream.write(text)
+        if _run_log is None or not self._stream.isatty():
+            written = self._stream.write(text)
+        else:
+            written = len(text)     # said below in plain words
         if _run_log is not None and text:
             self._pending += text
             *lines, self._pending = self._pending.split('\n')
             for line in lines:
+                write_details(elapsed_prefix()+line+'\n')
+                line = _run_log['plain'].line(line)
+                if not line:
+                    continue
+                if self._stream.isatty():
+                    self._stream.write(elapsed_prefix()+line+'\n')
                 try:
                     _run_log['handle'].write(elapsed_prefix()+line+'\n')
                     _run_log['handle'].flush()
@@ -211,12 +254,8 @@ def mirror_output():
         yield
     except BaseException as exc:
         if _run_log is not None and not isinstance(exc, (KeyboardInterrupt, SystemExit)):
-            try:
-                _run_log['handle'].write(elapsed_prefix()+'Unhandled error:\n'
-                                         + ''.join(traceback.format_exception(exc)))
-                _run_log['handle'].flush()
-            except OSError:
-                pass
+            write_details(elapsed_prefix()+'Unhandled error:\n'+''.join(traceback.format_exception(exc)))
+            log_console(f'The bot stopped on a fault of its own: {type(exc).__name__}: {exc}')
         raise
     finally:
         sys.stdout = original

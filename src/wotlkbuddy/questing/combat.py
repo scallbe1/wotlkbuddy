@@ -312,9 +312,12 @@ def hunt_kill_objectives(
         collect_items=collect_items, reference_search_points=reference_search_points)
 
 
-def remember_named_objective(driver, spawns, allowed_sources):
+def remember_named_objective(driver, spawns, allowed_sources, routes=None):
     """The kill objective's only source entry, for recorded corridors that
     reach a named creature (see hunt_navigation.named_target)."""
+    if routes is not None:
+        from wotlkbuddy.questing.loners import hunt_loners
+        hunt_loners(driver, spawns, allowed_sources, routes)
     try:
         driver.named_objective = ((allowed_sources[0], spawns)
                                   if len(allowed_sources) == 1 else None)
@@ -363,7 +366,7 @@ def _run_hunt(*, services, profile, quest_id, pid, capture, driver, nav, spawns,
             continue
         s, spec, observed, allowed_sources = prepared
         progress.observed, expected = observed, allowed_sources[0]
-        remember_named_objective(driver, spawns, allowed_sources)
+        remember_named_objective(driver, spawns, allowed_sources, routes)
         s = rest(s,full=bool(routes.route_replans and len(allowed_sources)==1))
         s = buffs(s)
         if (s.player.health/max(1,s.player.max_health) < .70 or

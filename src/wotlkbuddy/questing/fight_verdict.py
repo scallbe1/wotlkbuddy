@@ -281,8 +281,13 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
         return Verdict('wait', group, 'an unclassified creature is close to the fight: '
                        + ', '.join(str(getattr(u, 'entry', '?')) for u in near))
     memory, key = waits(driver, chosen)
-    limit = limit_now(state, group)
-    if len(group) > limit and memory.get(key, 0) >= PATIENCE:
+    from wotlkbuddy.questing.loners import one_at_a_time
+    single = one_at_a_time(driver, state, where, chosen.entry)
+
+    def most(those):
+        return 1 if single and not strong_advantage(player, those) else limit_now(state, those)
+    limit = most(group)
+    if not single and len(group) > limit and memory.get(key, 0) >= PATIENCE:
         settled = (f.chosen, *(m for m, why in zip(f.joiners, f.reasons) if 'patrol' not in why))
         if len(settled) <= limit_now(state, settled):
             group, limit = settled, limit_now(state, settled)
@@ -304,9 +309,15 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
            if len(group) > limit else
            f'{", ".join(map(label, group))} have more health together than he can burn through')
     alternative = isolated_choice(tuple(enemies), spot, player=player, driver=driver, map_id=map_id,
-                                  exclude=(chosen.guid,), limit=lambda g: limit_now(state, g))
+                                  exclude=(chosen.guid,), limit=most)
     if alternative is not None:
         remember_choice(driver, alternative.chosen)
+        pair = (alternative.chosen, *alternative.joiners)
+        if not rested_for(player, resources, pair):
+            # Live 20261227-172153: a Shaman and a Pathfinder opened on at 87% health and 63% mana.
+            driver.pull_rest_goal = needs(player, pair)
+            return Verdict('rest', pair, f'{", ".join(map(label, pair))} first: needs {driver.pull_rest_goal[0]:.0%} '
+                           f'health and {driver.pull_rest_goal[1]:.0%} mana')
         return Verdict('clear_first', group, f'{why}; clear {label(alternative.chosen)} first '
                        f'({alternative.count} in that fight)', first=alternative.chosen)
     want_potions(state, driver, group)

@@ -159,6 +159,4 @@ def rank_spawn_density(candidates, db, world, *, reference_only=False, log=lambd
         distance=center.distance_to(world.position)
         ranked.append((distance+45*max(0,len(close)-1)+12*len(close),len(close),distance,spawn))
     ranked.sort(key=lambda item:item[:3])
-    _,count,distance,first=ranked[0]
-    log(f'Spawn-density planning: {len(ranked)} candidates; preferred site {distance:.1f}y away with {count} nearby static creature spawns')
     return [item[3] for item in ranked]

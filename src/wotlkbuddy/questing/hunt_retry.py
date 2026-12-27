@@ -105,7 +105,8 @@ def select_spawn_goal(s, *, routes, nearby, spec, allowed_sources, expected,
             f'of item {spec.entry}' if collect_items
             else f'No validated local spawn for objective mob {expected}')
     # Limit repeat failures at one spawn. Respawns are not immediate.
-    goal = next_unvisited_spawn(nearby, routes.recently_visited)
+    from wotlkbuddy.questing.loners import lone_sites
+    goal = next_unvisited_spawn(lone_sites(driver, s, nearby, log), routes.recently_visited)
     if goal is None:
         if routes.refresh_rounds<2:
             routes.refresh_rounds+=1

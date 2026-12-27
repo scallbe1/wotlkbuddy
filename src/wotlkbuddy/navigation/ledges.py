@@ -22,6 +22,7 @@ INDOORS = 8             # with no ground heights to go by, only this near
 CLIMB = 1.              # the game stops him at 50 degrees; this is 45
 DROP = 10.              # a fall this deep does not hurt
 SAME_SPOT = 2.
+LOOK_AGAIN = 60.         # after finding no way off here, or none needed
 ANOTHER_AFTER = 20.     # still here so long after being shown a way off: that way is blocked
 
 
@@ -59,11 +60,21 @@ def stands(map_id, place):
 
 class Ledges:
     def __init__(self, now=monotonic):
-        self.now, self.scraps, self.shown = now, [], []
+        self.now, self.scraps, self.shown, self.settled = now, [], [], []
+
+    def settle(self, place):
+        """No search from here for a while: a long way starts here, or none was found off it.
+
+        Live 20261227-172153: the direct way was there, and nine trial points of
+        the route planner that no path reaches each cost six seconds of this.
+        """
+        self.settled = [*self.settled[-30:], (place, self.now())]
 
     def off(self, find, nearest, height, start, goal, path):
         """`path`, or when he stands on a scrap: over good ground to the mesh beside it, and on from there."""
         if beside(start, goal) <= 5 or any(beside(p, start) > CUT_OFF for p in path or ()):
+            return path
+        if any(at.distance_to(start) <= SAME_SPOT and self.now()-when < LOOK_AGAIN for at, when in self.settled):
             return path
         ground = height(start.x, start.y)
         if ground is None or abs(ground-start.z) > 2.5:
@@ -90,6 +101,7 @@ class Ledges:
                 if q not in shown:
                     self.shown = [*self.shown[-30:], (start, q, self.now())]
                 return [start, q, *(onward or ())]
+        self.settle(start)
         return path
 
     @staticmethod

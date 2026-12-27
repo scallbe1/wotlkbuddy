@@ -16,5 +16,7 @@ def test_prints_and_tracebacks_are_mirrored(tmp_path):
     finally:
         console_log.stop_run_log()
     text = open(path, encoding='utf-8').read()
-    assert 'session summary line' in text and 'Unhandled error' in text and 'boom' in text
+    assert 'Session summary line' in text and 'RuntimeError: boom' in text and 'Traceback' not in text
+    details = (tmp_path/'details'/'run-x.log').read_text('utf-8')
+    assert 'session summary line' in details and 'Unhandled error' in details and 'Traceback' in details
     assert sys.stdout is sys.__stdout__ or not isinstance(sys.stdout, console_log._MirroredStream)

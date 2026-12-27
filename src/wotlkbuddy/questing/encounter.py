@@ -276,7 +276,12 @@ def decide_and_open(state,chosen,enemies,unknown,*,driver,awareness,position,pla
     """The one fight verdict; a patrol gets one watch; a taken fight opens with control."""
     from wotlkbuddy.questing.fight_verdict import decide, label, note_wait
     verdict=decide(state,chosen,enemies,position,driver,unknown=unknown,log=log)
-    if verdict.kind=='wait' and not unknown:
+    # Live 20261227-172153: he watched a Shaman from 18 yards until the Pathfinder
+    # beside it walked up to him. Watching is for where nobody notices him.
+    from wotlkbuddy.questing.isolation import arrival
+    seen=verdict.kind in ('wait','avoid') and arrival(enemies,position.position,player=state.player,
+        driver=driver,map_id=getattr(position,'map_id',None))
+    if verdict.kind=='wait' and not unknown and not seen:
         from wotlkbuddy.questing.pull_windows import time_guard_pull
         state,current=time_guard_pull(state,chosen,enemies,position,awareness=awareness,
             player_position=player_position,sleep=sleep,log=log,departed=set())
@@ -288,7 +293,7 @@ def decide_and_open(state,chosen,enemies,unknown,*,driver,awareness,position,pla
     if verdict.kind=='wait':
         note_wait(driver,chosen,verdict)
     from wotlkbuddy.questing.pull_windows import strays, watch_for_gap
-    if verdict.kind=='avoid' and not unknown and len(verdict.group)>1 and strays(driver,verdict.group):
+    if verdict.kind=='avoid' and not unknown and not seen and len(verdict.group)>1 and strays(driver,verdict.group):
         state,better,current=watch_for_gap(state,chosen,position,driver=driver,awareness=awareness,
             player_position=player_position,sleep=sleep,log=log,now=monotonic)
         if state.player.in_combat:
