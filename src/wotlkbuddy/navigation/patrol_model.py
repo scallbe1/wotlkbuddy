@@ -26,6 +26,7 @@ MARGIN = 6.0                # yards kept beyond the aggro range
 MATCH_YARDS = 6.0           # a sighting this close to the path fixes its phase
 SIGHT_YARDS = 51.0          # the largest aggro range plus margin
 PHASE_STEP = 0.5            # seconds
+LEG_CELL = 64.0
 MAX_WANDER = 60.0           # yards; the largest real wander distance in the data
 
 
@@ -78,10 +79,49 @@ class Patrol:
         return tuple(k*PHASE_STEP for k in range(steps)
                      if hypot(*_xy(self.position_at(k*PHASE_STEP), point)) <= MATCH_YARDS)
 
-    def clearance(self, point):
-        """Closest the loop ever comes to a point (any time)."""
+    @cached_property
+    def segments(self):
+        """(start x, start y, dx, dy, squared length) of every leg of the loop."""
         pts = [p for p, _, _ in self.points]
-        return min(_segment_gap(point, a, b) for a, b in zip(pts, pts[1:]+pts[:1]))
+        return tuple((a.x, a.y, b.x-a.x, b.y-a.y, (b.x-a.x)**2+(b.y-a.y)**2)
+                     for a, b in zip(pts, pts[1:]+pts[:1]))
+
+    @cached_property
+    def yards(self):
+        return sum(leg[4]**.5 for leg in self.segments)
+
+    def clearance(self, point):
+        """Closest the loop ever comes to a point (any time).
+
+        Two thirds of a long trip's planning went here, 40 seconds of standing
+        still before each try at one hand-in (live 20261227-013107).
+        """
+        px, py, best = point.x, point.y, float('inf')
+        for ax, ay, dx, dy, squared in self.segments:
+            x, y = px-ax, py-ay
+            if squared:
+                f = (x*dx+y*dy)/squared
+                f = 0. if f < 0. else 1. if f > 1. else f
+                x -= dx*f
+                y -= dy*f
+            gap = x*x+y*y
+            if gap < best:
+                best = gap
+        return best**.5
+
+    @cached_property
+    def _cells(self):
+        """The cells some leg comes within SIGHT_YARDS of."""
+        cells, r = set(), SIGHT_YARDS
+        for ax, ay, dx, dy, _ in self.segments:
+            for cx in range(int((min(ax, ax+dx)-r)//LEG_CELL), int((max(ax, ax+dx)+r)//LEG_CELL)+1):
+                for cy in range(int((min(ay, ay+dy)-r)//LEG_CELL), int((max(ay, ay+dy)+r)//LEG_CELL)+1):
+                    cells.add((cx, cy))
+        return cells
+
+    def out_of_sight(self, point):
+        """True when the loop certainly never comes within SIGHT_YARDS of the point."""
+        return (int(point.x//LEG_CELL), int(point.y//LEG_CELL)) not in self._cells
 
 
 @dataclass(frozen=True)
@@ -112,13 +152,6 @@ class Standing:
 
 def _xy(a, b):
     return a.x-b.x, a.y-b.y
-
-
-def _segment_gap(p, a, b):
-    dx, dy = b.x-a.x, b.y-a.y
-    length = dx*dx+dy*dy
-    f = 0.0 if length == 0 else max(0.0, min(1.0, ((p.x-a.x)*dx+(p.y-a.y)*dy)/length))
-    return hypot(p.x-(a.x+dx*f), p.y-(a.y+dy*f))
 
 
 def build_patrol(header, waypoints):
@@ -186,8 +219,11 @@ def threats_near(map_id, points, reach):
     return [t for t, gap in closest_threats(map_id, points, reach) if gap <= reach]
 
 
-def closest_threats(map_id, points, reach):
-    """[(threat, closest the points come to it)] for elites whose cells lie within reach."""
+def closest_threats(map_id, points, reach, *, aggro_only=False):
+    """[(threat, closest the points come to it)] for elites whose cells lie within reach.
+
+    aggro_only: a patrol farther than any can notice him counts as infinitely far.
+    """
     from math import floor
     grid = threat_index(map_id)
     closest, order = {}, []
@@ -204,7 +240,8 @@ def closest_threats(map_id, points, reach):
                     if isinstance(threat, Patrol):
                         c = threat.centre
                         bound = hypot(p.x-c.x, p.y-c.y)-threat.extent   # nearer than this is impossible
-                        if bound > reach or bound >= closest[key]:
+                        if (bound > reach or bound >= closest[key]
+                                or aggro_only and threat.out_of_sight(p)):
                             continue
                     gap = threat.clearance(p)
                     if gap < closest[key]:

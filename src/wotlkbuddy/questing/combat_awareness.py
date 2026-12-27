@@ -1,14 +1,38 @@
 """Shared combat awareness for normal and recovery phases."""
+from time import monotonic
+
 from wotlkbuddy.questing.awareness import ObjectAwareness
 from wotlkbuddy.live.world_position import (
     verified_live_position, verified_target_position, verified_nearby_creature_details)
 
 
+FRAME_SECONDS=.3        # one telemetry frame's position is good this long
+
+
+def per_frame(read,*,now=monotonic):
+    """`read(state)`, once per telemetry frame.
+
+    Each read checks itself with two samples 0.12 seconds apart. One Frost Nova
+    decision asked five times about the same frame: 1.2 seconds per cast over
+    76 casts, in a run whose six deaths were all lost by a cast or two
+    (live 20261227-013107).
+    """
+    last=[None,0.,None]
+    def once(state):
+        sequence=getattr(state,'sequence',None)
+        key=(state.player.guid,getattr(state.player,'target_guid',None),sequence)
+        if isinstance(sequence,int) and last[0]==key and now()-last[1]<FRAME_SECONDS:
+            return last[2]
+        last[2]=read(state)
+        last[0],last[1]=key,now()
+        return last[2]
+    return once
+
+
 def bind_combat_awareness(driver, *, pid, cap, log):
-    driver.combat_position=lambda s: verified_live_position(s,pid=pid)[1]
-    driver.target_position=lambda s: verified_target_position(s,pid=pid)
-    driver.control_range=lambda s: driver.combat_position(s).position.distance_to(
-        verified_target_position(s,pid=pid))
+    driver.combat_position=per_frame(lambda s: verified_live_position(s,pid=pid)[1])
+    driver.target_position=per_frame(lambda s: verified_target_position(s,pid=pid))
+    driver.control_range=lambda s: driver.combat_position(s).position.distance_to(driver.target_position(s))
     driver.awareness=ObjectAwareness(
         read=lambda state,center:verified_nearby_creature_details(
             state,pid=pid,center=center,radius=50 if state.player.in_combat else 80),

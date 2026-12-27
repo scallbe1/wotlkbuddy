@@ -113,6 +113,15 @@ def escort_visit(*, location, cap, driver, nav, db, pid, log):
     return visit
 
 
+def nothing_to_do(profile, state, quest, map_id):
+    """No plan for this quest here, or it waits for a level: an escort need not wait for it."""
+    from wotlkbuddy.questing.kill_order import quest_comes_later
+    from wotlkbuddy.questing.quest_ways import works
+    definition = next((q for q in getattr(profile, 'quests', ()) if q.quest_id == quest.quest_id), None)
+    return (definition is None or quest_comes_later(definition, quest, state.player.level)
+            or not works(profile, state, quest, map_id))
+
+
 def maybe_run_escort(args, *, profile, state, current, location, cap, driver, nav, db, pid,
                      report, log):
     """Run a pending escort; True when this cycle was spent on it."""
@@ -121,7 +130,8 @@ def maybe_run_escort(args, *, profile, state, current, location, cap, driver, na
         return False
     from wotlkbuddy.questing.quest_priority import active_deferrals
     memory = escort_memory(args)
-    deferred = active_deferrals(state, getattr(args, '_quest_deferrals', None))
+    deferred = set(active_deferrals(state, getattr(args, '_quest_deferrals', None)))
+    deferred |= {q.quest_id for q in state.quests if nothing_to_do(profile, state, q, current.map_id)}
     escort = pending_escort(state, current, metadata_for(db), memory, deferred=deferred)
     if escort is None:
         return False

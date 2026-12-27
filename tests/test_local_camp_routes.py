@@ -15,7 +15,7 @@ class LocalCampRoutes(TestCase):
         state = NS(player=NS(level=19),resources=NS(race_token='Scourge'))
         crowd = Mock()
         crowd.cost.return_value = float('inf')
-        crowd.fights.return_value = [1]
+        crowd.fights.return_value = [(1, 9000., 9000., 0.)]
         crowd.unwinnable.return_value = True
         crowd.blocked.return_value = [(1, 100., 900., 100.)]
         crowd.refused.return_value = False

@@ -18,6 +18,7 @@ SERVICE_RADIUS = 1800
 # from Ambermill the Undercity trainer is ~2,400 yards away.
 TRAINER_RADIUS = 4000
 LOCAL_RADIUS = 600
+NEW_GROUND_YARDS = 40       # this far from every earlier stop is ground he had not covered
 
 
 def service_candidates(*,profile,spawns,origin,map_id,role,profiles_root,
@@ -59,7 +60,7 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
     state,where=consider_hearth(first,where,dest,spawns=spawns,capture=capture,
         driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
     guard(state)
-    started=now()
+    started,been=now(),[]
     while True:   # each leg must gain ground; that, not a clock, ends a stuck trip
         actual,where=world_position(state)
         if actual!=pid or where.map_id!=map_id or state.player.guid!=owner:
@@ -92,7 +93,11 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         actual,after=world_position(state)
         if actual!=pid or after.map_id!=map_id:
             raise LiveControlError('WoW PID/map changed during service travel')
-        if distance-after.position.distance_to(dest)<5:
+        # A road may lead away from the goal first: Splintertree to Orgrimmar
+        # goes through the Barrens. New ground is progress too.
+        been.append(where.position)
+        if (distance-after.position.distance_to(dest)<5
+                and min(after.position.distance_to(p) for p in been)<NEW_GROUND_YARDS):
             raise EncounterRouteUnavailable(f'Town service route to {npc_name} did not make measured progress')
 
 
