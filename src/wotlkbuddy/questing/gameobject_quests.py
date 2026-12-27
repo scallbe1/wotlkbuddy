@@ -487,6 +487,20 @@ def object_leg_end(raw,world,destination,retreating):
     return destination
 
 
+def ended_there(endpoint,world,destination):
+    """True when the walked way ended at its goal; False when it only came nearer and goes on from there.
+
+    Live 20261227-061327: 2 of 2,030 yards counted as arrived, and he used the
+    quest item 28 times in a wood on the other side of the zone.
+    """
+    left=hypot(endpoint.x-destination.x,endpoint.y-destination.y)
+    if left<=15:
+        return True
+    if hypot(world.x-destination.x,world.y-destination.y)-left<5:
+        raise EncounterRouteUnavailable('Navmesh route does not reach the quest destination (partial path)')
+    return False
+
+
 def approach_before_elite(legs,zones,level,log):
     """Keep a distant crossing out of the current walk. Never trim the safety zone."""
     from wotlkbuddy.questing.elite_avoidance import patrol_path_clear
@@ -772,7 +786,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 alternate=recover_object_encounter(driver,nav,map_id,world,destination,
                     sample=sample,guard=guard,log=log)
                 continue
-            if waypoints[-1]==route[-1] and not recorded:
+            if waypoints[-1]==route[-1] and not recorded and ended_there(endpoint,world,destination):
                 return fresh(s)
             s,world=sample(); guard(s)
             if world.position.distance_to(waypoints[-1])>7:

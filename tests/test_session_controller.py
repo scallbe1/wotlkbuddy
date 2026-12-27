@@ -6,6 +6,7 @@ from time import monotonic
 
 import pytest
 
+from session_cycles import stop_after
 from wotlkbuddy.questing.session_controller import QuestSession
 from wotlkbuddy.live.control import LiveControlError
 
@@ -131,7 +132,7 @@ def test_local_delivery_pickup_refreshes_before_empty_offer_stop():
          'active_objective': {'status': 'no_supported_objective'}},
         {'quest_turnin': {'status': 'turned_in', 'quest_id': 363}},
     ]))
-    s.args.max_cycles = 2
+    stop_after(s, 2)
     result = s.run()
     assert result['quest_ids_accepted'] == [363]
     assert result['quest_ids_turned_in'] == [363]
@@ -148,7 +149,7 @@ def test_duplicate_local_pickup_does_not_force_endless_refresh():
 
 def test_empty_offer_sweep_after_blocked_hunt_does_not_poison_next_turnin(monkeypatch):
     s=session()
-    s.args.max_cycles=4
+    stop_after(s, 4)
     phase=Mock(side_effect=[
         None, {'accepted_quests': {}},
         None, {'accepted_quests': {}},
@@ -166,7 +167,7 @@ def test_empty_offer_sweep_after_blocked_hunt_does_not_poison_next_turnin(monkey
 
 def test_blocked_bag_recovery_after_interrupted_objective_stays_terminal(monkeypatch):
     s=session()
-    s.args.max_cycles=4
+    stop_after(s, 4)
     phase=Mock(side_effect=[None,{'bag_space_recovery':{'status':'blocked','reason':'no safe merchant'}}])
     monkeypatch.setattr(s,'guarded_phase',phase)
     assert s.run()['status']=='bag_space_blocked'
@@ -184,7 +185,7 @@ def test_safe_hunt_timeout_resumes_objectives_without_offer_sweep(monkeypatch):
     error = HuntSliceExpired('player', 427, 'Quest combat time budget exhausted')
     s = session(progress=Mock(side_effect=[
         error, {'quest_turnin': {'status':'turned_in','quest_id':427}}]))
-    s.args.max_cycles = 2
+    stop_after(s, 2)
     result = s.run()
     assert result['quest_ids_turned_in'] == [427]
     assert [call.args[0].only for call in s.progress.call_args_list] == [
@@ -264,7 +265,7 @@ def test_supervisor_logs_actual_nested_recovery_exception(monkeypatch):
 
 def test_local_objective_retry_does_not_launch_offer_phase(monkeypatch):
     s=session()
-    s.args.max_cycles=2
+    stop_after(s, 2)
     phase=Mock(side_effect=[
         {'active_objective':{'status':'local_retry','quest_id':408}},
         {'quest_turnin':{'status':'turned_in','quest_id':408}}])

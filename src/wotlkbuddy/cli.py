@@ -723,7 +723,7 @@ def _add_run_parser(sub):
     progression.add_argument('--scan-yards', type=float, default=35.,
                              help='Proactive ranged pull radius (12..35 yd); object awareness scans 50 yd')
     progression.add_argument('--max-cycles', type=int, default=80,
-                             help='Bound continuous quest/offer stages (1..250)')
+                             help='Stop after this many cycles in a row that got nothing done (1..250)')
     progression.add_argument('--no-town-start', dest='town_start', action='store_false',
                              help='Skip the run-start town visit (sell, restock potions, train)')
     progression.add_argument('--auto-minutes', type=int, default=180,
