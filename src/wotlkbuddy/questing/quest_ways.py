@@ -57,14 +57,19 @@ def way_for(row, ways, stage):
 
 def spec_for(way, db, current):
     """The objective, from the sources with a spawn within reach; None without one."""
+    from wotlkbuddy.questing.realm_execution import nearest_reach
+    return nearest_reach(lambda radius: _spec_for(way, db, current, radius))
+
+
+def _spec_for(way, db, current, radius):
     from wotlkbuddy.combat.mob_roles import realm_names
-    from wotlkbuddy.questing.realm_execution import OBJECTIVE_TRAVEL_RADIUS, creature_points
+    from wotlkbuddy.questing.realm_execution import creature_points
     from wotlkbuddy.questing.realm_object_spawns import object_search_points
     kind = 'gameobject' if way.way in ('pick', 'click') else 'mob'
     sources, points = [], []
     for entry, name in way.sources:
-        found = (object_search_points(db, entry, current, radius=OBJECTIVE_TRAVEL_RADIUS) if kind == 'gameobject'
-                 else creature_points(db, entry, current))
+        found = (object_search_points(db, entry, current, radius=radius) if kind == 'gameobject'
+                 else creature_points(db, entry, current, radius))
         if found:
             sources.append(Source(kind, entry, name or realm_names().get(entry, '')))
             points.extend(found)
@@ -73,7 +78,7 @@ def spec_for(way, db, current):
     if kind == 'gameobject':
         # One name to confirm under the cursor: the one of the nearest object.
         near = min(points, key=lambda p: p.distance_to(current.position))
-        name = next(s.name for s in sources if near in object_search_points(db, s.entry, current, OBJECTIVE_TRAVEL_RADIUS))
+        name = next(s.name for s in sources if near in object_search_points(db, s.entry, current, radius))
         sources = [s for s in sources if s.name == name]
     points = tuple(sorted(set(points), key=lambda p: p.distance_to(current.position))[:40])
     return ObjectiveSpec(KINDS[way.way], way.entry, way.count, tuple(sources), points, way.name)

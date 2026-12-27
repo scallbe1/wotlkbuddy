@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from wotlkbuddy.questing.worlddata import Spawn
+from wotlkbuddy.questing.worlddata import MAP_YARDS, Spawn
 
 
 @dataclass
@@ -97,7 +97,7 @@ def search_spawn_candidates(*, spawns, world, spec, allowed_sources, expected,
         # Explicit XML search areas are not creature spawn proof. Use
         # them only as navigation targets, then require the live mob ID.
         nearby=[Spawn(expected,world.map_id,h.x,h.y,h.z) for h in spec.hotspots
-            if 4<world.position.distance_to(h)<=4000 and
+            if 4<world.position.distance_to(h)<=MAP_YARDS and
             all(h.distance_to(b)>5 for b in unhittable_positions)]
         if nearby:
             remote_camp=True

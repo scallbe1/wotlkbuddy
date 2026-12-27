@@ -1,10 +1,11 @@
-"""List cloth armor a Mage can buy from spawned vendors, with its Mage score.
+"""List cloth armor and wands a Mage can buy from spawned vendors, with its Mage score.
 
 Usage: python tools/extract_gear_vendors.py acore_world.sql.gz out.tsv
 
 Score uses the same weights as the addon's armorInfo (bag and worn items):
 1 per armor, 20 spell power, 10 intellect, 5 spirit, 3 stamina, 6 spell haste,
-6 spell crit.
+6 spell crit,
+10 per point of damage per second on a wand.
 Only direct copper offers (no extended cost), one per purchase.
 """
 import csv
@@ -82,16 +83,20 @@ def main(source, target):
     for it in data['item_template']:
         inv = int(it['InventoryType'])
         allowed = int(it['AllowableClass'])
-        if (int(it['class']) == 4 and int(it['subclass']) == 1 and inv in SLOTS
+        kind = (int(it['class']), int(it['subclass']))
+        wand = kind == (2, 19)
+        if ((wand or kind == (4, 1) and inv in SLOTS)
                 and (allowed == -1 or allowed & MAGE) and int(it['BuyCount']) == 1
                 and int(it['BuyPrice']) > 0):
             stats = {}
             for k in range(1, 11):
-                kind, value = int(it[f'stat_type{k}']), int(it[f'stat_value{k}'])
-                if value and kind in WEIGHTS:
-                    stats[kind] = stats.get(kind, 0) + value
+                stat, value = int(it[f'stat_type{k}']), int(it[f'stat_value{k}'])
+                if value and stat in WEIGHTS:
+                    stats[stat] = stats.get(stat, 0) + value
             score = int(it['armor']) + sum(WEIGHTS[k] * v for k, v in stats.items())
-            items[int(it['entry'])] = (it['name'], SLOTS[inv], int(it['RequiredLevel']),
+            if wand:
+                score += int(10 * (float(it['dmg_min1']) + float(it['dmg_max1'])) / 2 / (int(it['delay']) / 1000) + .5)
+            items[int(it['entry'])] = (it['name'], 18 if wand else SLOTS[inv], int(it['RequiredLevel']),
                                        int(it['ItemLevel']), int(it['BuyPrice']), int(it['armor']), score)
     spawned = {int(c['id']) for c in data['creature']}
     names = {int(c['entry']): (c['name'], int(c['faction'])) for c in data['creature_template']}
@@ -106,7 +111,7 @@ def main(source, target):
         w.writerow(('entry', 'name', 'faction', 'item', 'item_name', 'slot', 'required_level',
                     'item_level', 'price', 'armor', 'score'))
         w.writerows(sorted(rows))
-    print(f'{len(rows)} cloth offers from {len({r[0] for r in rows})} vendors')
+    print(f'{len(rows)} offers from {len({r[0] for r in rows})} vendors')
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-"""Buy cloth armor upgrades from vendors on the way.
+"""Buy cloth armor and wand upgrades from vendors on the way.
 
 The operator (20261219): Andrea Boynton, the clothier in the Sepulcher, sells
 a substantial number of armor upgrades that we should buy to help protect
@@ -198,7 +198,7 @@ def describe(picks, worn):
 
 
 def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic, sleep=real_sleep,
-                   offers=None, profile=None):
+                   offers=None, profile=None, radius=None):
     """Check vendors in reach for cloth upgrades and buy them. Returns copper spent."""
     state = cap()
     if (state.truncated or state.player.dead or state.player.in_combat or state.resources is None
@@ -225,13 +225,16 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
         raise LiveControlError('WoW process changed before the armor vendor check')
     friendly = hostile_filter(state)
     plans = vendor_plans(offers, state, db, origin=where.position, map_id=where.map_id,
-                         radius=TRIP_RADIUS if start else LOCAL_RADIUS, budget=budget,
+                         radius=radius or (TRIP_RADIUS if start else LOCAL_RADIUS), budget=budget,
                          skip=skip, friendly=friendly)
     from wotlkbuddy.questing import vendor_roads
     plans = vendor_roads.not_among_enemies(plans, state=state, map_id=where.map_id, log=log)
     plans = standing_or_in_sight(plans, state, where, driver=driver, db=db, log=log)
     if not plans:
         return 0
+    if radius:          # shopping round a city: the biggest gain first, or he pays for two pairs of boots
+        worn = {i.inventory_slot: i.score for i in state.equipped_armor}
+        plans = sorted(plans, key=lambda p: -sum(o.score-worn.get(o.slot, 0) for o in p[2]))
     if start:
         plans = vendor_roads.open_only(plans, level=level, log=log)
         if not plans:

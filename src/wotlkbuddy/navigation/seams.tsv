@@ -1,0 +1,3 @@
+# Places where two parts of the navmesh touch but the map files leave them unlinked. Measured on the map files the bot walks by.
+# map	yards around the last point that lie behind the break	the points across it: x y z, outside first
+1	60	1511.5 -4218.5 41.3	1508.2 -4219.8 43.0	1503.0 -4222.0 44.0	Orgrimmar: the ramp from the street into the mage tower (trainers, portal trainer upstairs)

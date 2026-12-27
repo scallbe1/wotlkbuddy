@@ -11,7 +11,7 @@ from wotlkbuddy.live.faction_catalog import character_team
 from wotlkbuddy.questing.quest_metadata import metadata_for
 
 DISCOVERY_RADIUS=600.
-RECEIVER_RADIUS=4000.
+NEW_QUEST_YARDS=4000.        # how far he goes for a quest he does not have yet
 
 
 PICKUP_LEVEL_MARGIN=2
@@ -45,8 +45,14 @@ def object_step(node,role,rel,db,current,radius):
 
 
 def local_relation_step(node,role,db,current,pickup_radius=DISCOVERY_RADIUS):
-    """Require a named creature or object relation and a bounded same-map spawn."""
-    radius=pickup_radius if role=='pickup' else RECEIVER_RADIUS
+    """Require a named creature or object relation and a same-map spawn: within reach, or for a hand-in anywhere."""
+    if role=='pickup':
+        return _relation_step(node,role,db,current,pickup_radius)
+    from wotlkbuddy.questing.realm_execution import nearest_reach
+    return nearest_reach(lambda radius:_relation_step(node,role,db,current,radius))
+
+
+def _relation_step(node,role,db,current,radius):
     candidates=[]
     for rel in node.findall('Giver' if role=='pickup' else 'Receiver'):
         if rel.get('kind')=='gameobject' and rel.get('name'):
@@ -231,8 +237,8 @@ def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=No
     from wotlkbuddy.questing.crossing import workable
     from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
     if not state.truncated and not workable(profile,state,active_delivery_deferrals(args,state)):
-        # Nothing in the journal to work on now: look for quests as far as a hand-in may be.
-        profile=augment_profile(profile,state,current,db,pickup_radius=RECEIVER_RADIUS)
+        # Nothing in the journal to work on now: look for quests further afield.
+        profile=augment_profile(profile,state,current,db,pickup_radius=NEW_QUEST_YARDS)
     from wotlkbuddy.questing.capture_quests import with_capture_objectives
     driver.followup_catalog=metadata_for(db)
     profile=with_capture_objectives(profile,state,driver.followup_catalog)
