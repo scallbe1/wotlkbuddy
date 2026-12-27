@@ -694,6 +694,21 @@ def object_route(nav,world,destination,alternate,recorded,skirt=lambda world,tar
     return target,skirt(world,target,nav.find_path(world.map_id,world.position,target))
 
 
+def clock_per_leg(now,new_ground=40.):
+    """started -> when the clock for this leg began: anew whenever he has covered new ground.
+
+    The operator 20261226: 'where do all these stupid limits come from'. Fifteen
+    minutes for a whole walk is another one that ends a trip going well.
+    """
+    been=[]
+    def leg(position,started):
+        if been and min(position.distance_to(p) for p in been)>=new_ground:
+            started=now()
+        been.append(position)
+        return started
+    return leg
+
+
 def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
                                 driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh):
     """Retain the object destination after verified combat/loot displacement."""
@@ -706,8 +721,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     recorded=route_to(map_id,destination)
     height=HeightRecovery(world.position,destination)
     held=any(q.quest_id==goal.quest_id for q in s.quests)  # a quest to take here is not held yet
-    encounter_replans=0
-    alternate=None
+    encounter_replans,alternate=0,None
     retreating=False; retreats=0
     camp_tries=0; camp_due=True; anchors=[world.position]
 
@@ -715,9 +729,10 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     firing=False
     refused=[]
     rechecks=0
-    pocket_exits=0
+    pocket_exits,leg_clock=0,clock_per_leg(now)      # a walk takes as long as it takes; standing still does not
     for _ in range(24):
         guard(s)
+        started=leg_clock(world.position,started)
         if hypot(world.x-destination.x,world.y-destination.y)<=2.8 and abs(world.z-destination.z)<=5:
             return s
         if recorded and clear_the_way(world,destination,driver=driver,nav=nav,travel=travel,sample=sample,sleep=sleep,log=log,now=now):
