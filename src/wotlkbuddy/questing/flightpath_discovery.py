@@ -1,5 +1,6 @@
 """Discover flight nodes during ordinary local quest progression."""
 import csv
+from math import inf
 from pathlib import Path
 from time import monotonic,sleep as real_sleep
 from wotlkbuddy.questing import service_travel
@@ -216,6 +217,15 @@ def learn_flightmaster(candidate,network,*,cap,driver,nav,db,pid,owner,known,sto
     nodes,observation=observe_flightmaster(arrived,candidate,network,capture=cap,
         driver=driver,owner=owner,log=log)
     known.update(nodes)
+    here=candidate.node.node_id
+    if not nodes and not any(here in (e.source,e.destination) and known&{e.source,e.destination}
+                             for e in network.edges):
+        # The talk teaches the node, but with nowhere to fly to yet the client
+        # opens no map (live 20261226-233720, Vhulgra: he knew no other on Kalimdor).
+        known.add(here)
+        if store is not None:
+            store.add(realm,owner,(here,))
+        log(f'{candidate.node.name}: learned by talking; no flight connects it to one he knows yet, so no map opens')
     if store is not None and nodes:
         store.record(realm,owner,network,observation,map_id=candidate.node.map_id,
             team=character_team(arrived),source_id=candidate.node.node_id)
@@ -275,7 +285,7 @@ def trip_budget(yards):
     return min(TRIP_BUDGET_CEILING,max(TRIP_BUDGET_FLOOR,yards/WALK_YARDS_PER_SECOND))
 
 
-def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
+def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log,work_yards=None):
     """Walk to an unlearned flight node in the zone he is standing in.
 
     The opportunistic search fires only when questing already walks past a node,
@@ -314,6 +324,7 @@ def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
         return
     retries=memo.setdefault('zone_retry',{})
     now=monotonic()
+    work=work_yards(state,where) if work_yards is not None else inf
     for node in sorted(pending,key=lambda n:n.position.distance_to(where.position)):
         if retries.get(node.node_id,0)>now:
             continue
@@ -323,6 +334,12 @@ def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log):
             # re-running the spawn search on every cycle.
             retries[node.node_id]=now+ZONE_RETRY_SECONDS
             continue
+        if candidate.approach_yards>work:
+            # Live 20261226-233720: with a quest camp 1014y away he set out for
+            # Zoram'gar, 3705y across Ashenvale, and stood planning for two minutes.
+            log(f'Flight sweep: {node.name} is {candidate.approach_yards:.0f} yards away and his nearest quest '
+                f'work {work:.0f}; quests first')
+            return
         log(f'Flight sweep: {node.name} at {candidate.approach_yards:.0f} yards '
             f'({len(pending)} unlearned in {state.player.zone_name})')
         learned=learn_flightmaster(candidate,network,cap=cap,driver=driver,nav=nav,db=db,

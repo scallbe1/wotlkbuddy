@@ -9,6 +9,7 @@ from wotlkbuddy.questing.hunt_routes import (
     path_avoids_pack)
 from wotlkbuddy.questing.rejected_encounters import recent_rejection, rejected_route_hazards
 from wotlkbuddy.questing.encounter_readiness import CapabilityBlockedEncounter
+from wotlkbuddy.questing.hunt_height_staging import floats_above
 from wotlkbuddy.questing.kill_order import put_off
 from wotlkbuddy.questing.ranged_pull import ranged_approach_clear
 from wotlkbuddy.live.control import LiveControlError
@@ -280,6 +281,9 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
     if target is None and targets:
         target=min(targets,key=lambda m:m.position.distance_to(origin))
     if target is None:
+        return None
+    if floats_above(state,where,target.position):
+        terrain.suspend_entrance()      # shot from the surface; there is no way in to find
         return None
     if origin.distance_to(target.position)>65:
         return None

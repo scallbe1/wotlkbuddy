@@ -34,10 +34,12 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
             possible=[m for m in rows if m.entry in allowed_sources and
                       m.guid not in unhittable_guids and
                       (getattr(m, 'health', None) is None or m.health > 0)]
+            from wotlkbuddy.questing.hunt_height_staging import (FLOOR_APPROACH_HEIGHT, floats_above,
+                                                                  target_height_reachable)
             memory=getattr(terrain,'entrance',None)
             if memory is not None and memory.map_id==where.map_id:
                 tracked=next((m for m in possible if m.guid==memory.guid),None)
-                if tracked is not None and abs(tracked.position.z-where.z)>6:
+                if tracked and abs(tracked.position.z-where.z)>6 and not floats_above(s,where,tracked.position):
                     # Keep the measured quest destination, but do not target
                     # through intervening floors. Entrance planning reads the
                     # same live object and clears guards on the connected route.
@@ -46,8 +48,6 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                         s=fresh(s)
                     log('Entrance descent: retaining live objective location; clearing accessible route guards before targeting objective')
                     return s
-            from wotlkbuddy.questing.hunt_height_staging import (FLOOR_APPROACH_HEIGHT,
-                                                                  target_height_reachable)
             from wotlkbuddy.questing.rejected_encounters import recent_rejection
             from wotlkbuddy.navigation.realm_mesh import target_surface_penalty
             from wotlkbuddy.questing.live_hunt_density import (nearest_ally_yards,
@@ -71,13 +71,13 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                 return (not summoners_of(m.entry),m.guid!=current_choice(driver),recent_rejection(driver,where,m),
                         above_him(m,s),
                         nearby_threat_count(m,rows,s), -nearest_ally_yards(m,rows,s),
-                        abs(m.position.z-where.position.z)>FLOOR_APPROACH_HEIGHT,
+                        abs(m.position.z-where.position.z)>FLOOR_APPROACH_HEIGHT and not floats_above(s,where,m.position),
                         distance > 35,
                         target_surface_penalty(getattr(where,'map_id',None),m.position), distance)
             selected=False
             attempts=0
             for mob in sorted(possible,key=rank)[:6]:
-                if not offered_here(driver,where,mob) and not target_height_reachable(nav,where,mob.position):
+                if not offered_here(driver,where,mob) and not floats_above(s,where,mob.position) and not target_height_reachable(nav,where,mob.position):
                     log(f'Target approach blocked: {mob.entry} {mob.guid}; '
                         f'height {mob.position.z-where.z:+.1f}y, no verified connected route')
                     continue

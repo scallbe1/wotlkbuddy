@@ -9,7 +9,8 @@ Only the open-world maps (0, 1, 530, 571), and only creatures that can be
 attacked: no quest givers, vendors or other NPC services (npcflag), no
 critters (type 8), nothing flagged non-attackable or unselectable. Whether a
 creature is hostile to this character is decided at run time from the realm
-faction catalog, so the file serves either faction.
+faction catalog, so the file serves either faction. Creatures that appear only
+during a world event (the Scourge Invasion's Herald in Orgrimmar's gate) are left out.
 """
 import sys
 
@@ -32,11 +33,14 @@ def main(source, target):
                 or int(t['unit_flags'] or 0) & NON_ATTACKABLE):
             continue
         keep[int(t['entry'])] = t
+    visiting = {int(e['guid']) for e in rows['game_event_creature'] if int(e['evententry']) > 0}
     used, spawns = set(), []
     for c in rows['creature']:
         entry = int(c.get('id1') or c['id'])
         if not int(c.get('phasemask') or 1) & 1:
             continue   # phased spawns are not in the normal world
+        if int(c['guid']) in visiting:
+            continue
         if entry in keep and int(c['map']) in OPEN_WORLD:
             used.add(entry)
             spawns.append(f"S\t{entry}\t{c['map']}\t{float(c['position_x']):.1f}\t"

@@ -176,9 +176,9 @@ def recover_firing_position(
         raise LiveControlError('WoW PID changed before LOS recovery')
     dx, dy = mob_pos.x-player_pos.x, mob_pos.y-player_pos.y
     old_distance = hypot(dx,dy)
-    from wotlkbuddy.questing.hunt_height_staging import target_height_reachable
+    from wotlkbuddy.questing.hunt_height_staging import floats_above,target_height_reachable
     if (not 3.5 <= old_distance <= 42 or
-            (abs(mob_pos.z-player_pos.z)>6 and not target_height_reachable(nav,player_pos,mob_pos))):
+            (abs(mob_pos.z-player_pos.z)>6 and not floats_above(s,player_pos,mob_pos) and not target_height_reachable(nav,player_pos,mob_pos))):
         log('No safe LOS reposition: target distance/height outside bounds')
         return s, False
     old_visibility=static_visibility_hint(player_pos.map_id,player_pos.position,mob_pos)

@@ -59,8 +59,12 @@ class TaxiDiscoveryStore:
         return frozenset(self._load().get(_key(realm,character_guid),[]))
 
     def record(self,realm,character_guid,network,observation,*,map_id,team,source_id):
+        return self.add(realm,character_guid,
+            observed_nodes(network,observation,map_id=map_id,team=team,source_id=source_id))
+
+    def add(self,realm,character_guid,nodes):
         key=_key(realm,character_guid)
-        verified=observed_nodes(network,observation,map_id=map_id,team=team,source_id=source_id)
+        verified=frozenset(nodes)
         data=self._load()
         previous=frozenset(data.get(key,[]))
         if not verified-previous:

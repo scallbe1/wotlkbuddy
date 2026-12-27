@@ -127,3 +127,38 @@ def test_a_short_step_beside_the_road_is_left_alone():
     assert a.distance_to(b) > 100
     near = Vec3(-60, -840, 57)
     assert nav.find_path(0, near, b) == [near, b]
+
+
+GATE, TOWER = Vec3(1300, -4390, 26.5), Vec3(1325.1, -4651.8, 53.8)
+TELEPORT, SPLINTERTREE, CROSSROADS = Vec3(1469.85, -4221.52, 58.99), Vec3(2310.5, -2554.7, 102.), Vec3(-441.8, -2596.1, 96.)
+
+
+def test_kalimdor_roads_pass_nothing_he_cannot_beat():
+    """Live 20261226: the straight way to Ashenvale runs through level 28-30 demons."""
+    crowd = Crowd(1, 25, 'Scourge')
+    assert len(roads.roads(1)) == 3
+    for road in roads.roads(1):
+        assert len(validate_nav_path(road, road[0], road[-1], max_step=18.)) < 512
+        points = [p for p, _ in samples(road)]
+        assert not crowd.blocked(points) and not crowd.fights(points)
+
+
+def test_creatures_of_a_world_event_are_not_there_all_year():
+    """The Scourge Invasion's Herald (16995, level 60) stood in Orgrimmar's front gate."""
+    from wotlkbuddy.navigation.crowd_model import load_crowd
+    assert 16995 not in load_crowd()[0]
+
+
+def test_every_way_between_orgrimmar_the_crossroads_and_splintertree_is_by_road():
+    nav = StraightProxy()
+    for a, b in ((GATE, SPLINTERTREE), (TOWER, SPLINTERTREE), (TELEPORT, SPLINTERTREE), (GATE, CROSSROADS),
+                 (TELEPORT, CROSSROADS), (SPLINTERTREE, CROSSROADS)):
+        for start, end in ((a, b), (b, a)):
+            path = nav.find_path(1, start, end)
+            assert len(path) > 100, (start, end)
+            assert path[0].distance_to(start) < 3 and path[-1].distance_to(end) < 3
+
+
+def test_of_two_roads_he_takes_the_shorter():
+    path = StraightProxy().find_path(1, SPLINTERTREE, CROSSROADS)
+    assert roads.yards(path) < 3400

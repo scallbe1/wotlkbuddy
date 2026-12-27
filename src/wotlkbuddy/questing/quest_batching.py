@@ -168,6 +168,16 @@ def objective_distance(profile,candidate,current,state):
     return min((current.position.distance_to(p) for p in points),default=inf)
 
 
+def nearest_work(args,profile,state,current):
+    """Yards to the nearest unfinished quest objective he can work on; inf without one."""
+    from wotlkbuddy.questing.session_objectives import select_objective
+    plain=copy(args)
+    plain._death_hazards=None
+    yards=lambda c:objective_distance(profile,c,current,state)
+    candidate=select_objective(plain,profile,state,current,rank_override=lambda c:(yards(c),))[1]
+    return inf if candidate is None else yards(candidate)
+
+
 def batching_allowed(args,state):
     return (getattr(args,'_continuous_training_check',False)
             and args.only=='objectives' and len(state.quests)<23
