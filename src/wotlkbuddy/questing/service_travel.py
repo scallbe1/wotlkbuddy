@@ -10,7 +10,7 @@ from wotlkbuddy.questing.hearth import (BIND_PROXIMITY_RADIUS, HearthRideUnavail
                                      town_innkeeper)
 from wotlkbuddy.questing.hunt_navigation import navigate_hunt
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
-from wotlkbuddy.questing.npc_catalog import _verified_spawn, nearby_service_npcs
+from wotlkbuddy.questing.npc_catalog import MAX_SERVICE_RADIUS, _verified_spawn, nearby_service_npcs
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import verified_live_position
 from wotlkbuddy.live.world_travel import follow_world_path
@@ -18,7 +18,7 @@ from wotlkbuddy.live.world_travel import follow_world_path
 SERVICE_RADIUS = 1800
 # Class trainers live in capital cities. Owed spells are worth a long walk:
 # from Ambermill the Undercity trainer is ~2,400 yards away.
-TRAINER_RADIUS = 8000
+TRAINER_RADIUS = MAX_SERVICE_RADIUS
 LOCAL_RADIUS = 600
 NEW_GROUND_YARDS = 40       # this far from every earlier stop is ground he had not covered
 
