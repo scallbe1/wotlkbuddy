@@ -8,6 +8,7 @@ from wotlkbuddy.questing.training_goals import TrainingGoal, load_goal, save_goa
 from wotlkbuddy.questing.merchant import (
     estimated_vendor_copper, should_vendor_before_training, free_bag_space)
 from wotlkbuddy.questing.gear import equip_mage_upgrades
+from wotlkbuddy.questing.goal_commitment import remember_trip
 from wotlkbuddy.questing.npc_catalog import nearby_service_npcs
 from wotlkbuddy.questing.service_travel import visit_service_npc
 from wotlkbuddy.questing.npc_visit import visit_npc, NpcTargetUnavailable
@@ -161,7 +162,8 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
                 quest_profile=quest_profile, profiles_root=profiles_root,
                 current=current, training_goal=training_goal, cap=cap, driver=driver,
                 pid=pid, nav=nav, db=db, hud=hud, set_native_status=set_native_status,
-                report=report, log=log)
+                report=report, log=log,
+                on_the_way=lambda name: remember_trip(args, cap(), f'train with {name}'))
             if memory is not None and ((frost_recheck and getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None))) or (rank_recheck and outdated_damage_ranks(cap()))):
                 memory[key]=time.monotonic()+300
                 log('Combat spell or rank still unresolved after trainer visit; retry deferred for five minutes')
@@ -215,9 +217,10 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
                         location, pid, nav, db, hud, set_native_status,
                         serialize_vendor_sale, report, log):
     """Class training priority first, unless a nearby object objective is ready."""
-    from wotlkbuddy.questing.goal_commitment import errand_waits
+    from wotlkbuddy.questing.goal_commitment import TRAINING, end_trip, errand_waits
     if (getattr(args,'_town_start',False) is not True
-            and errand_waits(args,cap(),'Trainer and town visits',log)):
+            and errand_waits(args,cap(),TRAINING,log)):
+        end_trip(args,cap())        # a quest was taken up instead
         return
     from wotlkbuddy.questing.local_object_priority import finish_local_object_first
     if (getattr(args,'_town_start',False) is not True
@@ -228,6 +231,7 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
         location=location, pid=pid, nav=nav, db=db, hud=hud,
         set_native_status=set_native_status,
         serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
+    end_trip(args,cap())        # there, put off, or not due: anything else raised past this line
     from wotlkbuddy.questing.first_aid import first_aid_phase
     first_aid_phase(args, cap=cap, driver=driver, location=location,
         pid=pid, nav=nav, db=db, hud=hud,
@@ -242,7 +246,7 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
 
 
 def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
-                    cap, driver, pid, nav, db, hud, set_native_status, report, log):
+                    cap, driver, pid, nav, db, hud, set_native_status, report, log, on_the_way=None):
     """Visit a verified trainer, record purchases and reconcile the character."""
     # The same widening search the trip decision used: the first radius held
     # a trainer with nothing to teach, so this check refused Cain Firesong
@@ -258,6 +262,8 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
     if not trainers:
         raise EncounterRouteUnavailable('No trainer he can get to offers an appropriate Mage spell rank')
     trainer = trainers[0]
+    if on_the_way is not None:
+        on_the_way(trainer.name)
     set_native_status('train')
     from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
     show_activity_priority(driver, 'training', current.position.distance_to(trainer.position))

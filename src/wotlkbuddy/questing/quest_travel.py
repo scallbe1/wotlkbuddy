@@ -94,8 +94,8 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
     """Follow bounded local legs; only the final normal visit may target an NPC."""
     state, world = location()
     owner, map_id = state.player.guid, world.map_id
-    deadline = now() + 450
     for _ in range(16):
+        deadline = now() + 450      # for one leg, not for the whole trip
         _, world = guard_quest_travel(location, driver, owner, map_id)
         distance = world.position.distance_to(giver.position)
         remaining = deadline - now()
