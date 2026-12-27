@@ -212,3 +212,16 @@ def test_an_interrupted_trainer_trip_goes_on(monkeypatch):
     assert not gc.errand_waits(args, s, gc.TRAINING)
     run()
     assert not waits()
+
+
+def test_the_clock_of_a_walk_to_an_object_starts_anew_on_new_ground():
+    from wotlkbuddy.questing.gameobject_quests import clock_per_leg
+    time = [0.]
+    leg = clock_per_leg(lambda: time[0])
+    began = leg(Vec3(0, 0, 0), 0.)
+    time[0] = 800.
+    began = leg(Vec3(900, 0, 0), began)
+    assert began == 800.
+    time[0] = 1600.
+    assert leg(Vec3(905, 0, 0), began) == 800.       # going nowhere: the clock runs on
+    assert leg(Vec3(10, 0, 0), began) == 800.        # and back where he has been
