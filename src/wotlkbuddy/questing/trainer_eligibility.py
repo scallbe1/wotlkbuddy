@@ -67,7 +67,43 @@ def eligible_trainers(trainers,db,state,goal,driver):
          and max(levels.get(t.entry,()),default=0)>=band)))
 
 
-def widening_trainers(*,profile,db,where,profiles_root,catalog,state,goal,driver):
+def by_travel_time(trainers,*,state,where,nav,driver,spawns):
+    """(trainers he knows a way to, quickest first; the rest), without those behind a lift.
+
+    Live 20261227-040901: standing in Ashenvale with his Hearthstone ready he
+    chose the three mages of Thunder Bluff in turn, the nearest in a straight
+    line, on a mesa only its lifts reach. Orgrimmar has a road to its gate.
+    """
+    from wotlkbuddy.live.transport_route import transport_edges
+    from wotlkbuddy.navigation.route_planner import _route
+    from wotlkbuddy.questing.hearth_travel import HEARTH_SECONDS,bound_anchor,quickest_seconds
+    from wotlkbuddy.questing.teleport import TELEPORT_SECONDS,castable
+    starts=[(0.,where.position)]
+    memory=getattr(driver,'hearth_memory',None)
+    hearth=getattr(state,'hearth',None)
+    if isinstance(memory,dict) and hearth is not None and hearth.cooldown_remaining==0:
+        inn=bound_anchor(state,where,memory,spawns)
+        if inn is not None:
+            starts.append((HEARTH_SECONDS,inn[1]))
+    starts+=[(TELEPORT_SECONDS,t.landing) for t in castable(state) if t.map_id==where.map_id]
+    places,known,rest={},[],[]
+    for trainer in trainers:
+        p=trainer.position
+        near=next((k for k in places if k.distance_to(p)<=150.),None)    # one town, one answer
+        if near is None:
+            times=[wait+t for wait,start in starts if (t:=quickest_seconds(
+                nav,where.map_id,start,p,state=state,driver=driver)) is not None]
+            lift=not times and bool(transport_edges(_route(nav,where.map_id,[where.position,p]) or ()))
+            near,places[p]=p,(min(times,default=None),lift)
+        seconds,lift=places[near]
+        if seconds is not None:
+            known.append((seconds,trainer))
+        elif not lift:
+            rest.append(trainer)
+    return tuple(t for _,t in sorted(known,key=lambda k:k[0])),tuple(rest)
+
+
+def widening_trainers(*,profile,db,where,profiles_root,catalog,state,goal,driver,nav=None):
     """Widen the search until a trainer that teaches an owed rank turns up.
 
     service_candidates stops at the first radius holding any trainer at all.
@@ -76,16 +112,21 @@ def widening_trainers(*,profile,db,where,profiles_root,catalog,state,goal,driver
     with no log line. Filter each radius before widening.
     """
     from wotlkbuddy.questing.service_travel import LOCAL_RADIUS, SERVICE_RADIUS, TRAINER_RADIUS
-    found=()
+    found,maybe=(),()
     for radius in (LOCAL_RADIUS,SERVICE_RADIUS,TRAINER_RADIUS):
         from wotlkbuddy.live.world_position import observed_race_token
         found=tuple(catalog(profile=profile,spawns=db,origin=where.position,map_id=where.map_id,
                             role='train',profiles_root=profiles_root,radius=radius,
                             race=observed_race_token(state)))
         candidates=eligible_trainers(found,db,state,goal,driver)
-        if candidates:
+        if candidates and nav is not None:
+            known,rest=by_travel_time(candidates,state=state,where=where,nav=nav,driver=driver,spawns=db)
+            if known:
+                return found,known
+            maybe=maybe or rest
+        elif candidates:
             return found,candidates
-    return found,()
+    return found,maybe
 
 
 def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driver,goal,log,*,essential=False):
@@ -97,13 +138,13 @@ def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driv
         log('Training deferred: resolve interrupted quest delivery before optional travel')
         return None
     found,candidates=widening_trainers(profile=profile,db=db,where=where,profiles_root=profiles_root,
-        catalog=nearby_service_npcs,state=state,goal=goal,driver=driver)
+        catalog=nearby_service_npcs,state=state,goal=goal,driver=driver,nav=nav)
     if not candidates:
         # This used to return silently: owed level 18 training simply never
         # happened, with nothing in the log to say why.
         log(f'Training deferred: {len(found)} trainer(s) in service range '
             f'({", ".join(f"{t.name} {t.entry}" for t in found[:4]) or "none"}); '
-            f'none teaches a rank above level {goal.level if goal else "?"} up to {state.player.level}'
+            f'none he can get to teaches a rank above level {goal.level if goal else "?"} up to {state.player.level}'
             + (' (essential)' if essential else ''))
         return None
     candidate=candidates[0]

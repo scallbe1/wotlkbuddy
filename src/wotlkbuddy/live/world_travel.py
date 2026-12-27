@@ -33,6 +33,9 @@ def _finite(point: Vec3) -> bool:
     return all(isfinite(v) and abs(v) <= 100000 for v in (point.x, point.y, point.z))
 
 
+MAX_PATH_POINTS = 2048      # two or three roads end to end are over a thousand
+
+
 def validate_nav_path(raw: Sequence[Vec3], start: Vec3, destination: Vec3,
                       *, max_distance: float | None = None, max_step: float = 9) -> tuple[Vec3, ...]:
     """Fail closed on absent/partial geometry; preserve every Detour corner.
@@ -43,7 +46,7 @@ def validate_nav_path(raw: Sequence[Vec3], start: Vec3, destination: Vec3,
     """
     if not _finite(start) or not _finite(destination):
         raise LiveControlError('Invalid live start or destination world XYZ')
-    if not 2 <= len(raw) <= 512 or not 5 <= max_step <= 22:
+    if not 2 <= len(raw) <= MAX_PATH_POINTS or not 5 <= max_step <= 22:
         raise LiveControlError('Navmesh returned no usable bounded waypoint path')
     if any(not _finite(p) for p in raw):
         raise LiveControlError('Navmesh returned invalid world coordinates')

@@ -16,7 +16,7 @@ from wotlkbuddy.live.world_travel import follow_world_path
 SERVICE_RADIUS = 1800
 # Class trainers live in capital cities. Owed spells are worth a long walk:
 # from Ambermill the Undercity trainer is ~2,400 yards away.
-TRAINER_RADIUS = 4000
+TRAINER_RADIUS = 8000
 LOCAL_RADIUS = 600
 NEW_GROUND_YARDS = 40       # this far from every earlier stop is ground he had not covered
 

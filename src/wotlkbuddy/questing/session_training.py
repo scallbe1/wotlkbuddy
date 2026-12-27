@@ -116,6 +116,10 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
         from wotlkbuddy.questing.trainer_eligibility import automatic_training_candidate
         if automatic_training_candidate(args,quest_profile,profiles_root,location,db,nav,driver,training_goal,log,essential=bool(rank_recheck or frost_recheck or missed_level)) is None:
             return
+    if training_due and automatic_visit and hand_in_first(
+            args, quest_profile=quest_profile, profiles_root=profiles_root, location=location,
+            cap=cap, driver=driver, nav=nav, db=db, goal=training_goal, log=log):
+        return
     if training_due:
         log(f'Level {budget_state.player.level}: checking training priority and actual trainer spells')
     # Equip verified upgrades before converting spare loot to copper.
@@ -178,6 +182,20 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
 
 
 
+def hand_in_first(args, *, quest_profile, profiles_root, location, cap, driver, nav, db, goal, log):
+    """True when a finished quest is handed in nearer than the trainer: that comes first."""
+    from wotlkbuddy.questing.trainer_eligibility import widening_trainers
+    _, where = location()
+    _, trainers = widening_trainers(profile=quest_profile, db=db, where=where, profiles_root=profiles_root,
+                                    catalog=nearby_service_npcs, state=cap(), goal=goal, driver=driver, nav=nav)
+    if not trainers:
+        return False
+    title = nearer_hand_in(args, quest_profile, location, trainers[0].position.distance_to(where.position))
+    if title is not None:
+        log(f'Training at {trainers[0].name} comes after handing in {title!r}, which is nearer')
+    return title is not None
+
+
 def nearer_hand_in(args, profile, location, distance):
     """Title of a finished quest, not above his level, handed in nearer than `distance`.
 
@@ -232,13 +250,13 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
     from wotlkbuddy.questing.trainer_eligibility import widening_trainers
     found,trainers=widening_trainers(profile=quest_profile,db=db,where=current,
         profiles_root=profiles_root,catalog=nearby_service_npcs,state=cap(),
-        goal=training_goal,driver=driver)
+        goal=training_goal,driver=driver,nav=nav)
     if not found:
         raise EncounterRouteUnavailable(
             'No nearby Mage TrainClass vendor found in local Horde '
             'profile XML and corroborated by CreatureSpawns.db')
     if not trainers:
-        raise EncounterRouteUnavailable('No trainer offering an appropriate Mage spell rank')
+        raise EncounterRouteUnavailable('No trainer he can get to offers an appropriate Mage spell rank')
     trainer = trainers[0]
     set_native_status('train')
     from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
