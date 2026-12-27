@@ -19,7 +19,7 @@ from importlib import resources
 from math import hypot
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.navigation.patrol_model import aggro_radius
+from wotlkbuddy.navigation.patrol_model import MARGIN, aggro_radius
 
 CELL = 64.0
 FIGHT_SECONDS = 12.0        # a normal fight plus looting, as a travel-time cost
@@ -93,7 +93,12 @@ class Crowd:
             # closer (aggro_radius shrinks with the level gap); live
             # 20261213-003718: level 11-12 bears, worgs and Moonrage did.
             ignored = template.rank in GOLD_RANKS or not self.hostile(template)
-            self._radius[template.entry] = None if ignored else aggro_radius(
+            # The live checks stop him MARGIN before one far too strong for him
+            # notices (planned_route.elite_radius), so a plan must stay out of
+            # that too: live 20261227-232053 it led past level 40 Sentinels and
+            # was refused half way, again and again.
+            keep_off = MARGIN if level > self.level+5 else 0.
+            self._radius[template.entry] = None if ignored else keep_off+aggro_radius(
                 template.detection, level, self.level)
         return self._radius[template.entry]
 

@@ -125,3 +125,16 @@ def test_the_sister_beside_the_level_40_sentinels_is_left_for_the_twenty_others(
     assert len(order) >= 15 and beside not in order
     seen = mob(sister, 2378., -1686., 149., level=25)
     assert loners.loners_only(driver, state(), here, [seen], [seen], lambda _: None) == []
+
+
+def test_a_plan_keeps_as_far_from_the_sentinels_as_the_live_check_wants(realm):
+    """Live 20261227-232053: planned past them at 33 yards, stopped at 37, and the same again."""
+    from wotlkbuddy.navigation.crowd_model import Crowd
+    from wotlkbuddy.questing.planned_route import elite_radius
+    crowd = Crowd(1, 27, 'Scourge')
+    assert crowd.radius(crowd.templates[8015]) == elite_radius(8015, 1, 27)
+    assert crowd.blocked([Vec3(2407., -1672., 144.)])
+    driver = hunt(realm, 4054)
+    next_door = mob(4054, 2425., -1670., 139., level=25)        # 38 yards from one: no room to fight there
+    assert loners.loners_only(driver, state(), NS(map_id=1, position=Vec3(2378., -1665., 142.)), [next_door], [next_door],
+                              lambda _: None) == []
