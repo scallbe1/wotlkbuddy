@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from session_cycles import stop_after
 from wotlkbuddy.questing.bag_pressure import (
     BagSpaceBlocked, BagSpaceRequired, recover_hunt_bag_space, require_pull_space,
 )
@@ -47,7 +48,7 @@ def test_continuous_resumes_objectives_after_successful_vendor():
         {'bag_space_recovery': {'status': 'recovered', 'before_free': 0, 'after_free': 8}},
         {'quest_turnin': {'status': 'turned_in', 'quest_id': 376}},
     ]))
-    s.args.max_cycles = 2
+    stop_after(s, 2)
     result = s.run()
     assert result['quest_ids_turned_in'] == [376]
     assert [c.args[0].only for c in s.progress.call_args_list] == ['objectives', 'objectives']
@@ -55,7 +56,7 @@ def test_continuous_resumes_objectives_after_successful_vendor():
 
 def test_blocked_inventory_does_not_fall_through_to_quest_offers():
     s = session(Mock(side_effect=BagSpaceBlocked('merchant unavailable')))
-    s.args.max_cycles = 3
+    stop_after(s, 3)
     result = s.run()
     assert result['status'] == 'bag_space_blocked'
     s.progress.assert_called_once()

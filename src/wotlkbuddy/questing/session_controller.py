@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from itertools import count
 from wotlkbuddy.live.console_log import log_console
 from dataclasses import dataclass, field
 from typing import Callable
@@ -75,6 +76,8 @@ class QuestSession:
         # across phases; a child-namespace dict would reset every cycle and
         # re-walk a giver that just declined.
         self.args._recovery_offer_memory = self.recovery_offer_memory
+        for counts in ('_errand_tries', '_scout_tries'):
+            self.args.__dict__.setdefault(counts, {})
         child = argparse.Namespace(**vars(self.args))
         child.only = mode
         child._continuous_training_check = mode == 'objectives'
@@ -528,7 +531,7 @@ class QuestSession:
             return
         self.quick_cycles += 1
         self.hearth_memory['stuck_cycles'] = self.quick_cycles   # hearth_travel leaves by the stone
-        if self.quick_cycles < 3:
+        if self.quick_cycles < 3 or self.quick_cycles >= self.args.max_cycles:
             return
         pause = min(60, 10*(self.quick_cycles-2))
         log_console(f'{self.quick_cycles} cycles in a row ended at once; looking again in {pause}s')
@@ -547,13 +550,14 @@ class QuestSession:
     def _run_cycles(self) -> dict:
         while self.town_start_pending() and not self.time_expired():
             self.town_start_done = self.town_start()
-        for cycle in range(1, self.args.max_cycles + 1):
+        for cycle in count(1):
             if self.time_expired():
                 self.reason = 'time_limit'
                 break
             self.pause_after_empty_cycles()
-            log_console(f'Continuous quest cycle {cycle}/{self.args.max_cycles}: '
-                  'refreshing journal and objectives')
+            if self.quick_cycles >= self.args.max_cycles:
+                break       # so many in a row that got nothing done; one that does starts the count again
+            log_console(f'Continuous quest cycle {cycle}: refreshing journal and objectives')
             report = self.guarded_phase('objectives', cycle)
             if report is None:
                 # The hunt declined this cycle (blocked route, deferred

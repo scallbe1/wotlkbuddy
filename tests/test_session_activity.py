@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from session_cycles import stop_after
 from wotlkbuddy.questing.session_activity import Activity, ActivityConflict, ActivityGate
 from wotlkbuddy.questing.session_controller import QuestSession
 from wotlkbuddy.live.control import LiveControlError
@@ -78,6 +79,7 @@ def test_run_finishes_activity_gate_even_when_phase_fails(failure):
     import time
     session = QuestSession(Namespace(max_cycles=1, auto_minutes=5), Mock(), Mock(),
                            time.monotonic())
+    stop_after(session, 1)
     if failure:
         session.progress.side_effect = RuntimeError('unexpected')
         with pytest.raises(RuntimeError, match='unexpected'):

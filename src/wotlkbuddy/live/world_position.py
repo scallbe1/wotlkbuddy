@@ -167,6 +167,8 @@ def verified_live_position(snapshot: ClientTelemetry, *, pid: int | None = None,
         raise WorldPositionError('World coordinates changed implausibly between samples')
     if dist((before.x, before.y, before.z), (after.x, after.y, after.z)) > 50:
         raise PositionDiscontinuity('World coordinates changed implausibly between samples')
+    from wotlkbuddy.navigation.ledges import stands_at
+    stands_at(after.map_id, after.position)
     return pid, after
 
 

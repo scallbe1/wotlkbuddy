@@ -60,14 +60,15 @@ class ContinuousQuestTests(unittest.TestCase):
             with self.assertRaisesRegex(LiveControlError,'same quest'):
                 _run_continuous(args())
 
-    def test_cycle_limit_bounds_runs(self):
+    def test_only_cycles_that_get_nothing_done_count_to_the_limit(self):
         a=args()
-        a.max_cycles=1
-        with patch('wotlkbuddy.cli._run_progress',
-                   return_value={'quest_turnin':{'quest_id':6395,'status':'turned_in'}}) as run, \
+        a.max_cycles=2
+        done=[{'quest_turnin':{'quest_id':q,'status':'turned_in'}} for q in (6395,6396,6397,6398)]
+        nothing={'active_objective':{'status':'local_retry','quest_id':408}}
+        with patch('wotlkbuddy.cli._run_progress',side_effect=done+[nothing]*20) as run, \
              patch('wotlkbuddy.cli.time.sleep'), redirect_stdout(StringIO()):
             output=_run_continuous(a)['continuous']
-        self.assertEqual(run.call_count,1)
+        self.assertEqual(run.call_count,6)      # four that did, then two in a row that did not
         self.assertEqual(output['status'],'cycle_limit')
 
     def test_invalid_budgets_rejected_without_input(self):

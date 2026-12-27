@@ -177,12 +177,14 @@ def to_map(state, map_id, *, driver, now=monotonic, **kw):
 
 
 def leave_stuck_place(state, world, *, driver, now=monotonic, **kw):
-    """Out of a place he cannot get on from, with no Hearthstone to do it; at most every half hour."""
+    """Out of a place he cannot get on from, with no Hearthstone to do it; not twice out of the same one."""
     spell = next((t for t in castable(state) if t.map_id == world.map_id), None)
     if (spell is None or _resting(driver, now) or spell.landing.distance_to(world.position) <= 200.
-            or now()-_memory(driver).get('teleport_left', -1e9) < RETRY_SECONDS):
+            or any(now()-when < RETRY_SECONDS and place.distance_to(world.position) <= 200.
+                   for when, place in _memory(driver).get('teleport_left', ()))):
         return None
-    _memory(driver).update(teleport_left=now(), stuck_cycles=0)
+    left = [*_memory(driver).get('teleport_left', ())[-10:], (now(), world.position)]
+    _memory(driver).update(teleport_left=left, stuck_cycles=0)
     kw['log'](f'{spell.name}: leaving a place he cannot get on from')
     return _go(spell, driver=driver, now=now, **kw)
 

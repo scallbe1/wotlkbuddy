@@ -17,8 +17,10 @@ from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.navigation.ledges import Ledges, stands
+from wotlkbuddy.navigation.realm_terrain import default_atlas
 from wotlkbuddy.navigation.roads import along_road
-from wotlkbuddy.navigation.seams import mended
+from wotlkbuddy.navigation.seams import arrives, mended
 
 
 class NavigationWorkerUnavailable(LiveControlError):
@@ -43,6 +45,8 @@ def exchange(proc, payload, result):
 
 
 class NavigationProxy:
+    _ledges = None
+
     def __init__(self, python32_exe: str | Path, dll: str | Path, *,
                  request_timeout: float = 8.0, restart_delay: float = 2.0):
         if not 0<request_timeout<=60 or not 0<=restart_delay<=60:
@@ -142,7 +146,15 @@ class NavigationProxy:
             return self._mesh_path(map_id, a, b, smooth)
 
         def whole(a, b):
-            return mended(mesh, map_id, a, b)
+            path = mended(mesh, map_id, a, b)
+            if arrives(path, b) or not stands(map_id, a):
+                return path
+            if self._ledges is None:
+                self._ledges = Ledges()
+            atlas = default_atlas()
+            return self._ledges.off(mesh, lambda p: self.nearest_point(map_id, p),
+                                    (lambda x, y: atlas.height(map_id, x, y)) if atlas else lambda x, y: None,
+                                    a, b, path)
         return along_road(map_id, start, end, whole) or whole(start, end)
 
     def _mesh_path(self, map_id, start, end, smooth):
