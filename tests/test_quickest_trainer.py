@@ -119,3 +119,45 @@ def test_a_long_trip_walks_to_the_lift_and_rides_it(monkeypatch):
         visit=lambda **k: 'trained', destination_hint=None, log=lambda _: None, transit=transit, ride=ride,
         world_position=lambda _: (1, NS(position=here[0], map_id=1))) == 'trained'
     assert done == [('walk', 69), ('ride', 4171), ('walk', 131)]
+
+
+@pytest.fixture(scope='module')
+def spawns():
+    from pathlib import Path
+    from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase
+    with CreatureSpawnDatabase(Path('datadb/CreatureSpawns.db')) as opened:
+        yield opened
+
+
+@pytest.mark.parametrize('place', [ASTRANAAR, INN, JENEU])
+def test_the_real_trainer_list_is_searched_as_wide_as_he_looks(world, spawns, place):
+    """Live 20261227-044127: the wider search was refused by the list itself and ended the run."""
+    from test_quest_ways import EMPTY
+    from wotlkbuddy.questing.npc_catalog import nearby_service_npcs
+    found, trainers = te.widening_trainers(
+        profile=EMPTY, db=spawns, where=NS(position=place, map_id=1), profiles_root=None,
+        catalog=nearby_service_npcs, state=NS(**vars(state()), action_spells=()), nav=Mesh(),
+        goal=NS(level=24, pending=()), driver=NS(hearth_memory={}))
+    assert len(found) >= 3
+    assert trainers[0].position.distance_to(PEPHREDO) < 50
+
+
+@pytest.mark.parametrize('ready,trips', [("Torek's Assault", 0), (None, 1)])
+def test_the_run_start_visit_lets_a_nearer_hand_in_go_first(monkeypatch, world, ready, trips):
+    s = NS(**vars(state()), gear_scan_complete=False, truncated=False)
+    s.resources.free_bag_slots = 20
+    monkeypatch.setattr(st, 'training_priority', lambda *a, **k: (s, None, False))
+    monkeypatch.setattr(st, 'missing_frost_requires_check', lambda *a: False)
+    monkeypatch.setattr(st, 'rank_training_due', lambda *a: False)
+    monkeypatch.setattr(st, 'estimated_vendor_copper', lambda *a: 0)
+    monkeypatch.setattr(st, 'should_vendor_before_training', lambda *a, **k: False)
+    monkeypatch.setattr(te, 'widening_trainers', lambda **k: ((), (trainer('Pephredo', PEPHREDO),)))
+    monkeypatch.setattr(st, 'nearer_hand_in', lambda *a: ready)
+    visits = []
+    monkeypatch.setattr(st, 'visit_and_train', lambda **k: visits.append(k))
+    st.execute_training_phase(
+        NS(only='train', _town_start=True), quest_profile=NS(min_free_bag_slots=2), profiles_root=None,
+        cap=lambda: s, driver=NS(), location=lambda: (s, world), pid=1, nav=None, db=None,
+        hud=NS(set=lambda **k: None), set_native_status=lambda *a: None, serialize_vendor_sale=None, report={},
+        log=lambda _: None)
+    assert len(visits) == trips

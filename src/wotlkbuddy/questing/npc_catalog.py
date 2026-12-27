@@ -304,6 +304,9 @@ def realm_mage_trainers(race=''):
                      catalog is None or catalog.route_relation(int(r['faction']), None, race) != 'hostile'))
 
 
+MAX_SERVICE_RADIUS = 8000    # yards; service_travel's widest search
+
+
 def nearby_service_npcs(
     *, profile: QuestingProfile, spawns, origin: Vec3, map_id: int,
     role: str, profiles_root: str | None = None,
@@ -315,7 +318,7 @@ def nearby_service_npcs(
     the available catalogs. The spawn DB
     confirms location; it never invents trainer/vendor identities.
     """
-    if not 30 <= radius <= 4000:
+    if not 30 <= radius <= MAX_SERVICE_RADIUS:
         raise ValueError('Service search radius out of bounds')
 
     def candidates(vendors: tuple[VendorSpec, ...], source: str):

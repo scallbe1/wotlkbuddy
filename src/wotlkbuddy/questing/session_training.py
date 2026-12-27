@@ -116,7 +116,7 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
         from wotlkbuddy.questing.trainer_eligibility import automatic_training_candidate
         if automatic_training_candidate(args,quest_profile,profiles_root,location,db,nav,driver,training_goal,log,essential=bool(rank_recheck or frost_recheck or missed_level)) is None:
             return
-    if training_due and automatic_visit and hand_in_first(
+    if automatic_visit and hand_in_first(
             args, quest_profile=quest_profile, profiles_root=profiles_root, location=location,
             cap=cap, driver=driver, nav=nav, db=db, goal=training_goal, log=log):
         return
