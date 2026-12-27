@@ -12,6 +12,7 @@ from wotlkbuddy.professions.catalog import (BRIARTHORN, HERB_BY_ENTRY, HERB_BY_I
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.professions.craft import STACK, Town, brew_at_safe_stop, lessons, room_for_both, settle_fight
 from wotlkbuddy.questing.bag_pressure import MIN_PULL_FREE_SLOTS
+from wotlkbuddy.questing.hunt_routes import turn_feedback_failed
 
 # 2: live 20261225-043841 ended without Briarthorn, because potions he already had were counted.
 TRIP_VERSION = 2
@@ -105,6 +106,7 @@ class Gatherer:
         memory = {} if memory is None else memory   # lasts for the run
         self.empty, self.failed, self.tries = (memory.setdefault(k, {}) for k in ('empty', 'failed', 'tries'))
         self.memory, self.told = memory, memory.setdefault('left', set())
+        self.turned = set()
         self.looked = None      # 'busy' is shared: every cycle has its own Gatherer, the driver may hold the last one
 
     def _observe(self, state):
@@ -195,6 +197,9 @@ class Gatherer:
         except (LiveControlError, WorldPositionError) as exc:
             if settle_fight(exc, capture=self.cap, driver=self.driver):
                 self.log(f'Herbs: that was a fight on the way to {what}; the herb is still there')
+                return True
+            if turn_feedback_failed(exc) and key not in self.turned:
+                self.turned.add(key)        # one key press the game did not take; the way is still open
                 return True
             self.failed[key] = self.now()
             self.log(f'Herbs: {what} given up for now: {exc}')
@@ -321,11 +326,13 @@ class Gatherer:
         """Who stands at the herb and makes it a bad place, in words; one enemy he beats does not."""
         from wotlkbuddy.live.world_position import observed_race_token, passive_creature
         from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
-        look = getattr(self.driver, 'loot_threats', None)
+        from wotlkbuddy.questing.encounter import gray_to
+        look = getattr(self.driver, 'creatures_near', None)
         if not callable(look):
             return None
         race = observed_race_token(state)
-        foes = [m for m in look(state, node.position, 20.) if not passive_creature(m, race_token=race)]
+        foes = [m for m in look(state, node.position, 20.) if not passive_creature(m, race_token=race)
+                and not gray_to(state.player, m) and getattr(m, 'health', None) != 0]
         if any(unwinnable_enemy(state.player, m) for m in foes):
             return 'an enemy too strong for him stands there'
         return f'{len(foes)} enemies stand there' if len(foes) > 1 else None

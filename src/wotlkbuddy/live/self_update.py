@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 RESTART = 75                    # exit code: a newer version is out, start me again
+FAULT = 76                      # exit code: a fault in the bot itself, not Escape or another window
 STARTED = 'WOTLKBUDDY_STARTED'  # the child's version; '' when it must not look for another
 AGAIN = 'WOTLKBUDDY_AGAIN'      # set after an update: WoW is in front already
 RELOAD = 'WOTLKBUDDY_RELOAD'    # the addon was replaced: /reload before the first look
@@ -117,18 +118,46 @@ def update_addon(root, log, *, wow=None) -> bool:
     return True
 
 
+def kept() -> bool:
+    return STARTED in os.environ
+
+
+def let_go_of_keys() -> None:
+    """A fault in mid-step may leave a key down, and he would run on while the bot starts again."""
+    if os.name == 'nt':
+        from wotlkbuddy.live.control import WindowsKeyboard
+        WindowsKeyboard()._release_held()
+
+
+def wait_for_a_fix(root, started, log, *, git=git, sleep=time.sleep) -> None:
+    """The same version stopped twice within a minute: only another one gets any further."""
+    log('The bot stopped twice on a fault of its own; it starts again when a newer version is out (Ctrl+C ends it)')
+    while not newer_version(root, started, git=git):
+        sleep(LOOK_EVERY)
+
+
 def keep_running(argv, *, minutes, root, log=print, run=run_child, git=git, clock=time.monotonic,
-                 addon=update_addon) -> int:
-    """Pull, run, and again for as long as the child ends because of a newer version."""
-    began, extra, again = clock(), [], False
+                 addon=update_addon, wait=wait_for_a_fix) -> int:
+    """Pull, run, and again after a newer version or a fault. Anything else ends it.
+
+    Live 20261227-211933: an AttributeError ended the run and he stood in the Barrens
+    until the operator would have noticed.
+    """
+    began, extra, again, faults = clock(), [], False, 0
     while True:
         newest = pull(root, log, git=git)
         environ = {**os.environ, STARTED: git(root, 'rev-parse', 'HEAD') if newest else ''}
         environ[AGAIN], environ[RELOAD] = '1' if again else '', '1' if addon(root, log) else ''
+        started = clock()
         code = run([sys.executable, '-m', 'wotlkbuddy', *argv, *extra], environ)
         left = int(minutes-(clock()-began)/60)
-        if code != RESTART or left < SHORTEST_RUN:
+        if code not in (RESTART, FAULT) or left < SHORTEST_RUN:
             return 0 if code == RESTART else code
+        faults = faults+1 if code == FAULT and clock()-started < LOOK_EVERY else 0
+        if faults > 1:
+            wait(root, environ[STARTED], log)
+        elif code == FAULT:
+            log('Starting again after a fault of the bot itself')
         again, extra = True, ['--auto-minutes', str(left), '--countdown', '2', '--no-town-start']
 
 

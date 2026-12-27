@@ -239,6 +239,12 @@ class _MirroredStream:
         return getattr(self._stream, name)
 
 
+def log_fault(exc):
+    import traceback
+    write_details(elapsed_prefix()+'Unhandled error:\n'+''.join(traceback.format_exception(exc)))
+    log_console(f'The bot stopped on a fault of its own: {type(exc).__name__}: {exc}')
+
+
 @contextmanager
 def mirror_output():
     """Everything the run prints goes into the run log too.
@@ -247,15 +253,13 @@ def mirror_output():
     summary, other commands' output) and error tracebacks were not, so the
     log missed things the console showed.
     """
-    import traceback
     original = sys.stdout
     sys.stdout = _MirroredStream(original)
     try:
         yield
     except BaseException as exc:
         if _run_log is not None and not isinstance(exc, (KeyboardInterrupt, SystemExit)):
-            write_details(elapsed_prefix()+'Unhandled error:\n'+''.join(traceback.format_exception(exc)))
-            log_console(f'The bot stopped on a fault of its own: {type(exc).__name__}: {exc}')
+            log_fault(exc)
         raise
     finally:
         sys.stdout = original

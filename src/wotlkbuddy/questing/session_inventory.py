@@ -282,8 +282,10 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
     from wotlkbuddy.game.win32 import ProcessMemory
     from wotlkbuddy.live.world_mouse import WorldObjectMouse
     driver.corpse_mouse=lambda:WorldObjectMouse(pid=pid)
-    from wotlkbuddy.live.world_position import verified_nearby_creatures
+    from wotlkbuddy.live.world_position import verified_nearby_creature_details, verified_nearby_creatures
     driver.loot_threats=lambda state,center,radius: verified_nearby_creatures(
+        state,pid=pid,center=center,radius=radius)
+    driver.creatures_near=lambda state,center,radius: verified_nearby_creature_details(
         state,pid=pid,center=center,radius=radius)
 
     def corpse_position(state, corpse_guid):
@@ -315,7 +317,6 @@ def bind_encounter_loot(*, cap, location, driver, nav, pid, log):
     driver.loot_nearby_corpses = loot_nearby
     driver.drain_encounter_loot = drain_and_equip
     from wotlkbuddy.questing.safe_rest import withdraw_to_rest
-    from wotlkbuddy.live.world_position import verified_nearby_creature_details
     driver.rest_threats = lambda state, center, radius: verified_nearby_creature_details(
         state, pid=pid, center=center, radius=radius)
     driver.rest_location = location
