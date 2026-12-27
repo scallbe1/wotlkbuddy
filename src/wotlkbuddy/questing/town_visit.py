@@ -78,11 +78,8 @@ def errands(args, *, cap, driver, location, pid, nav, db, inventory, profile, pr
         inventory.replenish_potions(town=True, start=True, profile=profile, **shop)
         spent = inventory.report.get('potion_purchase_copper', 0)-before
         return f'bought for {spent} copper' if spent else 'none needed or none for sale here'
-
-    def glyphs():
-        return 'no vendor on this realm sells any; only the auction house or a scribe has them'
     return (('Portal and runes', portal), ('Flight path', flight), ('Bags', bags), ('Armor and wand', armor),
-            ('Potions', potions), ('Glyphs', glyphs))
+            ('Potions', potions))
 
 
 def flight_path(args, *, cap, driver, location, pid, nav, db, log):
