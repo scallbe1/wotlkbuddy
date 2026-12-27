@@ -5,27 +5,35 @@ guess scripted mechanics. Live journal names/counts remain mandatory.
 """
 import re
 
+from wotlkbuddy.questing.worlddata import MAP_YARDS
 from wotlkbuddy.questing.combat import objective_progress
 from wotlkbuddy.questing.profile import ObjectiveSpec, Source
 from wotlkbuddy.questing.realm_object_spawns import object_search_points
 
-OBJECTIVE_TRAVEL_RADIUS=4000.
+# Around here first; the whole continent only for what has no place nearer.
+# A second place far away must not blur the near one, nor a dropper there compete.
+REACHES=(4000.,MAP_YARDS)
 
 
-def creature_points(db,entry,current):
+def nearest_reach(find):
+    """find(radius) at the first reach where it finds anything, or None."""
+    return next((found for r in REACHES if (found:=find(r))),None)
+
+
+def creature_points(db,entry,current,radius):
     from wotlkbuddy.questing.worlddata import nearest_objective_spawns
     if hasattr(db,'_conn'):
         rows=nearest_objective_spawns(db,entry=entry,map_id=current.map_id,
             origin=current.position,hotspots=(),radius=600,limit=20)
         if not rows:
             rows=nearest_objective_spawns(db,entry=entry,map_id=current.map_id,
-                origin=current.position,hotspots=(),radius=OBJECTIVE_TRAVEL_RADIUS,
+                origin=current.position,hotspots=(),radius=radius,
                 limit=20,strategic=True)
     else:
         rows=sorted(db.find(entry,current.map_id,100),
                     key=lambda s:s.position.distance_to(current.position))
     return tuple(s.position for s in rows
-                 if s.position.distance_to(current.position)<=OBJECTIVE_TRAVEL_RADIUS)[:20]
+                 if s.position.distance_to(current.position)<=radius)[:20]
 
 
 def compile_row(obj,description,db,current,*,live=False,by_hand=False):
@@ -43,7 +51,7 @@ def compile_row(obj,description,db,current,*,live=False,by_hand=False):
         if not live and (not re.search(r'\b(kill|slay|defeat)\b',description)
                          or name.casefold() not in description):
             return None
-        points=creature_points(db,entry,current)
+        points=nearest_reach(lambda r:creature_points(db,entry,current,r))
         return (ObjectiveSpec('KillMob',entry,count,(Source('mob',entry,name),),
                               points,expected),('monster','kill','killmob')) if points else None
     if kind=='collect_item':
@@ -57,13 +65,17 @@ def compile_row(obj,description,db,current,*,live=False,by_hand=False):
                          +re.escape(name.casefold())+r'\b',description):
             return None
         expected=obj.get('text','').strip() or name
-        points=object_search_points(db,entry,current,radius=OBJECTIVE_TRAVEL_RADIUS)
+        points=nearest_reach(lambda r:object_search_points(db,entry,current,radius=r))
         return (ObjectiveSpec('UseObject',entry,count,(Source('gameobject',entry,name),),
                               points,expected),('object','event','monster','gameobject')) if points else None
     return None
 
 
 def collection_row(obj,db,current):
+    return nearest_reach(lambda radius:_collection_row(obj,db,current,radius))
+
+
+def _collection_row(obj,db,current,radius):
     sources=[]
     points=[]
     for rel in obj.findall('QuestItemAssociation'):
@@ -73,13 +85,13 @@ def collection_row(obj,db,current):
         if not name or not 0<entry<2**24:
             continue
         if kind=='creature':
-            positions=creature_points(db,entry,current)
+            positions=creature_points(db,entry,current,radius)
             source=Source('mob',entry,name)
         elif kind=='gameobject':
             # Same reach as a clicked-object objective. Live: The Lich's
             # Identity's spellbook lies in Gunther's Books ~2600y from
             # Silverpine, and the 600y default left the quest unplanned.
-            positions=object_search_points(db,entry,current,radius=OBJECTIVE_TRAVEL_RADIUS)
+            positions=object_search_points(db,entry,current,radius=radius)
             source=Source('gameobject',entry,name)
         else:
             continue

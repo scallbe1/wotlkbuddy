@@ -37,7 +37,7 @@ def flightmaster_for_node(masters,db,node,*,association=40.,approach_from=None):
     """Associate one DBC node with an unambiguous NPC spawn, or return None.
 
     DBC points are not interaction targets, so the spawn's own coordinates are
-    the visit target. Two flagged spawns at one node is not a coin flip: return
+    the visit target. Two different NPCs at one node is not a coin flip: return
     None and let the node wait rather than visiting the wrong NPC.
     """
     if not 0<association<=80:
@@ -47,9 +47,11 @@ def flightmaster_for_node(masters,db,node,*,association=40.,approach_from=None):
         master=masters.get(spawn.entry)
         if master and spawn.position.distance_to(node.position)<=association:
             matches.append((master,spawn))
-    if len(matches)!=1:
+    if len({m.name for m,_ in matches})!=1 or len({m.entry for m,_ in matches})!=len(matches):
         return None
-    master,spawn=matches[0]
+    # One name twice is one NPC: Orgrimmar's second Doras (31426) is her copy in
+    # a later phase of the world, which he never sees. The first has the lower entry.
+    master,spawn=min(matches,key=lambda m:m[0].entry)
     origin=spawn.position if approach_from is None else approach_from
     return FlightmasterCandidate(node,master,spawn,origin.distance_to(spawn.position))
 

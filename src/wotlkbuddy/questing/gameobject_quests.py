@@ -11,6 +11,7 @@ from math import hypot, atan2, cos, sin, pi, isfinite
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
+from wotlkbuddy.questing.worlddata import MAP_YARDS
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.recorded_clear import clear_the_way,route_to
 from wotlkbuddy.questing.combat import objective_progress, realm_objective_matches
@@ -207,7 +208,7 @@ def in_order(eligible,rank):
 def next_object_hotspot(hotspots,visited,origin):
     """A distant source hotspot is not exhausted just because it is unloaded."""
     candidates=[(i,h) for i,h in enumerate(hotspots)
-                if i not in visited and h.distance_to(origin)<=4000]
+                if i not in visited and h.distance_to(origin)<=MAP_YARDS]
     return min(candidates,key=lambda pair:pair[1].distance_to(origin),default=None)
 
 

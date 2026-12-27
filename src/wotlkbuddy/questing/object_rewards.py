@@ -4,6 +4,7 @@ from os import environ
 from time import monotonic,sleep
 from types import SimpleNamespace
 
+from wotlkbuddy.questing.worlddata import MAP_YARDS
 from wotlkbuddy.questing.turnin import (QuestTurninReport,select_mage_reward,
                                       select_vendor_reward,wait_for_turnin_frame)
 from wotlkbuddy.live.control import LiveControlError
@@ -297,7 +298,7 @@ def execute_object_delivery(step,*,profile,quest_id,pid,capture,driver,nav,
             now=monotonic,sleep=sleep,log=log,fresh=fresh)
     guard(first)
     actual,world=world_position(first)
-    if actual!=pid or world.position.distance_to(step.world_position)>4000:
+    if actual!=pid or world.position.distance_to(step.world_position)>MAP_YARDS:
         raise EncounterRouteUnavailable('GameObject receiver outside verified delivery radius')
     state=navigate(first,step.world_position)
     actual,world=world_position(state)

@@ -93,6 +93,14 @@ entry	name	faction	item	item_name	slot	required_level	item_level	price	armor	sco
 1309	Wynne Larson	12	2618	Silver Dress Robes	5	45	50	26639	62	62
 1310	Evan Larson	12	3889	Russet Hat	1	32	37	7922	38	38
 1310	Evan Larson	12	3892	Embroidered Hat	1	45	50	21940	50	50
+1312	Ardwyn Cailen	12	5208	Smoldering Wand	18	15	20	3340	0	134
+1312	Ardwyn Cailen	12	5209	Gloom Wand	18	16	21	3855	0	144
+1312	Ardwyn Cailen	12	5210	Burning Wand	18	20	25	5808	0	175
+1312	Ardwyn Cailen	12	5211	Dusk Wand	18	20	25	5830	0	176
+1312	Ardwyn Cailen	12	5236	Combustible Wand	18	29	34	14394	0	259
+1312	Ardwyn Cailen	12	5238	Pitchwood Wand	18	40	45	35727	0	347
+1312	Ardwyn Cailen	12	5239	Blackbone Wand	18	41	46	38731	0	353
+1312	Ardwyn Cailen	12	5347	Pestilent Wand	18	30	35	15713	0	270
 1314	Duncan Cullen	12	2156	Padded Boots	8	22	27	3077	27	27
 1314	Duncan Cullen	12	2158	Padded Gloves	10	22	27	2066	24	24
 1314	Duncan Cullen	12	2159	Padded Pants	7	22	27	4148	34	34
@@ -530,6 +538,14 @@ entry	name	faction	item	item_name	slot	required_level	item_level	price	armor	sco
 5129	Lissyphus Finespindle	55	3587	Embroidered Belt	6	45	50	14314	35	35
 5129	Lissyphus Finespindle	55	3588	Embroidered Bracers	9	45	50	14365	27	27
 5129	Lissyphus Finespindle	55	3892	Embroidered Hat	1	45	50	21940	50	50
+5133	Harick Boulderdrum	55	5208	Smoldering Wand	18	15	20	3340	0	134
+5133	Harick Boulderdrum	55	5209	Gloom Wand	18	16	21	3855	0	144
+5133	Harick Boulderdrum	55	5210	Burning Wand	18	20	25	5808	0	175
+5133	Harick Boulderdrum	55	5211	Dusk Wand	18	20	25	5830	0	176
+5133	Harick Boulderdrum	55	5236	Combustible Wand	18	29	34	14394	0	259
+5133	Harick Boulderdrum	55	5238	Pitchwood Wand	18	40	45	35727	0	347
+5133	Harick Boulderdrum	55	5239	Blackbone Wand	18	41	46	38731	0	353
+5133	Harick Boulderdrum	55	5347	Pestilent Wand	18	30	35	15713	0	270
 5155	Ingrys Stonebrow	55	200	Thick Cloth Vest	5	17	22	2270	34	34
 5155	Ingrys Stonebrow	55	201	Thick Cloth Pants	7	17	22	2278	30	30
 5155	Ingrys Stonebrow	55	202	Thick Cloth Shoes	8	17	22	1714	24	24
@@ -557,6 +573,22 @@ entry	name	faction	item	item_name	slot	required_level	item_level	price	armor	sco
 5156	Maeva Snowbraid	55	2616	Shimmering Silk Robes	5	18	23	2659	35	35
 5156	Maeva Snowbraid	55	2617	Burning Robes	5	32	37	10991	46	46
 5156	Maeva Snowbraid	55	2618	Silver Dress Robes	5	45	50	26639	62	62
+5754	Zane Bradford	68	5208	Smoldering Wand	18	15	20	3340	0	134
+5754	Zane Bradford	68	5209	Gloom Wand	18	16	21	3855	0	144
+5754	Zane Bradford	68	5210	Burning Wand	18	20	25	5808	0	175
+5754	Zane Bradford	68	5211	Dusk Wand	18	20	25	5830	0	176
+5754	Zane Bradford	68	5236	Combustible Wand	18	29	34	14394	0	259
+5754	Zane Bradford	68	5238	Pitchwood Wand	18	40	45	35727	0	347
+5754	Zane Bradford	68	5239	Blackbone Wand	18	41	46	38731	0	353
+5754	Zane Bradford	68	5347	Pestilent Wand	18	30	35	15713	0	270
+5816	Katis	29	5208	Smoldering Wand	18	15	20	3340	0	134
+5816	Katis	29	5209	Gloom Wand	18	16	21	3855	0	144
+5816	Katis	29	5210	Burning Wand	18	20	25	5808	0	175
+5816	Katis	29	5211	Dusk Wand	18	20	25	5830	0	176
+5816	Katis	29	5236	Combustible Wand	18	29	34	14394	0	259
+5816	Katis	29	5238	Pitchwood Wand	18	40	45	35727	0	347
+5816	Katis	29	5239	Blackbone Wand	18	41	46	38731	0	353
+5816	Katis	29	5347	Pestilent Wand	18	30	35	15713	0	270
 5821	Sheldon Von Croy	68	200	Thick Cloth Vest	5	17	22	2270	34	34
 5821	Sheldon Von Croy	68	201	Thick Cloth Pants	7	17	22	2278	30	30
 5821	Sheldon Von Croy	68	202	Thick Cloth Shoes	8	17	22	1714	24	24
@@ -733,6 +765,22 @@ entry	name	faction	item	item_name	slot	required_level	item_level	price	armor	sco
 16631	Andra	1604	840	Heavy Weave Shoes	8	12	17	853	20	20
 16631	Andra	1604	3589	Heavy Weave Belt	6	12	17	576	16	16
 16631	Andra	1604	3590	Heavy Weave Bracers	9	12	17	578	13	13
+16632	Oss	1638	5208	Smoldering Wand	18	15	20	3340	0	134
+16632	Oss	1638	5209	Gloom Wand	18	16	21	3855	0	144
+16632	Oss	1638	5210	Burning Wand	18	20	25	5808	0	175
+16632	Oss	1638	5211	Dusk Wand	18	20	25	5830	0	176
+16632	Oss	1638	5236	Combustible Wand	18	29	34	14394	0	259
+16632	Oss	1638	5238	Pitchwood Wand	18	40	45	35727	0	347
+16632	Oss	1638	5239	Blackbone Wand	18	41	46	38731	0	353
+16632	Oss	1638	5347	Pestilent Wand	18	30	35	15713	0	270
+16636	Zathanna	1604	5208	Smoldering Wand	18	15	20	3340	0	134
+16636	Zathanna	1604	5209	Gloom Wand	18	16	21	3855	0	144
+16636	Zathanna	1604	5210	Burning Wand	18	20	25	5808	0	175
+16636	Zathanna	1604	5211	Dusk Wand	18	20	25	5830	0	176
+16636	Zathanna	1604	5236	Combustible Wand	18	29	34	14394	0	259
+16636	Zathanna	1604	5238	Pitchwood Wand	18	40	45	35727	0	347
+16636	Zathanna	1604	5239	Blackbone Wand	18	41	46	38731	0	353
+16636	Zathanna	1604	5347	Pestilent Wand	18	30	35	15713	0	270
 16716	Gornii	1638	200	Thick Cloth Vest	5	17	22	2270	34	34
 16716	Gornii	1638	201	Thick Cloth Pants	7	17	22	2278	30	30
 16716	Gornii	1638	202	Thick Cloth Shoes	8	17	22	1714	24	24
@@ -777,7 +825,16 @@ entry	name	faction	item	item_name	slot	required_level	item_level	price	armor	sco
 18672	Thomas Yance	35	6098	Neophyte's Robe	5	1	1	4	3	3
 18672	Thomas Yance	35	23321	Recruit's Robe	5	1	1	5	3	3
 18756	Haris Pilton	35	38089	Ruby Shades	1	0	1	20000000	0	0
+19236	Quelama Lightblade	1744	5208	Smoldering Wand	18	15	20	3340	0	134
+19236	Quelama Lightblade	1744	5209	Gloom Wand	18	16	21	3855	0	144
+19236	Quelama Lightblade	1744	5210	Burning Wand	18	20	25	5808	0	175
+19236	Quelama Lightblade	1744	5211	Dusk Wand	18	20	25	5830	0	176
+19236	Quelama Lightblade	1744	5236	Combustible Wand	18	29	34	14394	0	259
+19236	Quelama Lightblade	1744	5238	Pitchwood Wand	18	40	45	35727	0	347
+19236	Quelama Lightblade	1744	5239	Blackbone Wand	18	41	46	38731	0	353
+19236	Quelama Lightblade	1744	5347	Pestilent Wand	18	30	35	15713	0	270
 19321	Quartermaster Endarin	1743	29129	Anchorite's Robes	5	70	115	179594	156	674
+19536	Dealer Jadyan	1731	29378	Starheart Baton	18	66	108	267925	0	1024
 20240	Trader Narasu	1723	29140	Cloak of the Ancient Spirits	15	70	115	130314	78	383
 20241	Provisioner Nasela	1653	29139	Ceremonial Cover	15	70	115	126329	78	383
 20242	Karaaz	1731	29117	Stormspire Vest	5	70	115	167172	156	303
@@ -802,8 +859,26 @@ entry	name	faction	item	item_name	slot	required_level	item_level	price	armor	sco
 26707	Litoko Icetotem	1922	3587	Embroidered Belt	6	45	50	14314	35	35
 26707	Litoko Icetotem	1922	3588	Embroidered Bracers	9	45	50	14365	27	27
 26707	Litoko Icetotem	1922	3892	Embroidered Hat	1	45	50	21940	50	50
+27139	Librarian Whitley	2006	40018	Wand of Onyx	18	70	75	113201	0	654
+27139	Librarian Whitley	2006	40019	Wand of Amber	18	70	75	113618	0	654
+27139	Librarian Whitley	2006	40020	Wand of Jade	18	70	75	114036	0	654
+27139	Librarian Whitley	2006	40021	Wand of Crystal	18	70	75	114442	0	654
+27943	Dalormi	2010	5208	Smoldering Wand	18	15	20	3340	0	134
+27943	Dalormi	2010	5209	Gloom Wand	18	16	21	3855	0	144
+27943	Dalormi	2010	5210	Burning Wand	18	20	25	5808	0	175
+27943	Dalormi	2010	5211	Dusk Wand	18	20	25	5830	0	176
+27943	Dalormi	2010	5236	Combustible Wand	18	29	34	14394	0	259
+27943	Dalormi	2010	5238	Pitchwood Wand	18	40	45	35727	0	347
+27943	Dalormi	2010	5239	Blackbone Wand	18	41	46	38731	0	353
+27943	Dalormi	2010	5347	Pestilent Wand	18	30	35	15713	0	270
+28994	Abra Cadabra	2007	40018	Wand of Onyx	18	70	75	113201	0	654
+28994	Abra Cadabra	2007	40019	Wand of Amber	18	70	75	113618	0	654
+28994	Abra Cadabra	2007	40020	Wand of Jade	18	70	75	114036	0	654
+28994	Abra Cadabra	2007	40021	Wand of Crystal	18	70	75	114442	0	654
+30431	Veteran Crusader Aliocha Segard	2131	44214	Purifying Torch	18	78	187	523506	0	2789
 30431	Veteran Crusader Aliocha Segard	2131	44216	Cloak of Holy Extermination	15	78	187	210913	140	311
 31910	Geen	2063	44104	Fishy Cinch	6	78	187	144777	158	2109
+31910	Geen	2063	44108	Shinygem Rod	18	78	187	498712	0	2819
 31911	Tanak	2060	44116	Muddied Crimson Gloves	10	78	187	137048	175	2141
 31916	Tanaika	1950	44061	Pigment-Stained Robes	5	76	166	249722	253	2409
 31916	Tanaika	1950	44062	Turtle-Minders Robe	5	76	166	250636	253	2298
@@ -816,5 +891,9 @@ entry	name	faction	item	item_name	slot	required_level	item_level	price	armor	sco
 32538	Duchess Mynx	2050	44242	Dark Soldier Cape	15	78	187	200209	140	1524
 32538	Duchess Mynx	2050	44256	Sterile Flesh-Handling Gloves	10	80	200	153683	181	2473
 32538	Duchess Mynx	2050	44302	Belt of Dark Mending	6	80	200	187027	169	2401
+32564	Logistics Officer Silverstone	1973	38464	Gnomish Magician's Quill	18	78	166	443930	0	2613
+32565	Gara Skullcrush	1978	38460	Charged Wand of the Cleft	18	78	166	471192	0	2613
 32763	Sairuk	1950	44061	Pigment-Stained Robes	5	76	166	249722	253	2409
 32763	Sairuk	1950	44062	Turtle-Minders Robe	5	76	166	250636	253	2298
+32773	Logistics Officer Brighton	1973	38464	Gnomish Magician's Quill	18	78	166	443930	0	2613
+32774	Sebastian Crane	1928	38460	Charged Wand of the Cleft	18	78	166	471192	0	2613

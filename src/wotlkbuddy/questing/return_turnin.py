@@ -18,7 +18,7 @@ from wotlkbuddy.questing.hunt_routes import unsafe_route_encounter, detour_aroun
 from wotlkbuddy.questing.turnin import turnin_profile_quest
 from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 from wotlkbuddy.questing.delivery_readiness import active_receiver_candidate, can_visit_receiver
-from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, distance_world
+from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, MAP_YARDS, distance_world
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import verified_live_position
@@ -26,7 +26,7 @@ from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path, r
 from wotlkbuddy.questing.elevator_ride import elevator_source
 
 
-MAX_DELIVERY_RADIUS = 4000
+MAX_DELIVERY_RADIUS = MAP_YARDS
 MAX_DELIVERY_PATH = float('inf')   # no trip-length cap
 DELIVERY_LEG_YARDS = 450
 MAX_HEIGHT_REPLANS = 3

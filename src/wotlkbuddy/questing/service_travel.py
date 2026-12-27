@@ -149,6 +149,9 @@ def after_town_service(state,*,memory,map_id,spawns,capture,driver,
         return state
     try:
         _actual,here=world_position(state)
+        from wotlkbuddy.questing.teleport import city_at
+        if getattr(state.hearth,'bind_name','') and city_at(here.map_id,here.position):
+            return state        # a mage has a teleport for the capitals; the stone stays beside his quests
         inn=town_innkeeper(spawns,origin=here.position,map_id=map_id,
                            radius=BIND_PROXIMITY_RADIUS)
         if inn is None or memory.get('bind_entry')==inn['entry']:

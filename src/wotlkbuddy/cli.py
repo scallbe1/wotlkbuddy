@@ -221,8 +221,6 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
                         pid=pid, nav=nav, db=db, log=log):
         report['hunt_slice_yield'] = {'quest_id': 0, 'reason': 'herb trip'}
         return True
-    from wotlkbuddy.questing.teleport import in_the_city
-    in_the_city(cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db, log=log)
     from wotlkbuddy.questing.session_training import run_training_phases
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
     town_start = getattr(args, '_town_start', False) is True
@@ -239,7 +237,11 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
         if not town_start:
             raise
         log(f'Run start: trainer visit skipped ({exc}); still selling and restocking')
-    if 'trained_spells' in report or town_start:
+    from wotlkbuddy.questing.town_visit import town_visit
+    if town_visit(args, cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db, inventory=inventory,
+                  profile=quest_profile, profiles_root=profiles_root, log=log):
+        report['town_visit'] = True
+    elif 'trained_spells' in report or town_start:
         inventory.liquidate_in_town(profile=quest_profile, profiles_root=profiles_root,
             pid=pid, cap=cap, driver=driver, nav=nav, db=db, log=log, start=town_start)
     return False

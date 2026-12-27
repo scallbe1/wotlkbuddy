@@ -18,6 +18,7 @@ from time import monotonic
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.navigation.roads import along_road
+from wotlkbuddy.navigation.seams import mended
 
 
 class NavigationWorkerUnavailable(LiveControlError):
@@ -137,8 +138,12 @@ class NavigationProxy:
     def find_path(self, map_id: int, start: Vec3, end: Vec3,
                   *, smooth: bool = True) -> list[Vec3]:
         """The way from start to end: along a known safe road, or the navmesh's."""
-        return (along_road(map_id, start, end, lambda a, b: self._mesh_path(map_id, a, b, smooth))
-                or self._mesh_path(map_id, start, end, smooth))
+        def mesh(a, b):
+            return self._mesh_path(map_id, a, b, smooth)
+
+        def whole(a, b):
+            return mended(mesh, map_id, a, b)
+        return along_road(map_id, start, end, whole) or whole(start, end)
 
     def _mesh_path(self, map_id, start, end, smooth):
         data = self._request({"op": "path", "map_id": map_id,

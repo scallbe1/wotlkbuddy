@@ -15,7 +15,7 @@ from wotlkbuddy.live.control import LiveControlError
 RUNE, RUNE_PRICE = 17031, 1000
 RUNES = 5                   # bought up to this many...
 FEW_RUNES = 2               # ...once he has fewer than this
-IN_TOWN_YARDS = 1000.       # the walk to a trainer or seller that is no special trip
+IN_TOWN_YARDS = 1000.       # the walk to a trainer or seller that is no special trip: the city around a landing
 TELEPORT_SECONDS = 20.      # a 10 second cast and the loading screen
 CAST_TIMEOUT = 45.
 LANDED_YARDS = 100.
@@ -56,6 +56,12 @@ def team_of(state):
     from wotlkbuddy.live.faction_catalog import faction_of
     from wotlkbuddy.questing.quest_metadata import character_tokens
     return faction_of(character_tokens(state)[0])
+
+
+def city_at(map_id, position):
+    """The capital this place belongs to, as its teleport's row, or None."""
+    return next((t for t in teleports() if t.map_id == map_id
+                 and t.landing.distance_to(position) <= IN_TOWN_YARDS), None)
 
 
 def runes(state):
