@@ -194,11 +194,13 @@ def handle_spawn_failure(exc, *, routes, key, allowed_sources, capture,
             log(f'Resource-gated pack near {key}; recovering in place '
                 f'(attempt {waits}/2), then retrying the same objective')
             return
-    routes.recently_visited[key] = 0 if unsafe_encounter and len(allowed_sources)==1 else 2
+    # Live 20261227-212924: 511 refusals at one Laughing Sister beside a level 40 Sentinel,
+    # with twenty others standing free: after three it is another one's turn.
+    refusals = routes.encounter_refusals.get(key,0)+unsafe_encounter
+    routes.recently_visited[key] = 0 if unsafe_encounter and len(allowed_sources)==1 and refusals<RECORDED_ROUTE_ASK_AT else 2
     if unsafe_encounter:
         routes.route_replans+=1
         routes.force_spawn_search=True
-        refusals=routes.encounter_refusals.get(key,0)+1
         routes.encounter_refusals[key]=refusals
         log(f'Unsafe pack near spawn {key}; planning another quest route from live position')
         ask=recorded_route_request(key,refusals)

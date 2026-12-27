@@ -19,6 +19,7 @@ LOOP_YARDS = 25.        # a patrol's route
 AT_HOME_YARDS = 6.      # past its own circle and still the creature of that spawn
 SEEN_YARDS = 35.        # this near he sees whether anyone stands there
 REACH_YARDS = 360.      # the hunt's own search radius
+TOO_STRONG = 10         # one of those counts as a crowd: no spot beside it while another is left
 FEW = 1                 # neighbours within those reaches that he times his pull around
 APART_YARDS = 40.       # walked for each neighbour less
 EMPTY_SECONDS = 300.    # then it may have come back
@@ -39,7 +40,7 @@ def company(crowd, entry, place, *, legs=None):
         strong = kind.rank or kind.maxlevel > crowd.level+2
         reach = STRONG_YARDS if strong else HELPER_YARDS if helps(other, entry) else STRANGER_YARDS
         if gap <= reach and (strong or helps(other, entry) or kind.maxlevel > gray_level(crowd.level)):
-            others += 1
+            others += TOO_STRONG if strong else 1
     for (map_id, other), route in (legs or {}).items():
         kind = crowd.templates.get(other)
         if map_id != crowd.map_id or kind is None or not crowd.hostile(kind) or kind.maxlevel <= gray_level(crowd.level):
