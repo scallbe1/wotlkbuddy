@@ -19,7 +19,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.elevator import attached, first_crossing, to_world
 from wotlkbuddy.live.transport_route import transport_edges
-from wotlkbuddy.live.world_travel import validate_nav_path
+from wotlkbuddy.live.world_travel import MAX_PATH_POINTS, validate_nav_path
 
 LEVEL_YARDS = 2.0        # CopilotBuddy: within 2 yards of the link height
 STILL_YARDS = .05        # platform moved less than this between samples
@@ -237,7 +237,7 @@ def elevator_source(raw, start, destination, map_id, *, log=lambda _: None,
     earlier in the day. The ride is one hop; the session replans on the
     landing.
     """
-    if not raw or not 2 <= len(raw) <= 512:
+    if not raw or not 2 <= len(raw) <= MAX_PATH_POINTS:
         return None
     if raw[0].distance_to(start) > 6:
         return None

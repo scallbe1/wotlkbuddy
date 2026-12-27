@@ -3,6 +3,8 @@ from functools import partial
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.questing.defense import guard_defense, fresh_defense
+from wotlkbuddy.questing.elevator_ride import (MAX_RIDES, RIDE_TRIES, WAIT_MARGIN, elevator_source,
+                                              ride_elevator)
 from wotlkbuddy.questing.hearth import (BIND_PROXIMITY_RADIUS, HearthRideUnavailable,
                                      bind_hearth_at_innkeeper, bind_matches_inn,
                                      town_innkeeper)
@@ -31,9 +33,32 @@ def service_candidates(*,profile,spawns,origin,map_id,role,profiles_root,
             (catalog(**args,radius=TRAINER_RADIUS) if role=='train' else ()))
 
 
+AT_THE_LIFT_YARDS = 8.
+
+
+def next_lift(nav,where,dest,log):
+    """(where to walk now, the lift to ride there or None): a long trip up to Thunder Bluff goes by its lift."""
+    find=getattr(nav,'find_path',None)
+    try:
+        raw=find(where.map_id,where.position,dest) if callable(find) else None
+        crossing=elevator_source(raw,where.position,dest,where.map_id)
+    except (OSError,RuntimeError,TypeError,ValueError,TimeoutError):
+        crossing=None
+    if crossing is None:
+        return dest,None
+    foot=crossing.elevator.landing(crossing.approach,crossing.approach.z,WAIT_MARGIN)
+    log(f'The way there rides elevator {crossing.elevator.entry}, z {crossing.start.z:.0f} to {crossing.end.z:.0f}; '
+        f'its stop is {where.position.distance_to(foot):.0f} yards away')
+    return foot,crossing
+
+
+def lift_seconds(crossing):
+    return crossing.elevator.period_ms/1000*RIDE_TRIES*2+20
+
+
 def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                       destination_hint,visit,log,now=monotonic,sleep=real_sleep,
-                      world_position=None,transit=navigate_hunt,service=None):
+                      world_position=None,transit=navigate_hunt,service=None,ride=ride_elevator):
     """Resolve the real spawn, approach in verified legs, then use normal NPC UI.
 
     ``service`` runs against the visit result BEFORE the hearthstone side
@@ -60,7 +85,7 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
     state,where=consider_hearth(first,where,dest,spawns=spawns,capture=capture,
         driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now,sleep=sleep)
     guard(state)
-    started,been=now(),[]
+    started,been,rides=now(),[],0
     while True:   # each leg must gain ground; that, not a clock, ends a stuck trip
         actual,where=world_position(state)
         if actual!=pid or where.map_id!=map_id or state.player.guid!=owner:
@@ -82,7 +107,17 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                 sleep=sleep,retarget=None if service is not None else retarget,
                 nav=nav)
         log(f'Town service travel: {npc_name} ({npc_id}), {distance:.1f}y remaining; using verified staged route')
-        state=transit(state,dest,camp_transit=True,pid=pid,guid=owner,quest_id=None,
+        aim,crossing=next_lift(nav,where,dest,log)
+        if crossing is not None and where.position.distance_to(aim)<=AT_THE_LIFT_YARDS:
+            rides+=1
+            if rides>MAX_RIDES:
+                raise EncounterRouteUnavailable(f'Town service route to {npc_name} keeps asking for lifts')
+            ride(crossing=crossing,keyboard=driver.keyboard,pid=pid,owner=owner,
+                 seconds=lift_seconds(crossing),log=log)
+            state=capture()
+            guard(state)
+            continue
+        state=transit(state,aim,camp_transit=True,pid=pid,guid=owner,quest_id=None,
             capture=capture,driver=driver,nav=nav,world_position=world_position,
             guard=guard,fresh=fresh,travel=follow_world_path,max_seconds=450,
             now=now,started=started,log=log)

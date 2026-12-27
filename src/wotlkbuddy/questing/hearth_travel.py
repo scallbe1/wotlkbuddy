@@ -78,11 +78,29 @@ def route_danger(state,map_id):
     return yards
 
 
-def walking_cost(nav,map_id,start,destination,danger=None):
+LIFTS=4             # on one trip
+
+
+def lift_on_the_way(raw,start,destination,map_id):
+    from wotlkbuddy.questing.elevator_ride import elevator_source
+    return elevator_source(raw,start,destination,map_id)
+
+
+def walking_cost(nav,map_id,start,destination,danger=None,rides=0):
+    """Yards of running to the destination, the lifts he rides on the way counted in; None without a way."""
     if start.distance_to(destination)<1.:
         return 0.
     try:
         raw=nav.find_path(map_id,start,destination)
+        lift=lift_on_the_way(raw,start,destination,map_id) if raw and rides<LIFTS else None
+        if lift is not None:
+            # Live 20261227-040901: a city behind a lift had no way to it at all,
+            # though he had ridden the Undercity's 21 times.
+            before=raw[:lift.edge_index]
+            after=walking_cost(nav,map_id,lift.destination,destination,danger,rides+1)
+            return None if after is None else (sum(a.distance_to(b) for a,b in zip(before,before[1:]))
+                +(danger(before) if danger and len(before)>1 else 0.)
+                +RUN_YARDS_PER_SECOND*lift.elevator.period_ms/1000+after)
         if (not raw or raw[0].distance_to(start)>3
                 or hypot(raw[-1].x-destination.x,raw[-1].y-destination.y)>3):
             return None
