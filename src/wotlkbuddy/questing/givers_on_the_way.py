@@ -10,7 +10,7 @@ from math import hypot
 PASSING_YARDS = 60.     # near enough to his way to stop for
 TOWN_YARDS = 160.       # givers this near the receiver are visited after the hand-in
 _known = {}             # what he could accept, until his level or quests change
-_met = set()            # (character, giver) already stopped for in this run
+_met = set()            # (character, giver, quest) he stopped for or asked about in this run
 
 
 def known_givers(state, spawns, where):
@@ -42,6 +42,13 @@ def known_givers(state, spawns, where):
     return _known['givers']
 
 
+def asked(state, spawns, where, entry):
+    """He has been at this giver: what it seemed to have for him is no reason to stop there again."""
+    if hasattr(state, 'quest_completions') and hasattr(spawns, 'find'):
+        _met.update((state.player.guid, entry, title)
+                    for giver, _, _, title in known_givers(state, spawns, where) if giver == entry)
+
+
 def passing_giver(state, where, *, destination, spawns, log):
     """(state, where) unchanged, or end this part of the trip beside a new quest giver."""
     if (state.player.in_combat or state.player.dead or len(state.quests) >= 23
@@ -51,8 +58,8 @@ def passing_giver(state, where, *, destination, spawns, log):
     for entry, name, point, title in known_givers(state, spawns, where):
         if (hypot(point.x-here.x, point.y-here.y) <= PASSING_YARDS and abs(point.z-here.z) <= 20
                 and point.distance_to(destination) > TOWN_YARDS
-                and (state.player.guid, entry) not in _met):
-            _met.add((state.player.guid, entry))
+                and (state.player.guid, entry, title) not in _met):
+            _met.add((state.player.guid, entry, title))
             from wotlkbuddy.questing.return_turnin import DeliverySliceExpired
             log(f'{name} has a quest for him ({title!r}) and stands '
                 f'{here.distance_to(point):.0f} yards from the way; stopping to pick it up')

@@ -11,6 +11,7 @@ from time import monotonic
 from typing import Callable
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.questing.patrol_hold import replans
 from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
 from wotlkbuddy.questing.interaction import navigate_with_status
 from wotlkbuddy.questing.height_recovery import HeightRecovery
@@ -381,7 +382,7 @@ def return_and_turnin(
                             driver.emergency_stop_requested() or not driver.wow_is_foreground()):
                         raise LiveControlError('Unsafe player state after delivery height mismatch')
                     if encounter:
-                        encounter_replans+=1
+                        encounter_replans=replans(driver,encounter_replans)
                         if encounter_replans>12:
                             raise EncounterRouteUnavailable('Delivery encounter replan budget exhausted')
                         label=f'Delivery encounter displacement recovery {encounter_replans}/12'

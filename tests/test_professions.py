@@ -59,7 +59,8 @@ def test_the_commands_are_allowed_and_nothing_near_them():
 
 def test_every_spot_is_a_known_herb_on_the_map():
     spots = catalog.herb_spots()
-    assert len(spots) > 600 and all(s.entry in catalog.HERB_BY_ENTRY and s.map_id == 0 for s in spots)
+    assert len(spots) > 600 and all(s.entry in catalog.HERB_BY_ENTRY for s in spots)
+    assert {s.zone for s in spots if s.map_id == 1} >= {'Ashenvale', 'Stonetalon', 'The Barrens', 'Thousand Needles'}
 
 
 def test_sixty_odd_minors_bring_alchemy_to_healing_potion():
@@ -328,9 +329,17 @@ def test_on_the_way_only_close_herbs_with_nobody_there(monkeypatch):
     f = Field(row(), monkeypatch)
     f.g.short_walk = lambda *a: True
     f.position = next(s.position for s in catalog.herb_spots() if s.entry == 1617)
-    f.driver.loot_threats = lambda s, p, r: (1,)
-    f.g.on_the_way(f.cap())
-    assert not f.picked
+    strong = NS(level=33, rank=0, entry=1, name='Ogre', reaction='hostile', faction=0, creature_type=7, health=900)
+    monkeypatch.setattr('wotlkbuddy.live.world_position.passive_creature', lambda m, race_token=None: False)
+    monkeypatch.setattr('wotlkbuddy.live.world_position.observed_race_token', lambda s: 'Scourge')
+    monkeypatch.setattr('wotlkbuddy.questing.elite_avoidance.unwinnable_enemy', lambda p, m: m.level > 28)
+    for foes, why in (((strong,), 'too strong'), ((NS(level=20),)*2, '2 enemies')):
+        f.g.told.clear()
+        f.driver.loot_threats = lambda s, p, r, foes=foes: foes
+        f.g.on_the_way(f.cap())
+        f.g.on_the_way(f.cap())
+        assert not f.picked and why in f.logs[-1]
+        assert len({line for line in f.logs if why in line}) == sum(why in line for line in f.logs), 'each herb once'
     f.driver.loot_threats = lambda s, p, r: ()
     f.g.on_the_way(f.cap())
     assert 1 <= len(f.picked) <= 3
@@ -384,10 +393,11 @@ def test_after_the_trip_he_only_picks_what_is_beside_him(monkeypatch):
     monkeypatch.setattr(gather, 'brew_at_safe_stop', lambda st, **k: st)
     monkeypatch.setattr(gather.Town, 'errands', lambda self, reach=None: calls.append(reach))
     monkeypatch.setattr(gather.Gatherer, 'on_the_way', lambda self, st: calls.append('beside') or st)
+    monkeypatch.setattr(gather.Gatherer, 'around_here', lambda self, st, rest: calls.append('around') or st)
     d = driver()
     assert gather.profession_phase(NS(only='objectives'), profile=None, cap=lambda: s, driver=d, location=None,
                                    pid=1, nav=None, db=None, log=print) is False
-    assert calls == [200., 'beside'] and callable(d.pick_herbs)
+    assert calls == [200., 'beside', 'around'] and callable(d.pick_herbs) and callable(d.look_for_herbs)
 
 
 def test_a_herb_is_picked_through_the_real_object_click(monkeypatch):
@@ -442,7 +452,7 @@ def test_he_gathers_even_before_he_finds_an_alchemy_trainer(monkeypatch):
 
 
 def test_herbs_come_back_after_five_minutes_in_tirisfal_and_fifteen_elsewhere():
-    assert {(s.zone == 'Tirisfal', s.respawn) for s in catalog.herb_spots()} == {(True, 300), (False, 900)}
+    assert {(s.zone == 'Tirisfal', s.respawn) for s in catalog.herb_spots() if s.map_id == 0} == {(True, 300), (False, 900)}
 
 
 def test_briarthorn_is_picked_where_nothing_can_hurt_him(monkeypatch):

@@ -70,6 +70,8 @@ local completionCache = nil
 -- An instant reward never enters the journal. Give fresh server completions
 -- priority in the bounded history block even for high quest IDs.
 local newCompletions = {}
+-- Longer histories do not fit one frame: another page of them every few seconds.
+local completionPage = {at=0, since=0}
 local function updateCompletionCache(flags)
     if completionCache then
         for id, done in pairs(flags) do
@@ -2130,13 +2132,21 @@ local function tickData()
             count = count + 1
         end
     end
-    for _, id in ipairs(completedIds) do
-        if not emitted[id] and count < 100 then
+    if completionPage.at >= #completedIds then completionPage.at = 0 end
+    local shown = completionPage.at
+    for i = completionPage.at + 1, #completedIds do
+        local id = completedIds[i]
+        if not emitted[id] then
             local row = table.concat({'C', tostring(id), tostring(completionStates[id])}, '\t')
-            if payloadBytes + string.len(row) + 1 > CAPACITY - 20 then break end
+            if count >= 100 or payloadBytes + string.len(row) + 1 > CAPACITY - 20 then break end
             appendLine(row)
             count = count + 1
         end
+        shown = i
+    end
+    if GetTime() - completionPage.since >= 5 then
+        completionPage.since = GetTime()
+        completionPage.at = shown
     end
     -- Optional bounded inventory scan for Mage cloth and main-hand upgrades. No equipment
     -- changes are made by this addon. Do not truncate core quest telemetry when

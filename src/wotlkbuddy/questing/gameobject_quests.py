@@ -11,6 +11,7 @@ from math import hypot, atan2, cos, sin, pi, isfinite
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
+from wotlkbuddy.questing.patrol_hold import replans
 from wotlkbuddy.questing.worlddata import MAP_YARDS
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.recorded_clear import clear_the_way,route_to
@@ -798,7 +799,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             raise LiveControlError('GameObject navigation stopped: '+reason)
         s,world=sample(); guard(s)
         if blocked or retreating or encounter_route_failure(reason):
-            encounter_replans+=1
+            encounter_replans=replans(driver,encounter_replans)
             if encounter_replans>12:
                 raise EncounterRouteUnavailable('GameObject encounter replan budget exhausted')
             log(f'GameObject encounter recovery {encounter_replans}/12; retaining objective destination')

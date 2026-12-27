@@ -7,7 +7,8 @@ from time import monotonic
 
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.professions.catalog import (BRIARTHORN, HERB_BY_ENTRY, HERB_BY_ITEM, HERBS, LESSER,
-    PEACEBLOOM, REAGENTS, SILVERLEAF, held, herb_spots, minors_to_brew, pickable, wasted_skill)
+    PEACEBLOOM, REAGENTS, SILVERLEAF, held, herb_spots, minors_to_brew, pickable, potion_herbs, potions_short,
+    wasted_skill)
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.professions.craft import STACK, Town, brew_at_safe_stop, lessons, room_for_both, settle_fight
 from wotlkbuddy.questing.bag_pressure import MIN_PULL_FREE_SLOTS
@@ -20,6 +21,10 @@ FOE_YARDS = 60.
 QUIET_FOES = .5            # enemies worth the name per spot that make no difference
 FAILED_SECONDS = 900.
 ON_THE_WAY_YARDS = 60.
+POTION_HERB_YARDS = 100.   # for one his potions wait for he goes as far as he sees it
+LOOK_EVERY_YARDS = 20.     # while he walks
+AROUND_SECONDS = 900.      # when what he picked has grown back
+AROUND_YARDS = 200.        # known spots this near where he quests, while good potions are short
 TRIP_SIDE_YARDS = 60.      # herbs that only raise the skill, during the trip
 SLICE_SECONDS = 600.       # then a cycle boundary: bags, repairs, the run's time limit
 CLUSTER_YARDS = 400.
@@ -86,7 +91,8 @@ class Gatherer:
         self.observe, self.deliver, self.go = observe or self._observe, deliver or self._deliver, go or self._go
         memory = {} if memory is None else memory   # lasts for the run
         self.empty, self.failed, self.tries = (memory.setdefault(k, {}) for k in ('empty', 'failed', 'tries'))
-        self.busy = False
+        self.memory, self.told = memory, memory.setdefault('left', set())
+        self.looked = None      # 'busy' is shared: every cycle has its own Gatherer, the driver may hold the last one
 
     def _observe(self, state):
         from wotlkbuddy.live.gameobjects import verified_visible_gameobjects
@@ -199,38 +205,121 @@ class Gatherer:
 
     def on_the_way(self, state, reach=ON_THE_WAY_YARDS, limit=3):
         """Pick what stands beside him; anything a potion needs, or that raises the skill."""
-        if self.busy:
+        if self.memory.get('busy'):
             return state   # the loot of a fight on the way to a herb
-        self.busy = True
+        self.memory['busy'] = True
         try:
             return self.pick_beside(state, reach, limit)
         finally:
-            self.busy = False
+            self.memory['busy'] = False
 
     def pick_beside(self, state, reach, limit):
         for _ in range(limit):
-            row = state.professions
-            if row is None or row.herbalism <= 0 or state.player.in_combat \
-                    or state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
+            if not self.can_pick(state):
                 return state
             _, world = self.location()
-            nodes = [(y, n) for y, n in self.in_sight(state, world, REAGENTS, reach)
-                     if y <= reach and self.short_walk(state, world, n.position, reach) and self.nobody_there(state, n)]
-            if not nodes:
+            waited_for = potion_herbs(state.professions)
+            for yards, node in self.in_sight(state, world, REAGENTS, reach):
+                herb = HERB_BY_ENTRY[node.entry]
+                within = max(reach, POTION_HERB_YARDS) if herb.item in waited_for else reach
+                if yards > within:
+                    continue
+                why = self.why_not(state, world, node, within)
+                if why is None:
+                    self.pick(state, yards, node)
+                    break
+                if node.guid not in self.told:
+                    self.told.add(node.guid)
+                    self.log(f'Herbs: leaving a {herb.name} {yards:.0f}y away: {why}')
+            else:
                 return state
-            self.pick(state, *nodes[0])
             state = self.cap()
         return state
 
-    def short_walk(self, state, world, point, reach):
-        """A short way there that starts no fight."""
-        from wotlkbuddy.questing.hearth_travel import route_danger, walking_cost
-        cost = walking_cost(self.nav, world.map_id, world.position, point, route_danger(state, world.map_id))
-        return cost is not None and cost <= 1.5*reach
+    def can_pick(self, state):
+        row = state.professions
+        return (row is not None and row.herbalism > 0 and not state.player.in_combat and not state.player.dead
+                and state.resources.free_bag_slots >= MIN_PULL_FREE_SLOTS)
 
-    def nobody_there(self, state, node):
+    def while_walking(self, state):
+        """Look round every few steps of any walk. True when he stepped aside for a herb."""
+        if self.memory.get('busy') or not self.can_pick(state):
+            return False
+        try:
+            place = self.location()[1].position
+            if self.looked is not None and self.looked.distance_to(place) < LOOK_EVERY_YARDS:
+                return False
+            self.looked = place
+            self.on_the_way(state)
+            self.looked = self.location()[1].position
+        except WorldPositionError:
+            return False        # nothing read this time; the walk goes on
+        return self.looked.distance_to(place) > 2
+
+    def around_here(self, state, rest):
+        """Visit the known spots round the place he quests at for the herbs his potions wait for.
+
+        The operator 20261227: 46 Minor Healing Potions in the bags, each a Lesser one
+        with a Briarthorn, and 'lots of capability to harvest herbs while he quests'.
+        """
+        middle, last = self.location()[1].position, self.memory.get('around')
+        if last is not None and self.now()-last[1] < AROUND_SECONDS and last[0].distance_to(middle) <= AROUND_YARDS:
+            return state        # been round here just now: quest on, instead of drifting from herb to herb
+        self.memory['around'] = middle, self.now()
+        while self.can_pick(state) and potions_short(state.professions):
+            state = rest(state)
+            spot = self.spot_near(state, middle)
+            if spot is None or not self.can_pick(state):
+                return state
+            index, place, yards = spot
+            name = HERB_BY_ENTRY[place.entry].name
+            if yards > SEEN_YARDS/2:
+                self.log(f'Herbs: looking for {name} {yards:.0f}y away, for better potions')
+                if not self.attempt(('spot', index), f'the {name} spot {yards:.0f}y away',
+                                    lambda: self.go(place.position)):
+                    state = self.cap()
+                    continue
+            state = self.on_the_way(self.cap())
+            self.empty[index] = self.now()      # picked or bare: it needs its time either way
+        return state
+
+    def spot_near(self, state, middle):
+        """(index, spot, yards) of the nearest one round `middle` not seen lately, or None."""
+        _, world = self.location()
+        crowd, row = self.crowd(state, world), state.professions
+        items = {i for i in potion_herbs(row) if pickable(HERB_BY_ITEM[i], row)}
+        near = sorted((s.position.distance_to(world.position), i, s) for i, s in enumerate(herb_spots())
+                      if s.map_id == world.map_id and HERB_BY_ENTRY[s.entry].item in items
+                      and s.position.distance_to(middle) <= AROUND_YARDS
+                      and self.now()-self.empty.get(i, -1e9) >= s.respawn and not self.fresh_failure(('spot', i)))
+        return next(((i, s, yards) for yards, i, s in near if self.safe(s.position, crowd)
+                     and self.short_walk(state, world, s.position, AROUND_YARDS)), None)
+
+    def why_not(self, state, world, node, reach):
+        """None when he goes for this herb, else the reason in words."""
+        if not self.short_walk(state, world, node.position, reach):
+            return 'no short way there, or more than one fight on it'
+        return self.company(state, node)
+
+    def short_walk(self, state, world, point, reach):
+        """A short way there with at most one ordinary fight on it."""
+        from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
+        from wotlkbuddy.questing.hearth_travel import RUN_YARDS_PER_SECOND, route_danger, walking_cost
+        cost = walking_cost(self.nav, world.map_id, world.position, point, route_danger(state, world.map_id))
+        return cost is not None and cost <= 1.5*reach+RUN_YARDS_PER_SECOND*FIGHT_SECONDS
+
+    def company(self, state, node):
+        """Who stands at the herb and makes it a bad place, in words; one enemy he beats does not."""
+        from wotlkbuddy.live.world_position import observed_race_token, passive_creature
+        from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
         look = getattr(self.driver, 'loot_threats', None)
-        return not callable(look) or not look(state, node.position, 20.)
+        if not callable(look):
+            return None
+        race = observed_race_token(state)
+        foes = [m for m in look(state, node.position, 20.) if not passive_creature(m, race_token=race)]
+        if any(unwinnable_enemy(state.player, m) for m in foes):
+            return 'an enemy too strong for him stands there'
+        return f'{len(foes)} enemies stand there' if len(foes) > 1 else None
 
 
 def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic):
@@ -330,8 +419,14 @@ def profession_phase(args, *, profile, cap, driver, location, pid, nav, db, log)
     gatherer, town = Gatherer(profile=profile, **where), Town(**where)
     if state.player.level < TRIP_LEVEL or trip_done(state):
         town.errands(reach=200.)
-        gatherer.on_the_way(brew_at_safe_stop(cap(), capture=cap, driver=driver, log=log))
+        state = gatherer.on_the_way(brew_at_safe_stop(cap(), capture=cap, driver=driver, log=log))
         driver.pick_herbs = gatherer.on_the_way   # and after each fight (session_inventory.drain_and_equip)
+        driver.look_for_herbs = gatherer.while_walking      # and on every walk (patrol_hold.before_advance)
+        if trip_done(state) and potions_short(state.professions):
+            before = state.professions
+            state = gatherer.around_here(state, lambda s: rested(s, cap=cap, driver=driver, log=log))
+            if state.professions != before:
+                brew_at_safe_stop(state, capture=cap, driver=driver, log=log)
         return False
     _, world = location()
     ready = next((title for title, place in ready_receivers(args, profile, state).values()
@@ -342,10 +437,11 @@ def profession_phase(args, *, profile, cap, driver, location, pid, nav, db, log)
     if row.herbalism <= 0 or row.alchemy <= 0:
         town.errands()
         state = cap()
-    from wotlkbuddy.combat.mage_startup import needs_resource_recovery, prepare_travel_resources
-
-    def rest(s):
-        return prepare_travel_resources(cap=cap, driver=driver, log=log) if needs_resource_recovery(s) else s
     from wotlkbuddy.questing.activity_priority_hud import activity_priority
     with activity_priority(driver, 'herbs'):
-        return run_trip(gatherer, town, state=state, rest=rest)
+        return run_trip(gatherer, town, state=state, rest=lambda s: rested(s, cap=cap, driver=driver, log=log))
+
+
+def rested(state, *, cap, driver, log):
+    from wotlkbuddy.combat.mage_startup import needs_resource_recovery, prepare_travel_resources
+    return prepare_travel_resources(cap=cap, driver=driver, log=log) if needs_resource_recovery(state) else state

@@ -217,6 +217,8 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
     True when the time went to the herb trip and the cycle should end here.
     """
     from wotlkbuddy.professions.gather import profession_phase
+    from wotlkbuddy.questing.quest_containers import open_quest_containers
+    open_quest_containers(cap=cap, driver=driver, log=log)
     if profession_phase(args, profile=quest_profile, cap=cap, driver=driver, location=location,
                         pid=pid, nav=nav, db=db, log=log):
         report['hunt_slice_yield'] = {'quest_id': 0, 'reason': 'herb trip'}

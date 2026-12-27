@@ -56,6 +56,14 @@ def test_he_stops_for_a_giver_beside_the_road_once(db):
     assert passing(state)[0] is state, 'a giver he could not use must not stop every trip'
 
 
+def test_a_giver_he_has_just_asked_is_not_stopped_for(db):
+    """Live 20261227-163625: Senani and the Warsong Scout had nothing, and stopped the next trip anyway."""
+    state = mage(493)
+    entry = next(e for e, name, _, _ in way.known_givers(state, db, at(ON_THE_ROAD)) if name == 'Deathstalker Lesh')
+    way.asked(state, db, at(ON_THE_ROAD), entry)
+    assert way.passing_giver(state, at(ON_THE_ROAD), destination=LYDON, spawns=db, log=print)[0] is state
+
+
 @pytest.mark.parametrize('state,place', [
     (mage(493, 494), ON_THE_ROAD),                    # already has it
     (mage(493, combat=True), ON_THE_ROAD),            # never in a fight

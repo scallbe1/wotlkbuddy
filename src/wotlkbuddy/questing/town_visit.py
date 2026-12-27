@@ -73,13 +73,24 @@ def errands(args, *, cap, driver, location, pid, nav, db, inventory, profile, pr
         spent = so_far()[0]-spent
         return f'bought for {spent} copper' if spent else 'no vendor here sells better than he wears for the money he may spend'
 
+    def lessons():
+        from wotlkbuddy.professions.craft import Town, brew_at_safe_stop
+        from wotlkbuddy.professions.gather import profession_memory
+        before = brew_at_safe_stop(cap(), capture=cap, driver=driver, log=log, look=True).professions
+        if before is None or before.herbalism <= 0 and before.alchemy <= 0:
+            return 'he has no Herbalism or Alchemy'
+        Town(cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db, log=log,
+             memory=profession_memory(args, cap())).errands(reach=tp.IN_TOWN_YARDS)
+        row = cap().professions
+        return f'Herbalism {row.herbalism}/{row.herbalism_cap}, Alchemy {row.alchemy}/{row.alchemy_cap}'
+
     def potions():
         before = inventory.report.get('potion_purchase_copper', 0)
         inventory.replenish_potions(town=True, start=True, profile=profile, **shop)
         spent = inventory.report.get('potion_purchase_copper', 0)-before
         return f'bought for {spent} copper' if spent else 'none needed or none for sale here'
     return (('Portal and runes', portal), ('Flight path', flight), ('Bags', bags), ('Armor and wand', armor),
-            ('Potions', potions))
+            ('Herbs and brewing', lessons), ('Potions', potions))
 
 
 def flight_path(args, *, cap, driver, location, pid, nav, db, log):
