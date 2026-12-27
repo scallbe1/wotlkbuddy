@@ -521,8 +521,12 @@ def road_entries(nav, map_id, origin, destination):
 
 
 def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), now=0.0,
-               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race='', local_only=False, search_seconds=None):
-    """The quickest safe route, or None when every option comes within an elite's range."""
+               corridors=(), log=lambda _: None, max_wait=None, _lookout=False, crowd=None, race='', local_only=False, search_seconds=None, passing=()):
+    """The quickest safe route, or None when every option comes within an elite's range.
+
+    `passing`: creatures far above him where they walk right now. Gone round like
+    an elite, but they move on, so none is a reason for the long search.
+    """
     from wotlkbuddy.navigation.roads import mostly_road
     if crowd is None and race:
         from wotlkbuddy.navigation.crowd_model import Crowd
@@ -532,7 +536,7 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     if direct and mostly_road(map_id, direct):
         # Its spawns and patrols were checked when it was laid: nothing to search for.
         for ways in ([('road', direct)], road_entries(nav, map_id, origin, destination)):
-            by_the_road = best_candidate(ways, threats, map_id, player_level, race, sightings,
+            by_the_road = best_candidate(ways, threats+list(passing), map_id, player_level, race, sightings,
                                          now, max_wait, crowd, MARGIN-PATH_FOLLOW_YARDS)
             if by_the_road is not None:
                 log('Route planner: ' + by_the_road.explain())
@@ -546,7 +550,7 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
             joined = recorded_candidate(nav, map_id, origin, destination, points)
             if joined:
                 candidates.append((f'recorded {name}', joined))
-    for threat in threats:
+    for threat in (*threats, *passing):
         for relay in ring(threat, player_level):
             snapped = getattr(nav, 'nearest_point', None)
             point = snapped(map_id, relay) if callable(snapped) else relay
@@ -560,13 +564,13 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
                            *camp_side_routes(nav, map_id, origin, destination, crowd, direct)):
             candidates.append((via, route))
     candidates.sort(key=lambda c: length(c[1]))
-    pick = lambda slack: best_candidate(candidates, threats, map_id, player_level, race, sightings, now,
+    pick = lambda slack: best_candidate(candidates, threats+list(passing), map_id, player_level, race, sightings, now,
                                         max_wait, crowd, slack)
     # The quickest route that stays outside every elite's real aggro range.
     # The extra safety margin only breaks ties: live 20261213-031527 took a
     # 233-second detour east to keep it, for a spot 150 yards away that the
     # direct way reached with the Son of Arugal never noticing him.
-    padded, best = pick(0.0), (pick(MARGIN-PATH_FOLLOW_YARDS) if threats else None)
+    padded, best = pick(0.0), (pick(MARGIN-PATH_FOLLOW_YARDS) if threats or passing else None)
     if padded is not None and (best is None or padded.seconds <= best.seconds):
         best = padded
     if best is None and not local_only and not _lookout and (threats or (crowd is not None and direct
@@ -579,8 +583,8 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     if best is None and local_only:
         log('No clear local shortcut; keeping the mesh approach with patrol and encounter checks')
     elif best is None:
-        log(f'Route planner: no route keeps clear of {", ".join(sorted({t.name for t in threats}))}'
-            if threats else 'Route planner: no navmesh route')
+        log(f'Route planner: no route keeps clear of {", ".join(sorted({t.name for t in (*threats, *passing)}))}'
+            if threats or passing else 'Route planner: no navmesh route')
     else:
         log('Route planner: ' + best.explain())
     return best

@@ -13,10 +13,12 @@ a validated route away from them) to the nearest spot clear of all of them and
 of remembered patrol paths, and rests there.
 """
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.questing.elite_avoidance import far_above
 
 REST_SCAN = 60.
 REST_CLEARANCE = 32.   # detection (about 18y) plus a patrol's stride
 FAR_ENOUGH = 45.       # live 20261223-060120: 88 yards out of the keep to eat, and three more fights
+STRONG_MARGIN = 14.    # one far above him: gone well before it could notice him (patrol_hold.STEP_AWAY)
 REACH_MARGIN = 4.      # yards beyond a weaker enemy's own aggro radius
 
 
@@ -45,7 +47,9 @@ def weaker(player, mob):
 
 
 def clearance(player, mob):
-    """How far to rest from this enemy: just outside its reach if weaker, else REST_CLEARANCE."""
+    """How far to rest from this enemy: just outside its reach if weaker, else REST_CLEARANCE or more."""
+    if far_above(player, mob):
+        return max(REST_CLEARANCE, aggro_radius(player, mob) + STRONG_MARGIN)
     return aggro_radius(player, mob) + REACH_MARGIN if weaker(player, mob) else REST_CLEARANCE
 
 
@@ -100,6 +104,34 @@ def patrol_due(driver, where, mob, player, seconds=30.):
                   aggro_radius(player, mob) + 1., within=seconds) is not None
 
 
+def away_from(strong, state, where, *, location, driver, nav, log):
+    """Out of sight of what is far above him, whatever else stands around; no meal beside its path."""
+    from wotlkbuddy.live.world_travel import follow_world_path
+    from wotlkbuddy.questing.capture_session import smooth_walk
+    from wotlkbuddy.questing.elite_avoidance import remember_patrol, remembered_patrols
+    from wotlkbuddy.questing.elite_evacuation import evacuation_path
+    for m in strong:
+        remember_patrol(driver, m.guid, m.position, where.map_id, entry=m.entry)
+    names = ', '.join(f'{m.entry} (level {m.level}) at {m.position.distance_to(where.position):.0f}y' for m in strong)
+    path = evacuation_path(nav, where, remembered_patrols(driver, where.map_id), guard=lambda: None,
+                           anchors=tuple(getattr(getattr(driver, 'hunt_terrain', None), 'anchors', ())))
+    if path is None:
+        log(f'Too strong for him: {names}; no way out of its sight found from here')
+        return state
+    log(f'Too strong for him: {names}; going {where.position.distance_to(path[-1]):.0f}y away, out of its sight')
+    kind = getattr(driver, 'hunt_travel_kind', None)
+    driver.hunt_travel_kind = 'elite_evacuation'
+    try:
+        report = follow_world_path(path, sample=location, max_seconds=60,
+                                   **smooth_walk(driver=driver, nav=nav, map_id=where.map_id, log=log))
+    finally:
+        driver.hunt_travel_kind = kind
+    reason = getattr(report, 'stopped_reason', 'complete')
+    if reason != 'complete':
+        log(f'The walk out of its sight stopped ({reason})')
+    return location()[0]
+
+
 def withdraw_to_rest(state, *, location, driver, nav, log):
     """Walk out of reach of every live hostile before sitting down."""
     if state.player.in_combat or state.player.dead or nav is None:
@@ -122,6 +154,9 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
                 'resting here, defense armed')
         return state
     names = ', '.join(f'{m.entry} at {m.position.distance_to(where.position):.0f}y' for m in near)
+    strong = [m for m in near if far_above(state.player, m)]
+    if strong:
+        return away_from(strong, state, where, location=location, driver=driver, nav=nav, log=log)
     from wotlkbuddy.questing.isolation import quiet_trail
     back = quiet_trail(driver, getattr(where, 'map_id', None), where.position, threats,
                        lambda m: clearance(state.player, m))

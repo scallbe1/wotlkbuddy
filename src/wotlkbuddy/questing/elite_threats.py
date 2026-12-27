@@ -23,6 +23,7 @@ from math import hypot
 from wotlkbuddy.game.types import Vec3
 
 LOOP_STEP = 8.0             # yards between zone points along a patrol loop
+PASSING_SECONDS = 20.       # as planned_route.FRESH_SECONDS: an ordinary creature is where he saw it
 UNKNOWN_LEVEL_GAP = 2       # an unnamed live sighting: assume an elite 2 levels up
 
 
@@ -95,6 +96,14 @@ def static_zones(map_id, level, race):
     return tuple(zones)
 
 
+def ordinary(entry):
+    """True for a creature the realm knows and that is no gold elite."""
+    from wotlkbuddy.navigation.crowd_model import GOLD_RANKS, load_crowd
+    from wotlkbuddy.questing.realm_patrols import ALWAYS_AVOID
+    template = load_crowd()[0].get(entry)
+    return template is not None and template.rank not in GOLD_RANKS and entry not in ALWAYS_AVOID
+
+
 def predicted_positions(driver, map_id, memory, now):
     """Where each remembered elite is now.
 
@@ -113,6 +122,8 @@ def predicted_positions(driver, map_id, memory, now):
             continue
         guid = key[0] if isinstance(key, tuple) else key
         entry = entries.get(guid) or entry_from_guid(guid)
+        if ordinary(entry) and now-stamp > PASSING_SECONDS:
+            continue        # no elite, only far above him: it has walked on, and he sees it if it is back
         sightings.append((entry, position, stamp))
         trail.setdefault(guid, []).append(position)
         if guid not in newest or stamp > newest[guid][2]:

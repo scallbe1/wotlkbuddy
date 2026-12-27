@@ -62,7 +62,25 @@ def elite_radius(entry, map_id, player_level):
     for threat in load_threats().get(map_id, ()):
         if threat.entry == entry:
             return aggro_radius(threat.detection, threat.level, player_level)+MARGIN
+    from wotlkbuddy.navigation.crowd_model import load_crowd
+    template = load_crowd()[0].get(entry)
+    if template is not None:
+        return aggro_radius(template.detection, template.maxlevel, player_level)+MARGIN
     return aggro_radius(20.0, player_level+2, player_level)+MARGIN
+
+
+def in_the_open(driver, map_id, *, now=monotonic):
+    """Creatures far above him, no elites, where he sees them now: for the planner to go round."""
+    from wotlkbuddy.navigation.crowd_model import load_crowd
+    from wotlkbuddy.navigation.patrol_model import Standing
+    from wotlkbuddy.questing.elite_threats import ordinary
+    newest = {}
+    for entry, place, seen in sightings(driver, map_id):
+        if ordinary(entry) and now()-seen <= FRESH_SECONDS and seen > newest.get(entry, (None, -1e9))[1]:
+            newest[entry] = place, seen
+    kinds = load_crowd()[0]
+    return [Standing(0, e, map_id, f'creature {e}', kinds[e].maxlevel, kinds[e].detection, place, 0.)
+            for e, (place, _) in newest.items()]
 
 
 def plan_clear(driver, map_id, points, player_level, *, now=monotonic):
@@ -108,6 +126,7 @@ def plan_patrol_route(nav, world, dest, driver, capture, guard, log, *, now=mono
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
                       sightings=sightings(driver, world.map_id), now=now(),
                       corridors=recorded_corridors(world.map_id), race=race,
+                      passing=in_the_open(driver, world.map_id),
                       log=supervised_search_log(capture, guard, log))
     if plan is None:
         return None
