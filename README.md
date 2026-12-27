@@ -175,6 +175,8 @@ py -3.12 -m wotlkbuddy install-addon --wow-dir "C:\Games\WoW 3.3.5a"
 
 Replace the game directory with your actual installation path. Enable the addon in WoW and use `/reload` after installing or updating it.
 
+After that `run --only continuous` updates itself: it pulls the newest `main` at the start and again between two tasks, copies a changed addon into WoW and puts WoW in front. `--no-update` turns that off.
+
 For native navigation, install the package in your 32-bit Python environment as well:
 
 ```powershell

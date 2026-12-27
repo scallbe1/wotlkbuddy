@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from wotlkbuddy.live.control import LiveControlError, WindowsKeyboard
+from wotlkbuddy.live import self_update
 from wotlkbuddy.live.capture import capture_monitor, TransientFrameUnavailable
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.questing.session_supervisor import (
@@ -59,6 +60,7 @@ class QuestSession:
     summon_memory: dict = field(default_factory=dict)
     death_hazards: DeathHazards = field(default_factory=DeathHazards)
     identity: dict = field(default_factory=dict)
+    newer_version: self_update.Watch = field(default_factory=self_update.Watch)
     quick_cycles: int = 0
     cycle_mark: tuple | None = None
 
@@ -547,12 +549,21 @@ class QuestSession:
                 break
         self.cycle_mark = (time.monotonic(), done)
 
+    def newer_version_out(self) -> bool:
+        newer = self.newer_version.due(lambda: capture_monitor(self.args.monitor))
+        if newer:
+            log_console('A newer version is out; restarting with it')
+        return newer
+
     def _run_cycles(self) -> dict:
         while self.town_start_pending() and not self.time_expired():
             self.town_start_done = self.town_start()
         for cycle in count(1):
             if self.time_expired():
                 self.reason = 'time_limit'
+                break
+            if self.newer_version_out():
+                self.reason = 'newer_version'
                 break
             self.pause_after_empty_cycles()
             if self.quick_cycles >= self.args.max_cycles:
@@ -603,9 +614,7 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     log_path = start_run_log(Path.cwd() / 'logs', version=__version__)
     if log_path is not None:
         log_console(f'Run log file: {log_path}')
-    log_console(f'Switch to WoW now; continuous quest progression starts in '
-          f'{args.countdown:g}s.')
-    time.sleep(args.countdown)
+    self_update.ready_wow(log_console, countdown=args.countdown)
     from wotlkbuddy.live.capture import screen_digest, telemetry_rate_line, capture_once
     log_console(telemetry_rate_line(lambda: capture_once(getattr(args, 'monitor', 0))))
     from wotlkbuddy.live.frame_stall import tracker
@@ -614,5 +623,7 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     from wotlkbuddy.live.stay_awake import screen_kept_on
     with screen_kept_on(log_console):
         result = {'continuous': session.run()}
+    if session.reason == 'newer_version':
+        raise SystemExit(self_update.RESTART)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return result
