@@ -34,6 +34,7 @@ def retry_local_pair(s, plan, selected_guid, expected, *, routes, driver, guard,
                      reposition, world_position, clear_remaining_aggro, capture, log):
     """Spend two local firing-position attempts on a required, manageable group."""
     if (not callable(reposition) or plan is None or not 1<=len(plan.enemies)<=3
+            or 'would come' in plan.reason or 'elite patrol' in plan.reason     # nearer only makes that worse
             or not (transient_pull_interruption(plan.reason) or plan.reason in (
                 'prefer isolated enemy; nearby linked group',
                 'healer pack requires verified control','three-enemy pack requires verified control'))):
@@ -72,6 +73,12 @@ def retry_local_pair(s, plan, selected_guid, expected, *, routes, driver, guard,
     if s.player.in_combat:
         s=clear_remaining_aggro(s)
     return s,True
+
+
+def goes_elsewhere(driver,s,world_position,entry):
+    """Others of its kind stand apart: on to the next one, not waiting beside this one."""
+    from wotlkbuddy.questing.loners import one_at_a_time
+    return one_at_a_time(driver,s,world_position(s)[1],entry)
 
 
 def controlled_quest_escort(state,driver,plan,selected_guid,fresh,defend,blocked,log):
@@ -397,7 +404,8 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
                             clear_remaining_aggro=clear_remaining_aggro,capture=capture,log=log)
                         if retry:
                             return s, expected, corpse_xyz, 'retry'
-                    if plan is not None and (transient_pull_interruption(plan.reason)
+                    if plan is not None and not goes_elsewhere(driver,s,world_position,expected) and (
+                            transient_pull_interruption(plan.reason)
                             or plan.reason=='prefer isolated enemy; nearby linked group'):
                         raise EncounterRouteUnavailable('independent pull window changed; reobserve')
                     s=reject_quest_pull(s,plan,selected_guid,corpse_xyz,routes=routes,defend=clear_remaining_aggro,

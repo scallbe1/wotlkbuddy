@@ -1,0 +1,172 @@
+"""Hunt the ones that stand alone first.
+
+Live 20261227-172153, Between a Rock and a Thistlefur: 12 Avengers and 12 Shamans,
+most of whose spawns have at most one other near them. He went into the one knot of
+the camp, pulled two and three at once and died twice. The operator: 'you have
+full world awareness ... it is not necessary to attack an entire camp with
+linked pulls to complete this quest'.
+
+The realm's spawns and patrol routes say who stands beside each spawn. While one
+with little company is left within reach, those in a crowd are not hunted.
+"""
+from math import hypot
+from time import monotonic
+
+HELPER_YARDS = 20.      # its own kind: they answer the call, or wander up to it
+STRANGER_YARDS = 15.    # anyone else hostile: notices him, but does not come for its sake
+STRONG_YARDS = 35.      # an enemy too strong for him
+LOOP_YARDS = 25.        # a patrol's route
+AT_HOME_YARDS = 6.      # past its own circle and still the creature of that spawn
+SEEN_YARDS = 35.        # this near he sees whether anyone stands there
+REACH_YARDS = 360.      # the hunt's own search radius
+FEW = 1                 # neighbours within those reaches that he times his pull around
+APART_YARDS = 40.       # walked for each neighbour less
+EMPTY_SECONDS = 300.    # then it may have come back
+
+
+def company(crowd, entry, place, *, legs=None):
+    """How many others belong to this spawn's fight; 0 when it stands alone."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.navigation.assist import helps
+    from wotlkbuddy.navigation.crowd_model import gray_level
+    from wotlkbuddy.questing.isolation import leg_point
+    others = 0
+    for other, x, y, z in crowd.near(place, STRONG_YARDS):
+        gap, kind = hypot(x-place.x, y-place.y), crowd.templates.get(other)
+        if (kind is None or not crowd.hostile(kind) or abs(z-place.z) > 10
+                or other == entry and gap < .5):
+            continue
+        strong = kind.rank or kind.maxlevel > crowd.level+2
+        reach = STRONG_YARDS if strong else HELPER_YARDS if helps(other, entry) else STRANGER_YARDS
+        if gap <= reach and (strong or helps(other, entry) or kind.maxlevel > gray_level(crowd.level)):
+            others += 1
+    for (map_id, other), route in (legs or {}).items():
+        kind = crowd.templates.get(other)
+        if map_id != crowd.map_id or kind is None or not crowd.hostile(kind) or kind.maxlevel <= gray_level(crowd.level):
+            continue
+        near = (leg_point(place, Vec3(*_xyz(a)), Vec3(*_xyz(b))) for a, b in route)
+        if any(hypot(p.x-place.x, p.y-place.y) <= LOOP_YARDS and abs(p.z-place.z) <= 10 for p in near):
+            others += 1
+    return others
+
+
+def _xyz(p):
+    return p.x, p.y, p.z
+
+
+class Loners:
+    """The lone spawns of what he hunts now, and which of them he found empty."""
+
+    def __init__(self, driver, spawns, entries, routes, *, now=monotonic):
+        self.driver, self.spawns, self.entries, self.routes, self.now = driver, spawns, tuple(entries), routes, now
+        self.empty = getattr(driver, 'lone_spawns_empty', None)
+        if not isinstance(self.empty, dict):
+            self.empty = driver.lone_spawns_empty = {}
+        self.known, self.where = {}, None
+
+    def company(self, state, map_id, entry, place):
+        key = map_id, entry, round(place.x), round(place.y), state.player.level
+        if key not in self.known:
+            from wotlkbuddy.live.world_position import observed_race_token
+            from wotlkbuddy.navigation.crowd_model import Crowd
+            crowd = self.known.setdefault((map_id, state.player.level),
+                                          Crowd(map_id, state.player.level, observed_race_token(state)))
+            self.known[key] = company(crowd, entry, place, legs=getattr(self.driver, 'guard_routes', None))
+        return self.known[key]
+
+    def note(self, where, living):
+        """Which of the spawns close by have nobody at home."""
+        self.where = where
+        for spawn in self.sites(where):
+            if spawn.position.distance_to(where.position) <= SEEN_YARDS and not any(
+                    m.entry == spawn.entry and self.at_home(where.map_id, m, spawn) for m in living):
+                self.empty[_key(spawn)] = self.now()
+
+    @staticmethod
+    def at_home(map_id, mob, spawn):
+        from wotlkbuddy.navigation.haunts import haunt
+        home = haunt(map_id, mob.entry, mob.position)
+        gap = hypot(home[0]-spawn.x, home[1]-spawn.y) if home else mob.position.distance_to(spawn.position)
+        return gap <= AT_HOME_YARDS
+
+    def sites(self, where):
+        found = (s for entry in self.entries for s in self.spawns.find(entry, where.map_id, 100))
+        return [s for s in found if s.position.distance_to(where.position) <= REACH_YARDS]
+
+    def left(self, state, where):
+        """{spawn: how many stand with it} for those worth a visit: not seen empty, not out of reach."""
+        return {s: self.company(state, where.map_id, s.entry, s.position) for s in self.sites(where)
+                if self.now()-self.empty.get(_key(s), -1e9) >= EMPTY_SECONDS
+                and self.routes.recently_visited.get(_key(s)[1:], 0) < 2
+                and _key(s)[1:] not in self.routes.failed_navigation}
+
+    def fewest(self, state, where):
+        """How much company he puts up with now: one neighbour at a distance, or the least there is."""
+        return max(FEW, min(self.left(state, where).values(), default=99))
+
+    def around(self, state, where, mob, living):
+        """How many stand with this one: where it belongs, or where it is when it belongs nowhere."""
+        from wotlkbuddy.game.types import Vec3
+        from wotlkbuddy.navigation.haunts import haunt
+        from wotlkbuddy.questing.live_hunt_density import nearby_threat_count
+        home = haunt(where.map_id, mob.entry, mob.position)
+        return (self.company(state, where.map_id, mob.entry, Vec3(*home[:3])) if home
+                else nearby_threat_count(mob, living, state))
+
+
+def _key(spawn):
+    return spawn.entry, round(spawn.x), round(spawn.y), round(spawn.z)
+
+
+def hunt_loners(driver, spawns, entries, routes):
+    """Start of a hunt step: remember what is hunted (combat._run_hunt)."""
+    last = _loners(driver)
+    if last is not None and last.routes is routes and last.entries == tuple(entries):
+        return
+    try:
+        driver.loners = Loners(driver, spawns, entries, routes) if hasattr(spawns, 'find') else None
+    except AttributeError:
+        pass
+
+
+def _loners(driver):
+    loners = getattr(driver, 'loners', None)
+    return loners if isinstance(loners, Loners) else None
+
+
+def loners_only(driver, state, where, targets, living, log):
+    """The live quest targets he goes for from here: none of a crowd while others stand apart."""
+    loners = _loners(driver)
+    if loners is None:
+        return targets
+    loners.note(where, living)
+    if not targets:
+        return targets
+    most = loners.fewest(state, where)
+    good = [m for m in targets if loners.around(state, where, m, living) <= most]
+    if not good:
+        log(f'{len(targets)} of them here, all in a crowd; going to one that stands apart')
+    return good
+
+
+def lone_sites(driver, state, candidates, log):
+    """Hunting places, those with the fewest others around first; None of a crowd while others are left."""
+    loners = _loners(driver)
+    where = loners and loners.where
+    if where is None or len(candidates) < 2:
+        return candidates
+    left, most = loners.left(state, where), loners.fewest(state, where)
+    crowds = {_key(s): n for s, n in left.items() if n <= most}
+    chosen = [c for c in candidates if _key(c) in crowds]
+    if not chosen:
+        return candidates
+    chosen.sort(key=lambda c: c.position.distance_to(where.position)+APART_YARDS*crowds[_key(c)])
+    log(f'{len(chosen)} of {len(candidates)} places to hunt have at most {most} other enemy near; '
+        f'the next is {chosen[0].position.distance_to(where.position):.0f} yards away')
+    return chosen
+
+
+def one_at_a_time(driver, state, where, entry):
+    """Others of its kind stand apart: no pair is worth taking for this one."""
+    loners = _loners(driver)
+    return loners is not None and entry in loners.entries and loners.fewest(state, where) <= FEW

@@ -143,7 +143,7 @@ scheduling is pending.
 | Character development | Talent allocation, spell training, First Aid, bandage crafting, gear and bag upgrades. |
 | Economy | Loot sales, quest-item and supply retention, repairs, training budgets, potion procurement from level 10. |
 | Memory | Per-character session state, training and offer records, short-lived route and quest checkpoints. |
-| Observability | RGB telemetry, goal/action/priority HUD, distance estimates, timestamped logs and decision diagnostics. |
+| Observability | RGB telemetry, goal/action/priority HUD, distance estimates, a log in plain words in `logs/`, and every measurement behind it in `logs/details/` under the same name. |
 | Testing | Offline simulators, Python regression tests, Lua checks and GitHub Actions. |
 
 See [Capabilities and decision policy](docs/CAPABILITIES.md) for individual features, implementation status and source references.

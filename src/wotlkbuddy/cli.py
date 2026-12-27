@@ -842,9 +842,7 @@ def execute_cli_command(args):
             log_console(f"Error: {exc}")
             import traceback
             from wotlkbuddy.live import console_log
-            if console_log._run_log is not None:
-                console_log._run_log['handle'].write(''.join(traceback.format_exception(exc)))
-                console_log._run_log['handle'].flush()
+            console_log.write_details(''.join(traceback.format_exception(exc)))
             return 1
         return 0
 

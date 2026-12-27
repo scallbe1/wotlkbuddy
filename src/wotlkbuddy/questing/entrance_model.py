@@ -255,7 +255,12 @@ def advance_entrance(terrain,state,*,routes,world_position,navigate,nav,driver,l
     _,where=world_position(state)
     origin=where.position
     rows=awareness.read(state,origin)
-    targets=[m for m in rows if m.entry==entries[0] and m.health is not None and m.health>0]
+    living=[m for m in rows if m.health is not None and m.health>0]
+    from wotlkbuddy.questing.loners import loners_only
+    targets=loners_only(driver,state,where,[m for m in living if m.entry==entries[0]],living,lambda _:None)
+    if not targets and any(m.entry==entries[0] for m in living):
+        terrain.suspend_entrance()      # those here stand in a crowd; others stand apart
+        return None
     # Terrain recovery is not permission to approach a rejected encounter.
     # Prefer a different live spawn of the same required entry, if one exists.
     if targets:

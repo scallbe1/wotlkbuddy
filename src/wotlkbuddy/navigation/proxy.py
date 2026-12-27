@@ -17,7 +17,7 @@ from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.navigation.ledges import Ledges, stands
+from wotlkbuddy.navigation.ledges import CUT_OFF, Ledges, stands
 from wotlkbuddy.navigation.realm_terrain import default_atlas
 from wotlkbuddy.navigation.roads import along_road
 from wotlkbuddy.navigation.seams import arrives, mended
@@ -147,10 +147,14 @@ class NavigationProxy:
 
         def whole(a, b):
             path = mended(mesh, map_id, a, b)
-            if arrives(path, b) or not stands(map_id, a):
+            if not stands(map_id, a):
                 return path
             if self._ledges is None:
                 self._ledges = Ledges()
+            if arrives(path, b):
+                if a.distance_to(b) > CUT_OFF:
+                    self._ledges.settle(a)
+                return path
             atlas = default_atlas()
             return self._ledges.off(mesh, lambda p: self.nearest_point(map_id, p),
                                     (lambda x, y: atlas.height(map_id, x, y)) if atlas else lambda x, y: None,
