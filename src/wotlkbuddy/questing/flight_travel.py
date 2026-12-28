@@ -109,22 +109,52 @@ def consider_flight(initial, world, destination, *, capture, driver, nav, world_
         return initial, world
     network, masters, _, db, memo = flight_context(driver, world.map_id)
     source, target = network.nodes[choice.source_id], network.nodes[choice.destination_id]
-    try:
-        state, where = fly(initial, source, target, network=network, masters=masters, db=db,
-                           capture=capture, driver=driver, nav=nav, world_position=world_position,
-                           pid=pid, log=log, sleep=sleep)
-    except LiveControlError as exc:
-        current = capture()
-        if (current.player.dead or current.player.guid != initial.player.guid
-                or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
-            raise
-        memo['flight_retry'] = monotonic() + RETRY_SECONDS
-        log(f'Flight travel: walking instead ({exc})')
-        _, where = world_position(current)
-        return current, where
+    stopped = []
+    while True:
+        try:
+            state, where = fly(initial, source, target, network=network, masters=masters, db=db,
+                               capture=capture, driver=driver, nav=nav, world_position=world_position,
+                               pid=pid, log=log, sleep=sleep)
+            break
+        except LiveControlError as exc:
+            current = capture()
+            if (current.player.dead or current.player.guid != initial.player.guid
+                    or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
+                raise
+            _, where = world_position(current)
+            if going_on(exc, current, where.position, stopped):
+                # Live 20261228-055726: a step down on the way back to Doras, and he walked 3000 yards instead.
+                log(f'Flight travel: {exc}; going on to the flight master from here')
+                stopped.append(where.position)
+                initial = current
+                continue
+            memo['flight_retry'] = monotonic() + RETRY_SECONDS
+            log(f'Flight travel: walking instead ({exc})')
+            return current, where
     if where.map_id != world.map_id:
         raise LiveControlError('Flight landed on another map')
     return state, where
+
+
+def going_on(exc, state, here, stopped):
+    """Only the walk to the flight master was broken off, and not where it was before."""
+    from wotlkbuddy.questing.hunt_routes import recoverable_hunt_failure
+    return (recoverable_hunt_failure(exc) and not state.player.in_combat
+            and all(here.distance_to(p) > 3. for p in stopped))
+
+
+def sell_before_boarding(driver, log):
+    """Bags nearly full and a merchant next door: sell before the trip. True when he went there."""
+    sell = getattr(driver, 'sell_in_passing', None)
+    if not callable(sell) or getattr(driver, 'vendor_trip_active', False) is True:
+        return False
+    try:
+        return sell() is not None
+    except LiveControlError as exc:
+        if driver.emergency_stop_requested() or not driver.wow_is_foreground():
+            raise
+        log(f'Selling before the flight put off ({exc})')
+        return True
 
 
 def fly(initial, source, target, *, network, masters, db, capture, driver, nav, world_position,
@@ -148,8 +178,9 @@ def fly(initial, source, target, *, network, masters, db, capture, driver, nav, 
     else:
         arrived = visit_npc(radius=LOCAL_YARDS, **call)
     from wotlkbuddy.questing.teleport import in_the_city
-    if in_the_city(cap=capture, driver=driver, location=lambda: (s := capture(), world_position(s)[1]),
-                   pid=pid, nav=nav, db=db, log=log):
+    errand = in_the_city(cap=capture, driver=driver, location=lambda: (s := capture(), world_position(s)[1]),
+                         pid=pid, nav=nav, db=db, log=log)
+    if sell_before_boarding(driver, log) or errand:
         arrived = visit_service_npc(visit=visit_npc, **call)     # back to the flightmaster
     opened = open_taxi_map(arrived, master, capture=capture, driver=driver, owner=owner, sleep=sleep)
     if opened is None:

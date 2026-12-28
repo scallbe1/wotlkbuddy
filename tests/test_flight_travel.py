@@ -135,3 +135,46 @@ def test_flies_when_it_saves_over_thirty_seconds_like_copilotbuddy(monkeypatch):
     choice = ft.plan_flight(_state(), world, Vec3(700, 0, 0), driver=driver, nav=StraightNav(),
                             log=lambda m: None)  # walk 100s
     assert choice is not None and choice.mode == 'flight'
+
+
+def flying(monkeypatch, places, reasons):
+    """consider_flight with a walk to the flight master that breaks off at `places` for `reasons`, then flies."""
+    driver = _driver({10, 11})
+    driver.emergency_stop_requested, driver.wow_is_foreground = lambda: False, lambda: True
+    here, tries, state = [Vec3(480, 1540, 132)], [], _state()
+    state.player.in_combat = False
+
+    def fly(*a, **k):
+        tries.append(1)
+        if len(tries) <= len(reasons):
+            here[0] = places[len(tries)-1]
+            raise ft.LiveControlError(reasons[len(tries)-1])
+        return state, NS(map_id=0, position=Vec3(1500, 300, -40))
+    monkeypatch.setattr(ft, 'fly', fly)
+    logs = []
+    ft.consider_flight(state, NS(map_id=0, position=here[0]), Vec3(1500, 300, -40), capture=lambda: state,
+                       driver=driver, nav=StraightNav(), pid='pid', log=logs.append,
+                       world_position=lambda s: ('pid', NS(map_id=0, position=here[0])))
+    return len(tries), any('walking instead' in m for m in logs)
+
+
+DROP = 'NPC visit to Doras stopped: Terrain drop during turn (32.61 -> 30.35); fresh Detour replan required'
+
+
+def test_a_step_down_on_the_way_does_not_cost_him_the_flight(monkeypatch):
+    """Live 20261228-055726: 13 yards from Horthus he gave up the flight to Ratchet and set out on foot."""
+    assert flying(monkeypatch, [Vec3(490, 1540, 132), Vec3(500, 1540, 132)], [DROP, DROP]) == (3, False)
+    assert flying(monkeypatch, [Vec3(490, 1540, 132)]*2, [DROP, DROP]) == (2, True)        # stuck there
+    assert flying(monkeypatch, [Vec3(490, 1540, 132)], ['Taxi boarding not verified']) == (1, True)
+
+
+def test_he_sells_beside_the_flight_master_unless_he_is_on_a_sale(monkeypatch):
+    calls = []
+    driver = NS(sell_in_passing=lambda: calls.append(1) or 'sold', emergency_stop_requested=lambda: False,
+                wow_is_foreground=lambda: True)
+    assert ft.sell_before_boarding(driver, print) is True
+    driver.sell_in_passing = lambda: None
+    assert ft.sell_before_boarding(driver, print) is False
+    driver.sell_in_passing, driver.vendor_trip_active = (lambda: calls.append(1)), True
+    assert ft.sell_before_boarding(driver, print) is False and calls == [1]
+    assert ft.sell_before_boarding(NS(), print) is False

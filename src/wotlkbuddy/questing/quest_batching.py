@@ -90,7 +90,21 @@ def nearest_ready(profile,state,current,*,excluded=()):
         if safe_road(state,current,receiver_position(profile,q.quest_id)):
             return (1,levels.get(q.quest_id,player),distance)
         return (2,0,distance)
-    return next_ready_profile_turnin(profile,state,excluded=excluded,rank=rank)
+    first=next_ready_profile_turnin(profile,state,excluded=excluded,rank=rank)
+    if first is None:
+        return None
+    # One close by before a journey: live 20261228-055726 he finished the spiders 700 yards from
+    # Ziz Fizziks (21), crossed the continent for Mebok (20), and would have had to come back.
+    journey=receiver_distance(profile,first.quest_id,current.position)
+    far=tuple(q.quest_id for q in state.quests if not
+              receiver_distance(profile,q.quest_id,current.position)<=journey/CLOSE_BY)
+    close=next_ready_profile_turnin(profile,state,excluded=(*excluded,*far),rank=rank) if journey<inf else None
+    if close is None or close.quest_id==first.quest_id or rank(close)[0]!=rank(first)[0]:
+        return first
+    return close
+
+
+CLOSE_BY=4.             # a hand-in this many times nearer than the journey he is about to make
 
 
 def vendor_objective_distance(profile,candidate,origin):
