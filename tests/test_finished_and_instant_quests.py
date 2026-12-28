@@ -36,7 +36,16 @@ def test_a_quest_he_has_again_is_not_called_finished():
 def test_battlegrounds_and_pvp_are_never_for_him():
     for quest in (8370, 8426, 8404, 8568, 7142, 7843, 13234):
         assert not_for_him(quest, 80), quest
-    assert not not_for_him(6543, 26) and not not_for_him(6571, 27)
+    assert not not_for_him(6621, 30)
+
+
+def test_what_the_operator_does_not_want_is_not_taken():
+    """The operator 20261228: 'should probably just block those quests from being taken then'"""
+    from wotlkbuddy.questing.givers_on_the_way import known_givers
+    import inspect
+    for quest in (480, 6543, 6545, 6546, 6547, 6571, 6581):
+        assert not_for_him(quest, 29), quest
+    assert 'not_for_him(qid' in inspect.getsource(known_givers)
 
 
 def progress(seq):

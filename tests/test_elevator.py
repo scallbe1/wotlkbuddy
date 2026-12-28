@@ -220,3 +220,43 @@ def test_steep_edge_with_no_elevator_in_data_is_refused():
         walk_with_elevator(route, sample=None, walk=None, nav=None, destination=route[-1],
                            map_id=0, keyboard=None, pid=1, owner='me', remaining=300,
                            log=lambda _: None)
+
+
+def lift_walk(stops):
+    """The way to the lift, 200 yards: each stop is (yards further on, why he stopped)."""
+    from wotlkbuddy.questing.elevator_ride import walk_delivery_legs
+    here, tries, logs = [Vec3(0, 0, 0)], [], []
+    snap = SimpleNamespace(truncated=False, player=SimpleNamespace(guid='me', dead=False, in_combat=False))
+
+    def walk(path, budget):
+        tries.append(path[0].x)
+        if stops:
+            yards, why, kind = stops.pop(0)
+            here[0] = Vec3(here[0].x+yards, 0, 0)
+            return SimpleNamespace(stopped_reason=why, interruption=kind)
+        here[0] = path[-1]
+        return SimpleNamespace(stopped_reason='complete')
+
+    def straight(map_id, a, b):
+        steps = max(1, int(a.distance_to(b)//10))
+        return [Vec3(a.x+(b.x-a.x)*k/steps, 0, 0) for k in range(steps+1)]
+    result = walk_delivery_legs(
+        SimpleNamespace(find_path=straight), 1, here[0], Vec3(200, 0, 0), walk=walk, owner='me',
+        sample=lambda: (snap, SimpleNamespace(position=here[0], x=here[0].x, y=0, z=0, map_id=1)),
+        deadline=300, now=lambda: 0, log=logs.append, phase='Pre-elevator')
+    return result.stopped_reason, tries
+
+
+HERB = 'Threat scan changed player position; fresh Detour replan is required'
+
+
+def test_a_herb_or_a_fight_on_the_way_to_the_lift_does_not_end_the_trip():
+    # Live 20261228-190055: The Sacred Flame started over five times on the way to Thunder Bluff.
+    turn = 'Turn key did not rotate toward waypoint'
+    assert lift_walk([(40, HERB, None), (30, turn, 'turn'), (30, HERB, None)]) == ('complete', [0, 40, 70, 100])
+
+
+def test_it_still_ends_when_he_gets_no_nearer_or_something_else_is_wrong():
+    reason, tries = lift_walk([(0, HERB, None)]*50)
+    assert reason == HERB and len(tries) < 6
+    assert lift_walk([(40, 'Escape pressed', None)]) == ('Escape pressed', [0])
