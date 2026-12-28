@@ -112,8 +112,12 @@ def widening_trainers(*,profile,db,where,profiles_root,catalog,state,goal,driver
     with no log line. Filter each radius before widening.
     """
     from wotlkbuddy.questing.service_travel import LOCAL_RADIUS, SERVICE_RADIUS, TRAINER_RADIUS
+    from wotlkbuddy.questing.teleport import castable
     found,maybe=(),()
-    for radius in (LOCAL_RADIUS,SERVICE_RADIUS,TRAINER_RADIUS):
+    # With a portal the quickest one may be far off: live 20261228-144543 he set out by Hearthstone,
+    # two flights and the lift for Thunder Bluff; the portal lands beside the mages of Orgrimmar.
+    portal=nav is not None and castable(state)
+    for radius in (TRAINER_RADIUS,) if portal else (LOCAL_RADIUS,SERVICE_RADIUS,TRAINER_RADIUS):
         from wotlkbuddy.live.world_position import observed_race_token
         found=tuple(catalog(profile=profile,spawns=db,origin=where.position,map_id=where.map_id,
                             role='train',profiles_root=profiles_root,radius=radius,
