@@ -70,7 +70,8 @@ class KeyboardDriver(Protocol):
 
 
 # How long a run waits for the user to click back into WoW before it gives up.
-FOCUS_GRACE_SECONDS = 15.0  # The operator: 15 s, with a countdown in the console
+FOCUS_GRACE_SECONDS = 120.0  # The operator (20261227): two minutes, no longer 15 seconds
+FOCUS_COUNTDOWN_SECONDS = 15    # say what is left this often, and every second of the last 15
 FOCUS_POLL_SECONDS = 0.25
 
 
@@ -80,7 +81,7 @@ def wait_for_foreground(foreground: Callable[[], bool], *, stop: Callable[[], bo
                         now: Callable[[], float] = monotonic,
                         sleep: Callable[[float], None] = real_sleep,
                         memory: dict | None = None) -> bool:
-    """Give the user a short grace period to bring WoW back to the front.
+    """Give the user some time to bring WoW back to the front.
 
     Held keys are released the moment focus is lost, so nothing keeps
     walking while another window has the keyboard, and no other input is sent
@@ -111,7 +112,8 @@ def wait_for_foreground(foreground: Callable[[], bool], *, stop: Callable[[], bo
         left = int(deadline - now() + .999)
         if 0 < left < announced:
             announced = left
-            log(f'WoW in the background: stopping in {left}s unless it comes back to the front')
+            if left < FOCUS_COUNTDOWN_SECONDS or left % FOCUS_COUNTDOWN_SECONDS == 0:
+                log(f'WoW in the background: stopping in {left}s unless it comes back to the front')
     log(f'WoW stayed in the background for {grace:g}s; stopping')
     memory['expired'] = True
     return False

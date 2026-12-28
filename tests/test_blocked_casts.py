@@ -75,9 +75,9 @@ def test_one_stun_error_covers_the_presses_that_follow_it():
     assert misses == 0
 
 
-def test_focus_loss_counts_down_fifteen_seconds_in_the_console():
+def test_focus_loss_counts_down_two_minutes_in_the_console():
     from wotlkbuddy.live.control import wait_for_foreground, FOCUS_GRACE_SECONDS
-    assert FOCUS_GRACE_SECONDS == 15.
+    assert FOCUS_GRACE_SECONDS == 120.
     clock = [0.]
     logs = []
     back = wait_for_foreground(lambda: False, stop=lambda: False, release=lambda: None,
@@ -85,6 +85,6 @@ def test_focus_loss_counts_down_fifteen_seconds_in_the_console():
                                sleep=lambda dt: clock.__setitem__(0, clock[0] + dt))
     assert back is False
     countdown = [line for line in logs if 'stopping in' in line]
-    assert countdown[0].endswith('stopping in 14s unless it comes back to the front')
-    assert [int(line.split('stopping in ')[1].split('s')[0]) for line in countdown] == list(range(14, 0, -1))
-    assert logs[-1] == 'WoW stayed in the background for 15s; stopping'
+    assert countdown[0].endswith('stopping in 105s unless it comes back to the front')
+    assert [int(line.split('stopping in ')[1].split('s')[0]) for line in countdown] == [105, 90, 75, 60, 45, 30, *range(15, 0, -1)]
+    assert logs[-1] == 'WoW stayed in the background for 120s; stopping'
