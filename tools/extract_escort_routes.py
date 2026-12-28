@@ -1,7 +1,8 @@
 """Extract who has to be escorted or protected, and where, from an AzerothCore world dump.
 
-Usage: python tools/extract_escort_routes.py acore_world.sql.gz out.tsv
+Usage: python tools/extract_escort_routes.py acore_world.sql.gz out.tsv ambushes.tsv
 Output columns: entry, point, x, y, z, wait_ms.
+ambushes.tsv: for those who stand still, where their script lets creatures appear (entry, creature, x, y, z).
 
 C++ escorts have their route in script_waypoint. SmartAI ones answer the quest
 being accepted by starting a path of `waypoints`, or stand where they are and
@@ -51,7 +52,16 @@ def smart_route(entry, quests, scripts, paths, spawns):
     return route
 
 
-def main(source, target):
+SUMMON, AT_A_PLACE = 12, 8
+
+
+def ambushes(entry, scripts):
+    """(creature, x, y, z) of all its script lets appear at a fixed place."""
+    return sorted({(num(r['action_param1']), *(r[f'target_{a}'] for a in 'xyz')) for r in own_script(entry, scripts)
+                   if num(r['action_type']) == SUMMON and num(r['target_type']) == AT_A_PLACE})
+
+
+def main(source, target, places):
     sql.TABLES = {'script_waypoint', 'waypoints', 'smart_scripts', 'quest_template', 'quest_template_addon',
                   'creature_queststarter', 'creature'}
     rows = sql.tables(source)
@@ -79,8 +89,12 @@ def main(source, target):
     with open(target, 'w', encoding='utf-8', newline='\n') as out:
         out.write('# entry\tpoint\tx\ty\tz\twait_ms  (AzerothCore script_waypoint, waypoints, creature)\n')
         out.writelines('\t'.join(map(str, line))+'\n' for line in lines)
+    with open(places, 'w', encoding='utf-8', newline='\n') as out:
+        out.write('# entry\tcreature\tx\ty\tz  (AzerothCore smart_scripts: they appear here while he stands still)\n')
+        for entry in sorted(e for e, points in routes.items() if len(points) == 1):
+            out.writelines('\t'.join(map(str, (entry, *place)))+'\n' for place in ambushes(entry, scripts))
     print(f'{len(lines)} waypoints for {len({r[0] for r in lines})} escorts')
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

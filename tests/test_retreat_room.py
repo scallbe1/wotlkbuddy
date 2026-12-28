@@ -170,3 +170,30 @@ def test_a_patrol_in_range_and_in_sight_is_pulled_at_once(monkeypatch):
                                 fresh=lambda st, delay=.1: waits.append(delay) or st)
     assert not waits and 'pulling it now' in logs[-1]
     assert isolation.current_choice(d) == 'p'
+
+
+def test_out_of_a_corner_he_runs_round_the_bend(monkeypatch):
+    """Live 20261228-221810, beside Piznik: rock on three sides, two yards gained after the Nova, dead."""
+    from wotlkbuddy.live import face_point
+    monkeypatch.setattr(face_point, '_TURN_CALIBRATIONS', {})
+    him = Tight(lambda a, b: False)
+    bend = [Vec3(0., 0., 61.), Vec3(0., 9., 61.), Vec3(-9., 14., 61.)]
+    him.driver.combat_way = lambda a, b: bend
+    logs, gap = him.retreat()
+    assert gap >= retreat_room.ROOM and any('running' in line for line in logs)
+    him = Tight(lambda a, b: False)
+    him.driver.combat_way = lambda a, b: []
+    logs, gap = him.retreat()
+    assert gap < 4. and any('skipped' in line for line in logs)
+
+
+def test_the_run_ends_away_from_all_of_them_and_from_everybody_else():
+    rooted = [Vec3(3., 0., 0.), Vec3(3., 3., 0.)]
+    straight = lambda a, b: [a, b]
+    origin = Vec3(0., 0., 0.)
+    way = retreat_room.way_along(origin, rooted, [], straight)
+    assert min(way[-1].distance_to(p) for p in rooted) >= retreat_room.ROOM
+    idle = Vec3(-14., 0., 0.)
+    way = retreat_room.way_along(origin, rooted, [idle], straight)
+    assert way[-1].distance_to(idle) >= retreat_room.NEW_ENEMY
+    assert retreat_room.way_along(origin, rooted, [], lambda a, b: [a, Vec3(30., 30., 0.), b]) is None    # too long a way

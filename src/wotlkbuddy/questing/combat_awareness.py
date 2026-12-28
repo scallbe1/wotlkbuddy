@@ -64,6 +64,7 @@ def bind_combat_clearance(driver,nav,map_id):
     """Shared mesh clearance for combat backsteps, including recovery."""
     from wotlkbuddy.questing.ranged_pull import combat_step_clear
     driver.direct_path_clear=lambda start,end:combat_step_clear(nav,map_id,start,end)
+    driver.combat_way=lambda start,end:nav.find_path(map_id,start,end)
 
 
 def with_navigation(args,use):
@@ -94,7 +95,7 @@ def settle_with_clearance(args,driver,map_id,settle,state):
         try:
             return settle(state)
         finally:
-            driver.direct_path_clear=None
+            driver.direct_path_clear=driver.combat_way=None
 
 
 def clear_dead_encounter(args,state):

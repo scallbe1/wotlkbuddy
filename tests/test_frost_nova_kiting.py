@@ -111,8 +111,9 @@ def test_linked_nova_keeps_distant_sheep_out_of_aoe_and_retreats():
                                        remaining=(extra,))
     a.driver.awareness.survey=lambda state,where,probe=False:(state,(primary,secondary,extra),())
     a.run()
-    assert a.commands==['nova','down','up']
-    assert a.x==-2
+    # Two of them held at his side: out of reach of both, not one step.
+    assert a.commands==['nova','down','up','down','up']
+    assert a.x==-4
 
 
 def test_a_live_sheep_inside_the_blast_holds_the_nova():

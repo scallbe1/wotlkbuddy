@@ -78,13 +78,15 @@ def test_one_that_lands_wrong_is_stopped():
     assert 'hits nobody' in logs[-1] and said == ['/stopcasting']
 
 
-@pytest.mark.parametrize('others,first', [(2, 'nova'), (1, 'sheep')])
-def test_three_on_him_get_nova_and_blizzard_two_get_a_sheep(monkeypatch, others, first):
+@pytest.mark.parametrize('others,first', [
+    ((3.6, 4.), 'nova'), ((3.6,), 'nova'),      # two at his side: freeze them and get away (the operator 20261228)
+    ((20.,), 'sheep')])
+def test_who_stands_beside_him_is_frozen_who_is_on_the_way_is_sheeped(monkeypatch, others, first):
     order = []
     monkeypatch.setattr(mage_tactics, 'reactive_control', lambda s, **_: order.append('sheep') or s)
     monkeypatch.setattr(mage_tactics, 'frost_kite', lambda s, **_: order.append('nova') or s)
     monkeypatch.setattr(mage_tactics, 'nova_ready', lambda s, d: object())
-    state, driver, *_ = scene(mob('a', 3), *(mob(str(i), 4, i) for i in range(others)))
+    state, driver, *_ = scene(mob('a', 3), *(mob(str(x), x) for x in others))
     mage_tactics.reactive_control_and_kite(state(), driver=driver, fresh=None, log=lambda _: None)
     assert order[0] == first
 
@@ -134,3 +136,24 @@ def test_a_target_out_of_range_is_faced_until_it_comes_back():
     out = close_in.face_until_in_range(NS(player=player, combat_target=away), driver=driver, log=logs.append,
                                        fresh=lambda s, _: NS(player=player, combat_target=next(frames)))
     assert out.combat_target is back and len(turned) == 3 and len(logs) == 1
+
+
+def test_a_lost_key_press_is_repeated_and_a_failure_named():
+    """Live 20261228: 3 of 4 'did not start', given up a third of a second after one press."""
+    state, driver, _, clicks, world = scene(mob('a', 8), mob('b', 9))
+    presses = []
+    driver.aim_blizzard = lambda s, a: presses.append(1) or world.update(aim=len(presses) > 1)
+    cast(state, driver)
+    assert len(presses) == 2 and clicks == [1]
+    state, driver, _, clicks, world = scene(mob('a', 8), mob('b', 9))
+    driver.aim_blizzard = lambda s, a: None
+    assert 'did not show its circle' in cast(state, driver)[-1] and not clicks
+
+
+def test_with_three_more_on_him_the_cone_may_wake_the_sheep():
+    from wotlkbuddy.combat.cone_of_cold import in_the_cone
+    for awake, hit in ((2, 0), (3, 3)):
+        state, driver, *_ = scene(*(mob(g, 4, i) for i, g in enumerate('abc'[:awake])), mob('sheep', 5))
+        driver.combat_position = lambda _: NS(position=Vec3(0, 0, 0), map_id=0, facing_rad=0.)
+        driver.linked_fight = NS(secondary=NS(guid='sheep'))
+        assert len(in_the_cone(state(), driver)) == hit
