@@ -735,7 +735,7 @@ def object_route(nav,world,destination,alternate,recorded,skirt=lambda world,tar
     return target,skirt(world,target,nav.find_path(world.map_id,world.position,target))
 
 
-def clock_per_leg(now,new_ground=40.):
+def clock_per_leg(now,begun=None,new_ground=40.):
     """started -> when the clock for this leg began: anew whenever he has covered new ground.
 
     The operator 20261226: 'where do all these stupid limits come from'. Fifteen
@@ -745,13 +745,15 @@ def clock_per_leg(now,new_ground=40.):
     def leg(position,started):
         if been and min(position.distance_to(p) for p in been)>=new_ground:
             started=now()
+            if begun is not None:
+                begun[0]=started    # the whole objective's clock too: live 20261228-044200 it ended a walk of 3768 yards
         been.append(position)
         return started
     return leg
 
 
 def navigate_object_destination(s,destination,*,pid,world_position,capture,guard,
-                                driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh):
+                                driver,nav,travel,goal,started,max_seconds,now,sleep,log,fresh,begun=None):
     """Retain the object destination after verified combat/loot displacement."""
     from wotlkbuddy.questing.return_turnin import encounter_route_failure,height_route_failure
     from wotlkbuddy.questing.height_recovery import HeightRecovery
@@ -770,7 +772,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     firing=False
     refused=[]
     rechecks=0
-    pocket_exits,leg_clock=0,clock_per_leg(now)      # a walk takes as long as it takes; standing still does not
+    pocket_exits,leg_clock=0,clock_per_leg(now,begun)      # a walk takes as long as it takes; standing still does not
     for _ in range(24):
         guard(s)
         started=leg_clock(world.position,started)
@@ -1085,7 +1087,7 @@ def execute_gameobject_quest(
     world_position=world_position or (lambda snap:verified_live_position(snap,pid=pid))
     observe_objects=observe_objects or live_objects(goal,pid)
     mouse=mouse or WorldObjectMouse(pid=pid)
-    started=now()
+    begun=[now()]       # anew with all new ground he covers: walking there is not standing still
     first=capture()
     guid=first.player.guid
     if not guid or not nav.ping():
@@ -1104,7 +1106,7 @@ def execute_gameobject_quest(
 
     def guard(s):
         guard_object_quest(s,driver=driver,guid=guid,goal=goal,now=now,
-                           started=started,max_seconds=max_seconds)
+                           started=begun[0],max_seconds=max_seconds)
 
     def fresh(s,delay=.58):
         guard(s)
@@ -1139,8 +1141,8 @@ def execute_gameobject_quest(
     def navigate(s, destination):
         return navigate_object_destination(s,destination,pid=pid,world_position=world_position,
             capture=capture,guard=guard,driver=driver,nav=nav,travel=travel,
-            goal=goal,started=started,max_seconds=max_seconds,now=now,sleep=sleep,
-            log=log,fresh=fresh)
+            goal=goal,started=begun[0],max_seconds=max_seconds,now=now,sleep=sleep,
+            log=log,fresh=fresh,begun=begun)
 
     def local_approach(s, obj):
         """Move a measured ~1 yard closer to the SAME observed GO.
@@ -1230,7 +1232,7 @@ def execute_gameobject_quest(
             legs,sample=sample,keyboard=kb,
             stop_requested=driver.emergency_stop_requested,
             expected_quest_id=goal.quest_id,expected_map_id=before.map_id,
-            max_seconds=min(45,max(15,max_seconds-(now()-started))),
+            max_seconds=min(45,max(15,max_seconds-(now()-begun[0]))),
             arrival_yards=1.0,max_recoveries=0,
             can_traverse=lambda a,b:nav.segment_clear(before.map_id,a,b),
             progress=log, on_aggro=getattr(driver, 'on_aggro', None), on_threat=getattr(driver, 'scan_hostiles', None),sleep=sleep,now=now)

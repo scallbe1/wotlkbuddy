@@ -248,6 +248,9 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
     elif 'trained_spells' in report or town_start:
         inventory.liquidate_in_town(profile=quest_profile, profiles_root=profiles_root,
             pid=pid, cap=cap, driver=driver, nav=nav, db=db, log=log, start=town_start)
+    else:
+        inventory.sell_in_passing(profile=quest_profile, profiles_root=profiles_root, pid=pid, cap=cap,
+                                  driver=driver, nav=nav, db=db, log=log)
     return False
 
 

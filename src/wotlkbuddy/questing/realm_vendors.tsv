@@ -1,0 +1,1954 @@
+# Whoever has a shop, and buys what he sells (tools/extract_vendors.py).
+# entry	name	faction
+54	Corina Steele	12
+66	Tharynn Bouden	12
+74	Kurran Steele	12
+78	Janos Hammerknuckle	12
+151	Brog Hamfist	12
+152	Brother Danil	12
+167	Morhan Coppertongue	55
+190	Dermot Johns	12
+222	Nillen Andemar	55
+225	Gavin Gnarltree	12
+226	Morg Gnarltree	12
+227	Mabel Solaj	12
+228	Avette Fellwood	12
+233	Farmer Saldean	12
+258	Joshua Maclure	12
+274	Barkeep Hann	12
+277	Roberto Pupellyverbos	12
+295	Innkeeper Farley	12
+340	Kendor Kabonka	12
+372	Karm Ironquill	12
+384	Katie Hunter	12
+465	Barkeep Dobbins	12
+483	Elaine Trias	12
+491	Quartermaster Lewis	12
+734	Corporal Bluth	12
+777	Amy Davenport	12
+789	Kimberly Hiett	12
+790	Karen Taylor	12
+791	Lindsay Ashlock	12
+793	Kara Adams	12
+829	Adlin Pridedrift	55
+836	Durnan Furcutter	55
+843	Gina MacGregor	12
+844	Antonio Perelli	12
+894	Homer Stonefield	12
+896	Veldan Lightfoot	12
+945	Rybrad Coldbank	55
+954	Kat Sampson	55
+955	Sergeant De Vries	12
+956	Dorin Songblade	12
+958	Dawn Brightstar	12
+959	Morley Eberlein	12
+960	Gunder Thornbush	12
+980	Grimnal	29
+981	Hartash	29
+982	Thultash	29
+983	Thultazor	29
+984	Thralosh	29
+989	Banalash	29
+1104	Grundel Harkin	55
+1146	Vharr	29
+1147	Hragran	29
+1148	Nerrist	29
+1149	Uthok	29
+1198	Rallic Finn	12
+1213	Godric Rothgar	12
+1214	Aldren Cordon	55
+1237	Kazan Mogosh	55
+1238	Gamili Frosthide	55
+1240	Boran Ironclink	55
+1243	Hegnar Rumbleshot	55
+1247	Innkeeper Belm	55
+1249	Quartermaster Hudson	12
+1250	Drake Lindgren	12
+1257	Keldric Boucher	12
+1261	Veron Amberstill	55
+1263	Yarlyn Amberstill	55
+1273	Grawn Thromwyn	55
+1275	Kyra Boucher	12
+1285	Thurman Mullby	12
+1286	Edna Mullby	12
+1287	Marda Weller	12
+1289	Gunther Weller	12
+1291	Carla Granger	12
+1294	Aldric Moore	12
+1295	Lara Moore	12
+1296	Felder Stover	12
+1297	Lina Stover	12
+1298	Frederick Stover	12
+1299	Lisbeth Schneider	12
+1301	Julia Gallina	12
+1302	Bernard Gump	12
+1303	Felicia Gump	12
+1304	Darian Singh	12
+1305	Jarel Moor	12
+1307	Charys Yserian	12
+1308	Owen Vaughn	12
+1309	Wynne Larson	12
+1310	Evan Larson	12
+1311	Joachim Brenlow	12
+1312	Ardwyn Cailen	12
+1313	Maria Lumere	12
+1314	Duncan Cullen	12
+1315	Allan Hafgan	12
+1316	Adair Gilroy	12
+1318	Jessara Cordell	12
+1319	Bryan Cross	12
+1320	Seoman Griffith	12
+1321	Alyssa Griffith	12
+1322	Maxton Strang	12
+1323	Osric Strang	12
+1324	Heinrich Stone	12
+1325	Jasper Fel	12
+1326	Sloan McCoy	12
+1328	Elly Langston	12
+1333	Gerik Koen	12
+1339	Mayda Thane	12
+1341	Wilhelm Strang	12
+1347	Alexandra Bolero	12
+1348	Gregory Ardus	12
+1349	Agustus Moulaine	12
+1350	Theresa Moulaine	12
+1351	Brother Cassius	11
+1362	Gothor Brumn	55
+1381	Krakk	29
+1407	Sranda	29
+1441	Brak Durnad	55
+1448	Neal Allen	11
+1450	Brahnmar	55
+1452	Gruham Rumdnul	55
+1453	Dewin Shimmerdawn	55
+1454	Jennabink Powerseam	875
+1456	Kersok Prond	55
+1457	Samor Festivus	12
+1459	Naela Trance	12
+1460	Unger Statforth	12
+1461	Murndan Derth	55
+1462	Edwina Monzor	12
+1463	Falkan Armonis	12
+1464	Innkeeper Helbrek	55
+1465	Drac Roughcut	55
+1469	Vrok Blunderblast	55
+1471	Jannos Ironwill	55
+1474	Rann Flamespinner	55
+1645	Quartermaster Hicks	12
+1650	Terry Palin	12
+1668	William MacGregor	12
+1669	Defias Profiteer	35
+1670	Mike Miller	12
+1671	Lamar Veisilli	12
+1672	Lohgan Eva	12
+1673	Alyssa Eva	12
+1678	Vernon Hale	12
+1682	Yanni Stoutheart	55
+1684	Khara Deepwater	55
+1685	Xandar Goodbeard	55
+1686	Irene Sureshot	55
+1687	Cliff Hadin	55
+1690	Thrawn Boltar	55
+1691	Kreg Bilmn	55
+1692	Golorn Frostbeard	55
+1694	Loslor Rudge	55
+1695	Rendow	80
+1697	Keeg Gibn	55
+1698	Frast Dokner	55
+2046	Andrew Krighton	12
+2084	Natheril Raincaller	80
+2113	Archibald Kava	68
+2115	Joshua Kien	68
+2116	Blacksmith Rand	68
+2117	Harold Raims	68
+2118	Abigail Shiel	68
+2134	Mrs. Winters	68
+2135	Abe Winters	68
+2136	Oliver Dwor	68
+2137	Eliza Callen	68
+2140	Edwin Harly	68
+2264	Hillsbrad Tailor	123
+2265	Hillsbrad Apprentice Blacksmith	123
+2303	Lyranne Feathersong	80
+2352	Innkeeper Anderson	12
+2357	Merideth Carlson	12
+2364	Neema	12
+2365	Bront Coldcleave	12
+2366	Barkeep Kelly	12
+2380	Nandar Branson	12
+2381	Micha Yance	12
+2383	Lindea Rabonne	12
+2388	Innkeeper Shay	68
+2393	Christoph Jeffcoat	68
+2394	Mallen Swain	68
+2397	Derak Nightfall	68
+2401	Kayren Soothallow	68
+2480	Bro'kin	120
+2481	Bliztik	120
+2482	Zarena Cromwind	120
+2483	Jaquilina Dramet	35
+2622	Sly Garrett	120
+2626	Old Man Heming	120
+2663	Narkk	120
+2664	Kelsey Yance	120
+2668	Danielle Zipstitch	12
+2669	Sheri Zipstitch	12
+2670	Xizk Goodstitch	120
+2672	Cowardly Crosby	35
+2679	Wenna Silkbeard	55
+2682	Fradd Swiftgear	875
+2683	Namdo Bizzfizzle	875
+2684	Rizz Loosebolt	35
+2685	Mazk Snipeshot	120
+2687	Gnaz Blunderflame	35
+2688	Ruppo Zipcoil	35
+2697	Clyde Ranthal	12
+2698	George Candarte	68
+2699	Rikqiz	120
+2803	Malygen	80
+2805	Deneb Walker	12
+2806	Bale	104
+2808	Vikki Lonsav	12
+2810	Hammon Karwn	12
+2812	Drovnar Strongbrew	55
+2814	Narj Deepslice	55
+2816	Androd Fadran	12
+2819	Tunkk	29
+2820	Graud	29
+2821	Keena	29
+2832	Nixxrax Fillamug	120
+2838	Crazk Sparks	120
+2839	Haren Kanmae	120
+2840	Kizz Bluntstrike	120
+2842	Wigcik	120
+2843	Jutak	120
+2844	Hurklor	120
+2845	Fargon Mortalak	120
+2846	Blixrez Goodstitch	120
+2847	Jansen Underwood	120
+2848	Glyx Brewright	120
+2849	Qixdi Goodstitch	120
+2908	Grawl	29
+2997	Jyn Stonehoof	104
+2999	Taur Stonehoof	104
+3000	Gibbert	35
+3002	Kurm Stonehoof	104
+3003	Fyr Mistrunner	104
+3005	Mahu	104
+3010	Mani Winterhoof	104
+3012	Nata Dawnstrider	104
+3014	Nida Winterhoof	104
+3015	Kuna Thunderhorn	104
+3016	Tand	104
+3017	Nan Mistrunner	104
+3018	Hogor Thunderhoof	104
+3019	Delgo Ragetotem	104
+3020	Etu Ragetotem	104
+3021	Kard Ragetotem	104
+3022	Sunn Ragetotem	104
+3023	Sura Wildmane	104
+3025	Kaga Mistrunner	104
+3027	Naal Mistrunner	104
+3029	Sewa Mistrunner	104
+3044	Miles Welsh	68
+3053	Synge	35
+3072	Kawnie Softbreeze	104
+3073	Marjak Keenblade	104
+3074	Varia Hardhide	104
+3075	Bronk Steelrage	104
+3076	Moorat Longstride	104
+3077	Mahnott Roughwound	104
+3078	Kennah Hawkseye	104
+3079	Varg Windwhisper	104
+3080	Harant Ironbrace	104
+3081	Wunna Darkmane	104
+3085	Gloria Femmel	12
+3086	Gretchen Vogel	12
+3088	Henry Chapal	12
+3089	Sherman Femmel	12
+3090	Gerald Crawley	12
+3091	Franklin Hamar	12
+3092	Tagain	104
+3093	Grod	104
+3095	Fela	104
+3096	Captured Servant of Azora	35
+3097	Bernard Brubaker	12
+3133	Herble Baubbletump	875
+3134	Kzixx	120
+3135	Malissa	12
+3138	Scott Carevin	12
+3158	Duokna	29
+3159	Kzan Thornslash	29
+3160	Huklah	29
+3161	Rarc	29
+3162	Burdrak Harglhelm	55
+3163	Uhgar	29
+3164	Jark	29
+3165	Ghrawt	29
+3166	Cutac	29
+3167	Wuark	29
+3168	Flakk	29
+3177	Turuk Amberstill	55
+3178	Stuart Fleming	12
+3180	Dark Iron Entrepreneur	35
+3186	K'waii	126
+3187	Tai'tasi	126
+3291	Greishan Ironstove	55
+3298	Gabrielle Chase	12
+3312	Olvia	29
+3313	Trak'gen	29
+3314	Urtharo	29
+3315	Tor'phan	29
+3316	Handor	29
+3317	Ollanus	29
+3319	Sana	29
+3321	Morgum	29
+3322	Kaja	29
+3323	Horthus	29
+3329	Kor'jus	29
+3330	Muragus	29
+3331	Kareth	29
+3333	Shankys	29
+3334	Rekkul	29
+3335	Hagrus	29
+3342	Shan'ti	29
+3346	Kithas	29
+3348	Kor'geld	29
+3349	Ukra'nor	29
+3350	Asoran	29
+3351	Magenius	29
+3356	Sumi	29
+3358	Gorina	29
+3359	Kiro	29
+3360	Koru	29
+3361	Shoma	29
+3362	Ogunaro Wolfrunner	29
+3364	Borya	29
+3366	Tamar	29
+3367	Felika	29
+3368	Borstan	29
+3369	Gotri	29
+3392	Prospector Khazgorm	122
+3400	Xen'to	126
+3405	Zeal'aya	126
+3409	Zendo'jian	29
+3410	Jin'sora	29
+3411	Denni'ka	126
+3413	Sovik	29
+3477	Hraq	29
+3479	Nargal Deatheye	29
+3480	Moorane Hearthgrain	29
+3481	Barg	29
+3482	Tari'qa	126
+3483	Jahan Hawkwing	29
+3485	Wrahk	29
+3486	Halija Whitestrider	29
+3487	Kalyimah Stormcloud	126
+3488	Uthrok	29
+3489	Zargh	29
+3490	Hula'mahi	126
+3491	Ironzar	69
+3492	Vexspindle	69
+3493	Grazlix	69
+3495	Gagsprocket	69
+3497	Kilxx	69
+3498	Jazzik	69
+3499	Ranik	69
+3500	Tarhus	104
+3518	Thomas Miller	12
+3522	Constance Brisboise	68
+3528	Pyrewood Armorer	123
+3530	Pyrewood Tailor	123
+3532	Pyrewood Leatherworker	123
+3534	Wallace the Blind	35
+3536	Kris Legace	35
+3537	Zixil	120
+3539	Ott	29
+3540	Hal McAllister	12
+3541	Sarah Raycroft	12
+3542	Jaysin Lanyda	12
+3543	Robert Aebischer	12
+3544	Jason Lemieux	68
+3546	Bernie Heisten	12
+3547	Hamlin Atkins	68
+3548	Selina Weston	68
+3550	Martine Tramblay	68
+3551	Patrice Dwyer	68
+3552	Alexandre Lefevre	68
+3553	Sebastian Meloche	68
+3554	Andrea Boynton	68
+3556	Andrew Hilbert	68
+3561	Kyrai	80
+3562	Alaindia	80
+3572	Zizzek	69
+3577	Dalaran Brewmaster	76
+3578	Dalaran Miner	76
+3587	Lyrai	80
+3588	Khardan Proudblade	80
+3589	Keina	80
+3590	Janna Brightmoon	80
+3591	Freja Nightwing	80
+3592	Andiss	80
+3608	Aldia	80
+3609	Shalomon	80
+3610	Jeena Featherbow	80
+3611	Brannol Eaglemoon	80
+3612	Sinda	80
+3613	Meri Ironweave	80
+3614	Narret Shadowgrove	80
+3621	Kurll	29
+3658	Lizzarik	69
+3682	Vrang Wildgore	29
+3683	Kiknikle	69
+3684	Pizznukle	69
+3685	Harb Clawhoof	104
+3689	Laer Stepperunner	104
+3700	Jadenvis Seawatcher	80
+3705	Gahroot	104
+3708	Gruna	29
+3779	Syurana	80
+3881	Grimtak	29
+3882	Zlagk	29
+3883	Moodan Sungrain	104
+3884	Jhawna Oatwind	104
+3933	Hai'zan	126
+3934	Innkeeper Boorand Plainswind	29
+3935	Toddrick	12
+3937	Kira Songshine	12
+3948	Honni Goldenoat	55
+3951	Bhaldaran Ravenshade	80
+3952	Aeolynn	80
+3953	Tandaan Lightmane	80
+3954	Dalria	80
+3955	Shandrina	80
+3956	Harklan Moongrove	80
+3958	Lardan	80
+3959	Nantar	80
+3960	Ulthaan	80
+3961	Maliynn	80
+3962	Haljan Oakheart	80
+3969	Fahran Silentblade	80
+3970	Llana	80
+4043	Galthuk	29
+4082	Grawnal	29
+4083	Jeeda	29
+4084	Chylina	80
+4085	Nizzik	35
+4086	Veenix	35
+4164	Cylania	80
+4165	Elissa Dumas	80
+4167	Dendrythis	80
+4168	Elynna	80
+4169	Jaeana	80
+4170	Ellandrieth	80
+4171	Merelyssa	80
+4172	Anadyia	80
+4173	Landria	80
+4175	Vinasia	80
+4177	Melea	80
+4180	Ealyshia Dewwhisper	80
+4181	Fyrenna	80
+4182	Dalmond	80
+4183	Naram Longclaw	80
+4184	Geenia Sunshadow	994
+4185	Shaldyn	80
+4186	Mavralyn	80
+4187	Harlon Thornguard	80
+4188	Illyanie	80
+4189	Valdaron	80
+4190	Kyndri	80
+4191	Allyndia	80
+4192	Taldan	80
+4194	Ullanna	80
+4195	Tiyani	80
+4200	Laird	80
+4203	Ariyell Skyshadow	80
+4216	Chardryn	80
+4217	Mathrengyl Bearwalker	80
+4220	Cyroen	80
+4221	Talaelar	80
+4222	Voloren	80
+4223	Fyldan	80
+4225	Saenorion	80
+4226	Ulthir	80
+4228	Vaean	80
+4229	Mythrin'dir	80
+4230	Yldan	80
+4231	Kieran	80
+4232	Glorandiir	80
+4233	Mythidan	80
+4234	Andrus	80
+4235	Turian	80
+4236	Cyridan	80
+4240	Caynrus	80
+4241	Mydrannul	80
+4256	Golnir Bouldertoe	55
+4259	Thurgrum Deepforge	55
+4265	Nyoma	80
+4266	Danlyia	80
+4305	Kriggon Talsone	12
+4307	Heldan Galesong	80
+4453	Wizzle Brassbolts	35
+4553	Ronald Burch	68
+4554	Tawny Grisette	68
+4555	Eleanor Rusk	68
+4556	Gordon Wendham	68
+4557	Louis Warren	68
+4558	Lauren Newcomb	68
+4559	Timothy Weldon	68
+4560	Walter Ellingson	68
+4561	Daniel Bartlett	68
+4562	Thomas Mordan	68
+4569	Charles Seaton	68
+4570	Sydney Upton	68
+4571	Morley Bates	68
+4574	Lizbeth Cromwell	68
+4575	Hannah Akeley	68
+4577	Millie Gregorian	68
+4580	Lucille Castleton	68
+4581	Salazar Bloch	68
+4585	Ezekiel Graves	68
+4587	Elizabeth Van Talen	68
+4589	Joseph Moore	68
+4590	Jonathan Chambers	68
+4592	Nathaniel Steenwick	68
+4597	Samuel Van Brunt	68
+4599	Sarah Killian	68
+4600	Geoffrey Hartwell	68
+4601	Francis Eliot	68
+4602	Benijah Fenner	68
+4603	Nicholas Atwood	68
+4604	Abigail Sawyer	68
+4610	Algernon	68
+4615	Katrina Alliestar	68
+4617	Thaddeus Webb	68
+4730	Lelanai	80
+4731	Zachariah Post	68
+4775	Felicia Doan	68
+4782	Truk Wildbeard	694
+4875	Turhaw	29
+4876	Jawn Highmesa	104
+4877	Jandia	104
+4878	Montarr	104
+4879	Ogg'marr	29
+4883	Krak	29
+4884	Zulrg	29
+4885	Gregor MacVince	894
+4886	Hans Weston	894
+4888	Marie Holdston	894
+4889	Torq Ironblast	55
+4890	Piter Verance	894
+4891	Dwane Wertle	894
+4892	Jensen Farran	894
+4893	Bartender Lillian	894
+4894	Craig Nollward	894
+4896	Charity Mipsy	894
+4897	Helenia Olden	894
+4899	Uma Bartulm	894
+4954	Uttnar	29
+4981	Ben Trias	12
+5049	Lyesa Steelbrow	55
+5052	Edward Remington	68
+5100	Fillius Fizzlespinner	875
+5101	Bryllia Ironbrand	55
+5102	Dolman Steelfury	55
+5103	Grenil Steelfury	55
+5106	Bromiir Ormsen	55
+5107	Mangorn Flinthammer	55
+5108	Raena Flinthammer	55
+5109	Myra Tyrngaarde	55
+5110	Barim Jurgenstaad	55
+5111	Innkeeper Firebrew	55
+5112	Gwenna Firebrew	55
+5119	Hegnar Swiftaxe	55
+5120	Brenwyn Wintersteel	55
+5121	Kelomir Ironhand	55
+5122	Skolmin Goldfury	55
+5123	Bretta Goldfury	55
+5124	Sognar Cliffbeard	55
+5125	Dolkin Craghelm	55
+5126	Olthran Craghelm	55
+5128	Bombus Finespindle	55
+5129	Lissyphus Finespindle	55
+5132	Pithwick	875
+5133	Harick Boulderdrum	55
+5138	Gwina Stonebranch	55
+5140	Edris Barleybeard	55
+5151	Ginny Longberry	875
+5152	Bingus	875
+5154	Poranna Snowbraid	55
+5155	Ingrys Stonebrow	55
+5156	Maeva Snowbraid	55
+5158	Tilli Thistlefuzz	875
+5160	Emrul Riknussun	55
+5162	Tansy Puddlefizz	875
+5163	Burbik Gearspanner	875
+5169	Tynnus Venomsprout	875
+5170	Hjoldir Stoneblade	55
+5173	Alexander Calder	55
+5175	Gearcutter Cogspinner	875
+5178	Soolie Berryfizz	875
+5188	Garyl	29
+5189	Thrumn	104
+5190	Merill Pleasance	68
+5191	Shalumon	80
+5193	Rebecca Laughlin	12
+5411	Krinkle Goodsteel	474
+5483	Erika Tate	12
+5494	Catherine Leland	12
+5503	Eldraeith	12
+5508	Strumner Flintheel	12
+5509	Kathrum Axehand	12
+5510	Thulman Flintcrag	12
+5512	Kaita Deepforge	12
+5514	Brooke Stonebraid	12
+5519	Billibub Cogspinner	875
+5565	Jillian Tanner	12
+5569	Fizzlebang Booms	875
+5570	Bruuk Barleybeard	55
+5594	Alchemist Pestlezugg	474
+5611	Barkeep Morag	29
+5620	Bartender Wental	12
+5688	Innkeeper Renee	68
+5698	Joanna Whitehall	68
+5748	Killian Sanatha	68
+5754	Zane Bradford	68
+5757	Lilly	68
+5758	Leo Sarn	68
+5783	Kalldan Felmoon	35
+5812	Tumi	29
+5814	Innkeeper Thulbek	29
+5816	Katis	29
+5817	Shimra	29
+5819	Mirelle Tremayne	68
+5820	Gillian Moore	68
+5821	Sheldon Von Croy	68
+5848	Malgin Barleybrew	122
+5870	Krond	29
+5871	Larhka	29
+5886	Gwyn Farrow	68
+5940	Harn Longcast	104
+5942	Zansoa	126
+5944	Yonada	104
+6028	Burkrum	104
+6091	Dellylah	80
+6272	Innkeeper Janene	894
+6298	Thelgrum Stonehammer	80
+6300	Elisa Steelhand	80
+6301	Gorbold Steelhand	80
+6367	Donni Anthania	12
+6495	Riznek	35
+6496	Brivelthwerp	35
+6548	Magus Tirth	35
+6567	Ghok'kah	29
+6568	Vizzklick	474
+6574	Jun'ha	29
+6576	Brienna Starglow	80
+6727	Innkeeper Brianna	12
+6730	Jinky Twizzlefixxit	35
+6731	Harlown Darkweave	80
+6734	Innkeeper Hearthstove	55
+6735	Innkeeper Saelienne	80
+6736	Innkeeper Keldamyr	80
+6737	Innkeeper Shaussiy	80
+6738	Innkeeper Kimlya	80
+6739	Innkeeper Bates	68
+6740	Innkeeper Allison	12
+6741	Innkeeper Norman	68
+6746	Innkeeper Pala	104
+6747	Innkeeper Kauth	29
+6777	Zan Shivsproket	471
+6779	Smudge Thunderwood	471
+6790	Innkeeper Trelayne	12
+6791	Innkeeper Wiley	69
+6807	Innkeeper Skindle	120
+6928	Innkeeper Grosk	29
+6929	Innkeeper Gryshka	29
+6930	Innkeeper Karakul	29
+7485	Nargatt	29
+7564	Marin Noggenfogger	474
+7683	Alessandro Luca	68
+7714	Innkeeper Byula	29
+7731	Innkeeper Jayka	29
+7733	Innkeeper Fizzgrimble	474
+7736	Innkeeper Shyria	80
+7737	Innkeeper Greul	29
+7744	Innkeeper Thulfram	694
+7772	Kalin Windflight	35
+7775	Gregan Brewspewer	35
+7852	Pratt McGrubben	12
+7854	Jangdor Swiftstrider	104
+7879	Quintis Jonespyre	80
+7940	Darnall	994
+7941	Mardrack Greenwell	80
+7942	Faralorn	80
+7943	Harklane	80
+7945	Savanne	80
+7947	Vivianna	80
+7952	Zjolnir	126
+7955	Milli Featherwhistle	875
+7976	Thalgus Thunderfist	55
+7978	Bimble Longberry	875
+8116	Ziggle Sparks	120
+8117	Wizbang Booms	875
+8118	Lillian Singh	12
+8121	Jaxxil Sparks	69
+8122	Kizzak Sparks	29
+8125	Dirge Quikcleave	474
+8129	Wrinkle Goodsteel	474
+8131	Blizrik Buckshot	474
+8137	Gikkix	474
+8139	Jabbey	474
+8143	Loorana	104
+8145	Sheendra Tallgrass	104
+8150	Janet Hommers	12
+8152	Harnor	104
+8157	Logannas	80
+8158	Bronk	104
+8159	Worb Strongstitch	104
+8160	Nioma	694
+8161	Harggan	694
+8176	Gharash	29
+8177	Rartar	29
+8178	Nina Lightbrew	12
+8305	Kixxle	120
+8307	Tarban Hearthgrain	104
+8358	Hewa	104
+8359	Ahanu	104
+8360	Elki	104
+8361	Chepi	104
+8362	Kuruk	104
+8363	Shadi Mistrunner	104
+8364	Pakwa	104
+8398	Ohanko	104
+8401	Halpa	104
+8403	Jeremiah Payson	68
+8404	Xan'tish	29
+8508	Gretta Ganter	55
+8665	Shylenai	80
+8666	Lil Timmy	12
+8678	Jubie Gadgetspring	35
+8679	Knaz Blunderflame	35
+8681	Outfitter Eric	875
+8878	Muuran	104
+8931	Innkeeper Heather	12
+8934	Christopher Hewen	12
+9087	Bashana Runetotem	104
+9099	Sraaz	875
+9179	Jazzrik	120
+9356	Innkeeper Shul'kar	29
+9499	Plugger Spazzring	674
+9501	Innkeeper Adegwa	29
+9544	Yuka Screwspigot	120
+9548	Cawind Trueaim	104
+9549	Borand	29
+9551	Starn	104
+9552	Zanara	29
+9553	Nadia Vernon	68
+9555	Mu'uta	29
+9636	Kireena	104
+9676	Tink Sprocketwhistle	875
+10118	Nessa Shadowsong	80
+10216	Gubber Blump	55
+10293	Dulciea Frostmoon	80
+10361	Gruul Darkblade	29
+10369	Trayexir	126
+10379	Altsoba Ragetotem	104
+10380	Sanuye Runetotem	104
+10618	Rivern Frostwind	874
+10856	Argent Quartermaster Hasana	814
+10857	Argent Quartermaster Lightspark	814
+11038	Caretaker Alen	794
+11056	Alchemist Arbington	12
+11057	Apothecary Dithers	68
+11103	Innkeeper Lyshaerya	80
+11106	Innkeeper Sikewa	104
+11116	Innkeeper Abeqwa	104
+11118	Innkeeper Vizzie	855
+11137	Xai'ander	80
+11182	Nixxrak	855
+11183	Blixxrak	855
+11184	Wixxrak	855
+11185	Xizzer Fizzbolt	855
+11186	Lunnix Sprocketslip	855
+11187	Himmik	855
+11188	Evie Whirlbrew	855
+11189	Qia	855
+11278	Magnus Frostwake	35
+11287	Baker Masterson	35
+11536	Quartermaster Miranda Breechlock	814
+11555	Gorn One Eye	414
+11557	Meilosh	414
+11703	Graw Cornerstone	55
+11874	Masat T'andr	35
+12019	Dargon	994
+12021	Daeolyn Summerleaf	994
+12022	Lorelae Wintersong	994
+12023	Kharedon	994
+12024	Meliri	994
+12026	My'lanna	994
+12027	Tukk	126
+12028	Lah'Mawhani	126
+12029	Narianna	994
+12031	Mai'Lahii	126
+12033	Wulan	126
+12043	Kulwia	29
+12045	Hae'Wilani	126
+12196	Innkeeper Kaylisk	29
+12384	Augustus the Touched	35
+12777	Captain Dirgehammer	1078
+12778	Lieutenant Rachel Vaccar	123
+12781	Master Sergeant Biggins	1078
+12783	Lieutenant Karter	1078
+12784	Lieutenant Jackspring	123
+12785	Sergeant Major Clate	123
+12792	Lady Palanseer	1074
+12793	Brave Stonehide	125
+12794	Stone Guard Zarg	125
+12795	First Sergeant Hola'mahi	125
+12796	Raider Bork	1074
+12799	Sergeant Ba'sha	29
+12805	Officer Areyn	12
+12919	Nat Pagle	35
+12941	Jase Farlane	794
+12942	Leonard Porter	12
+12943	Werg Thickblade	29
+12944	Lokhtos Darkbargainer	1475
+12956	Zannok Hidepiercer	35
+12957	Blimo Gadgetspring	35
+12958	Gigget Zipcoil	35
+12959	Nergal	35
+12960	Christi Galvanis	12
+12962	Wik'Tar	126
+13018	Nipsy	55
+13217	Thanthaldis Snowgleam	1334
+13219	Jekyll Flandring	1335
+13418	Kaymard Copperpinch	35
+13420	Penney Copperpinch	35
+13429	Nardstrum Copperpinch	35
+13430	Jaycrue Copperpinch	35
+13431	Whulwert Copperpinch	35
+13433	Wulmort Jinglepocket	35
+13434	Macey Jinglepocket	35
+13435	Khole Jinglepocket	35
+13436	Guchie Jinglepocket	35
+13476	Balai Lok'Wein	29
+14301	Brinna Valanaar	80
+14322	Stomper Kreeg	45
+14337	Field Repair Bot 74A	190
+14371	Shen'dralar Provisioner	1355
+14437	Gorzeeki Wildeyes	35
+14450	Orphan Matron Nightingale	12
+14480	Alowicious Czervik	29
+14481	Emmithue Smails	875
+14522	Ur'dan	1434
+14581	Sergeant Thunderhorn	1074
+14624	Master Smith Burninate	1475
+14637	Zorbin Fandazzle	35
+14731	Lard	1494
+14737	Smith Slagtree	1494
+14738	Otho Moji'ko	1494
+14739	Mystic Yayo'jin	1494
+14740	Katoom the Angler	1494
+14753	Illiyana Moonblaze	1514
+14754	Kelm Hargunth	1515
+14844	Sylannia	1555
+14845	Stamp Thunderhorn	1555
+14846	Lhara	1555
+14847	Professor Thaddeus Paleo	1555
+14860	Flik	1555
+14921	Rin'wosho the Trader	1574
+14961	Mirvyna Jinglepocket	35
+14962	Dillord Copperpinch	35
+14963	Gapp Jinglepocket	35
+14964	Hecht Copperpinch	35
+15006	Deze Snowbane	412
+15011	Wagner Hammerstrike	55
+15012	Javnir Nashak	29
+15124	Targot Jinglepocket	35
+15125	Kosco Copperpinch	35
+15126	Rutherford Twing	1598
+15127	Samuel Hawke	1599
+15165	Haughty Modiste	474
+15174	Calandrath	994
+15175	Khur Hornstriker	994
+15176	Vargus	994
+15179	Mishta	994
+15197	Darkcaller Yanka	68
+15199	Sergeant Hartman	12
+15287	Shara Sunwing	1604
+15289	Raelis Dawnstar	1604
+15291	Jainthess Thelryn	1604
+15292	Faraden Thelryn	1604
+15293	Aendel Windspear	994
+15315	Mylini Frostmoon	80
+15350	Horde Warbringer	1074
+15351	Alliance Brigadier General	534
+15353	Katrina Shimmerstar	875
+15354	Rachelle Gothena	68
+15397	Marniel Amberlight	1604
+15400	Arathel Sunforge	1604
+15419	Kania	994
+15433	Innkeeper Delaniel	1604
+15864	Valadar Starsong	35
+15898	Lunar Festival Vendor	35
+15909	Fariel Starsong	35
+16015	Vi'el	35
+16186	Vara	1604
+16187	Quartermaster Lymel	1623
+16191	Sathren Azuredawn	1604
+16224	Rathis Tomber	1623
+16253	Master Chef Mouldier	1623
+16256	Jessica Chambers	794
+16257	Geron	1604
+16258	Farsil	1604
+16259	Sheri	1604
+16260	Areyn	1604
+16261	Sathiel	1604
+16262	Landraelanis	1604
+16263	Paelarin	1604
+16264	Winaestra	1604
+16268	Eralan	1604
+16274	Narina	1604
+16366	Sempstress Ambershine	1604
+16367	Botanist Tyniarrel	1604
+16376	Craftsman Wilhelm	794
+16388	Koren	35
+16442	Vinemaster Suntouched	1604
+16443	Zalene Firstlight	1636
+16444	Halis Dawnstrider	1604
+16458	Innkeeper Faralia	80
+16528	Provisioner Vredigar	1623
+16542	Innkeeper Kalarin	1604
+16543	Garon Hutchins	35
+16553	Caregiver Chellan	1638
+16583	Rohok	1729
+16585	Cookie One-Eye	29
+16588	Apothecary Antonivich	1729
+16602	Floyd Pinkus	68
+16610	Kredis	1604
+16611	Zalle	1604
+16612	Velanni	1604
+16613	Parnis	1604
+16618	Innkeeper Velandra	1604
+16619	Celana	1604
+16620	Mathaleron	1604
+16623	Zyandrel	1604
+16624	Gelanthis	1604
+16625	Keeli	1604
+16626	Tynna	1604
+16631	Andra	1604
+16632	Oss	1638
+16635	Lyna	1604
+16636	Zathanna	1604
+16637	Welethelon	1604
+16638	Deynna	1604
+16641	Melaris	1604
+16650	Bithrus	1604
+16657	Feera	1638
+16664	Zelan	1604
+16666	Feledis	1604
+16670	Eriden	1604
+16677	Quelis	1604
+16678	Rahein	1604
+16683	Darlia	1604
+16689	Zaralda	1604
+16690	Rathin	1604
+16691	Noraelath	1604
+16693	Winthren	1604
+16705	Altaa	1638
+16706	Musal	1638
+16708	Dekin	1638
+16709	Cuzi	1638
+16713	Arras	1638
+16714	Ven	1638
+16715	Avelii	1638
+16716	Gornii	1638
+16718	Phea	1638
+16722	Egomis	1638
+16732	Onnis	1638
+16735	Muhaa	1638
+16739	Caregiver Breel	1638
+16747	Mahri	1638
+16748	Haferet	1638
+16750	Yil	1638
+16751	Merran	1638
+16753	Gotaan	1638
+16757	Bildine	1638
+16762	Treall	1638
+16765	Ellomin	1638
+16766	Issca	1638
+16767	Neii	1638
+16768	Nurguni	1638
+16782	Yatheon	1604
+16786	Argent Quartermaster	794
+16787	Argent Outfitter	814
+16798	Provisioner Anir	1638
+16823	Humphry	1671
+16826	Sid Limbardi	1667
+16829	Magus Zabraxis	1667
+16860	Jilanne	1604
+16917	Aurok	1638
+16918	Jel	1638
+16919	Mura	1638
+16920	Ryosh	1638
+17101	Diktynna	1638
+17222	Artificer Daelo	1638
+17245	Blacksmith Calypso	55
+17246	\"Cookie\" McWeaksauce	12
+17277	Provisioner Valine	1604
+17412	Phaedra	1638
+17421	Clopper Wizbang	875
+17446	Parkat Steelfur	1685
+17486	Ziz	1638
+17489	Logan Daniel	12
+17490	Ergh of the Stillpine	1685
+17512	Arred	1638
+17518	Ythyar	1731
+17553	Caregiver Topher Loaal	1698
+17584	Torallius the Pack Handler	1638
+17585	Quartermaster Urgronn	1669
+17598	Renn'az	1494
+17630	Innkeeper Jovia	1604
+17655	Blacksmith Frances	1623
+17656	Heron Skygaze	1636
+17657	Logistics Officer Ulrike	1667
+17667	Beega	1638
+17904	Fedryen Swiftspear	1710
+17929	Kioni	1638
+17930	Nabek	1638
+18005	Haalrun	1654
+18006	Noraani	1654
+18009	Puluu	1722
+18010	Maktu	1722
+18011	Zurai	126
+18015	Gambarinka	126
+18017	Seer Janidi	126
+18018	Zurjaya	126
+18019	Timothy Daniels	12
+18243	Lorti	126
+18245	Merajit	126
+18251	Caregiver Abidaar	1638
+18255	Apprentice Darius	1696
+18266	Warrant Officer Tracy Proudwell	1737
+18267	Battlecryer Blackeye	1729
+18277	Kinamisa	1695
+18278	Pilot Marsha	35
+18347	Olirea	1604
+18382	Mycah	1708
+18426	Terellia	1604
+18427	Fazu	1638
+18484	Wind Trader Lathrai	35
+18525	G'eras	1741
+18542	Alexston Chrome	35
+18664	Aged Dalaran Wizard	35
+18672	Thomas Yance	35
+18749	Dalinna	1729
+18751	Kalaen	1729
+18752	Zebig	1729
+18753	Felannia	1729
+18754	Barim Spilthoof	29
+18756	Haris Pilton	35
+18771	Brumman	1737
+18772	Hama	1737
+18773	Johan Barnes	1737
+18774	Tatiana	1737
+18775	Lebowski	1737
+18802	Alchemist Gribble	1737
+18810	Otonambusi	1638
+18811	Meriaad	1638
+18821	Quartermaster Jaffrey Noreliqe	1604
+18822	Quartermaster Davian Vaclav	12
+18905	Innkeeper Bazil Olof'tazun	1604
+18906	Caregiver Ophera Windfury	1638
+18907	Innkeeper Coryth Stoktron	1660
+18908	Innkeeper Kerp	1722
+18911	Juno Dufrain	35
+18913	Matron Tikkit	1652
+18914	Caregiver Isel	1722
+18926	Sleyin	1604
+18929	Kyrenna	1604
+18947	Solanin	1604
+18951	Erilia	1604
+18954	Sailor Melinan	1604
+18957	Innkeeper Grilka	1735
+18959	Dod'ss	1735
+18960	Rungor	1735
+18962	Bar Talet	1735
+18987	Gaston	1737
+18988	Baxter	1729
+18990	Burko	1638
+18991	Aresella	1604
+18993	Naka	1710
+18997	Fallesh Sunfallow	1604
+18998	Lursa Sunfallow	1604
+19001	Talaara	1638
+19004	Vodesiin	1638
+19011	Osrok the Immovable	1652
+19012	Sparik	1722
+19013	Vanteg	1652
+19014	Ogir	1722
+19015	Mathar G'ochar	1652
+19017	Borto	1722
+19020	Matron Qualia	1652
+19021	Nancila	1722
+19038	Supply Officer Mills	210
+19042	Leeli Longhaggle	210
+19043	Ahemen	1743
+19045	Oloraak	1818
+19047	Lissaf	1818
+19049	Karokka	1818
+19050	Garul	1743
+19053	Fabian Lanzonelli	210
+19056	Cecil Meyers	210
+19065	Inessera	1743
+19074	Skreah	1818
+19182	Shaarubo	1818
+19186	Kylene	1818
+19194	Ernie Packwell	1818
+19195	Jim Saltit	1818
+19196	Cro Threadstrong	1818
+19197	Eral	1818
+19213	Eiin	1818
+19223	Granny Smith	1818
+19227	Griftah	1818
+19232	Innkeeper Haelthol	1744
+19234	Yurial Soulwater	1744
+19235	Amshesha Stilldark	1744
+19236	Quelama Lightblade	1744
+19238	Urumir Stavebright	1744
+19239	Mahir Redstroke	1744
+19240	Selanam the Blade	1744
+19243	Nalama the Merchant	1744
+19244	Trader Endernor	1744
+19245	Vinemaster Alamaro	1744
+19296	Innkeeper Biribi	1732
+19314	Supply Officer Shandria	1667
+19315	Supply Officer Isabel	1669
+19321	Quartermaster Endarin	1743
+19330	Lisrythe Bloodwatch	1744
+19331	Quartermaster Enuril	1744
+19333	Grokom Deatheye	1735
+19339	Korthul	1735
+19342	Krek Cragcrush	1735
+19343	Trop Rendlimb	1735
+19345	Kalara	1735
+19348	Targrom	1735
+19351	Daggle Ironshaper	1732
+19352	Dreg Cloudsweeper	1732
+19370	Ordinn Thunderfist	1732
+19371	Dalin Stouthammer	1732
+19372	Oran Blusterbrew	1732
+19373	Mari Stonehand	1732
+19374	Salle Sunforge	1732
+19383	Captured Gnome	714
+19435	Dark Cleric Malod	714
+19436	Supply Master Broog	714
+19450	Pol Snowhoof	1735
+19451	Quartermaster Gorman	1756
+19452	Quartermaster Drake	1756
+19470	Gholah	1735
+19471	Old Orok	1735
+19472	Threlc	1735
+19473	Raiza	1735
+19474	Karnaze	1735
+19479	Orgatha	1735
+19495	Innkeeper Shaunessy	80
+19497	Caoileann	80
+19498	Tanaide	80
+19499	Cahill	80
+19517	Alorra	1746
+19518	Feranin	1746
+19520	Lelagar	1746
+19521	Arrond	1746
+19526	Dunaman	1743
+19528	Nanomah	1743
+19530	Darmend	1743
+19531	Eyonix	1731
+19532	Dearny	1743
+19533	Dealer Aljaan	1731
+19534	Dealer Digriz	1731
+19535	Dealer Zijaad	1731
+19536	Dealer Jadyan	1731
+19537	Dealer Malij	1731
+19538	Dealer Senzik	1731
+19539	Jazdalaad	1731
+19540	Asarnan	1731
+19559	Mondul	1729
+19560	Lukra	1729
+19561	Hagash the Blind	1729
+19562	Peon Bolgar	1729
+19572	Gant	35
+19573	Dash	35
+19574	Kizzie	35
+19575	Qiff	35
+19617	Boots	35
+19625	Alorya	1746
+19649	Dorni	1743
+19661	Viggz Shinesparked	1818
+19662	Aaron Hollman	1818
+19663	Madame Ruby	1818
+19664	Muffin Man Moser	1818
+19678	Fantei	1818
+19679	\"Slim\"	1731
+19694	Loolruna	1654
+19718	Provisioner Tsaalt	1818
+19722	Muheru the Weaver	1733
+19772	Spirit Sage Gartok	83
+19773	Spirit Sage Zran	84
+19836	Mixie Farshot	1729
+19837	Daga Ramba	1735
+19857	Meminnie	35
+19879	Horvon the Armorer	35
+19932	Andormu	1779
+20028	Doba	1722
+20080	Galgrom	1779
+20081	Bortega	1779
+20082	Yarley	1779
+20092	Dealer Hazzin	1731
+20096	Uriku	1722
+20097	Nula the Butcher	1651
+20112	Wind Trader Tuluman	1731
+20121	Fingin	1638
+20194	Dealer Dunar	1731
+20231	Supply Officer Pestle	1667
+20240	Trader Narasu	1723
+20241	Provisioner Nasela	1653
+20242	Karaaz	1731
+20249	Cymbre Starsong	1660
+20250	Rashere Pridehoof	1660
+20278	Vixton Pinchwhistle	35
+20377	Barkeep Kelly	35
+20378	Chef Jessen	35
+20463	Apprentice Andrethan	35
+20494	Dama Wildmane	1735
+20510	Brunn Flamebeard	1732
+20613	Arodis Sunblade	1744
+20616	Asuur	1743
+20807	Scribe Saalyn	1743
+20808	Scribe Veredis	1744
+20890	Siflaed Coldhammer	1818
+20891	Skraa	1818
+20892	Ruogo	1818
+20893	Morula	1818
+20915	Noko Moonwhisper	1660
+20916	Xerintha Ravenoak	1660
+20917	Zinyen Swiftstrider	1660
+20980	Dealer Rashaad	1731
+20981	Dealer Najeeb	1731
+20986	Dealer Tariq	1731
+20989	Dealer Sadaqat	1731
+21019	Sixx	1638
+21082	Krugash	1735
+21083	Erool	1735
+21084	Braagor	1735
+21085	Ragar	1735
+21086	Ruka	1735
+21110	Fizit \"Doc\" Clocktock	1733
+21111	Bembil Knockhammer	1733
+21112	Bossi Pentapiston	1733
+21113	Sassa Weldwell	1733
+21145	Little Azimi	1638
+21172	Sarinei Whitestar	1710
+21183	Oronok Torn-heart	1665
+21432	Almaador	1741
+21474	Coreiel	1735
+21483	Tasaldan	1735
+21484	Embelar	1735
+21485	Aldraan	1732
+21487	Cendrii	1732
+21488	Banro	1732
+21643	Alurmi	1779
+21655	Nakodu	1818
+21744	Roldemar	1744
+21746	Caretaker Aluuro	1743
+21905	Veynna Dawnstar	1744
+21906	Kelara	1743
+22099	Wyrmcult Provisioner	1827
+22208	Nasmara Moonsong	1818
+22212	Andrion Darkspinner	1818
+22213	Gidge Spellweaver	1818
+22225	Reagan Mancuso	1729
+22227	Markus Scylan	1667
+22264	Ogri'la Steelshaper	1872
+22266	Ogri'la Grubgiver	1872
+22270	Ogri'la Merchant	1872
+22271	Ogri'la Trader	1872
+22476	Aundro	1741
+22479	Sab'aoth	35
+22491	Kerpow Blastwrench	35
+23007	Paulsta'ats	1731
+23064	Eebee Jinglepocket	35
+23065	Olnayvi Copperpinch	35
+23110	Ogri'la Keg King	1872
+23112	Mingo	1872
+23143	Horus	1863
+23144	Gug	1865
+23145	Rumpus	1865
+23157	Aluyen	1820
+23159	Okuno	1820
+23208	Skyguard Pyrotechnician	1856
+23263	Brendan Turner	1818
+23363	Sahaak	35
+23367	Grella	1856
+23373	Mortog Steamhead	1660
+23381	Tydormu	1778
+23396	Krixel Pinchwhistle	35
+23428	Jho'nass	1872
+23437	Indormi	1778
+23446	Lieutenant Tristia	1638
+23447	Sergeant Kien	1604
+23481	Keiran Donoghue	774
+23482	Barleybrew Apprentice	774
+23483	Arcanist Xorith	1744
+23484	Haldor the Compulsive	1743
+23489	Drake Dealer Hurlunk	1865
+23510	Thunderbrew Apprentice	774
+23511	Gordok Brew Apprentice	35
+23521	Anne Summers	774
+23522	Arlen Lochlan	774
+23525	Brother Cartwright	774
+23533	T'chali's Voodoo Brewery Apprentice	775
+23560	Provisioner Ameenah	35
+23571	Razbo Rustgear	474
+23573	Krixil Slogswitch	474
+23603	Uta Roughdough	775
+23604	Agnes Farwithers	775
+23605	Bron	775
+23606	Suntouched Apprentice	775
+23699	Kevin Browning	35
+23710	Belbi Quikswitch	875
+23724	Samir	35
+23731	Innkeeper Hazel Lagras	1892
+23732	Sorely Twitchblade	1892
+23735	Bartleby Armorfist	1892
+23737	Coot \"The Stranger\" Albertson	1892
+23748	Kurzel	35
+23802	Wink Sprinklesprankle	1892
+23862	Finlay Fletcher	1892
+23896	\"Dirty\" Michael Crowe	894
+23897	Zungam	35
+23908	Jhet Ironbeard	1891
+23937	Innkeeper Celeste Goodhutch	1892
+23995	Axle	474
+24028	Talu Frosthoof	1921
+24033	Bori Wintertotem	1922
+24052	Eldrim Mounder	1892
+24053	Helga Rumsbane	1892
+24054	Balar Rumsbane	1892
+24057	Christina Daniels	1892
+24141	Stephen Barone	1929
+24147	Tara Cooper	1929
+24148	David Marks	1929
+24149	Basil Osgood	1929
+24188	Samuel Rosemond	1929
+24208	\"Little\" Logok	29
+24291	Anton	1929
+24313	Celina Summers	1929
+24330	Orson Locke	1929
+24333	Bartender Jason Goodhutch	1892
+24341	Barnabas Frye	1929
+24342	Timothy Holland	1929
+24343	Brock Olson	1929
+24347	Alexis Walker	1929
+24348	Patrick Hall	1929
+24349	Jessica Evans	1929
+24356	Glen Roberts	1892
+24357	Maethor Skyshadow	1892
+24392	Leeni \"Smiley\" Smalls	35
+24468	Pol Amberstill	774
+24495	Blix Fixwidget	775
+24501	Drohn's Distillery Apprentice	775
+24510	Driz Tumblequick	775
+24539	\"Silvermoon\" Harry	1888
+24545	Thunderbrew \"Apprentice\"	35
+24671	Captain O'Neal	1078
+24672	Captain Dirgehammer	1078
+24834	Galley Chief Grace	1733
+24843	Engineer Combs	1733
+24934	Snack-O-Matic IV	35
+24935	Vend-O-Tron D-Luxe	35
+24975	Mar'nah	1960
+24993	Galley Chief Mariss	1733
+24995	Merchant Fallel Stargazer	1733
+25010	Engineer Brightbuckle	1733
+25012	Galley Chief Gathers	1733
+25019	Merchant Felagunne	1733
+25020	Galley Chief Alunwea	1733
+25032	Eldara Dawnrunner	1960
+25034	Tradesman Portanuus	1960
+25035	Tyrael Flamekissed	1960
+25036	Caregiver Inaara	1960
+25039	Kaalif	1960
+25043	Sereth Duskbringer	1960
+25046	Smith Hauthaa	1960
+25051	Merchant Frostwalker	1733
+25052	Galley Chief Halumvorea	1733
+25082	Engineer Torquespindle	120
+25089	Galley Chief Steelbelly	120
+25176	Grikkin Copperspring	35
+25177	Evee Copperspring	35
+25178	Ecton Brasstumbler	35
+25195	Marksman Bova	1743
+25196	Archer Delvinar	1744
+25206	Ahlurglgr	1968
+25245	James Deacon	1973
+25248	\"Salty\" John Thorpe	1892
+25274	Armorer Orkuruk	1981
+25278	Williamson	1978
+25314	Archmage Berinand	2006
+25736	Supply Master Taz'ishi	1978
+25950	Shaani	1960
+25976	Theremis	1960
+25977	Yrma	1960
+26081	High Admiral \"Shelly\" Jorrik	120
+26089	Kayri	1960
+26090	Karynna	1960
+26091	Olus	1960
+26092	Soryn	1960
+26110	Librarian Serrah	2006
+26123	Midsummer Supplier	1733
+26124	Midsummer Merchant	1734
+26229	Tiernan Anvilheart	1892
+26352	Big Zokk Torquewrench	35
+26374	Maevin Farmoon	1892
+26375	Quartermaster McCarty	1892
+26378	Evee Copperspring	35
+26382	Balfour Blackblade	1892
+26384	Frixee Brasstumbler	35
+26388	Veira Langdon	1892
+26393	Captain Dirgehammer	1078
+26394	Captain O'Neal	1078
+26396	Sergeant Thunderhorn	1074
+26397	Lady Palanseer	1074
+26474	Ameenah	35
+26484	Hugh Glass	35
+26567	Aegalas	1981
+26568	Zebu'tan	1981
+26569	Alys Vol'tyr	1981
+26596	\"Charlie\" Northtop	1973
+26598	Mistie Flitterdawn	1973
+26599	Willis Wobblewheel	1973
+26600	Chief Engineer Galpen Rolltie	1973
+26680	Aiyan Coldwind	1922
+26697	Tewah Chillmane	1922
+26707	Litoko Icetotem	1922
+26709	Pahu Frosthoof	1922
+26718	Trader Alorn	1922
+26720	Danook Stormwhisper	1922
+26868	Provisioner Lorkran	1979
+26898	Troz	35
+26900	Tinky Stabberson	1973
+26901	Torik	1892
+26908	Helen Fairchild	1892
+26916	Mindri Dinkles	1892
+26934	Everett McGill	1892
+26936	Chaska Frosthoof	1922
+26938	Groll	1981
+26939	Koro the Wanderer	1922
+26941	Brokkan Bear-Arms	1981
+26945	Zend'li Venomtusk	1981
+26950	Sanut Swiftspear	1922
+26959	Booker Kells	1928
+26968	Drikka	1981
+26977	Adelene Sunlance	1981
+26984	Stephan Franks	1929
+26995	Tink Brightbolt	1892
+27011	Broff Bombast	1892
+27012	Beem Goldsprocket	1892
+27019	Siegesmith Gulda	1981
+27021	Tradesman Kontor	1981
+27022	Afha	1981
+27025	Harold Haggler	1928
+27026	Rohesia Werner	1928
+27027	Mrs. Winterby	1928
+27030	Bradley Towns	1928
+27031	Apothecary Rose	1928
+27032	Lovely Liddia	1928
+27037	Hidetrader Jun'ik	1979
+27038	Drolfy	1892
+27039	Lexey Brevig	1892
+27041	Fanny McLumpkins	1892
+27042	Illusia Lune	1892
+27043	Trixy Trixerton	1892
+27044	Ordal McLumpkins	1892
+27045	Master Smith Devin Brevig	1892
+27051	Doldaen	1892
+27052	Naohain	1892
+27053	Lanus Longleaf	1892
+27054	Modoru	1892
+27055	Sentinel Amberline	1892
+27057	Saramer Whitewillow	1892
+27058	Korag Keeneye	1981
+27062	Brom Armstrong	1892
+27063	Vrok	1981
+27066	Jennifer Bell	1892
+27067	Drigoth	1981
+27069	Matron Magah	1981
+27070	Lisa Philbrook	1892
+27071	Benjamin Jacobs	1892
+27088	Yolanda Haymer	1973
+27089	Saffron Reynolds	1973
+27125	Barracks Master Rhekku	1981
+27132	Sani'i	1981
+27133	Seer Yagnar	1981
+27134	Smith Prigka	1981
+27137	Apprentice Fraser	2006
+27138	Apprentice Rosen	2006
+27139	Librarian Whitley	2006
+27140	Librarian Andersen	2006
+27141	Librarian Hamilton	2006
+27142	Librarian Jeffers	2006
+27143	Librarian Ingram	2006
+27144	Noatak	1950
+27145	Tipvigut	1950
+27146	Uukkarnit	1950
+27147	Librarian Erickson	2006
+27148	Caregiver Iqniq	1950
+27149	Arrluk	1950
+27151	Deniigi	1950
+27174	Caregiver Mumik	1950
+27176	Mystic Makittuq	1950
+27181	Qannik	1950
+27182	Takubvik	1950
+27184	Imnek	1950
+27185	Kuk'uq	1950
+27186	Oogrooq	1950
+27187	Caregiver Poallu	1950
+27188	Tonraq	1950
+27190	Tupit	1950
+27193	Alornerk	1950
+27195	Tarralikitak	1950
+27267	Quartermaster Bartlett	1928
+27291	Initiate Mehrtens	2006
+27478	Larkin Thunderbrew	774
+27489	Ray'ma	775
+27666	Ontuvo	1960
+27667	Anwehu	1960
+27711	Technician Halmaha	1743
+27721	Drelik Blastpipe	35
+27722	Drolig Blastpipe	35
+27730	Purkom	1981
+27760	\"Grizzly\" D. Adams	1892
+27806	Brew Vendor	35
+27810	Brew Vendor	35
+27811	Brew Vendor	775
+27812	Brew Vendor	35
+27813	Brew Vendor	775
+27814	Brew Vendor	35
+27815	Brew Vendor	774
+27816	Brew Vendor	35
+27817	Brew Vendor	775
+27818	Brew Vendor	35
+27819	Brew Vendor	35
+27820	Brew Vendor	35
+27935	Ferithos	2010
+27938	Trizormu	2010
+27940	Lethecus	2010
+27943	Dalormi	2010
+27950	Demestrasz	2010
+28038	Purser Boulian	35
+28040	Mardan Thunderhoof	35
+28046	Korg the Cleaver	35
+28344	Blazzle	35
+28347	Miles Sidney	12
+28500	Master Siegesmith Corvus	2050
+28589	Gristlegut	2068
+28682	Inzi Charmlight	2027
+28685	Narisa Redgold	35
+28686	Caliel Brightwillow	2027
+28687	Amisi Azuregaze	2007
+28691	Susana Averoy	2007
+28692	\"Red\" Jack Findle	2007
+28701	Timothy Jones	2007
+28707	Angelo Pescatore	35
+28714	Ildine Sorrowspear	2007
+28715	Endora Moorehead	2007
+28716	Palja Amboss	2007
+28718	Ranid Glowergold	2007
+28721	Tiffany Cartier	2007
+28722	Bryan Landers	2007
+28723	Larana Drome	2007
+28725	Patricia Egan	2007
+28726	Dominique Stefano	2007
+28727	Edward Egan	2007
+28728	Dorian Fines	2007
+28742	Marcia Chase	2007
+28760	Hargus the Gimp	2082
+28776	Elizabeth Ross	2007
+28791	Marissa Everwatch	2070
+28792	Noggra	2070
+28794	Kevin Weaver	2070
+28796	Arlen Brighthammer	2070
+28797	Haley Copperturn	2070
+28798	Claudia Bloodraven	2070
+28799	Alanna	2070
+28800	Aidan Steeleye	2070
+28806	Chad Carter	2070
+28807	Amarante	2070
+28809	Vincent Huber	2070
+28810	Lessien	2070
+28811	Brady Ironcrock	2070
+28812	Lapu Stormhorn	2070
+28813	Elizabeth Hollingsworth	2070
+28827	Co'man	35
+28828	Ansari	35
+28829	Saree	35
+28830	Ra'wiri	35
+28831	Yamuna	35
+28832	Chin'ika	35
+28855	Ba'kari	35
+28866	Corrosion	2050
+28867	Spiked	2050
+28868	Mulch	2050
+28869	Deathdrip	2050
+28870	Corpsedust	2050
+28871	Scabbard	2050
+28872	Squirmworm	2050
+28943	Fineous	2082
+28951	Breanni	2007
+28989	Aemara	2007
+28990	Anthony Durain	2007
+28991	Valaden Silverblade	2007
+28992	Valerie Langrom	2007
+28993	Aerith Primrose	2007
+28994	Abra Cadabra	2007
+28995	Paldesse	2007
+28997	Griselda Hunderland	2007
+29014	Grakjek	2060
+29015	Shaman Partak	2060
+29035	Loomee	2063
+29037	Soo-jam	2063
+29049	Arille Azuregaze	2007
+29121	Soo-yum	2063
+29122	Rarkag	2060
+29203	Alchemist Karloff	2050
+29205	Corpulous	2050
+29207	Gangrenus	2050
+29208	Fester	2050
+29244	Jesse Masters	1892
+29252	Jason Riggins	1892
+29253	Koloth	1981
+29261	Windle Sparkshine	2007
+29270	Aspen Grove Trader	2032
+29275	Aspen Grove Supplier	2032
+29277	Datalore Smallsphere	35
+29288	Engineer Kurtis Paddock	1078
+29291	Galley Chief Paul Kubit	1078
+29476	Dagna Flintlock	2007
+29478	Jepetto Joybuzz	2007
+29491	Karandonna	2007
+29493	Jarold Puller	2007
+29494	Shen Kang Cheng	2007
+29495	Norvin Alderman	2007
+29496	Kerta the Bold	2007
+29497	Walther Whiteford	2007
+29499	Bartram Haller	2007
+29510	Linna Bruder	2007
+29511	Lalla Brightweave	2007
+29512	Ainderu Summerleaf	2007
+29523	Bragund Brightlink	2007
+29527	Orton Bennet	2007
+29528	Debbi Moore	2007
+29529	Ninsianna	2007
+29532	Ajay Green	35
+29535	Alchemist Cinesra	35
+29537	Darahir	35
+29538	Hexil Garrot	35
+29547	Applebough	2007
+29548	Aimee	2007
+29583	Pan'ya	35
+29587	Dread Commander Thalanor	2050
+29628	Angelique Butler	2007
+29636	Hagatha Moorehead	2007
+29688	Engineer Reed	2070
+29702	Chameli Banaphash	2007
+29703	Sheddle Glossgleam	2007
+29714	Lucian Trias	2007
+29715	Fialla Sweetberry	2007
+29716	Clockwork Assistant	2007
+29744	Rork Sharpchin	1927
+29904	Smilin' Slirk Brassknob	35
+29905	Grillix Bonesaw	35
+29907	Xark Bolthammer	35
+29908	Plip Fatpurse	35
+29909	Nilika Blastbeaker	35
+29922	Corig the Cunning	1926
+29923	Dagni Oregleam	1926
+29925	Rutner Steelpick	1926
+29926	Gunda Boldhammer	1926
+29944	Peon Gakra	1978
+29945	Marksman Udabu	1978
+29947	Apothecary Maple	1929
+29961	Brangrimm	35
+29962	Horgoru the Collector	35
+29963	Magorn	35
+29964	Dargum Hammerdeep	35
+29968	Hapanu Coldwind	1922
+29969	Ontak	1921
+29970	Danho Farcloud	1921
+29971	Wabada Whiteflower	1922
+30005	Lodge-Matron Embla	2109
+30006	Warsmith Sigfinna	2109
+30010	Fylla Ingadottir	2109
+30011	Sigdis the Trader	2109
+30067	Initiate Claget	2050
+30069	Initiate Roderick	2050
+30070	Initiate Gahark	2050
+30098	Amphitheater Vendor	35
+30239	Alanura Firecloud	2121
+30241	Lanudal Silverhart	2025
+30244	Miura Brightweaver	2025
+30253	Felindel Sunhammer	2121
+30254	Marisalira	2121
+30255	Aniduria	2025
+30256	Scout Ordimbral	2121
+30257	Scout Yribria	2025
+30306	Bileblow	2050
+30307	Sarhule the Risen	2050
+30309	Shambles	2050
+30310	Boltskull	2050
+30311	Mangled	2050
+30336	Runesmith Balehammer	2050
+30345	Chief Engineer Boltwrench	1973
+30346	Galley Chief Dolinger	1973
+30431	Veteran Crusader Aliocha Segard	2131
+30434	Durik Bronzebomb	2071
+30436	Halig Fireforge	2071
+30437	Crusader Marisse	2071
+30438	Supply Officer Thalmers	2071
+30439	Sister Colleen Tulley	2071
+30472	Olut Alegut	1981
+30489	Morgan Day	1892
+30572	Nofal	1574
+30723	Xantili	126
+30724	Mertle Murkpen	68
+30727	Lelorian	1604
+30729	Ickabod Pimlen	68
+30730	Stanly McCormick	12
+30731	Illianna Moonscribe	80
+30732	Sessoh	1638
+30733	Thargen Heavyquill	55
+30734	Jezebel Bican	1737
+30735	Kul Inkspiller	1729
+30825	Chief Engineer Copperclaw	1978
+30827	Utamu	1978
+30885	Blazik Fireclaw	35
+31017	Mal Corricks	35
+31019	Stephanie Sindree	35
+31021	Sophie Aaren	35
+31022	George Goodman	35
+31024	Brock Thriss	35
+31025	Robert Pierce	35
+31027	Leeka Turner	35
+31031	Misensi	2123
+31032	Derek Odds	2027
+31115	Quartermaster Vaskess	2071
+31238	Hira Snowdawn	35
+31247	Roxi Ramrocket	35
+31557	Uda the Beast	2123
+31579	Arcanist Adurin	2027
+31580	Arcanist Ivrenne	2027
+31581	Magister Brasael	2123
+31582	Magistrix Lambriesse	2123
+31776	Frazzle Geargrinder	1892
+31781	Blast Thunderbomb	1981
+31804	Qatiichii	1950
+31805	Nagojut	1950
+31863	Nargle Lashcord	35
+31864	Xazi Smolderpipe	35
+31865	Zom Bocom	35
+31910	Geen	2063
+31911	Tanak	2060
+31916	Tanaika	1950
+32172	Harold Winston	2007
+32216	Mei Francis	2007
+32253	Kyunghee	2123
+32287	Archmage Alvareaux	2007
+32334	Nixi Fireclaw	35
+32337	Christi Stockton	2007
+32356	Kezzik the Striker	35
+32359	Argex Irongut	35
+32380	Lieutenant Tristia	123
+32381	Captain Dirgehammer	1078
+32383	Sergeant Thunderhorn	1074
+32385	Doris Volanthius	1604
+32403	Sandra Bartan	2007
+32412	Mato	2123
+32413	Isirami Fairwind	2027
+32415	Hamaka	2123
+32416	Stefen Cotter	2027
+32419	Umbiwa	2123
+32420	Mimbihi	2123
+32421	Marcella Bloom	2027
+32424	Laire Brewgold	2027
+32426	Coira Longrifle	2027
+32477	Chester Copperpot	35
+32478	Slosh	35
+32509	Brammold Deepmine	2007
+32514	Vanessa Sellers	2007
+32515	Braeg Stoutbeard	2007
+32533	Cielstrasza	2010
+32538	Duchess Mynx	2050
+32540	Lillehoff	2107
+32564	Logistics Officer Silverstone	1973
+32565	Gara Skullcrush	1978
+32594	Calder	2107
+32631	Alfred Copperworth	2007
+32763	Sairuk	1950
+32773	Logistics Officer Brighton	1973
+32774	Sebastian Crane	1928
+32836	Noblegarden Vendor	1732
+32837	Noblegarden Merchant	1735
+33018	Jennifer Owings	1929
+33019	Megan Owings	1929
+33026	Sarah Brady	35
+33027	Jessica Sellers	2007
+33307	Corporal Arthur Flew	1078
+33310	Derrick Brindlebeard	2155
+33553	Freka Bloodaxe	29
+33554	Samamba	126
+33555	Eliza Killian	68
+33556	Doru Thunderhorn	104
+33557	Trellis Morningsun	1604
+33594	Fizzix Blastbolt	2070
+33595	Mera Mistrunner	2070
+33596	Meline Duskpath	2070
+33597	Liere Morningsong	2070
+33598	Fanii	2070
+33602	Anuur	2070
+33638	Scribe Lanloer	1744
+33644	Ellia Moondancer	2071
+33645	Jenna Thunderbrew	2070
+33650	Rillie Spindlenut	64
+33653	Rook Hawkfist	1076
+33657	Irisee	1694
+33669	Demolisher Engineer Blastwrench	35
+33679	Recorder Lidio	1743
+33853	Broxel Goldgrasp	35
+33865	Makuli	2070
+33866	Akrittok	2070
+33868	Tingiyok	2070
+33869	Torngasak	2070
+33871	Julie Osworth	2070
+33872	Torgah	2070
+33915	Argex Irongut	35
+33916	Big Zokk Torquewrench	35
+33917	Ecton Brasstumbler	35
+33918	Kezzik the Striker	35
+33919	Leeni \"Smiley\" Smalls	35
+33920	Evee Copperspring	35
+33921	Nargle Lashcord	35
+33922	Xazi Smolderpipe	35
+33923	Zom Bocom	35
+33924	Argex Irongut	35
+33925	Zom Bocom	35
+33926	Xazi Smolderpipe	35
+33927	Nargle Lashcord	35
+33928	Evee Copperspring	35
+33931	Kezzik the Striker	35
+33933	Big Zokk Torquewrench	35
+33934	Ecton Brasstumbler	35
+33935	Evee Copperspring	35
+33936	Nargle Lashcord	35
+33937	Xazi Smolderpipe	35
+33938	Zom Bocom	35
+33939	Argex Irongut	35
+33940	Kezzik the Striker	35
+33941	Leeni \"Smiley\" Smalls	35
+33963	Magister Sarien	2123
+33964	Arcanist Firael	2027
+33996	William Saldean	68
+34036	Sergeant Thunderhorn	125
+34037	Sergeant Thunderhorn	125
+34038	Sergeant Thunderhorn	125
+34039	Lady Palanseer	125
+34040	Lady Palanseer	125
+34058	Doris Volanthius	1602
+34059	Doris Volanthius	125
+34060	Doris Volanthius	125
+34073	Captain Dirgehammer	1078
+34074	Captain Dirgehammer	1078
+34075	Captain Dirgehammer	1078
+34076	Lieutenant Tristia	123
+34077	Lieutenant Tristia	123
+34078	Lieutenant Tristia	123
+34087	Trapjaw Rix	35
+34088	Blazzek the Biter	35
+34089	Grex Brainboiler	35
+34090	Blazzek the Biter	35
+34091	Grex Brainboiler	35
+34092	Trapjaw Rix	35
+34093	Blazzek the Biter	35
+34094	Grex Brainboiler	35
+34095	Trapjaw Rix	35
+34252	Dubin Clay	2007
+34382	Chapman	35
+34645	Elizabeth Barker Winslow	534
+34681	Ikaneba Summerset	534
+34682	Wilmina Holbeck	534
+34683	Rose Standish	714
+34684	Laha Farplain	714
+34685	Dalni Tallgrass	714
+34772	Vasarin Redmorn	2123
+34783	Ranisa Whitebough	534
+34787	John Rigsdale	714
+34881	Hiren Loresong	2027
+34885	Dame Evniki Kapsalis	2070
+35131	Durgan Thunderbeak	1892
+35132	Tohfo Skyhoof	1981
+35337	Bountiful Barrel	534
+35338	Bountiful Barrel	534
+35340	Bountiful Barrel	534
+35341	Bountiful Barrel	714
+35342	Bountiful Barrel	714
+35343	Bountiful Barrel	714
+35494	Arcanist Miluria	2027
+35495	Magistrix Vesara	2123
+35496	Rueben Lauren	2007
+35497	Rafael Langrom	2007
+35498	Horace Hunderland	2007
+35500	Matilda Brightlink	2007
+35507	Enchanter Isian	2027
+35508	Enchanter Erodin	2123
+35573	Arcanist Asarina	2027
+35574	Magistrix Iruvia	2123
+35575	Champion Isimode	2027
+35576	Champion Faesrol	2123
+35577	Valiant Laradia	2027
+35578	Valiant Bressia	2123
+35579	Aspirant Forudir	2027
+35580	Aspirant Naradiel	2123
+35790	Usuri Brightcoin	35
+35826	Kaye Toogie	2007
+37674	Lovely Merchant	35
+37687	Alchemist Finklestein	2216
+37688	Crusader Grimtong	2070
+37696	Crusader Halford	2070
+37941	Magister Arlan	2123
+37942	Arcanist Uovril	2027
+37991	Ikfirus the Vile	1735
+37992	Tortunok	1735
+37993	Gerardo the Suave	1735
+38054	Scott the Merciful	2070
+38181	Haragg the Unseen	1735
+38284	Uvlus Banefire	1735
+38316	Ormus the Penitent	2216
+38841	Vol'guk	1735
+38858	Goodman the \"Closer\"	2070
+40160	Frozo the Renowned	2007
+112781	Master Sergeant Biggins	1078
+112783	Lieutenant Karter	1078
+112785	Sergeant Major Clate	123
+112793	Brave Stonehide	125
+112794	Stone Guard Zarg	125
+112795	First Sergeant Hola'mahi	125
+112796	Raider Bork	1074
+118754	Barim Spilthoof	29
+118771	Brumman	1737
+120278	Vixton Pinchwhistle	35
+123396	Krixel Pinchwhistle	35
+124392	Leeni \"Smiley\" Smalls	35
+125177	Evee Copperspring	35
+125178	Ecton Brasstumbler	35
+126393	Captain Dirgehammer	1078

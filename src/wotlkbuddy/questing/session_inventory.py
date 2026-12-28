@@ -16,6 +16,8 @@ from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 
 
+ROOM_FOR_A_TRIP = 10        # free slots; with less he sells to a merchant next door
+SOLD_IN_PASSING = [-1e9]    # when
 START_HEALING_POTIONS = 3  # enough to begin a run without a town trip
 
 
@@ -102,6 +104,25 @@ class SessionInventory:
             self.discover_item_quests(cap=cap,driver=driver,profile=quest_profile,log=log)
         return result
 
+
+    def sell_in_passing(self, *, profile, profiles_root, pid, cap, driver, nav, db, log, now=time.monotonic):
+        """A merchant next door and the bags filling up: sell now, not from the far end of the next trip.
+
+        Live 20261228-044200: he left Ratchet and Camp Taurajo with a handful of free slots, walked
+        ten minutes to Stonetalon, filled the last ones with the first spider and used the
+        Hearthstone to Ashenvale to sell. Half an hour later he was still on his way back.
+        """
+        from wotlkbuddy.questing.merchant import estimated_vendor_copper
+        state=cap()
+        if (state.truncated or state.player.dead or state.player.in_combat or state.resources is None
+                or state.resources.free_bag_slots>=ROOM_FOR_A_TRIP or now()-SOLD_IN_PASSING[0]<300.
+                or not estimated_vendor_copper(state,profile)):
+            return None
+        sale=free_bag_space(profile=profile,profiles_root=profiles_root,pid=pid,capture=cap,driver=driver,
+            nav=nav,spawns=db,min_free_slots=1,force_sale=True,local_only=True,log=log)
+        if sale is not None:
+            SOLD_IN_PASSING[0]=now()        # what is left does not sell; not again every cycle
+        return self.record_sale(sale)
 
     def liquidate_in_town(self, *, profile, profiles_root, pid, cap, driver, nav, db, log,
                           start=False):
