@@ -166,10 +166,19 @@ def patrol_delivery(*,profile,step,quest_id,pid,capture,driver,nav,spawns,world,
     from time import sleep
     from wotlkbuddy.questing.npc_visit import visit_known_patrol
 
+    from wotlkbuddy.questing.gameobject_quests import clock_per_leg
+    leg,clock=clock_per_leg(monotonic),[start_time]
+
     def completed_capture():
-        if monotonic()-start_time>=max_seconds:
+        # For looking for him, not for the way there and its fights: live 20261228-074748
+        # it ended three trips to Gann Stonespire, one of them within sight of his road.
+        if monotonic()-clock[0]>=max_seconds:
             raise EncounterRouteUnavailable('Moving quest receiver search time budget exhausted')
         state=capture()
+        if state.player.in_combat:
+            clock[0]=monotonic()
+        elif not state.truncated and not state.player.dead:
+            clock[0]=leg(world_position(state)[1].position,clock[0])
         if (state.truncated or state.player.guid!=player.guid or state.player.dead
                 or driver.emergency_stop_requested() or not driver.wow_is_foreground()
                 or not active_receiver_candidate(profile, state, quest_id)):
@@ -186,7 +195,7 @@ def patrol_delivery(*,profile,step,quest_id,pid,capture,driver,nav,spawns,world,
     # must disappear after a successful reward. Only acquisition requires it.
     return finish_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
         capture=capture,driver=driver,world_position=world_position,player=player,
-        map_id=world.map_id,destination=destination,start_time=start_time,
+        map_id=world.map_id,destination=destination,start_time=clock[0],
         max_seconds=max_seconds,turnin=turnin,log=log,moving=True)
 
 

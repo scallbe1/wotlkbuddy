@@ -852,7 +852,9 @@ def linked_focus(state, *, driver, fresh, log):
 
 def free_attacker(state,fight,driver):
     """A verified attacker of this encounter, alive and not the caged escort."""
-    attackers=set(getattr(driver,'_encounter_attackers',None) or ())|set(getattr(driver,'_seen_attackers',None) or ())
+    from wotlkbuddy.combat.find_attacker import on_him
+    attackers=(set(getattr(driver,'_encounter_attackers',None) or ())
+               |set(getattr(driver,'_seen_attackers',None) or ())|on_him(state,driver))
     awareness=getattr(driver,'awareness',None)
     locate=getattr(driver,'combat_position',None)
     if not attackers or awareness is None or not callable(locate):
