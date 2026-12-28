@@ -69,3 +69,33 @@ def test_nobody_who_comes_only_with_the_faire_is_waited_for():
     quests = load_realm_catalog(CHECKOUT_CATALOG).records
     assert only_during_an_event(quests[7926])               # The Darkmoon Faire, from Kruban Darkblade
     assert not any(only_during_an_event(quests[q]) for q in (24, 891, 898, 899, 4921, 1455))
+
+
+def test_the_same_climb_again_is_a_climb_that_gets_on():
+    memory = M.EntranceMemory(1, 3393, 'fairmount', Vec3(300, 0, 0))
+    stairs = [Vec3(0, 0, 4.*i) for i in range(26)]
+    for _ in range(2):
+        for a, b in zip(stairs, stairs[1:]):
+            memory.steps += 1
+            assert memory.steps < M.IDLE_STEPS
+            memory.confirm(a, b)
+
+
+def soldiers(*rows):
+    from wotlkbuddy.questing.encounter import Enemy
+    return tuple(Enemy(f'g{i}', entry, 'x', Vec3(20, i, 0), level, 'normal', health)
+                 for i, (entry, level, health) in enumerate(rows))
+
+
+FAIRMOUNT, MARINE, PRESERVER = (3393, 20, 484), (3385, 16, 356), (3386, 16, 325)
+
+
+@pytest.mark.parametrize('level,rows,limit', [
+    (27, (FAIRMOUNT, MARINE, PRESERVER), 3), (27, (FAIRMOUNT, PRESERVER, PRESERVER), 2),
+    (25, (MARINE, MARINE, PRESERVER), 2)])
+def test_three_far_below_him_with_one_healer_are_a_fight_he_takes(level, rows, limit):
+    from wotlkbuddy.questing import fight_verdict as V
+    player, group = NS(level=level, health=642, max_health=642), soldiers(*rows)
+    assert V.fight_limit(player, group) == limit and V.fits(player, group) is (limit == 3)
+    if limit == 3:
+        assert V.needs(player, group) == (.90, .80)
