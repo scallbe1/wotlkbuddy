@@ -753,6 +753,7 @@ from wotlkbuddy.live.bandage_telemetry import with_bandage_status
 from wotlkbuddy.live.potion_telemetry import with_potion_status
 from wotlkbuddy.professions.telemetry import with_professions
 from wotlkbuddy.live.quest_item_telemetry import with_quest_items
+from wotlkbuddy.live.standings import with_standings
 
 
 def _parse_fire_blast_sample(parts, samples):
@@ -862,6 +863,7 @@ def _parse_fire_hit(parts, previous):
     return int(parts[1])
 
 
+@with_standings
 @with_quest_items
 @with_professions
 @with_potion_status

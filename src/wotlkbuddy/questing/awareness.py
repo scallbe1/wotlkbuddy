@@ -31,12 +31,13 @@ class ObjectAwareness:
         self.last_tab=float('-inf')
         self.owner=None
         from wotlkbuddy.live.faction_catalog import realm_factions
+        from wotlkbuddy.live.standings import known
         catalog = realm_factions()
         if catalog is None:
             self.log('Faction resolution: legacy hints; realm FactionTemplate.dbc and Faction.dbc not loaded')
         else:
             self.log(f'Faction resolution: DBC catalog, {len(catalog.templates)} templates, '
-                     f'{len(catalog.factions)} factions')
+                     f'{len(catalog.factions)} factions; his own standings read: {len(known())}')
 
     def _guard(self,state,owner):
         if (state.truncated or state.player.dead or state.player.guid!=owner or
