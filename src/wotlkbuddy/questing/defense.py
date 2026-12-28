@@ -16,6 +16,7 @@ from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
 from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
 from wotlkbuddy.combat.class_runtime import apply_tactics
 from wotlkbuddy.combat.close_in import close_then_health
+from wotlkbuddy.combat.find_attacker import find_attacker
 from wotlkbuddy.questing.attacker_diagnostics import observe_attacker_frames
 from wotlkbuddy.questing.activity_priority_hud import priority_text
 from wotlkbuddy.questing.ward import goes_for_ward, next_attacker
@@ -187,6 +188,8 @@ def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,tar
         if attempt==max_acquire:
             raise CombatInterrupted('Aggro persists but no exact living attacker could be verified')
         state,found=next_attacker(state,driver=driver,fresh=fresh,log=log)     # of the one he escorts
+        if not found:
+            state,found=find_attacker(state,driver=driver,fresh=fresh,log=log)
         if not found:
             driver.chat('/targetenemy')
             state=fresh(state)

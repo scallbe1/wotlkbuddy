@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from time import monotonic, sleep
 
+from wotlkbuddy.combat.find_attacker import let_go
 from wotlkbuddy.combat import mob_roles
 from wotlkbuddy.combat.tactics import (CONTROL_RULES, ControlRule,  # noqa: F401 - re-exported
                                         control_rules, declared_intents)
@@ -30,6 +31,7 @@ class LinkedFight:
     rest_attempted: bool = False
     bandage_attempted: bool = False
     opening_aggro: bool = False
+    primary_seen: float | None = None
 
 
 # Roles come from mob_roles.tsv, compiled from the realm by
@@ -732,6 +734,7 @@ def linked_focus(state, *, driver, fresh, log):
     fight=getattr(driver,'linked_fight',None)
     if not isinstance(fight,LinkedFight):
         return state,False
+    let_go(state,fight,driver,log,monotonic())
     if monotonic()>=fight.expires and not fight.primary_dead:
         if fight.opening_aggro:
             # Recontrol an actual attacker, not an unrelated planned pull.

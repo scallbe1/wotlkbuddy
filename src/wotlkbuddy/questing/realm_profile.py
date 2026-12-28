@@ -6,7 +6,8 @@ quests are admitted only when we can construct their full execution plan.
 from dataclasses import replace
 from functools import lru_cache
 from importlib import resources
-from wotlkbuddy.questing.group_quests import is_group_quest
+from wotlkbuddy.questing.escort import escort_definition
+from wotlkbuddy.questing.group_quests import is_group_quest, not_for_him
 from wotlkbuddy.questing.profile import OrderStep, QuestSpec
 from wotlkbuddy.live.faction_catalog import character_team
 from wotlkbuddy.questing.quest_metadata import metadata_for
@@ -99,7 +100,28 @@ def delivery_objectives(node,quest,state):
     return () if all_made(int(node.attrib['id']),state) else None
 
 
-def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=DISCOVERY_RADIUS):
+def lower_quests_on_the_way(profile,state,current,db,log=lambda _:None):
+    """Quests below his lowest work whose giver is nearer than the nearest of that work.
+
+    Live 20261228-063455: he stood in Ratchet and left for eggs 2600 yards off (22);
+    Gilthares, with one of level 20, was 1150 yards away, past the 600 he looks for new ones.
+    """
+    spots={q.quest_id:[p for o in q.objectives for p in getattr(o,'hotspots',())] for q in profile.quests}
+    work=[(q.level,min(p.distance_to(current.position) for p in spots[q.quest_id]))
+          for q in state.quests if not q.complete and q.level>0 and spots.get(q.quest_id)
+          and not not_for_him(q.quest_id,state.player.level)]
+    if not work:
+        return profile
+    ready=[s.world_position.distance_to(current.position) for s in profile.steps if s.kind=='turnin'
+           and s.world_position is not None and any(q.complete and q.quest_id==s.quest_id for q in state.quests)]
+    nearest=min((*(yards for _,yards in work),*ready))
+    if nearest<=DISCOVERY_RADIUS:
+        return profile
+    return augment_profile(profile,state,current,db,log,pickup_radius=min(nearest,NEW_QUEST_YARDS),
+                           below=min(level for level,_ in work))
+
+
+def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=DISCOVERY_RADIUS,below=None):
     catalog=metadata_for(db)
     if not hasattr(catalog,'records') or state.truncated:
         return profile
@@ -114,6 +136,8 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
         if qid in existing or qid in done or is_group_quest(qid):
             continue
         quest=active.get(qid)
+        if below is not None and (quest is not None or not 0<rule.level<below):
+            continue
         if quest is None and not catalog.discovery_eligible(
                 rule,state,set(active),done,recommended_level=False):
             continue
@@ -136,7 +160,8 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
                 from wotlkbuddy.questing.quest_ways import plan_before_accepting
                 objectives=plan_before_accepting(node,db,current)
         if objectives is None:
-            if (quest is None and giver.world_position.distance_to(current.position)<=DISCOVERY_RADIUS and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN):
+            if (quest is None and (giver.world_position.distance_to(current.position)<=DISCOVERY_RADIUS
+                                   or escort_definition(node) is not None) and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN):
                 # Accept what the giver offers even before its objectives can be
                 # planned: live, Anastasia Hartwell offered the Mage quest
                 # 'Investigate the Alchemist Shop' right after a turn-in and the
@@ -241,6 +266,8 @@ def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=No
     if not state.truncated and not workable(profile,state,active_delivery_deferrals(args,state)):
         # Nothing in the journal to work on now: look for quests further afield.
         profile=augment_profile(profile,state,current,db,pickup_radius=NEW_QUEST_YARDS)
+    elif not state.truncated:
+        profile=lower_quests_on_the_way(profile,state,current,db)
     from wotlkbuddy.questing.capture_quests import with_capture_objectives
     driver.followup_catalog=metadata_for(db)
     profile=with_capture_objectives(profile,state,driver.followup_catalog)
