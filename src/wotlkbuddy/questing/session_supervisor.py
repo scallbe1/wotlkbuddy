@@ -97,7 +97,7 @@ def supervise_interruption(session,exc,cycle,*,capture,keyboard,sleep):
     if isinstance(exc,TelemetryStalled):
         # The screen, not the plan, is the problem. Waiting here costs one
         # interruption; restarting the cycle used to cost it again every 8s.
-        hold_for_frame(capture=capture, tracker=frame_tracker(), sleep=sleep)
+        hold_for_frame(capture=capture, tracker=frame_tracker(), sleep=sleep, stop=keyboard.emergency_stop_requested)
     state=observe_owner(identity=session.identity,capture=capture,keyboard=keyboard,
                         expired=lambda:False,sleep=sleep,stop_on_focus_loss=True)
     action=recovery_action(state)

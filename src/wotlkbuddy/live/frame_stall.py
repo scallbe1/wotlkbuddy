@@ -18,7 +18,8 @@ from wotlkbuddy.live.control import LiveControlError
 STALLED_POLL_SECONDS = 0.08
 STALLED_WAIT_SECONDS = 3.
 STALLED_LOG_SECONDS = 30.
-STALLED_HOLD_SECONDS = 120.
+# Live 20261228-032016: two minutes, and the run was over for the rest of the evening.
+STALLED_HOLD_SECONDS = 3600.
 
 
 class TelemetryStalled(LiveControlError):
@@ -119,7 +120,7 @@ def await_frame(*, capture, sequence, guard, tracker, message, sleep=real_sleep,
         sleep(poll)
 
 
-def hold_for_frame(*, capture, tracker, sleep=real_sleep, limit=STALLED_HOLD_SECONDS):
+def hold_for_frame(*, capture, tracker, sleep=real_sleep, limit=STALLED_HOLD_SECONDS, stop=lambda: False):
     """Stand still and wait for the picture to return; stop the run if it does not.
 
     Returning lets the session restart its phase once. Raising ends the run
@@ -131,6 +132,8 @@ def hold_for_frame(*, capture, tracker, sleep=real_sleep, limit=STALLED_HOLD_SEC
     sequence = tracker.sequence
     started = tracker.now()
     while tracker.now() - started < limit:
+        if stop():
+            raise LiveControlError('Escape pressed')
         tracker.report('waiting in place for the screen')
         sleep(1.)
         try:

@@ -39,12 +39,14 @@ def test_item_quest_acceptance(merchant,detail_id,title,profile_title,expected):
         assert not calls
 
 
-def test_a_quest_no_profile_names_is_known_from_the_realm():
+def test_a_quest_no_profile_names_is_known_from_the_realm(monkeypatch):
     """Shadumbra's Head: opened and closed again at every run start, 27 December 2026."""
     from wotlkbuddy.questing.item_quests import expected_item_title
-    from wotlkbuddy.questing.quest_items import known_catalog
-    if known_catalog() is None:
+    from wotlkbuddy.questing import quest_items
+    from wotlkbuddy.questing.realm_quest_catalog import load_realm_catalog
+    if not quest_items.CHECKOUT_CATALOG.is_file():
         pytest.skip('realm catalog not present')
+    monkeypatch.setattr(quest_items,'_CATALOG',[load_realm_catalog(quest_items.CHECKOUT_CATALOG)])
     state=lambda level: NS(player=NS(level=level),quests=(),quest_completions=())
     assert expected_item_title(None,16304,24,state(27))=="Shadumbra's Head"
     assert expected_item_title(None,16305,24,state(27))==''      # another item

@@ -1,0 +1,713 @@
+# Creatures that are there only during a world event (tools/extract_event_creatures.py).
+# entry	event
+412	Stitches Event
+572	Leprithus
+846	Pyrewood Village
+1001	Stitches Event
+1098	Stitches Event
+1099	Stitches Event
+1100	Stitches Event
+1101	Stitches Event
+1203	Stitches Event
+1204	Stitches Event
+1365	Winter Veil
+5569	Fireworks Spectacular
+8116	Fireworks Spectacular
+8117	Fireworks Spectacular
+8118	Fireworks Spectacular
+8121	Fireworks Spectacular
+8122	Fireworks Spectacular
+9550	Winter Veil
+10445	Darkmoon Faire (Terokkar Forest)
+10716	Hourly Bells
+12339	Scarlet Oracle
+12352	Scarlet Oracle
+13418	Winter Veil
+13420	Winter Veil
+13429	Winter Veil
+13430	Winter Veil
+13431	Winter Veil
+13433	Winter Veil
+13434	Winter Veil
+13435	Winter Veil
+13436	Winter Veil
+13444	Winter Veil
+13445	Winter Veil
+13602	Winter Veil
+13636	Winter Veil
+14451	Children's Week
+14454	Elemental Invasions
+14455	Elemental Invasions
+14457	Elemental Invasions
+14458	Elemental Invasions
+14460	Elemental Invasions
+14461	Elemental Invasions
+14462	Elemental Invasions
+14464	Elemental Invasions
+14480	Children's Week
+14481	Children's Week
+14682	Scourge Invasion - Boss in instance activation
+14684	Scourge Invasion - Boss in instance activation
+14686	Scourge Invasion - Boss in instance activation
+14690	Scourge Invasion - Boss in instance activation
+14695	Scourge Invasion - Boss in instance activation
+14822	Darkmoon Faire (Terokkar Forest)
+14823	Darkmoon Faire (Terokkar Forest)
+14827	Darkmoon Faire (Terokkar Forest)
+14828	Darkmoon Faire (Terokkar Forest)
+14829	Darkmoon Faire (Terokkar Forest)
+14832	Darkmoon Faire (Terokkar Forest)
+14833	Darkmoon Faire (Terokkar Forest)
+14841	Darkmoon Faire (Terokkar Forest)
+14842	Darkmoon Faire Building (Elwynn Forest)
+14843	Darkmoon Faire Building (Mulgore)
+14844	Darkmoon Faire (Terokkar Forest)
+14845	Darkmoon Faire (Terokkar Forest)
+14846	Darkmoon Faire (Terokkar Forest)
+14847	Darkmoon Faire (Terokkar Forest)
+14849	Darkmoon Faire (Terokkar Forest)
+14860	Darkmoon Faire (Terokkar Forest)
+14864	Darkmoon Faire (Terokkar Forest)
+14865	Darkmoon Faire (Terokkar Forest)
+14866	Darkmoon Faire (Terokkar Forest)
+14867	Darkmoon Faire (Terokkar Forest)
+14868	Darkmoon Faire (Terokkar Forest)
+14869	Darkmoon Faire (Terokkar Forest)
+14871	Darkmoon Faire (Terokkar Forest)
+14990	Call to Arms: Arathi Basin!
+14991	Call to Arms: Arathi Basin!
+15011	Harvest Festival
+15012	Harvest Festival
+15077	Stranglethorn Fishing Extravaganza - The Crew
+15078	Stranglethorn Fishing Extravaganza - The Crew
+15079	Stranglethorn Fishing Extravaganza - The Crew
+15102	Call to Arms: Warsong Gulch!
+15103	Call to Arms: Alterac Valley!
+15105	Call to Arms: Warsong Gulch!
+15106	Call to Arms: Alterac Valley!
+15113	Harvest Festival
+15115	Harvest Festival
+15116	Stranglethorn Fishing Extravaganza Announce
+15119	Stranglethorn Fishing Extravaganza Announce
+15195	Hallow's End
+15197	Hallow's End
+15199	Hallow's End
+15218	Darkmoon Faire (Terokkar Forest)
+15303	Darkmoon Faire (Terokkar Forest)
+15309	Hallow's End
+15310	Hallow's End
+15353	Hallow's End
+15354	Hallow's End
+15458	AQ War Effort
+15539	AQ War Effort
+15549	Lunar Festival
+15556	Lunar Festival
+15557	Lunar Festival
+15558	Lunar Festival
+15559	Lunar Festival
+15560	Lunar Festival
+15561	Lunar Festival
+15562	Lunar Festival
+15563	Lunar Festival
+15564	Lunar Festival
+15565	Lunar Festival
+15566	Lunar Festival
+15567	Lunar Festival
+15568	Lunar Festival
+15569	Lunar Festival
+15570	Lunar Festival
+15572	Lunar Festival
+15573	Lunar Festival
+15574	Lunar Festival
+15575	Lunar Festival
+15576	Lunar Festival
+15577	Lunar Festival
+15578	Lunar Festival
+15579	Lunar Festival
+15580	Lunar Festival
+15581	Lunar Festival
+15582	Lunar Festival
+15583	Lunar Festival
+15584	Lunar Festival
+15585	Lunar Festival
+15586	Lunar Festival
+15587	Lunar Festival
+15588	Lunar Festival
+15592	Lunar Festival
+15593	Lunar Festival
+15594	Lunar Festival
+15595	Lunar Festival
+15596	Lunar Festival
+15597	Lunar Festival
+15598	Lunar Festival
+15599	Lunar Festival
+15600	Lunar Festival
+15601	Lunar Festival
+15602	Lunar Festival
+15603	Lunar Festival
+15604	Lunar Festival
+15605	Lunar Festival
+15606	Lunar Festival
+15607	Lunar Festival
+15663	AQ War Effort
+15664	Winter Veil
+15685	Winter Veil
+15692	Winter Veil
+15694	Lunar Festival
+15696	AQ War Effort
+15719	Lunar Festival
+15723	Fireworks Spectacular
+15724	Fireworks Spectacular
+15732	Winter Veil
+15745	Winter Veil: Gifts
+15746	Winter Veil: Gifts
+15760	Winter Veil
+15761	AQ War Effort
+15762	AQ War Effort
+15763	AQ War Effort
+15764	AQ War Effort
+15765	AQ War Effort
+15766	AQ War Effort
+15767	AQ War Effort
+15768	AQ War Effort
+15864	Lunar Festival
+15871	Lunar Festival
+15891	Lunar Festival
+15892	Lunar Festival
+15895	Lunar Festival
+15898	Lunar Festival
+15905	Lunar Festival
+15906	Lunar Festival
+15907	Lunar Festival
+15908	Lunar Festival
+15909	Lunar Festival
+15961	Lunar Festival
+16001	Love is in the Air
+16002	Love is in the Air
+16005	Love is in the Air
+16085	Love is in the Air
+16105	Love is in the Air
+16106	Love is in the Air
+16107	Love is in the Air
+16108	Love is in the Air
+16109	Love is in the Air
+16241	Scourge Invasion
+16255	Scourge Invasion
+16281	Scourge Invasion
+16285	Scourge Invasion
+16356	Scourge Invasion - Attacking Winterspring
+16359	Scourge Invasion
+16361	Scourge Invasion
+16384	Scourge Invasion - 50 Invasions Done
+16386	Scourge Invasion - Attacking Winterspring
+16395	Scourge Invasion - 50 Invasions Done
+16398	Scourge Invasion - Attacking Winterspring
+16401	Scourge Invasion - Attacking Winterspring
+16421	Scourge Invasion - Attacking Winterspring
+16433	Scourge Invasion - 100 Invasions Done
+16434	Scourge Invasion - 150 Invasions Done
+16435	Scourge Invasion - 100 Invasions Done
+16436	Scourge Invasion - 150 Invasions Done
+16478	Scourge Invasion
+16484	Scourge Invasion
+16490	Scourge Invasion
+16493	Scourge Invasion
+16494	Scourge Invasion
+16495	Scourge Invasion
+16592	Midsummer Fire Festival
+16694	Call to Arms: Arathi Basin!
+16695	Call to Arms: Alterac Valley!
+16696	Call to Arms: Warsong Gulch!
+16781	Midsummer Fire Festival
+16786	Scourge Invasion
+16787	Scourge Invasion
+16817	Midsummer Fire Festival
+16818	Midsummer Fire Festival
+16995	Scourge Invasion
+17066	Midsummer Fire Festival
+18927	Day of the Dead
+19148	Day of the Dead
+19169	Day of the Dead
+19171	Day of the Dead
+19172	Day of the Dead
+19173	Day of the Dead
+19175	Day of the Dead
+19176	Day of the Dead
+19177	Day of the Dead
+19178	Day of the Dead
+19857	Arena Season 3
+20102	Day of the Dead
+20118	Call to Arms: Warsong Gulch!
+20119	Call to Arms: Alterac Valley!
+20120	Call to Arms: Arathi Basin!
+20374	Call to Arms: Eye of the Storm!
+20381	Call to Arms: Eye of the Storm!
+20382	Call to Arms: Eye of the Storm!
+20383	Call to Arms: Eye of the Storm!
+20385	Call to Arms: Eye of the Storm!
+20388	Call to Arms: Eye of the Storm!
+20390	Call to Arms: Eye of the Storm!
+21376	Children's Week
+21635	Darkmoon Faire (Terokkar Forest)
+21970	AQ War Effort
+21971	AQ War Effort
+22013	Call to Arms: Eye of the Storm!
+22015	Call to Arms: Eye of the Storm!
+22229	Lunar Festival
+22234	Lunar Festival
+22237	Lunar Festival
+22819	Children's Week
+22829	Children's Week
+22831	Children's Week
+22838	Children's Week
+22839	Children's Week
+22851	Children's Week
+22866	Children's Week
+22872	Children's Week
+22905	Children's Week
+23023	Fireworks Spectacular
+23024	Fireworks Spectacular
+23039	Fireworks Spectacular
+23045	Fireworks Spectacular
+23064	Winter Veil
+23065	Winter Veil
+23377	Terokk Boss Event
+23481	Brewfest
+23482	Brewfest
+23486	Brewfest
+23487	Brewfest
+23504	Brewfest Building (Ironforge)
+23507	Brewfest
+23510	Brewfest
+23511	Brewfest
+23521	Brewfest
+23522	Brewfest
+23525	Brewfest
+23527	Brewfest
+23528	Brewfest
+23529	Brewfest
+23530	Brewfest
+23531	Brewfest
+23533	Brewfest
+23537	Hallow's End
+23558	Brewfest
+23603	Brewfest
+23604	Brewfest
+23605	Brewfest
+23606	Brewfest
+23627	Brewfest
+23628	Brewfest
+23683	Brewfest
+23684	Brewfest
+23685	Brewfest
+23686	Hallow's End
+23696	Brewfest
+23698	Brewfest
+23703	Brewfest
+23710	Brewfest
+23712	Hallow's End
+23721	BlizzCon 2007
+23872	Brewfest
+23971	Hallow's End
+23973	Hallow's End
+24108	Brewfest
+24202	Brewfest
+24203	Brewfest
+24204	Brewfest
+24205	Brewfest
+24364	Brewfest
+24440	Steel Gate Gargoyle Attack
+24462	Brewfest
+24463	Brewfest
+24468	Brewfest
+24484	Brewfest
+24492	Brewfest
+24493	Brewfest
+24495	Brewfest
+24497	Brewfest
+24498	Brewfest
+24499	Brewfest
+24501	Brewfest
+24510	Brewfest
+24519	Hallow's End
+24527	Brewfest
+24545	Brewfest
+24657	Brewfest
+24710	Brewfest
+24711	Brewfest
+25453	What the Cold Wind Brings...
+25535	Midsummer Fire Festival
+25536	Midsummer Fire Festival
+25697	Midsummer Fire Festival
+25710	Midsummer Fire Festival
+25745	Midsummer Fire Festival
+25746	Midsummer Fire Festival
+25754	Midsummer Fire Festival
+25863	Midsummer Fire Festival
+25866	Midsummer Fire Festival
+25883	Midsummer Fire Festival
+25884	Midsummer Fire Festival
+25887	Midsummer Fire Festival
+25888	Midsummer Fire Festival
+25889	Midsummer Fire Festival
+25890	Midsummer Fire Festival
+25891	Midsummer Fire Festival
+25892	Midsummer Fire Festival
+25893	Midsummer Fire Festival
+25894	Midsummer Fire Festival
+25895	Midsummer Fire Festival
+25896	Midsummer Fire Festival
+25897	Midsummer Fire Festival
+25898	Midsummer Fire Festival
+25899	Midsummer Fire Festival
+25900	Midsummer Fire Festival
+25901	Midsummer Fire Festival
+25902	Midsummer Fire Festival
+25903	Midsummer Fire Festival
+25904	Midsummer Fire Festival
+25905	Midsummer Fire Festival
+25906	Midsummer Fire Festival
+25907	Midsummer Fire Festival
+25908	Midsummer Fire Festival
+25909	Midsummer Fire Festival
+25910	Midsummer Fire Festival
+25911	Midsummer Fire Festival
+25912	Midsummer Fire Festival
+25913	Midsummer Fire Festival
+25914	Midsummer Fire Festival
+25915	Midsummer Fire Festival
+25916	Midsummer Fire Festival
+25917	Midsummer Fire Festival
+25918	Midsummer Fire Festival
+25919	Midsummer Fire Festival
+25920	Midsummer Fire Festival
+25921	Midsummer Fire Festival
+25922	Midsummer Fire Festival
+25923	Midsummer Fire Festival
+25924	Midsummer Fire Festival
+25925	Midsummer Fire Festival
+25926	Midsummer Fire Festival
+25927	Midsummer Fire Festival
+25928	Midsummer Fire Festival
+25929	Midsummer Fire Festival
+25930	Midsummer Fire Festival
+25931	Midsummer Fire Festival
+25932	Midsummer Fire Festival
+25933	Midsummer Fire Festival
+25934	Midsummer Fire Festival
+25935	Midsummer Fire Festival
+25936	Midsummer Fire Festival
+25937	Midsummer Fire Festival
+25938	Midsummer Fire Festival
+25939	Midsummer Fire Festival
+25940	Midsummer Fire Festival
+25941	Midsummer Fire Festival
+25942	Midsummer Fire Festival
+25943	Midsummer Fire Festival
+25944	Midsummer Fire Festival
+25945	Midsummer Fire Festival
+25946	Midsummer Fire Festival
+25947	Midsummer Fire Festival
+25949	Midsummer Fire Festival
+25951	Midsummer Fire Festival
+25952	Midsummer Fire Festival
+25961	Midsummer Fire Festival
+25962	Midsummer Fire Festival
+25964	Midsummer Fire Festival
+25965	Midsummer Fire Festival
+25966	Midsummer Fire Festival
+25971	Midsummer Fire Festival
+25972	Midsummer Fire Festival
+25973	Midsummer Fire Festival
+25975	Midsummer Fire Festival
+25980	Midsummer Fire Festival
+25994	Midsummer Fire Festival
+26007	Arena Tournament
+26012	Arena Tournament
+26075	Arena Tournament
+26113	Midsummer Fire Festival
+26120	Midsummer Fire Festival
+26121	Midsummer Fire Festival
+26123	Midsummer Fire Festival
+26124	Midsummer Fire Festival
+26188	Midsummer Fire Festival
+26190	Midsummer Fire Festival
+26221	Midsummer Fire Festival
+26230	Midsummer Fire Festival
+26258	Midsummer Fire Festival
+26307	Arena Tournament
+26309	Arena Tournament
+26324	Arena Tournament
+26325	Arena Tournament
+26326	Arena Tournament
+26327	Arena Tournament
+26328	Arena Tournament
+26329	Arena Tournament
+26330	Arena Tournament
+26331	Arena Tournament
+26332	Arena Tournament
+26355	Midsummer Fire Festival
+26384	Arena Season 4
+26401	Midsummer Fire Festival
+26520	Midsummer Fire Festival
+26724	Arena Tournament
+26738	Arena Tournament
+26739	Arena Tournament
+26740	Arena Tournament
+26741	Arena Tournament
+26742	Arena Tournament
+26743	Arena Tournament
+26744	Arena Tournament
+26745	Arena Tournament
+26747	Arena Tournament
+26748	Arena Tournament
+26749	Arena Tournament
+26751	Arena Tournament
+26752	Arena Tournament
+26753	Arena Tournament
+26754	Arena Tournament
+26755	Arena Tournament
+26756	Arena Tournament
+26757	Arena Tournament
+26758	Arena Tournament
+26759	Arena Tournament
+26760	Arena Tournament
+26765	Arena Tournament
+27215	Brewfest
+27216	Brewfest
+27346	Spirit of Competition
+27398	Spirit of Competition
+27399	Spirit of Competition
+27478	Brewfest
+27489	Brewfest
+27708	Venture Bay Horde Defence
+27721	Arena Season 4
+27722	Arena Season 4
+27730	Venture Bay Horde Defence
+27748	Venture Bay Horde Defence
+27758	Venture Bay Alliance Defence
+27759	Venture Bay Alliance Defence
+27760	Venture Bay Alliance Defence
+27806	Brew of the Month January
+27810	Brew of the Month February
+27811	Brew of the Month March
+27812	Brew of the Month April
+27813	Brew of the Month May
+27814	Brew of the Month June
+27815	Brew of the Month July
+27816	Brew of the Month August
+27817	Brew of the Month September
+27818	Brew of the Month October
+27819	Brew of the Month November
+27820	Brew of the Month December
+28048	Pirates' Day
+28049	Pirates' Day
+28050	Pirates' Day
+28051	Pirates' Day
+28052	Pirates' Day
+28058	Pirates' Day
+28060	Pirates' Day
+28194	Scourge Invasion
+28485	Scourge Invasion - Boss in instance activation
+28493	Scourge Invasion - Boss in instance activation
+28987	Stitches Event
+29250	Venture Bay Alliance Defence
+29251	Venture Bay Horde Defence
+29252	Venture Bay Alliance Defence
+29253	Venture Bay Horde Defence
+29441	Scourge Invasion
+29442	Scourge Invasion
+30348	Lunar Festival
+30357	Lunar Festival
+30358	Lunar Festival
+30359	Lunar Festival
+30360	Lunar Festival
+30362	Lunar Festival
+30363	Lunar Festival
+30364	Lunar Festival
+30365	Lunar Festival
+30367	Lunar Festival
+30368	Lunar Festival
+30369	Lunar Festival
+30370	Lunar Festival
+30371	Lunar Festival
+30372	Lunar Festival
+30373	Lunar Festival
+30374	Lunar Festival
+30375	Lunar Festival
+30531	Lunar Festival
+30533	Lunar Festival
+30534	Lunar Festival
+30535	Lunar Festival
+30536	Lunar Festival
+30537	Lunar Festival
+30538	Lunar Festival
+30566	Call to Arms: Strand of the Ancients!
+30567	Call to Arms: Strand of the Ancients!
+30578	Call to Arms: Strand of the Ancients!
+30579	Call to Arms: Strand of the Ancients!
+30580	Call to Arms: Strand of the Ancients!
+30581	Call to Arms: Strand of the Ancients!
+30582	Call to Arms: Strand of the Ancients!
+30583	Call to Arms: Strand of the Ancients!
+30584	Call to Arms: Strand of the Ancients!
+32798	Noblegarden
+32799	Noblegarden
+32801	Midsummer Fire Festival
+32802	Midsummer Fire Festival
+32803	Midsummer Fire Festival
+32804	Midsummer Fire Festival
+32805	Midsummer Fire Festival
+32806	Midsummer Fire Festival
+32807	Midsummer Fire Festival
+32808	Midsummer Fire Festival
+32809	Midsummer Fire Festival
+32810	Midsummer Fire Festival
+32811	Midsummer Fire Festival
+32812	Midsummer Fire Festival
+32813	Midsummer Fire Festival
+32814	Midsummer Fire Festival
+32815	Midsummer Fire Festival
+32816	Midsummer Fire Festival
+32820	Pilgrim's Bounty
+32823	Pilgrim's Bounty
+32836	Noblegarden
+32837	Noblegarden
+32838	Dalaran: Minigob
+33068	Darkmoon Faire (Terokkar Forest)
+34365	Children's Week
+34381	Children's Week
+34382	Day of the Dead
+34383	Day of the Dead
+34386	Children's Week
+34387	Children's Week
+34435	Day of the Dead
+34476	Day of the Dead
+34477	Day of the Dead
+34478	Day of the Dead
+34479	Day of the Dead
+34480	Day of the Dead
+34481	Day of the Dead
+34482	Day of the Dead
+34483	Day of the Dead
+34484	Day of the Dead
+34489	Children's Week
+34490	Children's Week
+34644	Pilgrim's Bounty
+34645	Pilgrim's Bounty
+34653	Pilgrim's Bounty
+34654	Pilgrim's Bounty
+34675	Pilgrim's Bounty
+34676	Pilgrim's Bounty
+34677	Pilgrim's Bounty
+34678	Pilgrim's Bounty
+34679	Pilgrim's Bounty
+34681	Pilgrim's Bounty
+34682	Pilgrim's Bounty
+34683	Pilgrim's Bounty
+34684	Pilgrim's Bounty
+34685	Pilgrim's Bounty
+34708	Pilgrim's Bounty
+34710	Pilgrim's Bounty
+34711	Pilgrim's Bounty
+34712	Pilgrim's Bounty
+34713	Pilgrim's Bounty
+34714	Pilgrim's Bounty
+34744	Pilgrim's Bounty
+34768	Pilgrim's Bounty
+34783	Pilgrim's Bounty
+34785	Pilgrim's Bounty
+34786	Pilgrim's Bounty
+34787	Pilgrim's Bounty
+34948	Call to Arms: Isle of Conquest!
+34949	Call to Arms: Isle of Conquest!
+34950	Call to Arms: Isle of Conquest!
+34951	Call to Arms: Isle of Conquest!
+35017	Call to Arms: Isle of Conquest!
+35019	Call to Arms: Isle of Conquest!
+35020	Call to Arms: Isle of Conquest!
+35021	Call to Arms: Isle of Conquest!
+35022	Call to Arms: Isle of Conquest!
+35023	Call to Arms: Isle of Conquest!
+35024	Call to Arms: Isle of Conquest!
+35025	Call to Arms: Isle of Conquest!
+35026	Call to Arms: Isle of Conquest!
+35027	Call to Arms: Isle of Conquest!
+35243	Day of the Dead
+35244	Day of the Dead
+35246	Day of the Dead
+35247	Day of the Dead
+35248	Day of the Dead
+35249	Day of the Dead
+35250	Day of the Dead
+35251	Day of the Dead
+35252	Day of the Dead
+35253	Day of the Dead
+35254	Day of the Dead
+35256	Day of the Dead
+35258	Day of the Dead
+35259	Day of the Dead
+35260	Day of the Dead
+35261	Day of the Dead
+35337	Pilgrim's Bounty
+35338	Pilgrim's Bounty
+35340	Pilgrim's Bounty
+35341	Pilgrim's Bounty
+35342	Pilgrim's Bounty
+35343	Pilgrim's Bounty
+36209	Children's Week
+36212	Love is in the Air
+36296	Love is in the Air
+36817	Love is in the Air
+36885	Love is in the Air
+37172	Love is in the Air
+37214	Love is in the Air
+37671	Love is in the Air
+37674	Love is in the Air
+37675	Love is in the Air
+37715	Love is in the Air
+37887	Love is in the Air
+37917	Love is in the Air
+37964	Love is in the Air
+37981	Love is in the Air
+37984	Love is in the Air
+38006	Love is in the Air
+38016	Love is in the Air
+38023	Love is in the Air
+38030	Love is in the Air
+38032	Love is in the Air
+38035	Love is in the Air
+38039	Love is in the Air
+38040	Love is in the Air
+38041	Love is in the Air
+38042	Love is in the Air
+38043	Love is in the Air
+38044	Love is in the Air
+38045	Love is in the Air
+38065	Love is in the Air
+38066	Love is in the Air
+38208	Love is in the Air
+38293	Love is in the Air
+38294	Kalu'ak Fishing Derby Turn-ins
+38295	Love is in the Air
+38325	Love is in the Air
+38328	Love is in the Air
+38340	Love is in the Air
+38341	Love is in the Air
+38342	Love is in the Air
+40176	Zalazane's Fall
+40184	Zalazane's Fall
+40187	Zalazane's Fall
+40204	Zalazane's Fall
+40222	Zalazane's Fall
+40253	Zalazane's Fall
+40256	Zalazane's Fall
+40257	Zalazane's Fall
+40301	Zalazane's Fall
+40352	Zalazane's Fall
+40356	Zalazane's Fall
+40391	Zalazane's Fall
+40392	Zalazane's Fall
+40416	Zalazane's Fall
+40441	Brewfest
+40446	Midsummer Fire Festival

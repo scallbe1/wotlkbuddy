@@ -834,8 +834,23 @@ def separated_corridor_candidates(candidates,enemies,unknown,origin):
             isolated_window(origin,by_guid[c[1]],enemies,enemies,unknown)]
 
 
+def next_steps(origin,path,yards=15.):
+    """The points of the path he reaches within `yards` of walking."""
+    out,gone,at=[],0.,origin
+    for point in path or ():
+        gone+=at.distance_to(point)
+        if gone>yards:
+            break
+        out.append(point)
+        at=point
+    return out or list((path or ())[:1])
+
+
+OTHER_FLOOR=5.      # yards up or down, with the way there out of sight
+
+
 def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unknown,origin,
-                       crowd_limit,weak,driver,pack_positions,detection_yards,player=None):
+                       crowd_limit,weak,driver,pack_positions,detection_yards,player=None,ahead=()):
     from wotlkbuddy.questing.hunt_routes import remember_pack
     from time import monotonic
     if getattr(driver,'clearing_before_patrol',False) is True:
@@ -845,6 +860,12 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
         options=[c for c in candidates if sizes.get(c[1]) and c[0]<=30]
         best=min(options,key=lambda c:(sizes[c[1]],c[0]),default=None)
         return ([best],1) if best else ([],0)
+    heights={e.guid:e.position.z for e in enemies}
+    # Live 20261228-032016, the tower of Northwatch Hold: those on the floors above and
+    # below him were 'a pack round the bend' and he did not set foot on the stairs.
+    if ahead:
+        blocked_nearby=[(d,g) for d,g in blocked_nearby
+                        if g not in heights or min(abs(heights[g]-p.z) for p in (origin,*ahead))<OTHER_FLOOR]
     corridor_count=len(candidates)+sum(d<=18 for d,_ in blocked_nearby)
     # Prefer an available ranged pull. If none is available, a manageable
     # census permits the existing checked walking route around the bend.
@@ -1339,7 +1360,7 @@ def scan_and_clear_hostiles(
         awareness=awareness,assess=assess,enemies=enemies if awareness is not None else (),
         unknown=unknown if awareness is not None else (),origin=player_position.position,
         crowd_limit=crowd_limit,weak=weak,driver=driver,pack_positions=pack_positions,
-        detection_yards=detection_yards,player=state.player)
+        detection_yards=detection_yards,player=state.player,ahead=next_steps(player_position.position,path_ahead))
     if not candidates:
         if awareness is not None:
             require_safe_entrance_step(driver,enemies,player_position.position,path_ahead,log)
