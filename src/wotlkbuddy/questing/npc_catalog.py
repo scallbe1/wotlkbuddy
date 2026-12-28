@@ -305,6 +305,25 @@ def realm_mage_trainers(race=''):
                      catalog is None or catalog.route_relation(int(r['faction']), None, race) != 'hostile'))
 
 
+@lru_cache(maxsize=1)
+def _realm_vendors():
+    path = Path(__file__).with_name('realm_vendors.tsv')
+    rows = [line.split('\t') for line in path.read_text(encoding='utf-8').splitlines() if line and line[0] != '#']
+    return tuple((int(entry), name, int(faction)) for entry, name, faction in rows)
+
+
+def realm_vendors(race):
+    """VendorSpecs of all who keep a shop and are not against him (tools/extract_vendors.py)."""
+    from wotlkbuddy.live.faction_catalog import realm_factions
+    catalog = realm_factions() if race else None
+    if catalog is None:
+        return ()
+    good = {faction: catalog.route_relation(faction, None, race) in ('friendly', 'neutral')
+            or catalog.route_relation(faction, None, race) == 'unknown' and catalog.reputation_only(faction, None, race)
+            for _, _, faction in _realm_vendors()}
+    return tuple(VendorSpec(name, entry, 'Vendor', None) for entry, name, faction in _realm_vendors() if good[faction])
+
+
 MAX_SERVICE_RADIUS = 8000    # yards; service_travel's widest search
 
 
@@ -385,5 +404,7 @@ def nearby_service_npcs(
             key = candidate.entry
             if key not in combined or candidate.distance < combined[key].distance:
                 combined[key] = candidate
-        return tuple(sorted(combined.values(), key=lambda v:(v.distance, v.entry, v.name)))
+        # The profiles name no merchant at all in Ratchet: he left with full bags.
+        return (tuple(sorted(combined.values(), key=lambda v:(v.distance, v.entry, v.name)))
+                or candidates(realm_vendors(race), 'realm vendor list + local spawn DB'))
     return ()

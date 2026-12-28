@@ -18,7 +18,7 @@ from wotlkbuddy.questing.bag_pressure import BagSpaceBlocked, MIN_PULL_FREE_SLOT
 from wotlkbuddy.questing.profile import QuestingProfile
 from wotlkbuddy.live.codec import ClientTelemetry, MerchantItem
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.live.world_position import verified_live_position
+from wotlkbuddy.live.world_position import observed_race_token, verified_live_position
 
 
 class MerchantUnavailable(LiveControlError):
@@ -614,7 +614,7 @@ def _free_bag_space(
     radius=120 if local_only else 600
     def catalog(origin,map_id):
         return nearby_service_npcs(profile=profile,spawns=spawns,origin=origin,
-            map_id=map_id,role='merchant',profiles_root=profiles_root,radius=radius)
+            map_id=map_id,role='merchant',profiles_root=profiles_root,radius=radius,race=observed_race_token(initial))
     from wotlkbuddy.questing.vendor_egress import vendor_hearth
     def position(state):
         return verified_live_position(state,pid=pid)
