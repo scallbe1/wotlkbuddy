@@ -21,9 +21,15 @@ def visit_rested(**visit):
     from wotlkbuddy.combat.mage_supplies import maintain_mage_supplies
     from wotlkbuddy.questing.npc_visit import visit_npc
     there = visit_npc(**visit)
-    if visit.get('object_giver') or visit.get('_waypoint') is not None or visit['npc_id'] not in load_routes() or rested(there):
+    if visit.get('object_giver') or visit.get('_waypoint') is not None or visit['npc_id'] not in load_routes():
         return there
+    from wotlkbuddy.questing.escort_sweep import clear_the_way_for
     log = visit.get('log', lambda _: None)
+    if clear_the_way_for(visit['npc_id'], capture=visit['capture'], driver=visit['driver'], nav=visit.get('nav'),
+                         pid=visit.get('pid'), log=log):
+        there = visit_npc(**visit)
+    if rested(there):
+        return there
     log('Resting before he takes the escort')
     maintain_mage_supplies(capture=visit['capture'], driver=visit['driver'], log=log,
                            health_goal=RESTED, mana_goal=RESTED, restock=False)
