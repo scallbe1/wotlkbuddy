@@ -134,6 +134,8 @@ def corners(path):
 
 
 class Clear:
+    what, finished = 'Recorded clear', 'what he came for is done'      # in the log
+
     def __init__(self, route, *, driver, nav, travel, sample, sleep, log, now=monotonic, done=lambda state: False):
         self.route, self.driver, self.nav, self.travel = route, driver, nav, travel
         self.sample, self.sleep, self.log, self.now = sample, sleep, log, now
@@ -540,7 +542,7 @@ class Clear:
                                           self.route[i].point.distance_to(where.position)))
 
     def run(self, index):
-        self.log(f'Recorded clear: from point {index + 1} of {len(self.route)}')
+        self.log(f'{self.what}: from point {index + 1} of {len(self.route)}')
         driver, tries, farthest, stopped = self.driver, 0, -1, ''
         driver.rests_for_himself = driver._withdrawing_to_rest = True
         try:
@@ -550,7 +552,7 @@ class Clear:
                     self.defend(state)
                     continue
                 if self.done(state):
-                    self.log('Recorded clear: what he came for is done')
+                    self.log(f'{self.what}: {self.finished}')
                     self.rest(state)
                     return
                 if self.in_the_hole(where.position):
@@ -559,7 +561,7 @@ class Clear:
                     continue
                 tries, farthest = (0, index) if index > farthest else (tries + 1, farthest)
                 if tries >= STUCK_WALKS:
-                    raise LiveControlError(f'Recorded clear gets no further than point {farthest + 1}: {stopped}')
+                    raise LiveControlError(f'{self.what} gets no further than point {farthest + 1}: {stopped}')
                 self.index = index
                 end, path = self.leg(index, where.position, where.map_id)
                 if len(path) >= 2:
@@ -575,11 +577,11 @@ class Clear:
                     index = self.nearest(after, end)      # dropped back to fight or eat
                     continue
                 if end == len(self.route) - 1:
-                    self.log('Recorded clear: the way is clear and he is at the end of it')
+                    self.log(f'{self.what}: the way is clear and he is at the end of it')
                     return
                 self.let_the_patrol_pass(end)
                 index = end + 1
-            raise LiveControlError('Recorded clear took too many steps')
+            raise LiveControlError(f'{self.what} took too many steps')
         finally:
             driver.rests_for_himself = driver._withdrawing_to_rest = False
 

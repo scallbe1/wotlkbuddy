@@ -140,6 +140,7 @@ def test_an_absent_escort_is_not_a_failed_try_and_is_looked_for_later(monkeypatc
 def test_he_rests_beside_an_escort_before_taking_it(monkeypatch, mana, visits):
     from wotlkbuddy.questing import escort_session as S
     seen, rests = [], []
+    monkeypatch.setattr('wotlkbuddy.questing.escort_sweep.clear_the_way_for', lambda *a, **k: False)
     here = NS(player=NS(health=582, max_health=582), resources=NS(mana=mana, max_mana=1755))
     monkeypatch.setattr('wotlkbuddy.questing.npc_visit.visit_npc', lambda **k: seen.append(k['npc_id']) or here)
     monkeypatch.setattr('wotlkbuddy.combat.mage_supplies.maintain_mage_supplies', lambda **k: rests.append(k['mana_goal']))
