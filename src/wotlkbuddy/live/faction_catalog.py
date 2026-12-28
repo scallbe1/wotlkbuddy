@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 import struct
 
+from wotlkbuddy.live.standings import FRIENDLY, HOSTILE
+
 LOG = logging.getLogger(__name__)
 RACE_FACTIONS = {
     'human': 1, 'orc': 2, 'dwarf': 3, 'nightelf': 4, 'scourge': 5,
@@ -100,11 +102,20 @@ class Faction:
     reputation_index: int
     race_masks: tuple = ()
     base_reputation: tuple = ()
+    name: str = ''
 
     @classmethod
-    def from_row(cls, row):
+    def from_row(cls, row, strings=b'\0'):
+        from wotlkbuddy.navigation.taxi_network import text_at
         return cls(row[0], -1 if row[1] == 0xffffffff else row[1],
-                   tuple(row[2:6]), tuple(signed(v) for v in row[10:14]))
+                   tuple(row[2:6]), tuple(signed(v) for v in row[10:14]),
+                   text_at(strings, row[23]))
+
+    @property
+    def standing(self):
+        """His own standing now (1 to 8), or None while the client has not shown it."""
+        from wotlkbuddy.live.standings import standing
+        return standing(self.name) if self.reputation_index >= 0 else None
 
     def starting_reputation(self, race):
         """Base standing for this race, or None when the race is unknown."""
@@ -130,12 +141,14 @@ class FactionCatalog:
         if source.is_file():
             from wotlkbuddy.navigation.taxi_network import read_table
             template_rows = read_table(source, 'FactionTemplate.dbc', 14)[0]
-            faction_rows = read_table(source, 'Faction.dbc', 57)[0]
+            faction_rows, strings = read_table(source, 'Faction.dbc', 57)
         else:
             template_rows = dbc_rows(source/'FactionTemplate.dbc', 14)
             faction_rows = dbc_rows(source/'Faction.dbc', 57)
+            data = (source/'Faction.dbc').read_bytes()
+            strings = data[20+len(faction_rows)*57*4:]
         templates = {r[0]: Template.from_row(r) for r in template_rows}
-        factions = {r[0]: Faction.from_row(r) for r in faction_rows}
+        factions = {r[0]: Faction.from_row(r, strings) for r in faction_rows}
         return cls(templates, factions)
 
     def player(self, player_template, race):
@@ -158,18 +171,25 @@ class FactionCatalog:
         # Hates-all-except-friends or contested-PvP flags require special
         # live state. Never suppress an explicit hostile relationship.
         relation = npc.relation(player)
+        faction = self.factions.get(npc.faction)
+        if faction is not None and faction.standing is not None and not npc.flags & HATES_ALL:
+            # As the server does it: with a faction that keeps a reputation, his
+            # standing decides, whatever the tables say (Timbermaw Hold).
+            return ('hostile' if faction.standing <= HOSTILE else
+                    'friendly' if relation == 'friendly' or faction.standing >= FRIENDLY else 'neutral')
         if relation == 'hostile' or player.relation(npc) == 'hostile':
             return 'hostile'
-        if npc.flags & (CONTESTED_GUARD | HATES_ALL):
+        if npc.flags & HATES_ALL:
             return 'unknown'
-        faction = self.factions.get(npc.faction)
+        if npc.flags & CONTESTED_GUARD:
+            return 'unknown'
         if npc.faction and faction is None:
             return 'unknown'
         if relation == 'friendly':
             # Static same-team friendly hint; reputation can still override.
             return 'friendly'
         if faction is not None and faction.reputation_index >= 0:
-            # Reputation/at-war is character-specific and not in these DBCs.
+            # A faction he has not met: only its starting reputation is known.
             return 'unknown'
         return 'neutral'
 

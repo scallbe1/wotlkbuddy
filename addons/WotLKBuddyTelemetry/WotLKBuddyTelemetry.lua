@@ -1178,6 +1178,25 @@ local function recentlyBandagedRow()
     return 'BF\t0'
 end
 
+-- BEGIN FACTION STANDINGS
+-- One faction a frame from the reputation window: whose guards attack him is his
+-- own standing, not the one his race starts with. Reads only; opens no heading.
+local standingRow
+do
+    local at = 0
+    function standingRow()
+        local count = GetNumFactions and GetNumFactions() or 0
+        for _ = 1, count do
+            at = at % count + 1
+            local name, _, standing, _, _, _, _, _, header, _, hasRep = GetFactionInfo(at)
+            if name and standing and (not header or hasRep) then
+                return 'RS\t' .. safe(name, 60) .. '\t' .. standing
+            end
+        end
+    end
+end
+-- END FACTION STANDINGS
+
 -- BEGIN POTION INVENTORY AND MERCHANT OBSERVATION
 local function potionRows()
     local kinds={[118]=1,[858]=1,[929]=1,[1710]=1,[3928]=1,[13446]=1,[22829]=1,[33447]=1,
@@ -1785,6 +1804,10 @@ local function tickData()
         if payloadBytes + string.len(row) + 1 <= CAPACITY - 120 then appendLine(row) end
     end
     -- END QUEST ITEMS
+    do
+        local row = standingRow()
+        if row and payloadBytes + string.len(row) + 1 <= CAPACITY - 120 then appendLine(row) end
+    end
     -- BEGIN HEARTHSTONE TELEMETRY
     do
     -- Bind map and remaining stone cooldown, from the server's own state.

@@ -26,3 +26,13 @@ def _forget_the_blizzard_button():
     """Which button Blizzard is on is remembered for the whole process."""
     from wotlkbuddy.combat.blizzard import BAR_SLOT
     BAR_SLOT.clear()
+
+
+@pytest.fixture(autouse=True)
+def _forget_his_standings():
+    """What the client said about his reputation is remembered for the whole process."""
+    from wotlkbuddy.live import standings
+    from wotlkbuddy.navigation.crowd_model import hostile_template
+    if standings.known():
+        standings.forget()
+        hostile_template.cache_clear()
