@@ -12,6 +12,7 @@ from math import ceil, floor
 from time import sleep as real_sleep
 from typing import Callable
 
+from wotlkbuddy.live.lookout import LOOKOUT
 from wotlkbuddy.live.quest_history import with_history
 from wotlkbuddy.live.codec import (COLS, MAGIC, ROWS, ClientTelemetry,
                                    TelemetryError, decode_pixels, parse_payload)
@@ -257,7 +258,9 @@ def capture_monitor(monitor_index: int = 0, *,
                 # broken across grabs is a real AddOn fault and still raises.
                 sleep(.15)
 
-    return capture_through_outage(grab, sleep=sleep)
+    state = capture_through_outage(grab, sleep=sleep)
+    LOOKOUT.note(state, grab)
+    return state
 
 
 def screen_digest(monitor_index: int = 0):

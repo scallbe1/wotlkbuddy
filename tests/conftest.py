@@ -36,3 +36,9 @@ def _forget_his_standings():
     if standings.known():
         standings.forget()
         hostile_template.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _a_fresh_lookout():
+    from wotlkbuddy.live.lookout import LOOKOUT
+    LOOKOUT.__init__()
