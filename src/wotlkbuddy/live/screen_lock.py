@@ -1,16 +1,20 @@
-"""What on this PC locks the screen by itself, and whether it is locked now. Reads only.
+"""What on this PC locks the screen by itself; the screen saver is off while he runs.
 
 The operator, 20261227: 'The screen had locked. I thought you were going to stop that from
 happening'. The idle clock was reset every 30 seconds by a mouse movement of nothing, and he
 had pressed keys seconds before. Windows can be set to ignore a program's input there
-(SPI_GETBLOCKSENDINPUTRESETS), and it can lock when a paired phone goes out of reach.
+(SPI_GETBLOCKSENDINPUTRESETS), and it can lock when a paired phone goes out of reach. Asked
+whether the bot should switch the screen saver and its lock off while he runs, he said yes.
 """
 import ctypes
 import os
+from contextlib import contextmanager
 
 SCREENSAVER_TIMEOUT, SCREENSAVER_ACTIVE, SCREENSAVER_LOCKS, IGNORES_PROGRAMS = 0x000E, 0x0010, 0x0076, 0x1026
+SET_SCREENSAVER_ACTIVE = 0x0011
 SWITCH_DESKTOP = 0x0100
 POLICY = (r'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System', 'InactivityTimeoutSecs')
+CHOSEN = (r'Control Panel\Desktop', 'ScreenSaveActive')       # his own choice, which stays as it is
 PHONE = (r'Software\Microsoft\Windows NT\CurrentVersion\Winlogon', 'EnableGoodbye')
 
 
@@ -58,6 +62,46 @@ def report(log, read=read_settings):
         log(f'Screen lock settings could not be read: {exc}')
         return
     log('What can lock this screen: ' + ('; '.join(found) or 'nothing found'))
+
+
+def saver_calls():
+    """(his own choice, switch it for this sign-in only: nothing is written to his settings)."""
+    import winreg
+    user32 = ctypes.WinDLL('user32', use_last_error=True)
+
+    def chosen():
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CHOSEN[0]) as key:
+                return str(winreg.QueryValueEx(key, CHOSEN[1])[0]) == '1'
+        except OSError:
+            return False
+
+    def switch(on):
+        return bool(user32.SystemParametersInfoW(SET_SCREENSAVER_ACTIVE, int(on), None, 0))
+    return chosen, switch
+
+
+@contextmanager
+def saver_off(log, *, calls=None):
+    """No screen saver, nor the lock that comes with it, until the run ends.
+
+    Back on by what his settings say, not by how it was found: a run that was killed
+    leaves it off, and the next one puts that right.
+    """
+    if calls is None and os.name != 'nt':
+        yield
+        return
+    chosen, switch = calls or saver_calls()
+    wanted = chosen()
+    if wanted:
+        log('The screen saver and its lock are off until this run ends' if switch(False)
+            else 'Windows did not let the bot switch the screen saver off; the screen may lock')
+    try:
+        yield
+    finally:
+        if wanted:
+            log('The screen saver is on again' if switch(True)
+                else 'Could not switch the screen saver on again; signing out and in does')
 
 
 def locked():
