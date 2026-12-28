@@ -193,8 +193,16 @@ def patrol_delivery(*,profile,step,quest_id,pid,capture,driver,nav,spawns,world,
 NEW_GROUND_YARDS=40.
 
 
+YIELDED='resume completed quest next cycle'       # the walk hands its reason back as text
+
+
 class DeliverySliceExpired(EncounterRouteUnavailable):
     """A verified progressing delivery has yielded, not encountered a blocked route."""
+
+
+def navigation_stopped(reason):
+    return (DeliverySliceExpired if reason.endswith(YIELDED) else LiveControlError)(
+        'Return-to-NPC navigation stopped: '+reason)
 
 
 def delivery_timeout(sample,driver,origin,destination,reason,log):
@@ -376,7 +384,7 @@ def return_and_turnin(
                     blocked=unsafe_route_encounter(reason)
                     encounter=blocked or report_needs_replan(result) or encounter_route_failure(reason)
                     if not encounter and not height_route_failure(reason):
-                        raise LiveControlError('Return-to-NPC navigation stopped: '+reason)
+                        raise navigation_stopped(reason)
                     state,measured=sample()
                     if (state.player.dead or state.player.in_combat or
                             driver.emergency_stop_requested() or not driver.wow_is_foreground()):

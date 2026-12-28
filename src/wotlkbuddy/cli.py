@@ -227,6 +227,9 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
         return True
     from wotlkbuddy.questing.session_training import run_training_phases
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
+    # Kept for the flight masters he comes past before the next cycle.
+    driver.sell_in_passing = lambda: inventory.sell_in_passing(
+        profile=quest_profile, profiles_root=profiles_root, pid=pid, cap=cap, driver=driver, nav=nav, db=db, log=log)
     town_start = getattr(args, '_town_start', False) is True
     try:
         run_training_phases(
@@ -249,8 +252,7 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
         inventory.liquidate_in_town(profile=quest_profile, profiles_root=profiles_root,
             pid=pid, cap=cap, driver=driver, nav=nav, db=db, log=log, start=town_start)
     else:
-        inventory.sell_in_passing(profile=quest_profile, profiles_root=profiles_root, pid=pid, cap=cap,
-                                  driver=driver, nav=nav, db=db, log=log)
+        driver.sell_in_passing()
     return False
 
 

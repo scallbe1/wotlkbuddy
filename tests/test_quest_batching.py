@@ -332,3 +332,20 @@ def test_a_rare_on_the_floor_below_the_receiver_does_not_make_the_road_unsafe():
     state=replace(base,player=replace(base.player,level=19))
     current=NS(map_id=0,position=Vec3(793.18,700.30,53.30))
     assert safe_road(state,current,Vec3(971.939,704.891,85.0009))
+
+
+def test_a_hand_in_close_by_comes_before_a_journey(monkeypatch):
+    """Live 20261228-055726: 700 yards from Ziz Fizziks (21) he set out for Ratchet, 4600 yards, with Mebok's (20)."""
+    from wotlkbuddy.questing import quest_batching as qb
+    far={1069:4610.,1483:700.}
+    quests=(NS(quest_id=1069,level=20,complete=True),NS(quest_id=1483,level=21,complete=True))
+    monkeypatch.setattr(qb,'receiver_distance',lambda p,q,o:far[q])
+    monkeypatch.setattr(qb,'receiver_position',lambda p,q:None)
+    monkeypatch.setattr(qb,'safe_road',lambda *a:True)
+    monkeypatch.setattr(qb,'next_ready_profile_turnin',lambda p,s,excluded=(),rank=None:
+                        min((q for q in quests if q.quest_id not in excluded),key=rank,default=None))
+    state,here=NS(player=NS(level=27),quests=quests),NS(position=None)
+    assert qb.nearest_ready(None,state,here).quest_id==1483
+    far[1483]=3200.
+    assert qb.nearest_ready(None,state,here).quest_id==1069
+    assert qb.nearest_ready(None,state,here,excluded=(1069,1483)) is None

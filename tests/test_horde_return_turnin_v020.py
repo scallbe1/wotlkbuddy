@@ -161,6 +161,19 @@ if __name__ == '__main__':
     unittest.main()
 
 
+def test_a_stop_for_a_quest_giver_is_a_pause_and_not_a_failed_hand_in():
+    """Live 20261228-055726: he picked up Pixel's quest on the way and forgot whose hand-in he was on."""
+    import pytest
+    from wotlkbuddy.questing.return_turnin import DeliverySliceExpired, YIELDED
+    here = SimpleNamespace(map_id=0, player_guid='0x000000000000025F', position=START, x=START.x, y=START.y,
+                           z=START.z, facing_rad=0)
+    with pytest.raises(DeliverySliceExpired, match='quest giver Pixel'):
+        return_and_turnin(
+            profile=profile(), quest_id=364, pid=77, capture=snapshot, driver=FakeDriver(), nav=FakeNav(),
+            spawns=FakeDb(), world_position=lambda s: (77, here), log=lambda _: None,
+            travel=lambda legs, **k: SimpleNamespace(stopped_reason='Stopped for quest giver Pixel; '+YIELDED))
+
+
 def test_remote_delivery_uses_bounded_segments_and_turns_in_once():
     from wotlkbuddy.questing.return_turnin import delivery_legs
     from wotlkbuddy.live.world_travel import validate_nav_path
