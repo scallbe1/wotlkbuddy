@@ -368,8 +368,39 @@ def enough_for_next_fight(state,reserve,log):
     return True
 
 
+def renew_buffs(state, *, capture, driver, defend, log, sleep):
+    """Put back an armor or Intellect that ran out; a fight that starts meanwhile is fought."""
+    from wotlkbuddy.combat.mage_buffs import maintain_travel_buffs
+    from wotlkbuddy.combat.mage_profile import MAGE
+    buffs = getattr(state, 'mage_buffs', None)
+    if (state.player.in_combat or state.player.dead or state.resources is None or buffs is None
+            or not any(getattr(buffs, r.known_field, False) and not getattr(buffs, r.active_field, True)
+                       for r in MAGE.buffs)):
+        return state
+    try:
+        state = maintain_travel_buffs(state=state, capture=capture, driver=driver, log=log, sleep=sleep)
+    except SupplyInterrupted as exc:
+        log(f'{exc}; trying again after the next fight')
+        state = capture()
+    return defend(state) if state.player.in_combat else state
+
+
 def recover_after_encounter(*, initial, capture, driver, defend, log=lambda _:None,
                             sleep=real_sleep, max_rounds=4, quick_clear=False):
+    """Renew what ran out, then rest; a buff there was no mana for comes after the drink.
+
+    Live 20261228-221810: armor and Intellect ran out after 30 minutes on the way
+    through Windshear Crag. Only a hunt and a new start renewed them, so he fought
+    one Digger after another without either.
+    """
+    buffs = dict(capture=capture, driver=driver, defend=defend, log=log, sleep=sleep)
+    state = renew_buffs(initial, **buffs)
+    state = _rest_after_encounter(initial=state, capture=capture, driver=driver, defend=defend, log=log,
+                                  sleep=sleep, max_rounds=max_rounds, quick_clear=quick_clear)
+    return renew_buffs(state, **buffs)
+
+
+def _rest_after_encounter(*, initial, capture, driver, defend, log, sleep, max_rounds, quick_clear):
     """Finish interrupted rests without leaving a verified active encounter.
 
     Quick single kills can recover mana in transit at baseline pressure.

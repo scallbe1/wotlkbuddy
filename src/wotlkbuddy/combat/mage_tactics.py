@@ -186,10 +186,10 @@ def way_out(state,driver,spacing=None):
 
 def leave_by(state,driver,*,spacing,fresh,log,sleep,still):
     """Take the way out of a tight place; None when there is none."""
-    from wotlkbuddy.combat.retreat_room import describe,take_escape
+    from wotlkbuddy.combat.retreat_room import describe,run_clear,take_escape
     found=way_out(state,driver,spacing)
     if found is None:
-        return None
+        return run_clear(state,driver=driver,fresh=fresh,log=log,sleep=sleep,still=still)
     log(f'Frost retreat: no room straight back ({getattr(driver,"retreat_refusal","blocked")}); '
         +describe(found[2]))
     return take_escape(state,found[2],driver=driver,fresh=fresh,log=log,sleep=sleep,still=still)
@@ -561,9 +561,40 @@ def frost_kite(state,*,driver,fresh,log,sleep=real_sleep,now=monotonic):
         return state
     driver.nova_emergency=not planned
     try:
-        return finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
+        state=finish_rooted_retreat(state,driver=driver,fresh=fresh,log=log,sleep=sleep,now=now)
     finally:
         driver.nova_emergency=False
+    return off_the_group(state,driver=driver,fresh=fresh,log=log,sleep=sleep,
+                         still=lambda s:same_rooted_target(s,owner,target_guid,entry,driver))
+
+
+def off_the_group(state,*,driver,fresh,log,sleep,still):
+    """Two or more of them rooted and he is still in reach of one: run, whatever the steps back gave."""
+    from wotlkbuddy.combat.retreat_room import OUT_OF_REACH,run_clear
+    if not still(state) or state.current_cast_remaining_ms:
+        return state
+    try:
+        close=melee_distances(state,driver)[1]
+    except (OSError,ValueError,RuntimeError,TimeoutError):
+        return state
+    if len(close)<2 or min(close.values())>=OUT_OF_REACH:
+        return state
+    return run_clear(state,driver=driver,fresh=fresh,log=log,sleep=sleep,still=still) or state
+
+
+def two_at_his_side(state,driver,others):
+    """Frost Nova before a sheep: two are on top of him, and at least two of all are fighters.
+
+    With three or more any two at his side will do. A sheep takes one of them away for
+    2.5 seconds of blows, and then the Nova may not be cast beside it (live 20261228-221810:
+    630 health to 276 before he froze anyone).
+    """
+    beside=melee_distances(state,driver)[1].keys()
+    entries={e.guid:e.entry for e in others}
+    if state.combat_target is not None:
+        entries[state.player.target_guid]=state.combat_target.entry_id
+    at_side=[entry for guid,entry in entries.items() if guid in beside]
+    return len(at_side)>=2 and (len(others)>=2 or not any(holds_nova_for_casts(entry) for entry in at_side))
 
 
 def melee_distances(state,driver):
@@ -616,14 +647,15 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     spacing=RECOVERY_SPACING if recovering else KITE_SPACING
     # A second attacker makes an early bandage unsafe. Create room
     # for Blizzard while both roots can still be verified.
-    if ('Frost Nova' in state.target_auras and not getattr(driver,"linked_fight",None) and state.player.health>=.45*state.player.max_health
+    linked=getattr(driver,'linked_fight',None) is not None
+    if ('Frost Nova' in state.target_auras and state.player.health>=.45*state.player.max_health
             and melee_hostile_in_nova(state,driver,radius=12.)):
         recovering=False
         # Twelve yards is room for Blizzard. Without it (learned at 20), the
         # second backward step from 8 to 12 yards only cost about 1.3 s of
         # casting per Nova (live 20261220-122215: 'Frost Nova check' 2.7-3.7 s
         # before the next Frostbolt); out of melee reach is enough.
-        spacing=BLIZZARD_SPACING if knows_blizzard(state) else ROOTED_GROUP_SPACING
+        spacing=BLIZZARD_SPACING if knows_blizzard(state) and not linked else ROOTED_GROUP_SPACING
         log(f'Frost Nova on target with nearby melee, backing up to {spacing:.0f} yards while the root holds')
 
     def valid(s):
@@ -842,11 +874,11 @@ def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     from wotlkbuddy.combat.counterspell import counter_heal
     state=counter_heal(state,driver=driver,fresh=fresh,log=log)[0]
     others=others_on_him(state,driver,log)
-    # Three or more, two of them at his side: Frost Nova and Blizzard on the
-    # lot. A sheep holds one of them, and both spells would wake it.
-    crowd=(len(others)>=2 and knows_blizzard(state) and nova_ready(state,driver) is not None
-           and len({state.player.target_guid,*(e.guid for e in others)}&melee_distances(state,driver)[1].keys())>=2)
-    if crowd:
+    # Two at his side: Frost Nova, away from them, and Blizzard on the lot.
+    # A sheep holds one of them, and both spells would wake it.
+    crowd=(bool(others) and knows_blizzard(state) and nova_ready(state,driver) is not None
+           and two_at_his_side(state,driver,others))
+    if crowd and len(others)>=2:
         state=haste_pair_opener(state,driver,fresh,log,f'{len(others)+1} attackers')
     elif len(others)>=2:
         state=cone_of_cold(state,driver=driver,fresh=fresh,log=log)     # Nova is not ready: slow them, then Blink

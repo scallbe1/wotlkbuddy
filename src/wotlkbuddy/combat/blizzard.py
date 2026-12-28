@@ -69,22 +69,32 @@ def blizzard_group(state,driver):
 
 
 def put_it_down(state,driver,action,group,fresh,mouse):
-    """Hover one of them, press Blizzard, click. Returns the state after the click."""
+    """Hover one of them, press Blizzard, click. (the state after the click, why it was not put down or None)
+
+    Live 20261228: three of four never started. The circle was given a third of a second to
+    appear, and one press; a press that falls into a busy moment of the client is lost.
+    """
     guids,target={m.guid for m in group},state.player.target_guid
     for x,y in (*CURSOR,GROUND):
         mouse.move(x,y)
         state=fresh(state,.12)
-        if state.player.target_guid!=target or ready_blizzard(state)!=action:
-            return state
+        if state.player.target_guid!=target or not ready_blizzard(state):
+            return state,'the root ended first'
         if state.blizzard_observation in guids:
             break
-    driver.aim_blizzard(state,action)
-    for _ in range(3):
-        state=fresh(state,.12)
+    for _ in range(2):
+        action=ready_blizzard(state)
+        if not action:
+            return state,'the root ended first'
+        driver.aim_blizzard(state,action)
+        for _ in range(6):
+            state=fresh(state,.12)
+            if state.spell_targeting:
+                break
         if state.spell_targeting:
             break
     if not state.spell_targeting:
-        return state
+        return state,'the game did not show its circle'
     if (state.player.target_guid==target and state.player.in_combat and not state.truncated
             and not state.player.dead and blizzard_group(state,driver)[0]):
         mouse.left_click()
@@ -94,7 +104,8 @@ def put_it_down(state,driver,action,group,fresh,mouse):
         state=fresh(state,.25)
         if state.spell_targeting:
             raise LiveControlError('Blizzard targeting cursor did not clear')
-    return state
+        return state,'no ground under the cursor'
+    return state,None if state.blizzard_observation=='channel' else 'it was interrupted'
 
 
 def try_blizzard(state,driver,fresh,log,*,now=monotonic):
@@ -116,9 +127,9 @@ def try_blizzard(state,driver,fresh,log,*,now=monotonic):
         say_once(driver,f'blizzard-{why}',log,f'Blizzard not cast: {why}')
         return state
     log(f'Blizzard on {len(group)} rooted attackers: '+', '.join(str(getattr(m,'name',None) or m.entry) for m in group))
-    state=put_it_down(state,driver,action,group,fresh,factory())
-    if state.blizzard_observation!='channel':
-        log('Blizzard did not start (no ground under the cursor, or a root ended)')
+    state,why=put_it_down(state,driver,action,group,fresh,factory())
+    if why:
+        log(f'Blizzard did not start: {why}')
         return state
     before,started,hurt={m.guid:m.health for m in group},now(),False
     for _ in range(60):

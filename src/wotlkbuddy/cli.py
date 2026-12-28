@@ -304,7 +304,6 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         log(f'Switch to WoW now; post-quest progression begins in {args.countdown:g}s.')
         time.sleep(args.countdown)
     from wotlkbuddy.questing.session_startup import prepare_phase
-    from wotlkbuddy.questing.ranged_pull import combat_step_clear
     cap = lambda: capture_monitor(args.monitor)
     startup = prepare_phase(args, cap=cap, log=log)
     first, driver, pid, world = startup.first, startup.driver, startup.pid, startup.world
@@ -347,8 +346,8 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             # Detour's *walking* segment clearance is a negative cave-wall
             # signal, not proof of spell line-of-sight. Do not preemptively
             # pull enemies through non-traversable rock.
-            driver.direct_path_clear = (
-                lambda start, end: combat_step_clear(nav, world.map_id, start, end))
+            from wotlkbuddy.questing.combat_awareness import bind_combat_clearance
+            bind_combat_clearance(driver, nav, world.map_id)
 
             def location():
                 state = cap()

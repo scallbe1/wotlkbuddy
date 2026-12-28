@@ -169,8 +169,11 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
     def halted():
         return driver.emergency_stop_requested() or not driver.wow_is_foreground()
 
+    from wotlkbuddy.questing.escort_post import post_finder, rest_at_post
     return dict(position=position, census=census, enemies=enemies, walk=walk,
-                engage=engage, defend=defend, halted=halted)
+                engage=engage, defend=defend, halted=halted, post=post_finder(position, cap, nav, log),
+                rest=lambda state, npc: rest_at_post(state, npc, cap=cap, driver=driver, log=log,
+                                                     attacked=lambda s: attackers(census(s, position(s)))))
 
 
 def escort_visit(*, location, cap, driver, nav, db, pid, log):

@@ -16,7 +16,7 @@ MANA_SHARE = .1         # of a full bar; it costs a little less
 
 
 def in_the_cone(state, driver):
-    """Those on him that it would hit, or () when it would also wake his sheep."""
+    """Those on him that it would hit, or () when it would also wake his sheep for only two."""
     where = driver.combat_position(state)
     _, enemies, _ = driver.awareness.survey(state, where, probe=False)
     sheep = getattr(getattr(getattr(driver, 'linked_fight', None), 'secondary', None), 'guid', None)
@@ -26,9 +26,10 @@ def in_the_cone(state, driver):
         return (m.health > 0 and m.position.distance_to(where.position) <= REACH
                 and abs(atan2(sin(turn), cos(turn))) <= HALF_ANGLE)
     hit = [m for m in enemies if ahead(m)]
-    if any(m.guid == sheep for m in hit):
-        return ()
-    return tuple(m for m in hit if m.guid == state.player.target_guid or getattr(m, 'on_him', None) is True)
+    awake = tuple(m for m in hit if m.guid != sheep
+                  and (m.guid == state.player.target_guid or getattr(m, 'on_him', None) is True))
+    # With three more beating him the sheep is no longer worth the spell.
+    return awake if len(awake) >= 3 or all(m.guid != sheep for m in hit) else ()
 
 
 def cone_of_cold(state, *, driver, fresh, log, now=monotonic):

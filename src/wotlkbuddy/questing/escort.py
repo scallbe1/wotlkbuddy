@@ -28,6 +28,7 @@ FOLLOW_CLOSE = 6.        # stay within this of the NPC
 FOLLOW_BEHIND = 3.       # stand this far behind him when catching up
 DEFEND_YARDS = 12.       # hostiles this close to the NPC are attacked
 ABSENT_SECONDS = 300.    # not at his place: he comes back about this long after
+AT_POST = 3.             # yards from the place he shoots from: near enough
 LOST_SECONDS = 8.        # NPC unseen this long: escort lost
 
 
@@ -208,7 +209,7 @@ def accept(escort, *, profile, cap, driver, nav, db, pid, log, visit, take):
 
 
 def follow(escort, *, cap, position, census, enemies, walk, engage, defend, log,
-           halted=lambda: False, sleep=real_sleep, now=monotonic):
+           halted=lambda: False, post=lambda npc: None, rest=lambda state, npc: False, sleep=real_sleep, now=monotonic):
     """Stay with the NPC and fight what attacks him until the quest completes."""
     def stay(step):
         """A step that goes wrong is no reason to leave him; he walks on and the next look decides.
@@ -257,7 +258,12 @@ def follow(escort, *, cap, position, census, enemies, walk, engage, defend, log,
                 announced = threat.guid
             stay(lambda: engage(state, threat))
             continue
-        if where.position.distance_to(npc.position) > FOLLOW_CLOSE:
+        spot = post(npc.position)
+        if spot is not None and where.position.distance_to(spot) > AT_POST:
+            stay(lambda: walk(state, where, spot))
+        elif spot is not None:
+            stay(lambda: rest(state, npc) or sleep(.4))
+        elif where.position.distance_to(npc.position) > FOLLOW_CLOSE:
             stay(lambda: walk(state, where, behind(npc.position, where.position)))
         else:
             sleep(.4)

@@ -108,6 +108,79 @@ def escape(where, target, enemies, clear, spacing, *, rooted_radius):
     return None
 
 
+ROOM = 10.              # yards from every one of them when he stops running
+FARTHEST = 26.          # under four seconds on foot; the root holds eight
+
+
+def way_along(origin, rooted, others, find_path):
+    """The shortest walk on the mesh, bends included, to a place out of reach of all of them; None without one."""
+    best, started = None, monotonic()
+    for radius in (14., 20.):
+        for k in range(16):
+            if monotonic() - started > LOOK_SECONDS:
+                break
+            goal = Vec3(origin.x + radius * cos(k * pi / 8), origin.y + radius * sin(k * pi / 8), origin.z)
+            path = [p for p in find_path(origin, goal) or ()]
+            if len(path) < 2:
+                continue
+            length, end = sum(a.distance_to(b) for a, b in zip(path, path[1:])), path[-1]
+            if (length <= FARTHEST and min(_flat(end, p) for p in rooted) >= ROOM
+                    and all(_flat(q, p) >= min(NEW_ENEMY, _flat(origin, p)) for q in path for p in others)
+                    and _flat(end, goal) <= radius
+                    and (best is None or length < best[0])):
+                best = length, tuple(path)
+        if best:
+            break
+    return best and best[1]
+
+
+def run_clear(state, *, driver, fresh, log, sleep, still):
+    """Turn round and run where backing up in a straight line gets him nowhere. None when he cannot.
+
+    Live 20261228-221810, beside Piznik in the end of a tunnel: rock behind him and to both
+    sides, four in front of him. The Nova held them, he got two yards away and died there.
+    The operator: 'He needs to freeze them then get out of range of the 4 melee attackers.'
+    """
+    from wotlkbuddy.combat.mage_tactics import NOVA_RADIUS, backward_pulse
+    from wotlkbuddy.live.control import LiveControlError
+    from wotlkbuddy.live.face_point import face_point
+    find_path = getattr(driver, 'combat_way', None)
+    if not callable(find_path) or getattr(driver, 'keyboard', None) is None:
+        return None
+    try:
+        where = driver.combat_position(state)
+        _, enemies, unknown = driver.awareness.survey(state, where, probe=False)
+        near = [m.position for m in (*enemies, *unknown) if in_play(getattr(where, 'map_id', None), m, where.position)]
+        rooted = [p for p in near if p.distance_to(where.position) <= NOVA_RADIUS]
+        if not rooted:
+            return None
+        path = way_along(where.position, rooted, [p for p in near if p not in rooted], find_path)
+    except (OSError, ValueError, RuntimeError, TimeoutError):
+        return None
+    if path is None:
+        return None
+    halted = lambda: driver.emergency_stop_requested() or not driver.wow_is_foreground()
+    log(f'Frost retreat: running {sum(a.distance_to(b) for a, b in zip(path, path[1:])):.0f} yards out of their reach')
+    for point in path[1:]:
+        here = driver.combat_position(state).position
+        if _flat(here, point) < 1.5:
+            continue
+        try:
+            state = face_point(point, capture=lambda: fresh(state, .05), keyboard=driver.keyboard,
+                               position=driver.combat_position, sleep=sleep, stop_requested=halted)
+        except LiveControlError:
+            if halted():
+                raise
+            break
+        if not still(state):
+            break
+        backward_pulse(driver, sleep, _flat(here, point) / RUN_SPEED, 'forward')
+        state = fresh(state, .05)
+        if not still(state):
+            break
+    return state
+
+
 def describe(way):
     turn = f'turning {abs(way.turn) * 180 / pi:.0f} degrees {"left" if way.turn > 0 else "right"}, then ' \
         if way.turn else ''

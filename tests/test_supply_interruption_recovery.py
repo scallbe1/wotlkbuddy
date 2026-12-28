@@ -20,7 +20,8 @@ class Ambush(FakeSupplies):
         return self.focus
     def capture(self):
         s=super().capture()
-        return replace(s,player=replace(s.player,in_combat=self.combat))
+        return replace(s,player=replace(s.player,in_combat=self.combat),
+            mage_buffs=replace(s.mage_buffs,armor_active=True,intellect_active=True))
     def chat(self,command):
         super().chat(command)
         if command in ('/cast Conjure Water','/use 0 1') and not self.interrupted:
