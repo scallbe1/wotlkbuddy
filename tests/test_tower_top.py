@@ -104,11 +104,13 @@ def soldiers(*rows):
 
 
 FAIRMOUNT, MARINE, PRESERVER = (3393, 20, 484), (3385, 16, 356), (3386, 16, 325)
+ARCHER, THORNS = (3258, 17, 386), (3261, 19, 404)        # Bristleback Hunter and Thornweaver
 
 
 @pytest.mark.parametrize('level,rows,limit', [
     (27, (FAIRMOUNT, MARINE, PRESERVER), 3), (27, (FAIRMOUNT, PRESERVER, PRESERVER), 2),
-    (25, (MARINE, MARINE, PRESERVER), 2)])
+    (25, (MARINE, MARINE, PRESERVER), 2), (27, (ARCHER, ARCHER, ARCHER), 2), (27, (ARCHER, ARCHER, THORNS), 2),
+    (27, (ARCHER, THORNS, THORNS), 3)])
 def test_three_far_below_him_with_one_healer_are_a_fight_he_takes(level, rows, limit):
     from wotlkbuddy.questing import fight_verdict as V
     player, group = NS(level=level, health=642, max_health=642), soldiers(*rows)
