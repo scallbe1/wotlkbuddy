@@ -35,6 +35,7 @@ def test_without_a_navmesh_the_straight_line_decides():
 @pytest.mark.parametrize('reason,mana,rests', [
     ('Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective', 1095, True),
     ('Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective', 1755, False),
+    ('Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective', 1560, True),    # 89%
     ('Unsafe encounter: camp ahead has no pull of 2 or fewer from here', 1095, False)])
 def test_a_walk_stopped_for_want_of_mana_is_a_rest_not_a_blocked_road(reason, mana, rests):
     state = NS(player=NS(health=582, max_health=582), resources=NS(mana=mana, max_mana=1755))

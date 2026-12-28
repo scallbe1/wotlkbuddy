@@ -58,6 +58,30 @@ def profile():
         return load_questing_profile(path)
 
 
+def test_a_cast_is_waited_out_before_it_is_judged():
+    """Live 20261228-161552, Gaea Seeds: judged after four seconds, in the middle of planting."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing.gameobject_quests import after_the_cast
+    clock=[0.]
+    def fresh(_state,seconds):
+        clock[0]+=seconds
+        return NS(current_cast_remaining_ms=max(0,int(5000-clock[0]*1000)) or None)
+    assert after_the_cast(None,fresh,.65).current_cast_remaining_ms is None and 5<=clock[0]<5.5
+    after_the_cast(None,fresh,.65)
+    assert clock[0]<6.2
+
+
+def test_no_search_with_the_mouse_for_an_object_that_is_gone():
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing.gameobject_quests import hover_object
+    looks=[]
+    mouse=NS(move=lambda x,y:looks.append((x,y)))
+    seen=NS(mouse_world_name='')
+    _,found=hover_object(seen,'Gaea Dirt Mound',mouse=mouse,fresh=lambda s,t:seen,guard=lambda s:None,
+                         there=lambda s:False)
+    assert not found and len(looks)==4
+
+
 class FakeNav:
     def ping(self): return True
 

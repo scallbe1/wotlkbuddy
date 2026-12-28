@@ -237,7 +237,11 @@ def escort_follower(args,**kwargs):
         return None
     def follow(quest_ids):
         from wotlkbuddy.questing.escort_session import follow_accepted_escort
-        follow_accepted_escort(args,quest_ids,**kwargs)
+        if follow_accepted_escort(args,quest_ids,**kwargs):
+            # Live 20261228-161552: 'Freedom to Ruul' is handed in at Splintertree, close by. This cycle
+            # read the quests before he took it, so he left for Stonetalon and came back for it.
+            from wotlkbuddy.questing.hunt_telemetry import HuntSliceExpired
+            raise HuntSliceExpired(kwargs['cap']().player.guid,next(iter(quest_ids)),'the escort is over; looking at his quests again')
     return follow
 
 
