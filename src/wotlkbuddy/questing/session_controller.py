@@ -623,6 +623,8 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     from wotlkbuddy.live.frame_stall import tracker
     tracker().attach_screen_probe(lambda: screen_digest(getattr(args, 'monitor', 0)))
     session = QuestSession(args, progress, recover, time.monotonic())
+    from wotlkbuddy.live import screen_lock
+    screen_lock.report(log_console)
     from wotlkbuddy.live.stay_awake import screen_kept_on
     with screen_kept_on(log_console):
         result = {'continuous': session.run()}
