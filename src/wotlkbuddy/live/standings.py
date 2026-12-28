@@ -1,6 +1,6 @@
 """His real standing with each faction, as the reputation window shows it.
 
-The addon sends one faction a frame (RS: name, standing 1 Hated to 8 Exalted), round
+The addon sends one faction after another (RS: name, standing 1 Hated to 8 Exalted), round
 and round. The game's tables only say how a race starts out. The operator, 20261227,
 after the guards of Ratchet were taken for enemies: read the standings instead.
 """
@@ -41,7 +41,7 @@ def parse_row(line):
     parts = line.split('\t')
     if len(parts) != 3 or not parts[1].strip() or parts[2] not in tuple('12345678'):
         return None
-    return parts[1], int(parts[2])
+    return parts[1].strip(), int(parts[2])
 
 
 def with_standings(decode):

@@ -1,7 +1,7 @@
 """Read WotLKBuddy telemetry from screen pixels, without accessing WoW memory.
 
-WoW can rescale UI textures during rendering. A nominal 4x4 addon texel may
-occupy 5.4 physical screenshot pixels, so physical sampling pitch must be
+WoW rescales UI textures: an addon cell of 2.4 units takes 3.2 physical pixels
+in a window 1037 pixels high, so physical sampling pitch must be
 calibrated from the on-screen marker instead of assumed to equal CELL.
 """
 from __future__ import annotations
@@ -15,6 +15,9 @@ from typing import Callable
 from wotlkbuddy.live.quest_history import with_history
 from wotlkbuddy.live.codec import (COLS, MAGIC, ROWS, ClientTelemetry,
                                    TelemetryError, decode_pixels, parse_payload)
+
+
+LEAST_PITCH = 1.5       # physical pixels to a cell; the grid is drawn small to leave the screen to the game
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +103,7 @@ def _origins(buffer: bytes, width: int, height: int):
         # Calibrate with cyan and yellow: both occur immediately after magenta.
         # Searching for their left edges works with fractional tile sizes.
         cyan = yellow = None
-        for xx in range(x + 2, min(x + 32, width)):
+        for xx in range(x + 1, min(x + 32, width)):
             rgb = _bgra_pixel(buffer, width, height, xx, y)
             if rgb == MAGIC[1] and cyan is None:
                 cyan = xx
@@ -109,7 +112,7 @@ def _origins(buffer: bytes, width: int, height: int):
         if cyan is None or yellow is None or not (x < cyan < yellow):
             continue
         pitch = (yellow - x) / 2.0
-        if 2.5 <= pitch <= 12:
+        if LEAST_PITCH <= pitch <= 12:
             yield (x, y, pitch)
 
 
@@ -128,7 +131,7 @@ def _pitches(estimate: float, increment: float, steps: int):
     yield rounded
     for step in range(1, steps + 1):
         low, high = rounded - step * increment, rounded + step * increment
-        if low >= 2.5:
+        if low >= LEAST_PITCH:
             yield round(low, 5)
         if high <= 12:
             yield round(high, 5)

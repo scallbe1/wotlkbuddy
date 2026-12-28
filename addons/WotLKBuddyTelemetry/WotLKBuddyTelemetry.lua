@@ -2,7 +2,7 @@
 -- Exports a checksum-validated, versioned byte stream as RGB pixels above center-right.
 -- Does not execute movement, combat, chat, quests, or privileged APIs.
 
-local SIDE = 4
+local SIDE = 2.4     -- was 4: the operator (20261227) 'does it need to be so big?'; the reader needs 1.5 real pixels
 local COLS = 48
 local ROWS = 48      -- 32 held 4,570 bytes; at level 25 his gear list no longer fitted (20261226)
 local CAPACITY = (COLS * ROWS - 6) * 3
@@ -36,6 +36,13 @@ local function setPixel(index, r, g, b)
     if old and old[1] == r and old[2] == g and old[3] == b then return end
     pixels[index]:SetTexture(r / 255, g / 255, b / 255, 1)
     previous[index] = {r, g, b}
+end
+
+-- A cell past the end of the frame is not drawn at all.
+local function clearPixel(index)
+    if previous[index] == false then return end
+    pixels[index]:SetTexture(0, 0, 0, 0)
+    previous[index] = false
 end
 
 local function safe(value, maxLength)
@@ -1179,20 +1186,26 @@ local function recentlyBandagedRow()
 end
 
 -- BEGIN FACTION STANDINGS
--- One faction a frame from the reputation window: whose guards attack him is his
+-- One faction at a time from the reputation window: whose guards attack him is his
 -- own standing, not the one his race starts with. Reads only; opens no heading.
 local standingRow
 do
-    local at = 0
+    -- Always as long, and the last row: a row that changes its length pushes every
+    -- cell after it along, and the whole grid seemed to shake (20261227).
+    local at, turned, row = 0, 0, nil
     function standingRow()
+        if row and GetTime() - turned < 0.25 then return row end
+        turned, row = GetTime(), nil
         local count = GetNumFactions and GetNumFactions() or 0
         for _ = 1, count do
             at = at % count + 1
             local name, _, standing, _, _, _, _, _, header, _, hasRep = GetFactionInfo(at)
             if name and standing and (not header or hasRep) then
-                return 'RS\t' .. safe(name, 60) .. '\t' .. standing
+                row = string.format('RS\t%-32s\t%d', safe(name, 32), standing)
+                break
             end
         end
+        return row
     end
 end
 -- END FACTION STANDINGS
@@ -1804,10 +1817,6 @@ local function tickData()
         if payloadBytes + string.len(row) + 1 <= CAPACITY - 120 then appendLine(row) end
     end
     -- END QUEST ITEMS
-    do
-        local row = standingRow()
-        if row and payloadBytes + string.len(row) + 1 <= CAPACITY - 120 then appendLine(row) end
-    end
     -- BEGIN HEARTHSTONE TELEMETRY
     do
     -- Bind map and remaining stone cooldown, from the server's own state.
@@ -2544,6 +2553,10 @@ local function tickData()
         end
     end
     demo.append(appendLine,CAPACITY-20-payloadBytes)
+    do
+        local row = standingRow()
+        if row and payloadBytes + string.len(row) + 1 <= CAPACITY - 120 then appendLine(row) end
+    end
     if isTruncated then table.insert(lines, 'E\tTRUNCATED') end
     return table.concat(lines, '\n') .. '\n'
 end
@@ -2572,7 +2585,7 @@ local function publish()
     end
     -- Clear unused cells so old payload cannot be misinterpreted as current data.
     while index <= COLS * ROWS do
-        setPixel(index, 0, 0, 0)
+        clearPixel(index)
         index = index + 1
     end
 end

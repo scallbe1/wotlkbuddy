@@ -53,7 +53,7 @@ def test_the_row_is_read_and_another_character_starts_afresh():
     assert seen == [b'A\t1\nZ\t1\n'] and standings.standing('Booty Bay') == 2
     decode(b'RS\t\t9\n', 'one')
     assert standings.known() == {'Booty Bay': 2}
-    decode(b'RS\tRatchet\t4\n', 'two')
+    decode(b'RS\tRatchet                         \t4\n', 'two')
     assert standings.known() == {'Ratchet': 4}
     assert parse_row('RS\tRatchet\tx') is None and parse_row('RS\tRatchet') is None
 
@@ -62,7 +62,9 @@ def test_the_row_is_read_and_another_character_starts_afresh():
 def test_lua_sends_one_faction_after_another():
     source = (Path(__file__).resolve().parents[1]/'addons/WotLKBuddyTelemetry/WotLKBuddyTelemetry.lua').read_text()
     block = source.split('-- BEGIN FACTION STANDINGS\n')[1].split('-- END FACTION STANDINGS')[0]
-    script = '''local function safe(value) return tostring(value) end
+    script = '''local clock = 0
+GetTime = function() clock = clock + 1 return clock end
+local function safe(value) return tostring(value) end
 local rows = {{'Horde', 4, true, false}, {'Undercity', 5}, {'Steamwheedle Cartel', 4, true, true}, {'Ratchet', 4}}
 GetNumFactions = function() return #rows end
 GetFactionInfo = function(i) local r = rows[i]
@@ -75,5 +77,7 @@ rows = {}
 print(tostring((standingRow())))
 '''
     out = subprocess.run(['lua5.1', '-'], input=script, capture_output=True, text=True, check=True).stdout
-    assert out.splitlines() == ['RS\tUndercity\t5', 'RS\tSteamwheedle Cartel\t4', 'RS\tRatchet\t4',
+    lines = out.splitlines()
+    assert len({len(line) for line in lines[:4]}) == 1          # or the whole grid shakes
+    assert [line.replace('  ', '').replace(' \t', '\t') for line in lines] == ['RS\tUndercity\t5', 'RS\tSteamwheedle Cartel\t4', 'RS\tRatchet\t4',
                                 'RS\tUndercity\t5', 'nil', 'nil']

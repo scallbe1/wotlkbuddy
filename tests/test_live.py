@@ -113,6 +113,11 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(result.player.level, 16)
         self.assertEqual(result.quests[0].quest_id, 1338)
 
+    def test_the_small_grid_decodes_in_windows_of_any_size(self):
+        for pitch in (1.9, 2.4, 3.24, 4.5):
+            shot = scaled_screenshot(P + Q, pitch=pitch)
+            self.assertEqual(decode_bgra_frame(shot, 410, 180).player.level, 16)
+
     def test_window_moved_or_rescaled_recalibrates(self):
         first = scaled_screenshot(P + Q, pitch=5.4)
         second = scaled_screenshot(P + Q, pitch=3.6, origin=(34, 11))
