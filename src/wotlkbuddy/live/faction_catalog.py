@@ -19,6 +19,7 @@ RACE_FACTIONS = {
 HORDE = frozenset({'orc', 'scourge', 'undead', 'tauren', 'troll', 'bloodelf'})
 ALLIANCE_RACES = frozenset({'human', 'dwarf', 'nightelf', 'gnome', 'draenei'})
 PLAYER, ALLIANCE, HORDE_MASK = 1, 2, 4
+CONTESTED_GUARD, HATES_ALL = 0x1000, 0x2000
 
 
 def faction_of(race):
@@ -159,7 +160,7 @@ class FactionCatalog:
         relation = npc.relation(player)
         if relation == 'hostile' or player.relation(npc) == 'hostile':
             return 'hostile'
-        if npc.flags & (0x1000 | 0x2000):
+        if npc.flags & (CONTESTED_GUARD | HATES_ALL):
             return 'unknown'
         faction = self.factions.get(npc.faction)
         if npc.faction and faction is None:
@@ -175,18 +176,23 @@ class FactionCatalog:
     def reputation_only(self, creature_template, player_template=None, race=''):
         """True when the route relation is 'unknown' only because the NPC's
         faction keeps a reputation (Argent Dawn, Cenarion Circle...): no
-        hostile template relation and no hates-all or PvP flags."""
+        hostile template relation and no hates-all flag."""
         npc = self.templates.get(creature_template)
         player = self.player(player_template, race)
         if npc is None or player is None:
             return False
         if npc.relation(player) == 'hostile' or player.relation(npc) == 'hostile':
             return False
-        if npc.flags & (0x1000 | 0x2000):
+        # A contested guard (0x1000) only goes for players who fight other
+        # players. Live 20261228-005350: the level 57 bruiser at Ratchet's gate
+        # counted as a deadly enemy, and he stood 45 yards before the town.
+        if npc.flags & HATES_ALL:
             return False
         faction = self.factions.get(npc.faction)
-        if faction is None or faction.reputation_index < 0:
+        if faction is None:
             return False
+        if faction.reputation_index < 0:
+            return bool(npc.flags & CONTESTED_GUARD)
         # A faction that starts Hostile (Timbermaw, Bloodsail, Syndicate)
         # attacks on sight; Argent Dawn starts Neutral (+200).
         base = faction.starting_reputation(race)

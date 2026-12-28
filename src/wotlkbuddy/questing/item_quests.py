@@ -29,12 +29,30 @@ def fresh(capture,previous,owner,driver,sleep):
     raise LiveControlError('Inventory quest telemetry stalled')
 
 
-def expected_item_title(profile,item,quest):
+def expected_item_title(profile,item,quest,state):
     steps=getattr(profile,'steps',())
     titles={step.name.strip() for step in steps
             if step.kind=='pickup' and step.entry==item and step.quest_id==quest
             and step.name.strip()}
-    return next(iter(titles)) if len(titles)==1 else ''
+    return next(iter(titles)) if len(titles)==1 else realm_title(state,item,quest)
+
+
+def realm_title(state,item,quest):
+    """The realm's name for the quest this item starts, or '' when he does not want it.
+
+    Shadumbra's Head (quest 24, level 27) was opened and closed again at every
+    run start: no profile names it, and the client gave its quest ID as 0.
+    """
+    from wotlkbuddy.questing.quest_items import known_catalog
+    from wotlkbuddy.questing.realm_quest_catalog import WORTHLESS_BELOW, other_requirements_ready
+    node=(getattr(known_catalog(),'records',None) or {}).get(quest)
+    if node is None or not any(g.get('kind')=='item' and g.get('entry')==str(item) for g in node.findall('Giver')):
+        return ''
+    if 0<int(node.get('level'))<=state.player.level-WORTHLESS_BELOW:
+        return ''
+    active={q.quest_id for q in state.quests}
+    done={qid for qid,flag in state.quest_completions if flag}
+    return node.get('title').strip() if other_requirements_ready(node,state,active,done) else ''
 
 
 def matching_item_detail(dialog,quest,expected_title):
@@ -64,7 +82,7 @@ def accept_item_quests(*,capture,driver,profile=None,log=lambda _:None,sleep=rea
         row=options[0]
         bag,slot,item,quest,_,_=row
         attempted.add(quest)
-        expected_title=expected_item_title(profile,item,quest)
+        expected_title=expected_item_title(profile,item,quest,state)
         confirmed=fresh(capture,state,owner,driver,sleep)
         if confirmed.dialog is None or confirmed.dialog.kind!='none' or row not in candidates(confirmed):
             state=confirmed
