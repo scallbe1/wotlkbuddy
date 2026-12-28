@@ -16,7 +16,7 @@ from wotlkbuddy.live.control import LiveControlError, CombatInterrupted
 from wotlkbuddy.combat.crowd_control import linked_focus, protected_control_target, fleeing_target, linked_target_authorized
 from wotlkbuddy.combat.class_runtime import apply_tactics
 from wotlkbuddy.combat.close_in import close_then_health
-from wotlkbuddy.combat.find_attacker import find_attacker
+from wotlkbuddy.combat.find_attacker import find_attacker, leave_the_hidden_one
 from wotlkbuddy.questing.attacker_diagnostics import observe_attacker_frames
 from wotlkbuddy.questing.activity_priority_hud import priority_text
 from wotlkbuddy.questing.ward import goes_for_ward, next_attacker
@@ -66,8 +66,6 @@ def proven_fight_attacker(snapshot, driver):
     proven = getattr(driver, '_encounter_attackers', None)
     target = snapshot.combat_target
     guid = snapshot.player.target_guid
-    if monotonic() - _unseen.get(guid, -99.) <= 4. and beside_him(snapshot, driver, guid):
-        return False      # it went behind a wall and another one is hitting him
     return bool(((proven and guid in proven) or opened_on(driver, guid) or goes_for_ward(guid)) and target is not None
                 and target.entry_id > 0 and target.attackable
                 and not target.dead and target.health > 0
@@ -166,6 +164,7 @@ def lock_noted(state, spell, log):
 
 def acquire_defensive_focus(state,*,driver,fresh,log,max_acquire,target_guid,target_entry):
     from wotlkbuddy.combat.controlled_recovery import recover_controlled
+    state=leave_the_hidden_one(state,driver=driver,fresh=fresh,log=log,hidden=hidden)
     for attempt in range(max_acquire+1):
         if not state.player.in_combat:
             return state,False
@@ -387,6 +386,8 @@ def settle_previous_cast(state, pending, no_damage, *, log):
         # 'misses' (both hit a moment later) ended the fight and he turned away.
         log(f'Defensive {spell_name}: no damage seen from {no_damage} casts, but it is hitting him; '
             'fighting on')
+        if OUT_OF_SIGHT in standing_error(state):
+            _unseen[check_guid] = monotonic()       # the client does not repeat the same error
         return 0
     if no_damage >= limit:
         error = getattr(state, 'ui_error', None)
@@ -461,17 +462,9 @@ OUT_OF_SIGHT = 'line of sight'
 _unseen = {}                  # target GUID -> when a cast at it last failed for sight
 
 
-def beside_him(snapshot, driver, guid):
-    """Another living hostile within reach of him, while his target is out of sight."""
-    locate, awareness = getattr(driver, 'combat_position', None), getattr(driver, 'awareness', None)
-    if not callable(locate) or awareness is None:
-        return False
-    try:
-        where = locate(snapshot)
-        _, enemies, _ = awareness.survey(snapshot, where, probe=False)
-    except (OSError, ValueError, RuntimeError, TimeoutError, AttributeError):
-        return False
-    return any(m.guid != guid and m.position.distance_to(where.position) <= 6. for m in enemies)
+def hidden(guid):
+    """A cast at it was refused for sight in the last seconds."""
+    return monotonic() - _unseen.get(guid, -99.) <= 4.
 
 
 BLOCKING_ERRORS = (OUT_OF_SIGHT, 'while stunned', 'interrupted', 'while silenced', 'while fleeing',
@@ -481,6 +474,17 @@ _error_before = {}            # player GUID -> client error sequence when the ca
 _blocked_run = {}             # target GUID -> blocked casts in a row
 _blocked_since = {}           # player GUID -> when the standing blocking error appeared
 STUN_SECONDS = 6.             # the longest stun or interrupt lockout an error stands for
+
+
+def standing_error(state):
+    error = getattr(state, 'ui_error', None)
+    return str(error[2]).lower() if isinstance(error, tuple) and len(error) == 3 else ''
+
+
+def refused_at_once(state):
+    """The client has just said it has no line to the target: there is no cast to wait for."""
+    return (OUT_OF_SIGHT in standing_error(state)
+            and state.ui_error[0] != _error_before.get(getattr(state.player, 'guid', None)))
 
 
 def blocked_cast(state, target_guid, now=monotonic):
@@ -527,7 +531,7 @@ def _wait_for_defensive_cast(state, ability, target_guid, *, fresh):
     # budget here idles between casts, so poll briefly and let the
     # cast-completion loop below decide when the next cast is legal.
     instant=(ability is not None
-             and ability.name in INSTANT_DEFENSIVE_SPELLS)
+             and ability.name in INSTANT_DEFENSIVE_SPELLS) or refused_at_once(mid)
     wait=(min(2.6,max(.10,cast_ms/1000+.02))
           if cast_ms is not None else (.10 if instant else 2.1))
     state=fresh(mid,wait)

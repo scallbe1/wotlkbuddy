@@ -68,22 +68,6 @@ def test_casts_out_of_sight_do_not_end_the_fight():
     assert misses == 0 and all('not counted as a miss' in line for line in logs)
 
 
-def test_he_turns_to_the_one_hitting_him_when_the_target_is_out_of_sight(monkeypatch):
-    monkeypatch.setattr(defense, 'creature_entry_from_guid', lambda guid: 1943)
-    near = rot_hide('near', Vec3(1015., 709., 70.8))
-    found = [near]
-    drv = NS(_encounter_attackers={'far'}, combat_position=lambda s: NS(position=ME, map_id=0),
-             awareness=NS(survey=lambda s, w, probe: (s, found, ())))
-    snap = fight(None)
-    monkeypatch.setitem(defense._unseen, 'far', monotonic())
-    assert not defense.proven_fight_attacker(snap, drv)
-    found.clear()
-    assert defense.proven_fight_attacker(snap, drv)      # nobody else: wait for it to come
-    found.append(near)
-    monkeypatch.setitem(defense._unseen, 'far', monotonic() - 10)
-    assert defense.proven_fight_attacker(snap, drv)
-
-
 def test_a_missed_selection_is_tried_again_from_somewhere_else():
     aw = NS(missed={})
     threat_scan.forget_miss(aw, 'up', ME)
