@@ -5,6 +5,8 @@ off, a second one threw axes at him from 29 yards, and he pressed Tab, looked ar
 stood there from 642 health down to 112. The game client says whom each creature is
 after, where it stands and how much health it has: turn to that one and fight it.
 """
+from time import sleep as real_sleep
+
 from wotlkbuddy.live.control import LiveControlError
 
 REACH = 40.             # yards; one farther off is out of every spell's range
@@ -67,17 +69,23 @@ def let_go(state, fight, driver, log, now):
 
 def find_attacker(state, *, driver, fresh, log):
     """Turn to the nearest one that has him as its target, and select it. (state, True) when he did."""
+    state, enemy = turn_to_one_on_him(state, driver=driver, fresh=fresh, log=log)
+    return state, enemy is not None
+
+
+def turn_to_one_on_him(state, *, driver, fresh, log, skip=()):
+    """(state, the enemy he now has selected), or (state, None) when none of them could be."""
     from wotlkbuddy.combat.crowd_control import protected_control_target, select_exact
     from wotlkbuddy.live.face_point import face_point
     from wotlkbuddy.questing.encounter import Enemy
     found = nearby(state, driver)
     if found is None or not state.player.in_combat:
-        return state, False
+        return state, None
     rows, here = found
     fight = getattr(driver, 'linked_fight', None)
     held = getattr(getattr(fight, 'secondary', None), 'guid', None)
     after_him = sorted((m for m in rows if getattr(m, 'on_him', None) is True and m.health
-                        and m.position.distance_to(here) <= REACH),
+                        and m.guid not in skip and m.position.distance_to(here) <= REACH),
                        key=lambda m: (m.guid == held, m.position.distance_to(here)))
     for mob in after_him:
         name = getattr(driver.awareness, 'names', {}).get(mob.entry, '')
@@ -92,8 +100,62 @@ def find_attacker(state, *, driver, fresh, log):
                 state = fresh(state)        # knocked about while he turned; he may still be able to select it
         state = select_exact(state, enemy, driver=driver, fresh=fresh)
         if not state.player.in_combat or state.player.dead:
-            return state, True
+            return state, enemy
         if state.player.target_guid == mob.guid and not protected_control_target(state, driver):
             log(f'{name or mob.entry} is hitting him from {mob.position.distance_to(here):.0f} yards; fighting it')
-            return state, True
-    return state, False
+            return state, enemy
+    return state, None
+
+
+def leave_the_hidden_one(state, *, driver, fresh, log, hidden, sleep=real_sleep):
+    """His target cannot be seen from here: fight another one that is on him, or step to where he sees it.
+
+    Live 20261228-202656, Bael Modan: a Rifleman 21 yards off behind a wall was his
+    target, a Soldier stood beside him. Twenty-five Frostbolts in a row were refused
+    ('Target not in line of sight'), for a minute, until the Soldier had killed him.
+    """
+    from wotlkbuddy.combat.crowd_control import LinkedFight
+    guid = state.player.target_guid
+    if not state.player.in_combat or not guid or not hidden(guid):
+        return state
+    fight = getattr(driver, 'linked_fight', None)
+    fight = fight if isinstance(fight, LinkedFight) else None
+    asleep = {fight.secondary.guid} if fight and not fight.primary_dead else set()
+    unseen = {m for m in on_him(state, driver) if hidden(m)}
+    if on_him(state, driver)-asleep-unseen-{guid}:
+        log('No clear line to his target from here; fighting the one that is on him first')
+        state, enemy = turn_to_one_on_him(state, driver=driver, fresh=fresh, log=log, skip={guid, *asleep, *unseen})
+        if enemy is not None and fight and not fight.primary_dead and fight.primary.guid == guid:
+            fight.remaining = (fight.primary, *(m for m in fight.remaining if m.guid != enemy.guid))
+            fight.primary, fight.primary_seen = enemy, None
+        return state
+    return step_to_see(state, driver=driver, fresh=fresh, log=log, sleep=sleep)
+
+
+SIDE_ROOM = 12.         # yards: a step does not end this close to somebody who is not in the fight
+
+
+def step_to_see(state, *, driver, fresh, log, sleep):
+    """Two steps toward a target he has no line to; back from it when others stand there, so that it follows."""
+    from wotlkbuddy.combat.close_in import STEP_SECONDS, target_and_others
+    from wotlkbuddy.combat.mage_tactics import backward_pulse
+    from wotlkbuddy.game.types import Vec3
+    clear, face = getattr(driver, 'direct_path_clear', None), getattr(driver, 'face_combat_target', None)
+    if not callable(clear) or not callable(face):
+        return state
+    state = face(state)
+    me, at, others = target_and_others(state, driver)
+    if me is None or at is None or me.distance_to(at) < 1:
+        return state
+    # Two 0.4 s steps: 5.6 yards forward at a run, 3.6 backward.
+    for direction, yards in (('forward', 5.6), ('backward', -3.6)):
+        f = yards/me.distance_to(at)
+        end = Vec3(me.x+(at.x-me.x)*f, me.y+(at.y-me.y)*f, me.z+(at.z-me.z)*max(0., f))
+        if any(p.distance_to(end) < min(SIDE_ROOM, p.distance_to(me)) for p in others) or clear(me, end) is not True:
+            continue
+        log(f'No clear line to his target from here; stepping {direction} until he sees it')
+        for _ in range(2):
+            backward_pulse(driver, sleep, STEP_SECONDS, direction)
+            state = fresh(state, .05)
+        return state
+    return fresh(state, .5)
