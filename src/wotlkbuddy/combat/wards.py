@@ -2,6 +2,8 @@
 import re
 from time import monotonic
 
+from wotlkbuddy.live.world_position import WorldPositionError
+
 
 def live(state):
     return (state.player.in_combat and not state.player.dead and not state.truncated
@@ -93,7 +95,10 @@ class WardResponse:
         if hostile(state, guid):
             face = getattr(driver, 'face_combat_target', None)
             if callable(face):
-                state = face(state)
+                try:
+                    state = face(state)
+                except WorldPositionError:      # it ran out or was destroyed just now
+                    state = fresh(state, .1)
         fired = False
         for tick in range(3):
             if not hostile(state, guid):

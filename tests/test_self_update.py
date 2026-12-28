@@ -54,7 +54,7 @@ def test_own_commits_ahead_of_main_are_not_a_newer_version(repos):
     assert not su.newer_version(his, commit(his, 'mine'))
 
 
-def test_started_again_after_an_update_with_the_time_that_is_left(repos):
+def test_started_again_after_an_update_with_no_clock_running(repos):
     home, his, first = repos
     runs, now = [], [0.]
 
@@ -65,24 +65,12 @@ def test_started_again_after_an_update_with_the_time_that_is_left(repos):
             commit(home, 'two')
             return su.RESTART
         return 1
-    code = su.keep_running(['run', '--only', 'continuous'], minutes=180, root=his, log=lambda _: None,
+    code = su.keep_running(['run', '--only', 'continuous'], root=his, log=lambda _: None,
                            run=run, clock=lambda: now[0], addon=lambda *_: False)
     assert code == 1 and len(runs) == 2
     assert runs[0][0][-2:] == ['--only', 'continuous'] and not runs[0][1][su.AGAIN]
-    assert runs[1][0][-5:] == ['--auto-minutes', '120', '--countdown', '2', '--no-town-start']
+    assert runs[1][0][-5:] == ['--only', 'continuous', '--countdown', '2', '--no-town-start']
     assert runs[1][1][su.AGAIN] and runs[1][1][su.STARTED] == shell(home, 'rev-parse', 'HEAD')
-
-
-def test_no_restart_when_the_time_is_nearly_up(repos):
-    runs, now = [], [0.]
-
-    def run(*_):
-        runs.append(1)
-        now[0] += 178*60
-        return su.RESTART
-    assert su.keep_running([], minutes=180, root=repos[1], log=lambda _: None, run=run,
-                           clock=lambda: now[0], addon=lambda *_: False) == 0
-    assert len(runs) == 1
 
 
 def test_never_in_a_fight_and_not_without_the_keeper():
@@ -161,7 +149,7 @@ def kept_run(codes, seconds=600.):
         runs.append(command)
         now[0] += seconds
         return next(codes)
-    code = su.keep_running(['run'], minutes=180, root=None, log=lambda _: None, run=run, git=lambda *_, **__: 'main',
+    code = su.keep_running(['run'], root=None, log=lambda _: None, run=run, git=lambda *_, **__: 'main',
                            clock=lambda: now[0], addon=lambda *_: False, wait=lambda *_: waited.append(1))
     return code, len(runs), len(waited)
 

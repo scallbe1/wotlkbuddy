@@ -7,6 +7,7 @@ metadata can be sold, one at a time, with a fresh full-frame comparison.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import inf
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
@@ -80,7 +81,7 @@ def next_ready_profile_turnin(profile: QuestingProfile, state: ClientTelemetry, 
 
 def safe_sale_candidates(
     state: ClientTelemetry, *, protected_item_ids: frozenset[int],
-    require_open: bool = True, protect_upgrades: bool = False,
+    require_open: bool = True, protect_upgrades: bool = False, needed: dict | None = None,
 ) -> tuple[MerchantItem, ...]:
     """Never sell an XML quest item, quest-flagged item or unsupported rarity.
 
@@ -93,6 +94,7 @@ def safe_sale_candidates(
     skipped row rather than a lost item.
     Slumber Sand (3434) is explicitly eligible as unused vendor stock unless
     protected by the profile or quest flags.
+    Of weapons and armor a quest asks for, `needed` says how many; the rest is sold.
     """
     if ((require_open and not state.merchant_open) or not state.merchant_scan_complete or
             state.resources is None or state.truncated):
@@ -112,10 +114,16 @@ def safe_sale_candidates(
                 }
     from wotlkbuddy.questing.first_aid import first_aid_sale_allowed
     from wotlkbuddy.professions.craft import reagent_sale_allowed
+    pieces={}
     for item in state.merchant_items:
         if item.vendor_price<=0 or item.item_id in HEALING_POTIONS or item.item_id in essentials:
             continue
-        if item.item_id in protected_item_ids or item.item_id in retain or item.quest_flag != 0 or item.locked:
+        # Live 20261228-074748: every Razormane wand and dagger past the one the quest
+        # wanted stayed, a slot each, and he left the camp to sell after every few kills.
+        pieces[item.item_id]=pieces.get(item.item_id,0)+1
+        surplus=(item.equip_loc.startswith('INVTYPE_') and
+                 pieces[item.item_id]>(needed or {}).get(item.item_id,inf))
+        if (item.item_id in protected_item_ids and not surplus) or item.item_id in retain or item.quest_flag != 0 or item.locked:
             continue
         if reagent_sale_allowed(item, getattr(state, 'professions', None)) is False:
             continue
@@ -168,11 +176,25 @@ def protected_profile_items(state,profile):
                      for obj in quest.objectives if obj.kind=='CollectItem') | frozenset(journal_item_needs(state))
 
 
+def needed_pieces(state,profile):
+    """{item: how many} for all quests he has, or has yet to do."""
+    from wotlkbuddy.questing.quest_items import journal_item_needs
+    needs=journal_item_needs(state)
+    done={qid for qid,complete in state.quest_completions if complete}
+    wanted={}
+    for quest in profile.quests:
+        for obj in quest.objectives:
+            if obj.kind=='CollectItem' and quest.quest_id not in done:
+                wanted[obj.entry]=wanted.get(obj.entry,0)+max(1,int(getattr(obj,'count',None) or 1))
+    return {item:max(needs.get(item,0),wanted.get(item,0)) for item in {*needs,*wanted}}
+
+
 def estimated_vendor_copper(state, profile):
     if not state.inventory_sale_scan or not state.merchant_scan_complete or state.truncated:
         return None
     protected=protected_profile_items(state,profile)
-    items=safe_sale_candidates(state,protected_item_ids=protected,require_open=False,protect_upgrades=True)
+    items=safe_sale_candidates(state,protected_item_ids=protected,require_open=False,protect_upgrades=True,
+                               needed=needed_pieces(state,profile))
     return sum(i.vendor_price*i.quantity for i in items)
 
 
@@ -368,7 +390,7 @@ def sell_at_verified_merchant(
     guid = first.player.guid
     if not guid:
         raise LiveControlError('Player GUID missing before merchant transaction')
-    protected = protected_profile_items(first,profile)
+    protected, needed = protected_profile_items(first,profile), needed_pieces(first,profile)
 
     merchant_guid=first.player.target_guid
     transaction_started=False
@@ -448,7 +470,7 @@ def sell_at_verified_merchant(
     try:
         for _ in range(max_sales):
             guard(s)
-            eligible_items=lambda state:safe_sale_candidates(state,protected_item_ids=protected,protect_upgrades=protect_mage_gear)
+            eligible_items=lambda state:safe_sale_candidates(state,protected_item_ids=protected,protect_upgrades=protect_mage_gear,needed=needed)
             eligible = [x for x in eligible_items(s)
                         if (x.bag, x.slot, x.item_id) not in skipped]
             if not eligible:

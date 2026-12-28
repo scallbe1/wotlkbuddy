@@ -47,6 +47,12 @@ def vendor_hearth(*,state,where,options,catalog,spawns,driver,capture,world_posi
         return False
     if where.position.distance_to(point)<75:
         return False
+    if not blocked and options and 2*options[0].distance<where.position.distance_to(point):
+        # Live 20261228-074748: five times he went home from the Razormane camp to sell,
+        # 5200 yards, and back again, with a merchant 1300 yards from the camp.
+        log(f'Selling at a merchant {options[0].distance:.0f} yards away; from home it would be '
+            f'{where.position.distance_to(point):.0f} yards back')
+        return False
     if driver.emergency_stop_requested() or not driver.wow_is_foreground():
         raise LiveControlError('Escape pressed or WoW lost focus before vendor Hearthstone')
     memory={'bind_entry':entry,'bind_map':where.map_id}

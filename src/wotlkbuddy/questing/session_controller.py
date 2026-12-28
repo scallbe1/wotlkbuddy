@@ -609,7 +609,7 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     """Run existing guarded one-shot stages with explicit per-session state."""
     if not args.enable_input or not 2 <= args.countdown <= 20:
         raise ValueError('Continuous questing needs armed input and 2..20s countdown')
-    if not 1 <= args.max_cycles <= 250 or not 5 <= args.auto_minutes <= 720:
+    if not 1 <= args.max_cycles <= 250 or not args.auto_minutes >= 5:
         raise ValueError('Invalid continuous progression budgets')
     from pathlib import Path
     from wotlkbuddy import __version__
