@@ -164,3 +164,34 @@ def test_the_trip_to_the_zeppelin_may_fly(monkeypatch):
         cap=lambda: state, driver=driver, nav=None, db=object(), pid=1, hud=None, set_native_status=None, report={},
         log=lambda _: None, profiles_root='x')
     assert seen == [{}]
+
+
+def test_a_lower_quest_nearer_than_his_work_is_known_an_escort_too(monkeypatch):
+    """Live 20261228-063455: from Ratchet he left for Egg Hunt (22), 2600 yards; Gilthares (20) was 1150 away."""
+    import xml.etree.ElementTree as ET
+    from wotlkbuddy.questing import realm_profile
+    from wotlkbuddy.questing.profile import QuestingProfile, QuestSpec
+    from wotlkbuddy.questing.realm_quest_catalog import RealmQuestCatalog
+
+    def node(quest_id, giver, level):
+        return ET.fromstring(
+            f'<Quest id="{quest_id}" title="Q{quest_id}" minLevel="1" level="{level}" maxLevel="0" raceMask="690" '
+            'classMask="0" questType="2" disabled="false"><LogDescription>Safely escort X.</LogDescription>'
+            '<Requirements PrevQuestID="0" ExclusiveGroup="0" NextQuestID="0" SpecialFlags="2"/>'
+            f'<Receiver kind="creature" entry="{giver}" name="N"/><Giver kind="creature" entry="{giver}" name="N"/>'
+            '<Objectives><Objective type="no_numeric_objective"/></Objectives></Quest>')
+    gilthares, nobody = 3465, 3432          # one with a known escort route, one without
+    nodes = {1: node(1, gilthares, 20), 2: node(2, gilthares, 22), 3: node(3, nobody, 20)}
+    monkeypatch.setattr(realm_profile, 'metadata_for', lambda db: RealmQuestCatalog(nodes, 'test'))
+    db = NS(find=lambda entry, map_id, limit: (NS(position=Vec3(1150., 0., 0.)),))
+    here = NS(map_id=1, position=Vec3(0., 0., 0.))
+
+    def found(work):
+        state = journal()
+        state.quests = (NS(quest_id=868, level=22, complete=False),)
+        state.truncated, state.quest_completions = False, ()
+        eggs = QuestSpec(868, 'Egg Hunt', (NS(kind='CollectItem', entry=1, hotspots=(Vec3(work, 0., 0.),)),))
+        zone = QuestingProfile('zone', 'x.xml', (eggs,), (), (), .2, 2, ())
+        return {s.quest_id for s in realm_profile.lower_quests_on_the_way(zone, state, here, db).steps}
+    assert found(2600.) == {1}
+    assert found(900.) == found(300.) == set()          # his work is nearer than the giver
