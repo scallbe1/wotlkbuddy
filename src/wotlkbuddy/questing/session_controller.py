@@ -626,7 +626,7 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     from wotlkbuddy.live import screen_lock
     screen_lock.report(log_console)
     from wotlkbuddy.live.stay_awake import screen_kept_on
-    with screen_kept_on(log_console):
+    with screen_kept_on(log_console), screen_lock.saver_off(log_console):
         result = {'continuous': session.run()}
     if session.reason == 'newer_version':
         raise SystemExit(self_update.RESTART)

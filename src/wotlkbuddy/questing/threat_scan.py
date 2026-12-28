@@ -750,7 +750,7 @@ def hold_for_unselectable_caster(candidates, driver, log):
         except AttributeError:
             holds = {}  # A driver that cannot remember holds every caster, conservatively.
     for distance, guid, entry, radius in near:
-        if now - holds.get(guid, 0.0) < CASTER_ACQUIRE_HOLD_SECONDS:
+        if now - holds.get(guid, -1e9) < CASTER_ACQUIRE_HOLD_SECONDS:
             log(f'Caster {entry} still unselectable at {distance:.0f} y; '
                 'advancing with reactive defense')
             return

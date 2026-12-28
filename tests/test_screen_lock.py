@@ -25,7 +25,19 @@ def test_a_failed_read_does_not_stop_the_run():
     assert 'could not be read' in lines[0]
 
 
+@pytest.mark.parametrize('chosen,switched', [(True, [False, True]), (False, [])])
+def test_the_saver_is_off_during_the_run_and_back_after_it_even_when_it_fails(chosen, switched):
+    seen, lines = [], []
+    with pytest.raises(RuntimeError):
+        with screen_lock.saver_off(lines.append, calls=(lambda: chosen, lambda on: seen.append(on) or True)):
+            assert seen == switched[:1]
+            raise RuntimeError('the run ended')
+    assert seen == switched and len(lines) == len(switched)
+
+
 @pytest.mark.skipif(os.name != 'nt', reason='Windows calls')
 def test_windows_answers():
     assert set(screen_lock.read_settings()) == set(QUIET)
     assert screen_lock.locked() in (True, False)
+    chosen, _ = screen_lock.saver_calls()
+    assert chosen() in (True, False)
