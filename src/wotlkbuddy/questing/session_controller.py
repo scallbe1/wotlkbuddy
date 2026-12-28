@@ -550,6 +550,9 @@ class QuestSession:
         self.cycle_mark = (time.monotonic(), done)
 
     def newer_version_out(self) -> bool:
+        from wotlkbuddy.questing.escort import under_way
+        if under_way(self.escort_memory):
+            return False        # he would walk on alone while the bot starts again
         newer = self.newer_version.due(lambda: capture_monitor(self.args.monitor))
         if newer:
             log_console('A newer version is out; restarting with it')

@@ -1,6 +1,7 @@
 """Live wiring for escort quests (see escort.py)."""
 from time import sleep as real_sleep
 
+from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.escort import (EscortFailed, escort_memory, pending_escort,
                                         load_routes, run_escort, ESCORT_TRIES)
@@ -40,6 +41,20 @@ def casting(state):
                 or (getattr(state, 'fireball_cast_remaining_ms', 0) or 0))
 
 
+def into_view(path, target, hidden, least):
+    """The start of `path`: at least `least` yards of it, and on to where nothing hides the target."""
+    out, gone = [path[0]], 0.
+    for a, b in zip(path, path[1:]):
+        parts = max(1, int(a.distance_to(b)/2.))
+        for i in range(1, parts+1):
+            point = Vec3(*(p+(q-p)*i/parts for p, q in ((a.x, b.x), (a.y, b.y), (a.z, b.z))))
+            gone += out[-1].distance_to(point)
+            out.append(point)
+            if gone >= least and point.distance_to(target) <= ESCORT_CAST_YARDS and not hidden(point, target):
+                return out
+    return out
+
+
 def live_follow_kwargs(*, cap, driver, nav, pid, log):
     from wotlkbuddy.live.world_position import (verified_live_position,
                                                 verified_nearby_creature_details)
@@ -69,7 +84,7 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
                                 'unknown', m.health, on_him=m.on_him, target=m.target)
                           for m in attackers(census(state, where)) if m.guid not in known))
 
-    def walk(state, where, point):
+    def walk(state, where, point, part=lambda path: path):
         if driver.emergency_stop_requested() or not driver.wow_is_foreground():
             raise LiveControlError('Escape pressed or WoW lost focus during the escort')
         try:
@@ -80,13 +95,31 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
         if not path:
             real_sleep(.3)
             return
-        follow_world_path(path, sample=observe, keyboard=driver.keyboard,
+        follow_world_path(part(path), sample=observe, keyboard=driver.keyboard,
                           stop_requested=driver.emergency_stop_requested, expected_quest_id=None,
                           expected_map_id=where.map_id, max_seconds=15, arrival_yards=1.5,
                           progress=None, on_threat=None, on_aggro=None,
                           can_traverse=lambda a, b: nav.segment_clear(where.map_id, a, b))
 
+    from wotlkbuddy.questing.sight import no_shot
+    failed, unseen = {}, set()      # spells at each that never started; those it just happened with
+
+    def approach(state, threat):
+        """Round the corner to it. Live 20261228-030952, Gilthares Firebough: 46 Frostbolts
+        in half a minute at a Marine behind one, not one of them cast, while he was beaten."""
+        where = position(state)
+        log(f'Escort: no line of sight to {threat.name or threat.entry}; walking until he sees it')
+        walk(state, where, threat.position, lambda path: into_view(
+            path, threat.position, lambda a, b: no_shot(where.map_id, a, b), 6.*max(1, failed.get(threat.guid, 0))))
+
     def engage(state, threat):
+        where = position(state)
+        if threat.guid in unseen or no_shot(where.map_id, where.position, threat.position):
+            approach(state, threat)
+            unseen.discard(threat.guid)
+            state = cap()
+            if state.player.in_combat:
+                return
         state = driver.awareness.acquire(state, threat.guid, threat.entry)
         if state.player.in_combat or state.player.target_guid != threat.guid:
             return
@@ -110,17 +143,28 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
         driver.cast_action_spell(state, ability.spell_id)
         log(f'Escort: {ability.name} at {threat.name or threat.entry} via verified action key {ability.key}')
         real_sleep(.3)
+        started = False
         for _ in range(12):            # stand still until the cast is out
             state = cap()
-            if not casting(state):
+            if casting(state):
+                started = True
+            elif started or state.player.in_combat or _ >= 2:
                 break
             real_sleep(.2)
+        if started or state.player.in_combat:
+            failed.pop(threat.guid, None)
+        else:
+            failed[threat.guid] = failed.get(threat.guid, 0)+1
+            unseen.add(threat.guid)
 
     def defend(state):
         defend_against_aggro(initial=state, capture=cap, driver=driver, log=log)
 
+    def halted():
+        return driver.emergency_stop_requested() or not driver.wow_is_foreground()
+
     return dict(position=position, census=census, enemies=enemies, walk=walk,
-                engage=engage, defend=defend)
+                engage=engage, defend=defend, halted=halted)
 
 
 def escort_visit(*, location, cap, driver, nav, db, pid, log):

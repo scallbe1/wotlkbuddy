@@ -18,7 +18,7 @@ from pathlib import Path
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.live.control import LiveControlError, TaskInterrupted
+from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.ward import attackers, release, watch_over
 
 ROUTES = Path(__file__).with_name('escort_routes.tsv')
@@ -87,6 +87,12 @@ def running_escort(args, state, now=monotonic):
                 and not getattr(quest, 'failed', False)):
             return quest
     return None
+
+
+def under_way(memory, now=monotonic):
+    """An escort begun and neither done nor failed yet."""
+    return any(key[0] == 'started' and now()-at < ESCORT_SECONDS
+               for key, at in memory.items())
 
 
 def escort_memory(args):
@@ -202,8 +208,21 @@ def accept(escort, *, profile, cap, driver, nav, db, pid, log, visit, take):
 
 
 def follow(escort, *, cap, position, census, enemies, walk, engage, defend, log,
-           sleep=real_sleep, now=monotonic):
+           halted=lambda: False, sleep=real_sleep, now=monotonic):
     """Stay with the NPC and fight what attacks him until the quest completes."""
+    def stay(step):
+        """A step that goes wrong is no reason to leave him; he walks on and the next look decides.
+
+        Live 20261228-030952: the operator turned the mage by hand, 'Unexpected movement
+        during stationary turn' ended the escort, and Gilthares went on alone.
+        """
+        try:
+            step()
+        except LiveControlError as exc:
+            if halted():
+                raise
+            log(f'Escort: {exc}; staying with {escort.npc_name}')
+            sleep(.2)
     deadline = now() + ESCORT_SECONDS
     last_npc, last_seen = escort.route[0], now()
     announced = None
@@ -223,17 +242,12 @@ def follow(escort, *, cap, position, census, enemies, walk, engage, defend, log,
             watch_over(npc, escort.npc_name)
         if state.player.in_combat:
             last_seen = now()
-            try:
-                defend(state)
-            except TaskInterrupted as exc:
-                # A fight that lost its target is no reason to leave him.
-                log(f'Escort: {exc}; staying with {escort.npc_name}')
-                sleep(.2)
+            stay(lambda: defend(state))
             continue
         if npc is None:
             if now() - last_seen > LOST_SECONDS:
                 raise EscortFailed(f'Escort {escort.title!r}: lost sight of {escort.npc_name}')
-            walk(state, where, last_npc)
+            stay(lambda: walk(state, where, last_npc))
             continue
         last_npc, last_seen = npc.position, now()
         threat = threat_to(npc.position, enemies(state, where))
@@ -241,13 +255,24 @@ def follow(escort, *, cap, position, census, enemies, walk, engage, defend, log,
             if announced != threat.guid:
                 log(f'Escort: {threat.name or threat.entry} is attacking {escort.npc_name}; defending him')
                 announced = threat.guid
-            engage(state, threat)
+            stay(lambda: engage(state, threat))
             continue
         if where.position.distance_to(npc.position) > FOLLOW_CLOSE:
-            walk(state, where, behind(npc.position, where.position))
+            stay(lambda: walk(state, where, behind(npc.position, where.position)))
         else:
             sleep(.4)
     raise EscortFailed(f'Escort {escort.title!r}: did not finish within {ESCORT_SECONDS:.0f}s')
+
+
+ON_HIS_WAY_YARDS = 5.       # from where he waits: he walks
+
+
+def on_his_way(escort, state, *, position=None, census=None, **_):
+    """He is near and walking, though this run did not start him: the bot was started again on the way."""
+    if position is None or census is None:
+        return False
+    npc = nearest_npc(census(state, where := position(state)), escort.npc_entry, where.position)
+    return npc is not None and npc.position.distance_to(escort.route[0]) > ON_HIS_WAY_YARDS
 
 
 def run_escort(escort, *, args, profile, cap, driver, nav, db, pid, log, visit, take,
@@ -267,6 +292,10 @@ def run_escort(escort, *, args, profile, cap, driver, nav, db, pid, log, visit, 
         log(f'Escort {escort.title!r}: accepted {monotonic()-taken:.0f}s ago, so {escort.npc_name} '
             'has started; following him, not abandoning it')
         started = memory[('started', *key)] = now() - (monotonic() - taken)
+        memory[key] = memory.get(key, 0) + 1
+    if started is None and quest is not None and on_his_way(escort, state, **follow_kwargs):
+        log(f'Escort {escort.title!r}: {escort.npc_name} is already on his way; joining him')
+        started = memory[('started', *key)] = now()
         memory[key] = memory.get(key, 0) + 1
     if (started is not None and now()-started < ESCORT_SECONDS and quest is not None
             and not getattr(quest, 'failed', False)):
@@ -293,6 +322,7 @@ def run_escort(escort, *, args, profile, cap, driver, nav, db, pid, log, visit, 
     try:
         done = follow(escort, cap=cap, log=log, sleep=sleep, now=now, **follow_kwargs)
         release()
+        memory.pop(('started', *key), None)
         return done
     except EscortFailed as exc:
         release()
