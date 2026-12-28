@@ -1,4 +1,5 @@
 """Opportunistic collection of nearby profile-backed quest offers."""
+from math import inf
 from time import monotonic
 from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers, profile_object_givers
@@ -92,17 +93,21 @@ def hand_in_here(giver,visited,*,profile,cap,driver,log):
     return cap()
 
 
-def worth_the_walk(candidates,state,radius):
+def worth_the_walk(candidates,state,radius,profile):
     """Catch-up offers within the sweep, or beyond it for a quest below everything
     in his journal (lowest level first): Escorting Erland (11), 1000 yards off,
     was never fetched while he did quests of 15 to 22 (live 20261221-010933)."""
     # Unfinished quests only: a finished one is a hand-in, not work (Sample for
     # Helbrim, 15, done with its receiver in the Barrens, held back Until Death
-    # Do Us Part, 15).
-    lowest=min((q.level for q in state.quests
-                if (getattr(q,'level',0) or 0)>0 and not getattr(q,'complete',False)),default=0)
-    return tuple(c for c in candidates if c.giver.distance<=radius
-                 or (lowest and c.level_rank<lowest))
+    # Do Us Part, 15). And only what he can work on: The Warsong Reports (19) has no known
+    # way to do it, and held back Free From the Hold (20) beside a hand-in of 21
+    # that took him across the continent (live 20261228-061551).
+    # With a hand-in ready the candidates are all below that one already (recovery_offers).
+    workable=None if profile is None else {s.quest_id for s in profile.steps if s.kind=='objective'}
+    ready=any(getattr(q,'complete',False) for q in state.quests)
+    lowest=min((q.level for q in state.quests if (getattr(q,'level',0) or 0)>0 and not getattr(q,'complete',False)
+                and (workable is None or q.quest_id in workable)),default=inf if ready else 0)
+    return tuple(c for c in candidates if c.giver.distance<=radius or (lowest and c.level_rank<lowest))
 
 
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
@@ -139,7 +144,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     if local and not givers and not near_objects:
         radius = 160 if state.quests else DISCOVERY_RADIUS
         candidates=worth_the_walk(recovery_offers(profile,state,current,db,memory,now=now(),
-                                                  radius=DISCOVERY_RADIUS,waiting=waiting),state,radius)
+                                                  radius=DISCOVERY_RADIUS,waiting=waiting),state,radius,profile)
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,nav=nav,
                                      state=state,world=current,now=now,log=log)
     elif not local and not givers and not near_objects and recovery_memory is not None:
