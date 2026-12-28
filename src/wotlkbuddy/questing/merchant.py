@@ -647,20 +647,21 @@ def _free_bag_space(
         # A vendor walking his rounds is a last resort, even on a planned trip.
         return (static_merchants(options,spawns,world.map_id,log) if local_only else
                 prefer_static_merchants(options,spawns,world.map_id,log))
-    options=rank(catalog(world.position,world.map_id))
-    visit=visit_npc
+    options,visit=rank(catalog(world.position,world.map_id)),visit_npc
+    if not options and not local_only and initial.resources.free_bag_slots<MIN_PULL_FREE_SLOTS:
+        # Live 20261225-143150: inside Durnholde Keep the nearest was 671 yards off, and 72 cycles ended
+        # on 'no merchant within 600 yards'. Before the Hearthstone: live 20261228-144543 it took him
+        # 5300 yards from Camp Taurajo, 1500 yards off, where he sells and had a quest to hand in.
+        radius,visit=FAR_MERCHANT_YARDS,visit_far_merchant
+        options=rank(catalog(world.position,world.map_id))[:4]
     if not local_only and vendor_hearth(state=initial,where=world,options=options,catalog=catalog,
             spawns=spawns,driver=driver,capture=capture,world_position=position,log=log):
         initial=capture()
         real_pid,world=position(initial)
         if real_pid!=pid or initial.player.dead or initial.player.in_combat:
             raise LiveControlError('Unsafe player state after vendor Hearthstone')
+        radius,visit=600,visit_npc
         options=rank(catalog(world.position,world.map_id))
-    if not options and not local_only and initial.resources.free_bag_slots<MIN_PULL_FREE_SLOTS:
-        # Live 20261225-143150: inside Durnholde Keep the nearest was 671 yards
-        # off, and 72 cycles ended on 'no merchant within 600 yards'.
-        radius,visit=FAR_MERCHANT_YARDS,visit_far_merchant
-        options=rank(catalog(world.position,world.map_id))[:4]
     if not options:
         if local_only:
             return None

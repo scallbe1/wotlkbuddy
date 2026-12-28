@@ -161,3 +161,36 @@ def test_local_catchup_beats_lower_level_remote_offer():
         nav=NS(find_path=lambda m, a, b: [a, b]), world=world,
         guard=lambda: None, now=lambda: 0)
     assert result == nearby
+
+
+def test_a_remote_giver_is_flown_to_when_that_is_quicker(monkeypatch):
+    """Live 20261228-144543: eleven minutes on foot from the Crossroads to Stonetalon, the flight known."""
+    from wotlkbuddy.questing import hearth_travel
+    state, world, driver = environment()
+    asked = []
+
+    def fly(first, where, destination, **kw):
+        asked.append(destination)
+        world.position = Vec3(1200, 0, 0)
+    monkeypatch.setattr(hearth_travel, 'fastest_start', fly)
+    visits = []
+    visit_remote_quest_giver(offer(3000).giver, location=lambda: (state, world), driver=driver,
+        nav=NS(find_path=lambda m, a, b: [a, b]), now=lambda: 0, pid=1, capture=lambda: state, spawns=None, log=print,
+        visit=lambda **kw: (visits.append(kw), setattr(world, 'position', kw.get('_waypoint', kw.get('destination_hint')))))
+    assert asked == [Vec3(3000, 0, 0)] and len(visits) < 7
+    asked.clear()
+    visit_remote_quest_giver(offer(3400).giver, location=lambda: (state, world), driver=driver,
+        nav=NS(find_path=lambda m, a, b: [a, b]), now=lambda: 0, pid=1, capture=lambda: state, spawns=None, log=print,
+        visit=lambda **kw: setattr(world, 'position', kw.get('_waypoint', kw.get('destination_hint'))))
+    assert not asked                    # 400 yards are walked
+
+
+def test_the_end_of_a_leg_on_a_slope_counts_whatever_height_the_mesh_gives_it():
+    """Live 20261228: three walks to Piznik ended at the same slope, 5.3 yards lower than the mesh had it."""
+    state, world, driver = environment()
+    def visit(**kw):
+        p = kw.get('_waypoint', kw.get('destination_hint'))
+        world.position = Vec3(p.x, p.y, p.z-9.) if '_waypoint' in kw else p
+        return state
+    assert visit_remote_quest_giver(offer(1400).giver, location=lambda: (state, world), driver=driver,
+        nav=NS(find_path=lambda m, a, b: [a, b]), visit=visit, now=lambda: 0) is state

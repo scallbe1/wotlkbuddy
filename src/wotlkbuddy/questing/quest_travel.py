@@ -1,4 +1,5 @@
 """Travel-aware catch-up with complete routes and existing guarded NPC visits."""
+from math import hypot
 from time import monotonic
 
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable, path_avoids_pack
@@ -90,10 +91,26 @@ def plan_recovery_offer(candidates, *, location, driver, nav, state, world, now=
         raise
 
 
+def quickest_start(state, world, destination, *, location, driver, nav, now, capture=None, spawns=None, pid=0,
+                   log=lambda _: None, **_kwargs):
+    """By air, Hearthstone or portal first when that is quicker.
+
+    Live 20261228-144543: 4800 yards on foot from the Crossroads to Piznik in Stonetalon,
+    eleven minutes, with the flight to Sun Rock Retreat known.
+    """
+    if capture is None or world.position.distance_to(destination) <= 600:
+        return
+    from wotlkbuddy.questing.hearth_travel import fastest_start
+    from wotlkbuddy.live.world_position import verified_live_position
+    fastest_start(state, world, destination, driver=driver, log=log, spawns=spawns, capture=capture, nav=nav,
+                  world_position=lambda s: verified_live_position(s, pid=pid), pid=pid, now=now)
+
+
 def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monotonic, **kwargs):
     """Follow bounded local legs; only the final normal visit may target an NPC."""
     state, world = location()
     owner, map_id = state.player.guid, world.map_id
+    quickest_start(state, world, giver.position, location=location, driver=driver, nav=nav, now=now, **kwargs)
     for _ in range(16):
         deadline = now() + 450      # for one leg, not for the whole trip
         _, world = guard_quest_travel(location, driver, owner, map_id)
@@ -129,7 +146,7 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
         visit(npc_name=giver.name, npc_id=giver.entry, driver=driver, nav=nav,
               _waypoint=waypoint, _travel_budget=remaining, now=now, **kwargs)
         _, arrived = guard_quest_travel(location, driver, owner, map_id)
-        if arrived.position.distance_to(waypoint) > 7:
+        if hypot(arrived.position.x-waypoint.x, arrived.position.y-waypoint.y) > 7:
             raise EncounterRouteUnavailable('Quest travel leg endpoint not confirmed')
     raise EncounterRouteUnavailable('Quest discovery travel leg budget exhausted')
 

@@ -476,7 +476,7 @@ def visit_npc(
     if (after_pid != pid or at.map_id!=world.map_id or after.truncated or after.player.guid != player.guid or
             after.player.dead or after.player.in_combat or
             hypot(at.x-dest.x, at.y-dest.y) > 7 or
-            abs(at.z-dest.z) > 5):
+            (abs(at.z-dest.z) > 5 and _waypoint is None)):   # a leg's height is the mesh's, 5.3 yards off on a slope
         raise LiveControlError('NPC arrival/character state not confirmed')
     if _waypoint is not None:
         return after
