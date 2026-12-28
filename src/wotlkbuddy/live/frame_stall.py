@@ -73,6 +73,10 @@ class FrameStall:
         if self.reported_at is not None and now - self.reported_at < STALLED_LOG_SECONDS:
             return
         self.reported_at = now
+        from wotlkbuddy.live.screen_lock import locked
+        if locked():
+            self.log('The screen is locked. Unlock it and he carries on')
+            return
         detail = f'Telemetry frame unchanged for {self.frozen_for():.1f}s ({why})'
         if self.screen is None:
             self.log(f'{detail}; screen fingerprint unavailable')
