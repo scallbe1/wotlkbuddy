@@ -142,6 +142,26 @@ def test_the_real_trainer_list_is_searched_as_wide_as_he_looks(world, spawns, pl
     assert trainers[0].position.distance_to(PEPHREDO) < 50
 
 
+def test_with_a_rune_the_portal_beats_the_town_next_door(monkeypatch, spawns):
+    """Live 20261228-144543: 1100 yards from Thunder Bluff he took the stone, two flights and the lift there."""
+    from test_quest_ways import EMPTY
+    from wotlkbuddy.questing import teleport
+    from wotlkbuddy.questing.npc_catalog import nearby_service_npcs
+    portal = next(t for t in teleport.teleports() if t.map_id == 1 and 'Orgrimmar' in t.name)
+
+    def stairs(map_id, a, b):           # the portal lands a floor above the mages
+        return [a, b] if a.distance_to(b) > 100 else [a, Vec3(a.x+30, a.y, (a.z+b.z)/2), b]
+
+    def nearest(has_rune):
+        monkeypatch.setattr(teleport, 'castable', lambda s: (portal,) if has_rune else ())
+        return te.widening_trainers(
+            profile=EMPTY, db=spawns, where=NS(position=Vec3(-60, -400, -28), map_id=1), profiles_root=None,
+            catalog=nearby_service_npcs, state=NS(**vars(state()), action_spells=()),
+            nav=NS(find_path=stairs), goal=NS(level=27, pending=()), driver=NS(hearth_memory={}))[1][0]
+    assert nearest(True).position.distance_to(PEPHREDO) < 50
+    assert nearest(False).position.distance_to(PEPHREDO) > 3000
+
+
 @pytest.mark.parametrize('ready,trips', [("Torek's Assault", 0), (None, 1)])
 def test_the_run_start_visit_lets_a_nearer_hand_in_go_first(monkeypatch, world, ready, trips):
     s = NS(**vars(state()), gear_scan_complete=False, truncated=False)
