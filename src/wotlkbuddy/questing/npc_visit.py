@@ -491,7 +491,7 @@ def rested_for_pack(reason,state,driver,capture,log):
     """
     player,resources=state.player,state.resources
     if ('resource-gated' not in reason or resources is None
-            or (player.health>=.9*player.max_health and resources.mana>=.85*resources.max_mana)):
+            or (player.health>=.95*player.max_health and resources.mana>=.9*resources.max_mana)):   # what the pack asks
         return False
     from wotlkbuddy.questing.gameobject_quests import rest_before_pack
     rest_before_pack(state,driver=driver,capture=capture,log=log)

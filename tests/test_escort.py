@@ -253,6 +253,20 @@ def test_the_offer_sweep_reports_accepted_quests_to_the_escort_follower():
     assert local_offers.escort_follower(NS(), db=None) is None
 
 
+def test_after_an_escort_he_looks_at_his_quests_again(monkeypatch):
+    """Live 20261228-161552: 'Freedom to Ruul' done, he left for Stonetalon and came back to hand it in."""
+    from wotlkbuddy.questing import escort_session, local_offers
+    from wotlkbuddy.questing.hunt_telemetry import HuntSliceExpired
+    over = []
+    monkeypatch.setattr(escort_session, 'follow_accepted_escort', lambda *a, **k: over.pop())
+    follow = local_offers.escort_follower(NS(), db=object(), cap=lambda: NS(player=NS(guid='me')))
+    over[:] = [True, False]
+    follow((1,))                        # no escort among them
+    with pytest.raises(HuntSliceExpired) as caught:
+        follow((6482,))
+    assert caught.value.guid == 'me'
+
+
 def test_a_hand_in_waits_while_an_escort_is_under_way():
     # Live 20261221-030551: a fight broke off the follow and the next cycle
     # went to hand in Rot Hide Origins, leaving Erland on his own.

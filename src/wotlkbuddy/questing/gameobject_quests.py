@@ -1009,10 +1009,26 @@ def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture
     return state,False
 
 
-def hover_object(state,name,*,mouse,fresh,guard):
-    """Sweep the probe points; True only after two consecutive exact tooltips."""
-    for x,y in world_mouse_probe_points():
+def after_the_cast(state,fresh,seconds):
+    """The next look, once his cast bar is empty.
+
+    Live 20261228-161552: planting a seed is a cast. He judged it after four seconds,
+    stepped closer in the middle of it, and searched half a minute for a mound that was gone.
+    """
+    state=fresh(state,seconds)
+    for _ in range(60):
+        if not getattr(state,'current_cast_remaining_ms',None):
+            break
+        state=fresh(state,.2)
+    return state
+
+
+def hover_object(state,name,*,mouse,fresh,guard,there=lambda _state:True):
+    """Sweep the probe points while it is there; True only after two consecutive exact tooltips."""
+    for i,(x,y) in enumerate(world_mouse_probe_points()):
         guard(state)
+        if i%5==4 and not there(state):
+            break
         mouse.move(x,y)
         first_hover=fresh(fresh(state,.15),.15)  # the first new frame can predate the move
         if (first_hover.mouse_world_name or '').casefold()!=name.casefold():
@@ -1356,7 +1372,6 @@ def execute_gameobject_quest(
                 continue
         require_activity_space(state, 'ground-object work')
         # Refresh exact coordinates after movement or defensive combat.
-        # Memory candidate must STILL be present/near before probing mouse.
         loaded=observe_objects(state,goal.object_id)
         if not any(o.guid==obj.guid and
                    o.position.distance_to(obj.position)<=.5
@@ -1365,7 +1380,8 @@ def execute_gameobject_quest(
             continue
         state=face_object(state,obj,capture=capture,driver=driver,world_position=world_position,guard=guard,log=log)
         log(f'Probing on-screen {goal.object_name} (GO {goal.object_id}, GUID 0x{obj.guid:016X})')
-        state,verified_hover=hover_object(state,goal.object_name,mouse=mouse,fresh=fresh,guard=guard)
+        state,verified_hover=hover_object(state,goal.object_name,mouse=mouse,fresh=fresh,guard=guard,
+            there=lambda s:any(o.guid==obj.guid for o in observe_objects(s,goal.object_id)))
         if not verified_hover and obj.guid not in stepped_back:
             from wotlkbuddy.questing.object_view import step_back_for_view
             stepped_back.add(obj.guid)
@@ -1431,7 +1447,7 @@ def execute_gameobject_quest(
                 log(f'{goal.object_name}: journal progress '
                     f'{before_count}->{count(state)}/{goal.required_count}')
                 break
-            state=fresh(state,.65)
+            state=after_the_cast(state,fresh,.65)
         else:
             require_activity_space(state, 'ground-object work')
             no_progress+=1
