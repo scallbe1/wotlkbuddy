@@ -32,6 +32,15 @@ class EntranceMemory:
     withdrawals: int = 0
     turned_back: int = 0    # times in a row an encounter stopped him where he stood
 
+    def confirm(self,origin,place):
+        if not self.reached:
+            self.reached.append(origin)
+        if all(place.distance_to(p)>NEW_GROUND_YARDS for p in self.reached):
+            self.steps=0        # further than ever: no count of steps ends a climb that gets on
+        self.reached.append(place)
+        del self.reached[:-200]
+        self.turned_back=0
+
     def reject(self,start,end,approach_start=None):
         if start.distance_to(end)>.2:
             heading_from=start
@@ -430,6 +439,11 @@ def turned_back(memory,actual,point,origin,log):
 # Live 20261224-153339: a level 26 Footman stood in the way, and the same step was
 # tried 18 times from the same spot, five times over: ten minutes standing still.
 TURNED_BACK_LIMIT=3
+# Steps in a row without new ground. It used to be steps in all: live 20261228-031238 he had
+# climbed the tower of Northwatch Hold to 9 yards below Captain Fairmount, 66 yards to go,
+# when the 18th step ended it.
+IDLE_STEPS=18
+NEW_GROUND_YARDS=3.
 
 
 def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,nav,driver,awareness,log):
@@ -439,7 +453,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
         terrain.suspend_entrance(); put_off(memory.entry)
         raise EncounterRouteUnavailable('Entrance model: turned back three times from the same spot by enemies on '
                                         'the way; the other kills of this quest go first')
-    if memory.steps>=18:
+    if memory.steps>=IDLE_STEPS:
         put_off(memory.entry)
         # Start over next time rather than failing on sight: live
         # 20261217-220439 spent five minutes and fifty quest cycles raising
@@ -447,7 +461,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
         memory.steps=0
         memory.pending_path=()
         terrain.suspend_entrance()
-        raise EncounterRouteUnavailable('Entrance model exhausted 18 movement attempts without reaching a viable firing position')
+        raise EncounterRouteUnavailable(f'Entrance model exhausted {IDLE_STEPS} movement attempts without reaching a viable firing position')
     def check():
         current=awareness.capture()
         awareness._guard(current,state.player.guid)
@@ -487,7 +501,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
                                         'deferring rather than forcing approach')
     memory.steps+=1
     memory.last_remaining=path_length(path)
-    log(f'Entrance model {memory.steps}/18: {memory.last_remaining:.1f}y remaining along mesh; '
+    log(f'Entrance model step: {memory.last_remaining:.1f}y remaining along mesh; '
         f'next XYZ ({point.x:.2f},{point.y:.2f},{point.z:.2f}), climb {point.z-origin.z:+.1f}y')
     try:
         current=awareness.capture()
@@ -542,11 +556,7 @@ def move_entrance(terrain,memory,state,where,*,routes,world_position,navigate,na
         memory.pending_path=() if height_error>1.5 else (actual.position,*path[path.index(point)+1:])
         if height_error>1.5:
             log(f'Entrance model: reached ramp XY with {height_error:.1f}y mesh/live height offset; replanning from measured XYZ')
-        if not memory.reached:
-            memory.reached.append(origin)
-        memory.reached.append(actual.position)
-        memory.turned_back=0
-        del memory.reached[:-24]
+        memory.confirm(origin,actual.position)
         terrain.remember(actual)
         log(f'Entrance model: confirmed XYZ ({actual.x:.2f},{actual.y:.2f},{actual.z:.2f})')
     terrain.failures=0

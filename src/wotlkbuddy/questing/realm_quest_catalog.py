@@ -61,6 +61,18 @@ class RealmQuestCatalog(QuestCatalog):
 GROUP_CONTENT_INFO=frozenset((1,62,81,85,88,89))
 
 
+def only_during_an_event(node):
+    """Whoever gives it, or takes it, is there only while a world event runs.
+
+    Live 20261228-032016: eleven minutes in Orgrimmar waiting for Kruban Darkblade to walk
+    past, the Darkmoon Faire's crier. There was no Faire, and no Kruban.
+    """
+    from wotlkbuddy.questing.npc_catalog import seasonal_npc_entries
+    gone = seasonal_npc_entries()
+    ends = [[(e.get('kind'), int(e.get('entry') or 0)) for e in node.findall(tag)] for tag in ('Giver', 'Receiver')]
+    return any(end and all(kind == 'creature' and entry in gone for kind, entry in end) for end in ends)
+
+
 def other_requirements_ready(node,state,active,done):
     from wotlkbuddy.questing.realm_eligibility import conditions_ready
     req=node.find('Requirements').attrib
@@ -68,7 +80,9 @@ def other_requirements_ready(node,state,active,done):
     # invasion, Midsummer, Brewfest, Noblegarden, Pilgrim, Love is in the Air.
     # Static spawns include inactive event NPCs. Without verified event
     # state, do not send the leveling planner to holiday quests.
-    if int(req.get('QuestSortID',0)) in (-22,-364,-365,-366,-368,-369,-370,-374,-375,-376):
+    if int(req.get('QuestSortID',0)) in (-22,-284,-364,-365,-366,-368,-369,-370,-374,-375,-376):
+        return False
+    if only_during_an_event(node):
         return False
     # Group, dungeon, raid and heroic quests are never taken: a solo character cannot
     # do them (the user's rule). Arugal Must Die and Deathstalkers in Shadowfang

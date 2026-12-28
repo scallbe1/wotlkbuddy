@@ -272,10 +272,11 @@ def _curated_vendor_identities() -> tuple[tuple[int, str, str], ...]:
 
 @lru_cache(maxsize=1)
 def seasonal_npc_entries() -> frozenset[int]:
-    """Entries that only spawn during a world event (seasonal_npcs.tsv)."""
-    path = Path(__file__).with_name('seasonal_npcs.tsv')
+    """Entries that only spawn during a world event: seen live, and all the realm lists."""
+    lines = [line for name in ('seasonal_npcs.tsv', 'event_creatures.tsv')
+             for line in Path(__file__).with_name(name).read_text(encoding='utf-8').splitlines()]
     entries = set()
-    for line in path.read_text(encoding='utf-8').splitlines():
+    for line in lines:
         if line and not line.startswith('#'):
             entries.add(int(line.split('\t', 1)[0]))
     return frozenset(entries)
