@@ -157,3 +157,31 @@ def test_with_three_more_on_him_the_cone_may_wake_the_sheep():
         driver.combat_position = lambda _: NS(position=Vec3(0, 0, 0), map_id=0, facing_rad=0.)
         driver.linked_fight = NS(secondary=NS(guid='sheep'))
         assert len(in_the_cone(state(), driver)) == hit
+
+
+def test_he_turns_to_them_before_he_puts_it_down():
+    """Live 20261228-234349: he had run past them, cast it on the empty floor ahead and lost 445 health in it."""
+    state, driver, _, clicks, world = scene(mob('a', 9), mob('b', 10))
+    order = []
+    driver.face_combat_target = lambda s: order.append('turn') or s
+    driver.corpse_mouse = lambda: NS(move=lambda x, y: order.append('aim') or world.update(obs='b'),
+                                     left_click=lambda: clicks.append(1) or world.update(aim=False, obs='channel'))
+    cast(state, driver)
+    assert order[:2] == ['turn', 'aim'] and clicks == [1]
+
+
+@pytest.mark.parametrize('distance,facing_rad,cast_it', [(9.5, 0., True), (9.5, 3.1, False), (4., 0., False), (20., 0., False)])
+def test_with_none_of_them_under_the_cursor_only_straight_ahead(distance, facing_rad, cast_it):
+    state, driver, _, clicks, world = scene(mob('a', distance), mob('b', distance, 1.))
+    driver.combat_position = lambda _: NS(position=Vec3(0, 0, 0), map_id=0, facing_rad=facing_rad)
+    driver.corpse_mouse = lambda: NS(move=lambda x, y: None,
+                                     left_click=lambda: clicks.append(1) or world.update(aim=False, obs='channel'))
+    logs = cast(state, driver)
+    assert bool(clicks) is cast_it and (cast_it or 'under the cursor' in logs[-1])
+
+
+def test_one_hurt_by_somebody_else_is_no_hit():
+    state, driver, said, _, world = scene(mob('a', 8), mob('b', 9))
+    seen = iter(range(500, 0, -1))
+    driver.awareness.survey = lambda s, where, probe=False: (s, (mob('a', 8), mob('b', 9, health=next(seen))), ())
+    assert 'hits nobody' in cast(state, driver)[-1] and said == ['/stopcasting']

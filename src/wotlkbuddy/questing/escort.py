@@ -209,7 +209,7 @@ def accept(escort, *, profile, cap, driver, nav, db, pid, log, visit, take):
 
 
 def follow(escort, *, cap, position, census, enemies, walk, engage, defend, log,
-           halted=lambda: False, post=lambda npc: None, rest=lambda state, npc: False, sleep=real_sleep, now=monotonic):
+           halted=lambda: False, post=lambda: None, to_post=None, rest=lambda state, npc: False, sleep=real_sleep, now=monotonic):
     """Stay with the NPC and fight what attacks him until the quest completes."""
     def stay(step):
         """A step that goes wrong is no reason to leave him; he walks on and the next look decides.
@@ -258,9 +258,9 @@ def follow(escort, *, cap, position, census, enemies, walk, engage, defend, log,
                 announced = threat.guid
             stay(lambda: engage(state, threat))
             continue
-        spot = post(npc.position)
+        spot = post()
         if spot is not None and where.position.distance_to(spot) > AT_POST:
-            stay(lambda: walk(state, where, spot))
+            stay(lambda: (to_post or walk)(state, where, spot))
         elif spot is not None:
             stay(lambda: rest(state, npc) or sleep(.4))
         elif where.position.distance_to(npc.position) > FOLLOW_CLOSE:

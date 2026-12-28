@@ -112,9 +112,16 @@ ROOM = 10.              # yards from every one of them when he stops running
 FARTHEST = 26.          # under four seconds on foot; the root holds eight
 
 
-def way_along(origin, rooted, others, find_path):
-    """The shortest walk on the mesh, bends included, to a place out of reach of all of them; None without one."""
+def way_along(origin, rooted, others, find_path, prefer=None):
+    """The shortest walk on the mesh, bends included, to a place out of reach of all of them; None without one.
+
+    `prefer`: the place he shoots from while he guards somebody, when that is far enough from them.
+    """
     best, started = None, monotonic()
+    if prefer is not None and min(_flat(prefer, p) for p in rooted) >= ROOM:
+        path = tuple(find_path(origin, prefer) or ())
+        if len(path) > 1 and sum(a.distance_to(b) for a, b in zip(path, path[1:])) <= FARTHEST+4.:
+            return path
     for radius in (14., 20.):
         for k in range(16):
             if monotonic() - started > LOOK_SECONDS:
@@ -154,7 +161,8 @@ def run_clear(state, *, driver, fresh, log, sleep, still):
         rooted = [p for p in near if p.distance_to(where.position) <= NOVA_RADIUS]
         if not rooted:
             return None
-        path = way_along(where.position, rooted, [p for p in near if p not in rooted], find_path)
+        from wotlkbuddy.questing.escort_post import his_post
+        path = way_along(where.position, rooted, [p for p in near if p not in rooted], find_path, his_post())
     except (OSError, ValueError, RuntimeError, TimeoutError):
         return None
     if path is None:
@@ -178,7 +186,10 @@ def run_clear(state, *, driver, fresh, log, sleep, still):
         state = fresh(state, .05)
         if not still(state):
             break
-    return state
+    # His back is to them now. Live 20261228-234349: a Blizzard on the empty floor ahead of
+    # him, six seconds long, while they beat him from 600 health to 155.
+    face = getattr(driver, 'face_combat_target', None)
+    return face(state) if callable(face) and state.player.in_combat and not state.player.dead else state
 
 
 def describe(way):

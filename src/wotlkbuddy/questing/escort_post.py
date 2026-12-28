@@ -61,29 +61,68 @@ def shooting_place(npc, places, find_path, hidden):
     return best and best[1]
 
 
-def post_finder(position, cap, nav, log):
-    """post(npc position) for escort.follow: the place to shoot from, looked for once; None beside one who walks."""
-    from wotlkbuddy.questing.sight import no_shot
-    from wotlkbuddy.questing.ward import current
-    known = {}
+_places = {}        # escort entry -> the place to shoot from, or None
 
-    def post(npc):
+
+def find_post(entry, nav, map_id, log):
+    """Look for the place once, before the quest is taken: the first of them come five seconds after that."""
+    if entry in _places or entry not in ambushes():
+        return
+    from wotlkbuddy.questing.escort import load_routes
+    from wotlkbuddy.questing.sight import no_shot
+    npc = load_routes()[entry][0]
+    try:
+        spot = shooting_place(npc, ambushes()[entry], lambda a, b: nav.find_path(map_id, a, b),
+                              lambda a, b: no_shot(map_id, a, b))
+    except (OSError, ValueError, RuntimeError, TimeoutError):
+        return
+    _places[entry] = spot
+    log('Escort: he stays where he is; '
+        + (f'shooting from {spot.distance_to(npc):.0f} yards away, clear of where they appear' if spot
+           else 'no better place to shoot from, staying near him'))
+
+
+def his_post():
+    """The place to shoot from for the one he guards now, or None."""
+    from wotlkbuddy.questing.ward import current
+    ward = current()
+    return None if ward is None else _places.get(ward.entry)
+
+
+def post_finder(position, cap, nav, log):
+    """post() for escort.follow."""
+    from wotlkbuddy.questing.ward import current
+
+    def post():
         ward = current()
-        if ward is None or ward.entry not in ambushes():
-            return None
-        if ward.entry not in known:
-            map_id = position(cap()).map_id
-            try:
-                spot = shooting_place(npc, ambushes()[ward.entry], lambda a, b: nav.find_path(map_id, a, b),
-                                      lambda a, b: no_shot(map_id, a, b))
-            except (OSError, ValueError, RuntimeError, TimeoutError):
-                spot = None
-            known[ward.entry] = spot
-            log(f'Escort: {ward.name} stays where he is; '
-                + (f'shooting from {spot.distance_to(npc):.0f} yards away, clear of where they appear' if spot
-                   else 'no better place to shoot from, staying near him'))
-        return known[ward.entry]
+        if ward is not None and ward.entry in ambushes() and ward.entry not in _places:
+            find_post(ward.entry, nav, position(cap()).map_id, log)
+        return his_post()
     return post
+
+
+def blink_there(state, where, spot, *, driver, nav, cap, log, face=None):
+    """The first twenty yards at once, when the way is one straight line.
+
+    Live 20261228-234349: on foot he came past the place they appear at as the first two did.
+    """
+    from time import sleep
+    from wotlkbuddy.combat.blink import BLINK_YARDS, ready_blink
+    from wotlkbuddy.live.face_point import face_point
+    here = where.position
+    if state.player.in_combat or ready_blink(state) is None or here.distance_to(spot) < BLINK_YARDS:
+        return False
+    way = nav.find_path(where.map_id, here, spot)
+    if not way or length(way) > 1.03*here.distance_to(spot)+.5:
+        return False
+    state = (face or face_point)(spot, capture=cap, keyboard=driver.keyboard, position=driver.combat_position,
+                                 stop_requested=lambda: driver.emergency_stop_requested() or not driver.wow_is_foreground())
+    if state.player.in_combat or ready_blink(state) is None:
+        return False
+    driver.cast_blink(state)
+    sleep(.3)
+    log(f'Escort: Blink toward the place he shoots from, {here.distance_to(spot):.0f} yards off')
+    return True
 
 
 def rest_at_post(state, npc, *, cap, driver, log, attacked):

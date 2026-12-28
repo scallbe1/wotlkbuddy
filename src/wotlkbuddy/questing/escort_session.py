@@ -25,6 +25,10 @@ def visit_rested(**visit):
         return there
     from wotlkbuddy.questing.escort_sweep import clear_the_way_for
     log = visit.get('log', lambda _: None)
+    from wotlkbuddy.questing.escort_post import ambushes, find_post
+    if visit['npc_id'] in ambushes() and visit.get('nav') is not None:
+        from wotlkbuddy.live.world_position import verified_live_position
+        find_post(visit['npc_id'], visit['nav'], verified_live_position(there, pid=visit.get('pid'))[1].map_id, log)
     if clear_the_way_for(visit['npc_id'], capture=visit['capture'], driver=visit['driver'], nav=visit.get('nav'),
                          pid=visit.get('pid'), log=log):
         there = visit_npc(**visit)
@@ -169,9 +173,14 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
     def halted():
         return driver.emergency_stop_requested() or not driver.wow_is_foreground()
 
-    from wotlkbuddy.questing.escort_post import post_finder, rest_at_post
+    from wotlkbuddy.questing.escort_post import blink_there, post_finder, rest_at_post
+
+    def to_post(state, where, spot):
+        if blink_there(state, where, spot, driver=driver, nav=nav, cap=cap, log=log):
+            state, where = observe()
+        walk(state, where, spot)
     return dict(position=position, census=census, enemies=enemies, walk=walk,
-                engage=engage, defend=defend, halted=halted, post=post_finder(position, cap, nav, log),
+                engage=engage, defend=defend, halted=halted, post=post_finder(position, cap, nav, log), to_post=to_post,
                 rest=lambda state, npc: rest_at_post(state, npc, cap=cap, driver=driver, log=log,
                                                      attacked=lambda s: attackers(census(s, position(s)))))
 
