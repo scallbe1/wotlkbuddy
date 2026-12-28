@@ -56,6 +56,22 @@ def test_guards_on_other_floors_are_no_pack_round_the_bend(height, stops):
         assert corridor_pack_gate([], behind, **look) == ([], 0)
 
 
+@pytest.mark.parametrize('level,near,stops', [(16, False, False), (16, True, True), (25, False, True)])
+def test_marines_who_cannot_notice_him_do_not_hold_him_on_the_stairs(level, near, stops):
+    from wotlkbuddy.questing.encounter import Enemy
+    marines = tuple(Enemy(f'g{i}', 3385, 'Theramore Marine', Vec3(9. if near else 22., i, 0), level, 'normal', 356)
+                    for i in range(4))
+    look = dict(awareness=NS(), assess=lambda *_: None, enemies=marines, unknown=(), origin=Vec3(0, 0, 0),
+                crowd_limit=1, weak=False, driver=NS(), pack_positions=[m.position for m in marines],
+                detection_yards=35, ahead=[Vec3(5, 0, 0)], player=NS(level=27, health=642, max_health=642))
+    behind = [(m.position.x, m.guid) for m in marines]
+    if stops:
+        with pytest.raises(LiveControlError):
+            corridor_pack_gate([], behind, **look)
+    else:
+        assert corridor_pack_gate([], behind, **look) == ([], 0)
+
+
 def test_only_the_next_steps_count_as_ahead():
     path = [Vec3(5, 0, 0), Vec3(12, 0, 0), Vec3(20, 0, 0)]
     assert next_steps(Vec3(0, 0, 0), path) == path[:2] and next_steps(Vec3(0, 0, 0), path[2:]) == path[2:]
