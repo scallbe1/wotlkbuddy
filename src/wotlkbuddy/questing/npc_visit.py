@@ -230,6 +230,24 @@ def visit_known_patrol(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         route_length=route_length))
 
 
+def time_for_the_walk(now,budget):
+    """(state, where) -> when this walk has taken too long: `budget` after he last got anywhere.
+
+    New ground and a fight won both count. Live 20261228-074748: five minutes of
+    fights 580 yards from Gann Stonespire used up the time for the way to him.
+    """
+    from wotlkbuddy.questing.gameobject_quests import clock_per_leg
+    leg,began,kills=clock_per_leg(now),[now()],[None]
+    def until(state,where):
+        won=getattr(state,'recent_kills',())
+        if kills[0] is not None and won!=kills[0]:
+            began[0]=now()
+        kills[0]=won
+        began[0]=leg(where.position,began[0])
+        return began[0]+budget
+    return until
+
+
 def run_patrol_with_status(driver,npc_name,acquire):
     # One label for the whole pursuit, not three chat commands per replan.
     # Clear only after the interaction window is confirmed or pursuit fails.
@@ -339,7 +357,7 @@ def visit_npc(
             return state, pos
         def execute_visit():
             route=path
-            deadline=now()+_travel_budget
+            deadline,until=now()+_travel_budget,time_for_the_walk(now,_travel_budget)
             encounter_replans=0
             height_recovery=HeightRecovery(world.position,dest)
             rejected=[]
@@ -371,7 +389,7 @@ def visit_npc(
                     raise EncounterRouteUnavailable('NPC replan does not start on measured floor')
                 return verified_npc_route(raw,where.position,dest,map_id=world.map_id)
             while True:
-                remaining=deadline-now()
+                remaining=(deadline:=until(*sample()))-now()
                 if remaining<15:
                     raise EncounterRouteUnavailable(f'NPC visit to {npc_name} exhausted travel time budget')
                 try:

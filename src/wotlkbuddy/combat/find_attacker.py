@@ -23,6 +23,18 @@ def nearby(state, driver):
         return None
 
 
+def on_him(state, driver):
+    """GUIDs of all within reach that have him as their target.
+
+    Live 20261228-074748: he watched the sheep for eight seconds, too short for a
+    bandage, while a Foreman nobody had noted threw torches at him.
+    """
+    found = nearby(state, driver)
+    return set() if found is None else {
+        m.guid for m in found[0] if getattr(m, 'on_him', None) is True and m.health != 0
+        and m.position.distance_to(found[1]) <= REACH}
+
+
 def has_left(state, enemy, driver, seen, now):
     """The enemy he was fighting is dead, out of sight, or far off and after somebody else.
 
