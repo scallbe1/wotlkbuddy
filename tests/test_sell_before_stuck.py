@@ -19,12 +19,12 @@ def bags(free, **player):
               resources=NS(free_bag_slots=free), merchant_open=False, dialog=None)
 
 
-def sell_from_durnholde(monkeypatch, free, **kw):
+def sell_from_durnholde(monkeypatch, free, hearth=lambda **_: False, **kw):
     visits = []
     monkeypatch.setattr(merchant, 'verified_live_position',
                         lambda s, pid: (pid, NS(position=Vec3(0, 0, 0), map_id=0)))
     monkeypatch.setattr(merchant, 'nearby_service_npcs', lambda *, radius, **_: (OTT,) if radius > 671 else ())
-    monkeypatch.setattr('wotlkbuddy.questing.vendor_egress.vendor_hearth', lambda **_: False)
+    monkeypatch.setattr('wotlkbuddy.questing.vendor_egress.vendor_hearth', hearth)
     monkeypatch.setattr(service_travel, 'visit_service_npc', lambda **k: visits.append(k))
     monkeypatch.setattr(merchant, 'sell_at_verified_merchant', lambda **k: k['npc_id'])
     sold = merchant.free_bag_space(
@@ -39,6 +39,13 @@ def test_with_full_bags_he_travels_to_the_nearest_merchant_however_far(monkeypat
     assert sold == 3539
     assert visits[0]['npc_id'] == 3539 and visits[0]['destination_hint'] == OTT.position
     assert visits[0]['visit'] is merchant.visit_npc and 'radius' not in visits[0]
+
+
+def test_the_hearthstone_is_weighed_against_a_merchant_that_far_off(monkeypatch):
+    """Live 20261228-144543: home to sell, 5300 yards from Camp Taurajo, as if no merchant were nearer."""
+    known = []
+    sell_from_durnholde(monkeypatch, 1, hearth=lambda **kw: known.append(kw['options']))
+    assert known == [(OTT,)]
 
 
 def test_two_free_slots_are_not_worth_that_journey(monkeypatch):

@@ -2,6 +2,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.profile import QuestingProfile, OrderStep, QuestSpec
@@ -189,14 +190,17 @@ def test_remote_delivery_uses_bounded_segments_and_turns_in_once():
         assert kwargs['expected_quest_id']==364
         state['travel']+=1
         state['xyz']=points[-1]
+        clock[0]+=400.          # live 20261228-144543: broken off twice at ten minutes, 280 yards short
         return SimpleNamespace(stopped_reason='complete')
     def handin(*args,**kwargs):
         assert state['xyz']==far
         state['turnin']+=1
         return SimpleNamespace(status='turned_in')
-    result=return_and_turnin(profile=profile(turnin_xyz=far),quest_id=364,pid=77,
-        capture=snapshot,driver=FakeDriver(),nav=FakeNav(),spawns=FakeDb((far,)),
-        world_position=position,travel=travel,turnin=handin)
+    clock=[0.]
+    with patch('wotlkbuddy.questing.return_turnin.monotonic',lambda:clock[0]):
+        result=return_and_turnin(profile=profile(turnin_xyz=far),quest_id=364,pid=77,
+            capture=snapshot,driver=FakeDriver(),nav=FakeNav(),spawns=FakeDb((far,)),max_seconds=600,
+            world_position=position,travel=travel,turnin=handin)
     assert result.status=='turned_in'
     assert state['travel']==3 and state['turnin']==1
 

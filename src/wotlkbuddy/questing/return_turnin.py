@@ -350,6 +350,7 @@ def return_and_turnin(
             return passing_giver(state, observed, destination=destination, spawns=spawns, log=log)
 
         def execute_delivery():
+            nonlocal start_time
             status=getattr(driver,'set_navigation_destination',None)
             distance=getattr(driver,'set_navigation_distance',None)
             pending=list(legs)
@@ -363,9 +364,7 @@ def return_and_turnin(
                 state,measured=sample()
                 if state.player.dead or state.player.in_combat or driver.emergency_stop_requested() or not driver.wow_is_foreground():
                     raise LiveControlError('Unsafe player state before delivery segment')
-                remaining=max_seconds-(monotonic()-start_time)
-                if remaining<15:
-                    delivery_timeout(sample,driver,world.position,destination,'Return-to-NPC time budget exhausted between segments',log)
+                start_time=monotonic()      # for this segment: one clock for the whole way broke off trips going well
                 segment=leg
                 if measured.position.distance_to(leg[0])>3:
                     segment=validate_nav_path(nav.find_path(world.map_id,measured.position,leg[-1]),
@@ -379,7 +378,7 @@ def return_and_turnin(
                     segment,close_egress=object_egress(profile,quest_id,measured.position),sample=sample,keyboard=kb,
                     stop_requested=driver.emergency_stop_requested,
                     expected_quest_id=quest_id,expected_map_id=world.map_id,
-                    max_seconds=min(600,remaining),
+                    max_seconds=min(600,max_seconds),
                     can_traverse=lambda a,b:nav.segment_clear(world.map_id,a,b),
                     replan_path=lambda a,b:nav.find_path(world.map_id,a,b),
                     destination_status=(lambda _:status(destination)) if callable(status) else None,
@@ -440,7 +439,7 @@ def return_and_turnin(
                         f'{len(pending)} remaining segment(s)')
                     continue
                 state,at=sample()
-                if at.position.distance_to(leg[-1])>7:
+                if hypot(at.x-leg[-1].x,at.y-leg[-1].y)>7:
                     raise LiveControlError('Delivery segment endpoint not confirmed')
             return result
 

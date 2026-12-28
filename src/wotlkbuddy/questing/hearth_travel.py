@@ -168,11 +168,16 @@ def flight_instead(initial,world,destination,**kw):
     return consider_flight(initial,world,destination,**kw)
 
 
-def consider_hearth(initial,world,destination,*,driver,log,**kw):
-    """The quickest way there; he stops where it lands him when a finished quest is handed in next door."""
+def fastest_start(initial,world,destination,*,driver,log,**kw):
+    """Portal, Hearthstone or flight when quicker than walking all the way."""
     from wotlkbuddy.questing.teleport import quicker
     state,where=quicker(initial,world,destination,driver=driver,log=log,**kw) or (initial,world)
-    state,where=quickest_way(state,where,destination,driver=driver,log=log,**kw)
+    return quickest_way(state,where,destination,driver=driver,log=log,**kw)
+
+
+def consider_hearth(initial,world,destination,*,driver,log,**kw):
+    """The quickest way there; he stops where it lands him when a finished quest is handed in next door."""
+    state,where=fastest_start(initial,world,destination,driver=driver,log=log,**kw)
     if where.position.distance_to(world.position)>RIDE_YARDS:
         from wotlkbuddy.questing.hunt_telemetry import HandInHere
         from wotlkbuddy.questing.quest_batching import NEXT_DOOR_YARDS
