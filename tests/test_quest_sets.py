@@ -68,3 +68,36 @@ GetItemInfo = function(link) if link == 0 then return nil end
 '''+block
     out = subprocess.run(['lua5.1', '-'], input=script, capture_output=True, text=True, check=True).stdout
     assert out == 'QB\t1:3:16643:1:62\n'
+
+
+BLOOD_SHARD, AGAMAGGAN = 5075, 5052
+
+
+def shards(monkeypatch, done, level=28, race='Scourge', quests=(), item=BLOOD_SHARD):
+    """Mangletooth's one quest (5052), his endless trades for the same shards, and one for each side."""
+    import xml.etree.ElementTree as ET
+    from wotlkbuddy.questing import quest_items
+    node = lambda q, special=0, level=21, mask=690: ET.fromstring(
+        f'<Quest id="{q}" level="{level}" raceMask="{mask}" classMask="0"><Requirements SpecialFlags="{special}" StartItem="0"/>'
+        f'<Objectives><Objective type="collect_item" entry="{BLOOD_SHARD if q > 100 else q}" count="1" name="x"/></Objectives></Quest>')
+    records = {5052: node(5052), 5042: node(5042, special=1), 7: node(7, mask=1101), 8: node(8), 9: node(9, level=60)}
+    monkeypatch.setattr(quest_items, '_CATALOG', [NS(records=records)])
+    s = state(item, done=done)
+    s.quests, s.resources, s.player.level = quests, NS(race_token=race, class_token='MAGE'), level
+    return [i.item for i in qs.left_over(s)]
+
+
+def test_what_a_quest_he_has_done_asked_for_is_sold(monkeypatch):
+    """The operator 20261228: 'what are all these blood shards for, we should sell them if we dont need them'"""
+    assert shards(monkeypatch, done=(AGAMAGGAN,)) == [BLOOD_SHARD]
+    assert shards(monkeypatch, done=(1,)) == []                                     # still to do
+    assert shards(monkeypatch, done=(1,), level=40) == [BLOOD_SHARD]                # far below him by now
+    assert shards(monkeypatch, done=(1,), level=40, quests=(NS(quest_id=AGAMAGGAN),)) == []
+    assert shards(monkeypatch, done=()) == []                                       # what he has done is not known
+
+
+def test_quest_items_for_later_and_unknown_ones_stay(monkeypatch):
+    assert shards(monkeypatch, done=(1,), item=9) == [] and shards(monkeypatch, done=(1,), item=4242) == []
+    assert shards(monkeypatch, done=(1,), item=8) == []
+    assert shards(monkeypatch, done=(1,), item=7) == [7]                            # the other side's quest
+    assert shards(monkeypatch, done=(1,), item=PAGE) == []
