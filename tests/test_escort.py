@@ -298,3 +298,80 @@ def test_the_escort_does_not_run_at_the_attacker_while_casting(monkeypatch):
     far = NS(guid='w', entry=1766, name='Mottled Worg', position=Vec3(45, 0, 0))
     with pytest.raises(AttributeError):
         engage(frame, far)           # out of reach: he walks (here: into the missing nav)
+
+
+def corner(monkeypatch, *, sees, casts):
+    """Live kwargs with a Marine 20 yards off round a corner; `sees(x)` says whether a spell gets there."""
+    from wotlkbuddy.live import world_travel
+    from wotlkbuddy.questing import escort_session, sight
+    import wotlkbuddy.combat.runtime as runtime
+    import wotlkbuddy.live.world_position as wp
+    world = NS(x=0., cast=False, spells=0, logs=[])
+    monkeypatch.setattr(escort_session, 'real_sleep', lambda s: None)
+    monkeypatch.setattr(wp, 'verified_live_position', lambda s, pid: (1, NS(position=Vec3(world.x, 0, 0), map_id=1)))
+    monkeypatch.setattr(sight, 'no_shot', lambda m, a, b: not sees(a.x))
+    monkeypatch.setattr(runtime, 'selected_action', lambda s, opening: NS(spell_id=1, name='Frostbolt', key='5'))
+
+    def walked(path, **_):
+        world.x = path[-1].x
+    monkeypatch.setattr(world_travel, 'follow_world_path', walked)
+    monkeypatch.setattr(world_travel, 'validate_nav_path', lambda raw, *a, **k: raw)
+
+    def frame():
+        now, world.cast = world.cast, False
+        return NS(player=NS(in_combat=False, target_guid='w', dead=False), fireball_cast_remaining_ms=0,
+                  current_cast_remaining_ms=900 if now else 0)
+
+    def cast(_, spell):
+        world.spells += 1
+        world.cast = casts(world.x)
+    driver = NS(awareness=NS(acquire=lambda s, g, e: s), emergency_stop_requested=lambda: False, keyboard=None,
+                wow_is_foreground=lambda: True, cast_action_spell=cast)
+    nav = NS(find_path=lambda m, a, b: [a, b])
+    kw = escort_session.live_follow_kwargs(cap=frame, driver=driver, nav=nav, pid=1, log=world.logs.append)
+    marine = NS(guid='w', entry=3385, name='Theramore Marine', position=Vec3(20, 0, 0))
+    return world, lambda: kw['engage'](frame(), marine)
+
+
+def test_he_walks_round_the_corner_to_who_beats_his_charge(monkeypatch):
+    world, engage = corner(monkeypatch, sees=lambda x: x >= 9, casts=lambda x: x >= 9)
+    engage()
+    assert 9 <= world.x < 12 and world.spells == 1      # as far as he needs, then the spell
+
+
+def test_a_spell_that_never_starts_moves_him_though_the_map_shows_no_wall(monkeypatch):
+    # Live 20261228-030952: 46 Frostbolts in half a minute, none of them cast.
+    world, engage = corner(monkeypatch, sees=lambda x: True, casts=lambda x: x >= 14)
+    for _ in range(4):
+        engage()
+    assert world.x >= 14 and world.spells <= 4
+    at = world.x
+    engage()
+    assert world.x == at                # he sees it now: he stands and casts
+
+
+def test_a_step_that_goes_wrong_does_not_end_the_escort():
+    from wotlkbuddy.live.control import LiveControlError
+    clock, logs = Clock(), []
+    frames = iter([state([quest()])]*2 + [state([quest(complete=True)])])
+
+    def turned_by_hand(*_):
+        raise LiveControlError('Unexpected movement during stationary turn')
+    wolf = NS(guid='w', entry=1765, name='Worg', position=Vec3(1372, 1086, 52), health=200)
+    follow = dict(position=lambda s: NS(position=Vec3(1375, 1083, 52), map_id=0), defend=None, walk=None,
+                  census=lambda s, w: [NS(entry=1978, position=Vec3(1372, 1083, 52), health=100)],
+                  enemies=lambda s, w: [wolf], engage=turned_by_hand, log=logs.append, sleep=clock.sleep, now=clock)
+    assert E.follow(erland(), cap=lambda: next(frames), **follow).quests[0].complete
+    frames = iter([state([quest()])]*2)
+    with pytest.raises(LiveControlError):       # Escape still ends it
+        E.follow(erland(), cap=lambda: next(frames), halted=lambda: True, **follow)
+
+
+def test_a_restarted_bot_joins_him_on_his_way_instead_of_giving_the_quest_back():
+    start = erland().route[0]
+    away = Vec3(start.x+20, start.y, start.z)
+    look = lambda at: dict(position=lambda s: NS(position=away, map_id=0),
+                           census=lambda s, w: [NS(entry=1978, position=at, health=100)])
+    assert E.on_his_way(erland(), None, **look(away)) and not E.on_his_way(erland(), None, **look(start))
+    assert E.under_way({('started', 'me', 435): 100., ('me', 435): 1}, now=lambda: 160.)
+    assert not E.under_way({('started', 'me', 435): 100.}, now=lambda: 100.+E.ESCORT_SECONDS)
