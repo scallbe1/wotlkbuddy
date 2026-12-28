@@ -56,7 +56,7 @@ def guard(monkeypatch, *, tired=False, attack_at=99):
     E.follow(NS(quest_id=1090, title='t', npc_entry=4276, npc_name='Piznik', route=(npc.position,)), cap=cap,
              position=here, census=lambda s, w: [npc], enemies=lambda s, w: [foe] if frame.n >= attack_at else [],
              walk=walk, engage=lambda s, t: did.append('shoot'), defend=None, log=lambda _: None,
-             post=lambda at: spot, rest=lambda s, n: did.append('rest') or tired, sleep=lambda _: None)
+             post=lambda: spot, rest=lambda s, n: did.append('rest') or tired, sleep=lambda _: None)
     return did, hypot(frame.me.x-spot.x, frame.me.y-spot.y)
 
 
@@ -82,3 +82,28 @@ def test_between_two_attacks_he_drinks_until_the_next_come(monkeypatch, mana, at
     else:
         assert run() is sits
     assert bool(asked) is sits
+
+
+@pytest.mark.parametrize('bend,fighting,ready,blinks', [
+    (0., False, True, True), (9., False, True, False), (0., True, True, False), (0., False, False, False)])
+def test_he_blinks_down_a_straight_tunnel(monkeypatch, bend, fighting, ready, blinks):
+    """Live 20261228-234349: on foot he was at the place they appear just as the first two came."""
+    monkeypatch.setattr('wotlkbuddy.combat.blink.ready_blink', lambda s: ready or None)
+    monkeypatch.setattr('time.sleep', lambda s: None)
+    here, spot, cast, turned = Vec3(0., 0., 0.), Vec3(27., 0., 0.), [], []
+    state = NS(player=NS(in_combat=fighting))
+    nav = NS(find_path=lambda m, a, b: [a, Vec3(13., bend, 0.), b])
+    driver = NS(keyboard=None, combat_position=None, cast_blink=lambda s: cast.append(1))
+    done = P.blink_there(state, NS(position=here, map_id=1), spot, driver=driver, nav=nav, cap=None, log=lambda _: None,
+                         face=lambda point, **k: turned.append(point) or state)
+    assert done is blinks and bool(cast) is blinks and turned == [spot]*blinks
+
+
+def test_the_place_is_known_before_the_quest_is_taken(monkeypatch):
+    monkeypatch.setattr(P, '_places', {})
+    monkeypatch.setattr(ward, '_ward', None)
+    said = []
+    P.find_post(4276, NS(find_path=lambda m, a, b: tunnel(a, b)), 1, said.append)
+    assert P.his_post() is None                 # he guards nobody yet
+    ward.watch_over(NS(entry=4276, guid='piznik'), 'Piznik')
+    assert P.his_post() is not None and len(said) == 1

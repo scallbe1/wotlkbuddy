@@ -179,7 +179,10 @@ def test_out_of_a_corner_he_runs_round_the_bend(monkeypatch):
     him = Tight(lambda a, b: False)
     bend = [Vec3(0., 0., 61.), Vec3(0., 9., 61.), Vec3(-9., 14., 61.)]
     him.driver.combat_way = lambda a, b: bend
+    turned = []
+    him.driver.face_combat_target = lambda s: turned.append(him.x) or s
     logs, gap = him.retreat()
+    assert turned and turned[-1] < -8.              # and turns round to them there
     assert gap >= retreat_room.ROOM and any('running' in line for line in logs)
     him = Tight(lambda a, b: False)
     him.driver.combat_way = lambda a, b: []
@@ -197,3 +200,10 @@ def test_the_run_ends_away_from_all_of_them_and_from_everybody_else():
     way = retreat_room.way_along(origin, rooted, [idle], straight)
     assert way[-1].distance_to(idle) >= retreat_room.NEW_ENEMY
     assert retreat_room.way_along(origin, rooted, [], lambda a, b: [a, Vec3(30., 30., 0.), b]) is None    # too long a way
+
+
+def test_while_he_guards_somebody_he_runs_to_the_place_he_shoots_from():
+    rooted, origin, post = [Vec3(3., 0., 0.)], Vec3(0., 0., 0.), Vec3(20., 3., 0.)
+    straight = lambda a, b: [a, b]
+    assert retreat_room.way_along(origin, rooted, [], straight, post)[-1] == post
+    assert retreat_room.way_along(origin, rooted, [], straight, Vec3(5., 0., 0.))[-1].distance_to(rooted[0]) >= retreat_room.ROOM
