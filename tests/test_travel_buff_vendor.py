@@ -44,3 +44,18 @@ def test_intellect_falls_back_to_plain_cast_after_clearing_target():
     s=restore_self_buff(state=cap(),capture=cap,driver=d,name='Arcane Intellect',
                         field='intellect_active',sleep=lambda _:None)
     assert s.mage_buffs.intellect_active
+
+
+def test_wands_and_daggers_past_what_the_quest_asks_for_are_sold():
+    """Live 20261228-074748, Weapons of Choice: one of each wanted, and a slot went to every other one."""
+    from wotlkbuddy.questing.merchant import needed_pieces
+    wand=lambda slot,item=5092:MerchantItem(1,slot,item,2,1,240,0,False,'INVTYPE_RANGEDRIGHT')
+    horn=lambda slot:MerchantItem(1,slot,99,1,5,3,0,False,'VENDOR_JUNK')
+    s=NS(merchant_open=True,merchant_scan_complete=True,resources=object(),truncated=False,inventory_sale_scan=False,
+         merchant_items=(wand(1),wand(2),horn(3),wand(4),horn(5),wand(6,5093)),quests=(),quest_completions=())
+    profile=NS(quests=(NS(quest_id=893,objectives=tuple(NS(kind='CollectItem',entry=i,count=1) for i in (5092,5093,99))),))
+    needed=needed_pieces(s,profile)
+    assert needed=={5092:1,5093:1,99:1}
+    sold=safe_sale_candidates(s,protected_item_ids=protected_profile_items(s,profile),needed=needed)
+    assert sold==(wand(2),wand(4))          # and never what comes in stacks
+    assert not safe_sale_candidates(s,protected_item_ids=protected_profile_items(s,profile))

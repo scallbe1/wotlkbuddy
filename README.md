@@ -211,7 +211,6 @@ py -3.12 -m wotlkbuddy run `
   --python32 "$HOME\Python312-32\python.exe" `
   --interact-key f `
   --scan-yards 35 `
-  --auto-minutes 180 `
   --enable-input `
   --countdown 5
 ```

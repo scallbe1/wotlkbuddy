@@ -32,6 +32,14 @@ class TestWards(TestCase):
         self.driver.cast_action_spell.assert_called_once_with(self.ward, 2136)
         self.driver.chat.assert_called_once_with('/targetlasttarget')
 
+    def test_a_totem_gone_while_he_turns_to_it_is_no_fault(self):
+        """Live 20261228-074748, four times: the hunt was broken off and begun again."""
+        from wotlkbuddy.live.world_position import WorldPositionError
+        self.driver = Mock(spec=['target_objective_name', 'cast_action_spell', 'chat', 'face_combat_target'])
+        self.driver.face_combat_target.side_effect = WorldPositionError('Addon-selected NPC GUID is not in WoW object manager')
+        self.assertEqual(self.run_frames(self.ward, self.start), (self.start, True))
+        self.driver.cast_action_spell.assert_not_called()
+
     def test_bolt_if_blast_cooling_down(self):
         w = replace(self.ward, action_spells=(replace(BLAST, cooldown_ms=5000), BOLT))
         self.run_frames(w, w, self.start)

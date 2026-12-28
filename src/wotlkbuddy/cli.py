@@ -6,6 +6,7 @@ import argparse
 import sys
 import json
 import time
+from math import inf
 from dataclasses import asdict
 
 from wotlkbuddy.live.console_log import log_console, elapsed_console
@@ -737,8 +738,9 @@ def _add_run_parser(sub):
                              help='Skip the run-start town visit (sell, restock potions, train)')
     progression.add_argument('--no-update', dest='self_update', action='store_false',
                              help='Run the version in this folder; do not fetch newer ones')
-    progression.add_argument('--auto-minutes', type=int, default=180,
-                             help='Bound total continuous questing session (5..720)')
+    # Live 20261228-074748: it ended his run at eight in the morning.
+    progression.add_argument('--auto-minutes', type=lambda _: inf, default=inf,
+                             help='No longer used: he runs until you stop him')
     progression.add_argument('--no-hud', action='store_true',
                              help='Disable click-through Goal/Action overlay')
     progression.add_argument('--fight-gray', action='store_true',
@@ -829,7 +831,7 @@ def main(argv: list[str] | None = None) -> int:
     from wotlkbuddy.live import self_update
     if self_update.keeper_wanted(args):
         return self_update.keep_running(sys.argv[1:] if argv is None else argv,
-                                        minutes=args.auto_minutes, root=self_update.checkout())
+                                        root=self_update.checkout())
     return execute_cli_command(args)
 
 

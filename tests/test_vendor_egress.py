@@ -30,7 +30,7 @@ def test_long_vendor_trip_prefers_bound_inn_and_only_attempts_once(monkeypatch):
     ride=Mock()
     monkeypatch.setattr(vendor_egress,'ride_hearthstone',ride)
     args=dict(state=state,where=NS(position=origin,map_id=0),
-        options=[NS(distance=437)],catalog=lambda *a:[NS(distance=40)],
+        options=[NS(distance=537)],catalog=lambda *a:[NS(distance=40)],
         spawns=Mock(),driver=driver,capture=Mock(),world_position=Mock(),log=Mock())
     assert vendor_egress.vendor_hearth(**args)
     assert ride.call_args.kwargs['dest']==home
@@ -94,3 +94,18 @@ def test_local_exit_moves_before_replanning_long_route():
     assert path[0]==arrived.position and path[-1]==dest
     assert len(walk.call_args.args[0])==3
     nav.find_path.assert_called_once_with(0,arrived.position,dest)
+
+
+def test_a_merchant_nearer_than_half_the_way_back_from_home_beats_the_hearthstone(monkeypatch):
+    """Live 20261228-074748: home to sell five times, 5200 yards from the camp; a merchant stood 1300 away."""
+    monkeypatch.setattr(vendor_egress,'home_inn',lambda *a:(7731,Vec3(5200,0,30)))
+    ride=Mock()
+    monkeypatch.setattr(vendor_egress,'ride_hearthstone',ride)
+    args=dict(state=NS(player=NS(in_combat=False,dead=False)),where=NS(position=Vec3(0,0,30),map_id=1),
+        catalog=lambda *a:[NS(distance=2)],spawns=Mock(),
+        driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True),
+        capture=Mock(),world_position=Mock(),log=Mock())
+    assert not vendor_egress.vendor_hearth(options=[NS(distance=1300)],**args)
+    ride.assert_not_called()
+    assert vendor_egress.vendor_hearth(options=[NS(distance=2900)],**args)
+    ride.assert_called_once()
