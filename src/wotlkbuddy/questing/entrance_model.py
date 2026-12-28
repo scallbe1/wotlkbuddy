@@ -35,8 +35,10 @@ class EntranceMemory:
     def confirm(self,origin,place):
         if not self.reached:
             self.reached.append(origin)
-        if all(place.distance_to(p)>NEW_GROUND_YARDS for p in self.reached):
-            self.steps=0        # further than ever: no count of steps ends a climb that gets on
+        # Of late, not ever: live 20261228-041649 he climbed the same tower a second time, all
+        # of it ground he knew, and was counted out half way.
+        if all(place.distance_to(p)>NEW_GROUND_YARDS for p in self.reached[-IDLE_STEPS:]):
+            self.steps=0        # no count of steps ends a climb that gets on
         self.reached.append(place)
         del self.reached[:-200]
         self.turned_back=0

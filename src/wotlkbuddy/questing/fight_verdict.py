@@ -31,6 +31,8 @@ from wotlkbuddy.questing.isolation import (MAX_ENGAGED, WEAK_ENGAGED, forecast, 
                                            is_patrol, note_positions, outclassed, remember_choice)
 
 PREFIX = 'fight check: '
+FULL_KIT_LEVEL = 26       # Counterspell, Frost Nova, Blizzard and Cone of Cold
+FAR_BELOW = 8             # levels, on average
 PATIENCE = 2              # waits on one target before a walking patrol stops counting
 UNKNOWN_NEAR_YARDS = 16.  # an unclassified creature this close to the fight: look again
 
@@ -91,6 +93,21 @@ def strong_advantage(player, group):
         m.classification == 'normal' or m.level <= player.level - 4 for m in group)
 
 
+def far_below(player, group):
+    """Ordinary, on average eight levels or more below him, and only one of them casts.
+
+    Live 20261228-041649: at 27, rested, he stood in range of Captain Fairmount (20) and did
+    not shoot, for the Marine (16) and the Preserver (16, a healer) beside him. He has
+    Counterspell, Frost Nova and Blizzard for them. The four Bonecasters who killed him so
+    often were all casters.
+    """
+    from wotlkbuddy.combat.mob_roles import role_of
+    return (player.level >= FULL_KIT_LEVEL
+            and all(getattr(m, 'classification', 'normal') in ('normal', 'unknown') for m in group)
+            and sum(player.level-m.level for m in group) >= FAR_BELOW*len(group)
+            and sum(role_of(getattr(m, 'entry', 0)) in ('healer', 'caster') for m in group) <= 1)
+
+
 def fight_limit(player, group):
     """How many of these he fights at once."""
     from wotlkbuddy.questing.encounter import gray_to
@@ -99,7 +116,7 @@ def fight_limit(player, group):
     if strong_advantage(player, group):
         return WEAK_ENGAGED
     if all(gray_to(player, m) for m in group):
-        return MAX_ENGAGED
+        return WEAK_ENGAGED if far_below(player, group) else MAX_ENGAGED
     if any(m.level > player.level or getattr(m, 'classification', 'normal') not in ('normal', 'unknown')
            for m in group):
         return 1
@@ -208,7 +225,7 @@ def needs(player, group):
     from wotlkbuddy.questing.encounter import gray_to
     group = tuple(group)
     if group and all(gray_to(player, m) for m in group):
-        return .60, .40
+        return (.90, .80) if len(group) > MAX_ENGAGED else (.60, .40)
     known = all(isinstance(getattr(m, 'level', None), int) and m.level > 0 for m in group)
     weaker = known and group and (outclassed(player, group) or (
         len(group) <= 2 and all(m.level <= player.level - 3 and getattr(m, 'classification', 'normal')
