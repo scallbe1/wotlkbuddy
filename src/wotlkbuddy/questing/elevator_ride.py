@@ -309,7 +309,34 @@ def walk_with_elevator(route, *, sample, walk, nav, destination, map_id,
 
 
 def walk_delivery_legs(nav, map_id, origin, destination, *, sample, walk, owner, deadline, now, log, phase):
-    """Walk a long stationary-ground leg in bounded segments."""
+    """Walk a long way on the ground in segments; a fight or a herb beside it only means a fresh route.
+
+    Live 20261228-190055: The Sacred Flame, 4600 yards to the Thunder Bluff lift.
+    Three herbs, a fight and a turn that did not take each started the trip over.
+    """
+    from wotlkbuddy.questing.height_recovery import HeightRecovery
+    progress = HeightRecovery(origin, destination)
+    while True:
+        result = _walk_segments(nav, map_id, origin, destination, sample=sample, walk=walk, owner=owner,
+                                deadline=deadline, now=now, log=log, phase=phase)
+        if not _only_a_new_route(result):
+            return result
+        state, measured = sample()
+        if (state.truncated or state.player.guid != owner or state.player.dead or state.player.in_combat
+                or measured.map_id != map_id or not progress.record(measured.position)):
+            return result
+        log(f'{phase} delivery: going on from here; {result.stopped_reason}')
+        origin = measured.position
+
+
+def _only_a_new_route(result):
+    from wotlkbuddy.live.world_travel import report_needs_replan
+    from wotlkbuddy.questing.return_turnin import encounter_route_failure
+    return (result.stopped_reason not in ('complete', 'NPC travel time exhausted')
+            and (report_needs_replan(result) or encounter_route_failure(result.stopped_reason)))
+
+
+def _walk_segments(nav, map_id, origin, destination, *, sample, walk, owner, deadline, now, log, phase):
     from wotlkbuddy.questing.return_turnin import delivery_legs, fresh_delivery_route
     continuation = fresh_delivery_route(nav, map_id, origin, destination)
     if transport_edges(continuation):

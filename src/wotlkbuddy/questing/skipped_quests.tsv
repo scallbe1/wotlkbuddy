@@ -1,0 +1,10 @@
+# Quests the operator does not want taken. They are not accepted or worked; one already in the journal stays there untouched.
+# The realm's own Group, Dungeon, Raid and PvP quests are in group_quests.tsv.
+# quest_id	name	why
+480	The Weaver	The operator 20261228: block it. Ambermill's town hall is packed on his realm, and it is on the other continent
+6543	The Warsong Reports	The operator 20261228: block it. Level 19, two of its three scouts still to find
+6545	Warsong Runner Update	only a part of The Warsong Reports
+6546	Warsong Outrider Update	only a part of The Warsong Reports
+6547	Warsong Scout Update	only a part of The Warsong Reports
+6571	Warsong Supplies	The operator 20261228: block it. Its saw blades cost a Deadly Blunderbuss, which only an Engineer makes
+6581	Warsong Saw Blades	only a part of Warsong Supplies

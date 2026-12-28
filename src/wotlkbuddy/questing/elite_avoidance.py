@@ -18,13 +18,12 @@ EXCEPTIONAL_RANKS={'elite','worldboss','world boss'}
 def unwinnable_enemy(player,mob):
     """Use observed level, classification and current HP; no entry blacklist."""
     level=getattr(mob,'level',None)
-    health=getattr(mob,'health',None)
     return (getattr(mob,'entry',getattr(mob,'entry_id',None)) in ALWAYS_AVOID
             or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
             # Orange (two levels up) normal creatures are fair fights; red ones are not. Tried
             # for melee enemies on 20261226: over all runs 3 won of 17, none without a potion.
             or isinstance(level,int) and (level<0 or level>player.level+2)
-            or isinstance(health,(int,float)) and health>3*player.max_health
+            or too_big(player,mob)
             or self_healer_above(player,mob)
             or lost_before(player,mob))
 
@@ -68,8 +67,19 @@ def far_above(player,mob):
             and (level<0 or level>=mine+FAR_ABOVE))
 
 
+def too_big(player,mob):
+    """More than three times his health: he cannot win it, whatever its portrait.
+
+    Live 20261228-190055: Sister Riven (28, he was 29; a silver elite, 2196
+    health to his 683) walked about 50 yards from the harpy he opened on, and
+    joined. He was dead eleven seconds later.
+    """
+    health,mine=getattr(mob,'health',None),getattr(player,'max_health',None)
+    return (isinstance(health,(int,float)) and isinstance(mine,(int,float)) and health>3*mine>0)
+
+
 def patrol_relevant(player,mob,origin):
-    """A gold elite, an always-avoid creature or one far above him: to keep a route clear of.
+    """A gold elite, an always-avoid creature, or one far above him or far too big for him.
 
     Only those: a level 21 Gray Bear in Hillsbrad (normal, two levels above
     him) was remembered as an 'elite patrol', and every route past where it
@@ -79,7 +89,7 @@ def patrol_relevant(player,mob,origin):
     """
     gold=(getattr(mob,'entry',getattr(mob,'entry_id',None)) in ALWAYS_AVOID
           or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
-          or far_above(player,mob))
+          or far_above(player,mob) or too_big(player,mob))
     return (gold and abs(mob.position.z-origin.z)<=8
             and mob.position.distance_to(origin)<=80)
 

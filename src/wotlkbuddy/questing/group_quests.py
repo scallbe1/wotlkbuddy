@@ -1,5 +1,7 @@
 """Quests marked Group, Dungeon, Raid, Heroic or PvP, and battleground quests, are never taken or worked.
 
+Nor are those the operator does not want (skipped_quests.tsv).
+
 A solo character cannot finish them (the operator's rule). Arugal's Folly and
 Pyrewood Ambush are Group quests and were accepted and worked anyway.
 Data: tools/extract_group_quests.py from AzerothCore quest_template.QuestInfoID.
@@ -10,8 +12,9 @@ from importlib import resources
 
 @lru_cache(maxsize=1)
 def group_quest_ids():
-    text = resources.files('wotlkbuddy.questing').joinpath('group_quests.tsv').read_text('utf-8')
-    return frozenset(int(line.split('\t')[0]) for line in text.splitlines()
+    data = resources.files('wotlkbuddy.questing')
+    return frozenset(int(line.split('\t')[0]) for name in ('group_quests.tsv', 'skipped_quests.tsv')
+                     for line in data.joinpath(name).read_text('utf-8').splitlines()
                      if line and not line.startswith('#'))
 
 
