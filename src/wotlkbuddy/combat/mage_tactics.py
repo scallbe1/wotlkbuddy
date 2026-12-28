@@ -8,6 +8,7 @@ from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.combat.blink import FROZEN,blink_past
+from wotlkbuddy.combat.cone_of_cold import cone_of_cold
 from wotlkbuddy.combat.mob_roles import holds_nova_for_casts
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
 from wotlkbuddy.combat.controlled_recovery import PROACTIVE_RECOVERY_HEALTH, recovery_needed, recover_rooted, bandage_slot, recover_controlled
@@ -53,9 +54,12 @@ BLIZZARD_SPACING = 9.       # out of reach; his own Blizzard does not hurt him
 def knows_blizzard(state):
     """On a 1-0 key, or anywhere else once the addon reports it ready to cast.
 
-    Only the keys were looked at, so on button 11 it was never tried once.
+    Only the keys were looked at, so on button 11 it was never tried once. And the
+    addon reports it only once his target is rooted, so three at once got a sheep
+    and one Frostbolt at a time (live 20261228-000131, dead with 860 mana left).
     """
-    return (any(a.name == 'Blizzard' for a in getattr(state, 'action_spells', ()) or ())
+    from wotlkbuddy.combat.blizzard import BAR_SLOT
+    return (BAR_SLOT.get(getattr(getattr(state, 'player', None), 'guid', None)) is not None or any(a.name == 'Blizzard' for a in getattr(state, 'action_spells', ()) or ())
             or bool(getattr(state, 'blizzard_observation', None)))
 RECOVERY_SPACING = 9.
 BACKPEDAL_SPEED = 4.5
@@ -641,7 +645,9 @@ def finish_rooted_retreat(state,*,driver,fresh,log,sleep,now):
     from wotlkbuddy.combat.retreat_room import OUT_OF_REACH
     failed=set()
     successful,separation=0,0.
-    state,clear_of_it=blinked_clear(state,driver=driver,fresh=fresh,log=log)
+    # For a Blizzard they stay in front of him; a Blink would turn his back to them.
+    state,clear_of_it=((state,False) if spacing==BLIZZARD_SPACING and not recovering
+                       else blinked_clear(state,driver=driver,fresh=fresh,log=log))
     recovering=recovering or clear_of_it and needs_first_aid(state)
     for _ in range(0 if clear_of_it else 4):
         if not same_rooted_target(state,owner,target_guid,entry,driver):
@@ -840,6 +846,11 @@ def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     # lot. A sheep holds one of them, and both spells would wake it.
     crowd=(len(others)>=2 and knows_blizzard(state) and nova_ready(state,driver) is not None
            and len({state.player.target_guid,*(e.guid for e in others)}&melee_distances(state,driver)[1].keys())>=2)
+    if crowd:
+        state=haste_pair_opener(state,driver,fresh,log,f'{len(others)+1} attackers')
+    elif len(others)>=2:
+        state=cone_of_cold(state,driver=driver,fresh=fresh,log=log)     # Nova is not ready: slow them, then Blink
+        state=timed('Blink check',blink_past)(state,driver=driver,fresh=fresh,log=log)
     if others and not crowd:
         # First the second attacker: Nova and the steps back skip this check
         # for as long as his target is frozen, and a caster shoots on.
@@ -850,6 +861,8 @@ def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
             or 'Frost Nova' in state.target_auras):
         return state
     state=timed('sheep check',reactive_control)(state,driver=driver,fresh=fresh,log=log)
+    if others:
+        state=cone_of_cold(state,driver=driver,fresh=fresh,log=log)
     state=timed('Blink check',blink_past)(state,driver=driver,fresh=fresh,log=log)
     state=timed('Icy Veins check',haste_hard_fight)(state,driver=driver,fresh=fresh,log=log)
     state=timed('backing off',back_off_behind_control)(state,driver=driver,fresh=fresh,log=log,sleep=sleep)
