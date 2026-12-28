@@ -16,6 +16,7 @@ BLINK_YARDS = 20.
 SLOWED = frozenset({'Frostbolt', 'Chilled', 'Cone of Cold'})
 FROZEN = frozenset({'Frost Nova', 'Frostbite'})     # Frostbite: a chill of his froze it, 5 seconds
 ON_HIM = 6.             # yards: it is hitting him
+GRAY_QUIET = 10.
 QUIET = 25.             # yards round the landing: nobody else to wake
 STILL_WHOLE = .85       # above this one enemy is not worth a global cooldown
 NEARLY_DEAD = .25
@@ -72,7 +73,11 @@ def blink_past(state, *, driver, fresh, log):
         return state
     there = landing(where)
     others = [m for m in (*enemies, *unknown) if m.guid not in fighting]
-    refusal = ('another enemy is near the landing' if not nobody_near(there, others, QUIET)
+    # One far below him notices him only up close (live 20261228-000131: 'held' for a level 15).
+    from wotlkbuddy.questing.encounter import gray_to
+    gray = [m for m in others if gray_to(state.player, m)]
+    refusal = ('another enemy is near the landing' if not (
+                   nobody_near(there, [m for m in others if m not in gray], QUIET) and nobody_near(there, gray, GRAY_QUIET))
                else '' if clear(him, there) else 'the way ahead is not open for 20 yards')
     if refusal:
         if getattr(driver, 'blink_refused', None) != state.player.target_guid:

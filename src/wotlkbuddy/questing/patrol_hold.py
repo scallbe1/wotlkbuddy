@@ -51,6 +51,19 @@ def reach_to_route(driver, map_id, mob, spots):
     return gap
 
 
+def whole_fight(chosen, enemies, origin, *, player, driver, map_id):
+    """Who comes when he pulls `chosen`, counted as the fight check counts it.
+
+    Live 20261228-000131: Rocklance, a level 17 rare elite, was 'alone' here and
+    'three would come' there, his two gray Kolkar left out. So he walked up to
+    him three times, was refused three times, and had all three on him.
+    """
+    from wotlkbuddy.questing.fight_verdict import with_gray_helpers
+    from wotlkbuddy.questing.isolation import forecast
+    return with_gray_helpers(forecast(chosen, enemies, origin, player=player, driver=driver, map_id=map_id),
+                             enemies, player)
+
+
 def patrols_in_the_way(driver, map_id, enemies, origin, spots, player=None):
     from wotlkbuddy.questing.isolation import apart, is_patrol
     from wotlkbuddy.questing.encounter import gray_to
@@ -93,12 +106,12 @@ def pull_at_once(driver, state, patrol, enemies, origin, map_id, log):
     Live 20261222-170712: he stood in the keep watching a Raging Rot Hide 18
     yards off until it walked into him.
     """
-    from wotlkbuddy.questing.isolation import engage_limit, forecast, remember_choice
+    from wotlkbuddy.questing.isolation import engage_limit, remember_choice
     from wotlkbuddy.questing.sight import no_shot
     gap = patrol.position.distance_to(origin)
     if gap > PULL_RANGE or no_shot(map_id, origin, patrol.position):
         return False
-    fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+    fight = whole_fight(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
     if fight.count > engage_limit(state.player, (patrol, *fight.joiners)):
         return False
     remember_choice(driver, patrol)
@@ -109,7 +122,7 @@ def pull_at_once(driver, state, patrol, enemies, origin, map_id, log):
 
 def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, now=monotonic):
     """Stop and let a nearby patrol come to a clean pull. Returns the newest state."""
-    from wotlkbuddy.questing.isolation import (engage_limit, forecast, note_positions,
+    from wotlkbuddy.questing.isolation import (engage_limit, note_positions,
                                                remember_choice)
     from wotlkbuddy.questing.defense import note_opened
     from wotlkbuddy.questing.fight_verdict import fits
@@ -159,14 +172,17 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         # takes with whoever comes along, the camp boundary pulls it as soon
         # as it is in reach; watching it adds nothing. A healer
         # patrol (Melrache's Scarlet Friars) is still waited for.
-        now_fight = forecast(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+        now_fight = whole_fight(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
         if fits(state.player, (patrol, *now_fight.joiners)):
             return state
     if role_of(patrol.entry) != 'healer' and pull_at_once(driver, state, patrol, enemies, origin, map_id, log):
         return state
     log(f'Patrol ahead: {name} {patrol.guid} {patrol.position.distance_to(origin):.0f}y away '
         f'crosses where he is walking; holding here to pull it as it comes, not walking into it')
-    hold = hold_seconds(state.player, patrol)
+    # Company he does not take on: watched for the full time, not the short look a weaker one gets.
+    first = whole_fight(patrol, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+    hold = (HOLD_SECONDS if first.count > engage_limit(state.player, (patrol, *first.joiners))
+            else hold_seconds(state.player, patrol))
     deadline, last_gap, receding = now() + hold, None, 0
     while now() < deadline:
         state = fresh(state, .5)
@@ -188,7 +204,7 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
             return state
         driver._patrol_missing = 0
         gap = current.position.distance_to(origin)
-        fight = forecast(current, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+        fight = whole_fight(current, enemies, origin, player=state.player, driver=driver, map_id=map_id)
         most = engage_limit(state.player, (current, *fight.joiners))
         if gap <= PULL_RANGE and fight.count <= most:
             remember_choice(driver, current)
@@ -201,7 +217,7 @@ def hold_for_patrol(state, *, driver, player_position, path_ahead, fresh, log, n
         # off with company around it, he stepped back 40-50 yards each time,
         # four times, though it never came up to him. Step back only from a
         # patrol that is actually walking toward him.
-        if gap <= PULL_RANGE + 8 and fight.count > most and approaching:
+        if fight.count > most and (gap <= SAFE_GAP or gap <= PULL_RANGE + 8 and approaching):
             withdraw = getattr(driver, 'withdraw_before_rest', None)
             log(f'Patrol {name} would bring company here ({", ".join(fight.reasons)}); '
                 'stepping back before it arrives')
@@ -291,7 +307,7 @@ def announce_plan(driver, state, enemies, origin, map_id, log, now):
 
 def camp_plan(driver, state, enemies, origin, map_id):
     """The camp in words: guards, patrols, and the order he will take them."""
-    from wotlkbuddy.questing.isolation import describe, engage_limit, forecast, is_patrol, isolated_choice
+    from wotlkbuddy.questing.isolation import describe, engage_limit, is_patrol, isolated_choice
     from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.isolation import apart
     live = [e for e in enemies if not gray_to(state.player, e)]
@@ -304,7 +320,7 @@ def camp_plan(driver, state, enemies, origin, map_id):
     while left and len(order) < 8:
         # Nearest fight first: the walk meets the camp from this side.
         pick = next((p for p in (isolated_choice([m], origin, player=state.player, driver=driver,
-                                                 map_id=map_id) and forecast(m, left, origin,
+                                                 map_id=map_id) and whole_fight(m, left, origin,
                                  player=state.player, driver=driver, map_id=map_id)
                                  for m in sorted(left, key=near))
                      if p and p.count <= engage_limit(state.player, (p.chosen, *p.joiners))), None)
@@ -419,13 +435,13 @@ def weak(player, mobs):
 def fair_pull(driver, state, reachable, enemies, origin, map_id):
     """The smallest pull here that the one fight check takes, or None."""
     from wotlkbuddy.questing.fight_verdict import fits
-    from wotlkbuddy.questing.isolation import forecast, isolated_choice
+    from wotlkbuddy.questing.isolation import isolated_choice
     if not reachable:
         return None
     pick = isolated_choice(reachable, origin, player=state.player, driver=driver, map_id=map_id, fair=True)
     if pick is None:
         return None
-    pick = forecast(pick.chosen, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+    pick = whole_fight(pick.chosen, enemies, origin, player=state.player, driver=driver, map_id=map_id)
     return pick if fits(state.player, (pick.chosen, *pick.joiners)) else None
 
 
@@ -479,8 +495,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
                                limit=limit) if reachable else None
         if pick is not None:
             # Forecast against everything seen, not only what is in range.
-            from wotlkbuddy.questing.isolation import forecast
-            pick = forecast(pick.chosen, enemies, origin, player=state.player, driver=driver, map_id=map_id)
+            pick = whole_fight(pick.chosen, enemies, origin, player=state.player, driver=driver, map_id=map_id)
         if not announced:
             announce_plan(driver, state, enemies, origin, map_id, log, now)
             announced = True
@@ -592,9 +607,8 @@ def note_closed(driver, map_id, blocking, *, now=monotonic):
 
 def pull_groups(reachable, enemies, origin, player, driver, map_id):
     """The smallest fight on offer here, whoever comes along included."""
-    from wotlkbuddy.questing.isolation import forecast
     from wotlkbuddy.questing.sight import no_shot
-    fights = [forecast(m, enemies, origin, player=player, driver=driver, map_id=map_id)
+    fights = [whole_fight(m, enemies, origin, player=player, driver=driver, map_id=map_id)
               for m in reachable if not no_shot(map_id, origin, m.position)]
     best = min(fights, key=lambda f: f.count, default=None)
     return (best.chosen, *best.joiners) if best else ()
