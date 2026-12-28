@@ -4,8 +4,10 @@ import os
 import re
 from pathlib import Path
 from time import monotonic
+from types import SimpleNamespace
 
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.lookout import LOOKOUT
 from wotlkbuddy.professions.catalog import (BRIARTHORN, HERB_BY_ENTRY, HERB_BY_ITEM, HERBS, LESSER,
     PEACEBLOOM, REAGENTS, SILVERLEAF, held, herb_spots, minors_to_brew, pickable, potion_herbs, potions_short,
     stack_herbs, wasted_skill)
@@ -24,6 +26,7 @@ SPOT_FIGHTS = 3            # of the enemies round a spot, how many he meets at m
 FAILED_SECONDS = 900.
 ON_THE_WAY_YARDS = 60.
 POTION_HERB_YARDS = 100.   # for one his potions wait for he goes as far as he sees it
+ASK_AGAIN = .6
 LOOK_EVERY_YARDS = 20.     # while he walks
 AROUND_SECONDS = 900.      # when what he picked has grown back
 AROUND_YARDS = 200.        # known spots this near where he quests, while good potions are short
@@ -105,6 +108,7 @@ class Gatherer:
         self.observe, self.deliver, self.go = observe or self._observe, deliver or self._deliver, go or self._go
         memory = {} if memory is None else memory   # lasts for the run
         self.empty, self.failed, self.tries = (memory.setdefault(k, {}) for k in ('empty', 'failed', 'tries'))
+        self.refused = memory.setdefault('refused', {})     # yards to it when there was no good way
         self.memory, self.told = memory, memory.setdefault('left', set())
         self.turned = set()
         self.looked = None      # 'busy' is shared: every cycle has its own Gatherer, the driver may hold the last one
@@ -238,7 +242,13 @@ class Gatherer:
                 within = max(reach, POTION_HERB_YARDS) if herb.item in waited_for else reach
                 if yards > within:
                     continue
+                # Asked again only from much nearer. Live 20261228-025304: a Bruiseweed no path
+                # reaches was asked about every 20 yards, 48 seconds each time.
+                if yards > ASK_AGAIN*self.refused.get(node.guid, 1e9):
+                    continue
                 why = self.why_not(state, world, node, within)
+                if LOOKOUT.attacked:
+                    return self.cap()
                 if why is None:
                     self.pick(state, yards, node)
                     break
@@ -312,6 +322,7 @@ class Gatherer:
     def why_not(self, state, world, node, reach):
         """None when he goes for this herb, else the reason in words."""
         if not self.short_walk(state, world, node.position, reach):
+            self.refused[node.guid] = node.position.distance_to(world.position)
             return 'no short way there, or more than one fight on it'
         return self.company(state, node)
 
@@ -319,7 +330,8 @@ class Gatherer:
         """A short way there with at most one ordinary fight on it."""
         from wotlkbuddy.navigation.crowd_model import FIGHT_SECONDS
         from wotlkbuddy.questing.hearth_travel import RUN_YARDS_PER_SECOND, route_danger, walking_cost
-        cost = walking_cost(self.nav, world.map_id, world.position, point, route_danger(state, world.map_id))
+        ways = getattr(self.nav, 'plain_path', None)
+        cost = walking_cost(self.nav if ways is None else SimpleNamespace(find_path=ways), world.map_id, world.position, point, route_danger(state, world.map_id))
         return cost is not None and cost <= 1.5*reach+RUN_YARDS_PER_SECOND*FIGHT_SECONDS
 
     def company(self, state, node):

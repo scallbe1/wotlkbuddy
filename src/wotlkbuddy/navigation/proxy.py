@@ -17,6 +17,7 @@ from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.lookout import LOOKOUT
 from wotlkbuddy.navigation.ledges import CUT_OFF, Ledges, stands
 from wotlkbuddy.navigation.realm_terrain import default_atlas
 from wotlkbuddy.navigation.roads import along_road
@@ -114,6 +115,8 @@ class NavigationProxy:
     def _request(self,payload,*,timeout=None):
         if self._closed:
             raise NavigationWorkerUnavailable('Navigation proxy is closed')
+        if payload['op']!='quit':
+            LOOKOUT.check()
         if self._proc is not None and self._proc.poll() is not None:
             self._discard()
         if self._proc is None:
@@ -160,6 +163,10 @@ class NavigationProxy:
                                     (lambda x, y: atlas.height(map_id, x, y)) if atlas else lambda x, y: None,
                                     a, b, path)
         return along_road(map_id, start, end, whole) or whole(start, end)
+
+    def plain_path(self, map_id: int, start: Vec3, end: Vec3) -> list[Vec3]:
+        """The mesh's way or none; no search for a jump off a ledge (some 200 questions, 48 seconds)."""
+        return mended(lambda a, b: self._mesh_path(map_id, a, b, True), map_id, start, end)
 
     def _mesh_path(self, map_id, start, end, smooth):
         data = self._request({"op": "path", "map_id": map_id,
