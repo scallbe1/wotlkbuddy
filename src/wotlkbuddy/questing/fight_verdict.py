@@ -84,28 +84,32 @@ def with_gray_helpers(f, enemies, player):
 
 
 def strong_advantage(player, group):
-    """Three at once: ordinary melee on average more than three levels below him.
+    """Three at once: ordinary melee, one archer at most, on average more than three levels below him.
 
+    Three Bristleback archers took him from 642 health to 212 (live 20261228-073358): they
+    stand 26 yards off and shoot, out of reach of Frost Nova and Blizzard.
     A creature whose rank the client did not report needs four levels (the
     Agamand crypt Ancestors report no rank and were taken at level 14).
     """
-    return outclassed(player, group) and all(
+    from wotlkbuddy.combat.mob_roles import role_of
+    return outclassed(player, group) and (
+        len(group) < 3 or sum(role_of(getattr(m, 'entry', 0)) == 'ranged' for m in group) <= 1) and all(
         m.classification == 'normal' or m.level <= player.level - 4 for m in group)
 
 
 def far_below(player, group):
-    """Ordinary, on average eight levels or more below him, and only one of them casts.
+    """Ordinary, on average eight levels or more below him, and only one of them casts or shoots.
 
     Live 20261228-041649: at 27, rested, he stood in range of Captain Fairmount (20) and did
     not shoot, for the Marine (16) and the Preserver (16, a healer) beside him. He has
     Counterspell, Frost Nova and Blizzard for them. The four Bonecasters who killed him so
-    often were all casters.
+    often were all casters. Archers count too (strong_advantage).
     """
     from wotlkbuddy.combat.mob_roles import role_of
     return (player.level >= FULL_KIT_LEVEL
             and all(getattr(m, 'classification', 'normal') in ('normal', 'unknown') for m in group)
             and sum(player.level-m.level for m in group) >= FAR_BELOW*len(group)
-            and sum(role_of(getattr(m, 'entry', 0)) in ('healer', 'caster') for m in group) <= 1)
+            and sum(role_of(getattr(m, 'entry', 0)) in ('healer', 'caster', 'ranged') for m in group) <= 1)
 
 
 def fight_limit(player, group):
