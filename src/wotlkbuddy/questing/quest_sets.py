@@ -53,6 +53,55 @@ def all_made(quest, state):
     return bool(held and wholes) and all(held[w.item] for w in wholes)
 
 
+def quests_using(catalog):
+    """item -> the realm quests that ask for it or give it to him to use."""
+    from wotlkbuddy.questing.capture_quests import objective_rows
+    using = getattr(catalog, 'using_items', None)
+    if using is not None:
+        return using
+    using = catalog.using_items = {}
+    for quest_id, node in catalog.records.items():
+        items = {item for item, _, _ in objective_rows(node)} | {int(node.find('Requirements').get('StartItem', 0))}
+        for item in items-{0}:
+            using.setdefault(item, []).append(quest_id)
+    return using
+
+
+def still_to_come(quest_id, node, state):
+    """He has this quest, or may yet do it. Trades that can be made over and over are not quests to come."""
+    from wotlkbuddy.questing.group_quests import is_group_quest
+    from wotlkbuddy.questing.quest_metadata import CLASSES, RACES, character_tokens
+    from wotlkbuddy.questing.realm_quest_catalog import WORTHLESS_BELOW
+    if any(q.quest_id == quest_id for q in getattr(state, 'quests', ())):
+        return True
+    if finished(quest_id, state) or int(node.find('Requirements').get('SpecialFlags', 0)) & 1 or is_group_quest(quest_id):
+        return False
+    race, cls = character_tokens(state)
+    for mask, number in ((int(node.get('raceMask', 0)), RACES.get(race)), (int(node.get('classMask', 0)), CLASSES.get(cls))):
+        if mask and number and not mask & 1 << number-1:
+            return False
+    return not 0 < int(node.get('level', 0)) <= state.player.level-WORTHLESS_BELOW
+
+
+def left_over(state):
+    """Quest items every quest that asks for them is done with.
+
+    The operator 20261228, on Blood Shards: 'we should sell them if we dont need them'. One was
+    for a quest, handed in; the rest only buy half an hour of 10 Intellect in Camp Taurajo.
+    One no quest names stays: nobody knows what it is for.
+    """
+    from wotlkbuddy.questing.quest_items import known_catalog
+    catalog = known_catalog()
+    if not getattr(catalog, 'records', None) or not getattr(state, 'quest_completions', ()):
+        return ()
+    starts = {row[2] for row in getattr(state, 'item_quest_starters', ())}
+    pieces = {i for w in quest_sets() for i in (w.item, *w.pieces)}
+    using = quests_using(catalog)
+    return tuple(i for i in getattr(state, 'quest_items', None) or ()
+                 if i.price > 0 and i.item not in starts | pieces and using.get(i.item)
+                 and not any(still_to_come(q, catalog.records[q], state) for q in using[i.item]))
+
+
 def spare_pieces(state):
     """Loose pieces no quest needs any more: its item is made, the quest is done, or he has the same one already."""
     held = in_bags(state)

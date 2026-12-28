@@ -142,9 +142,10 @@ def safe_sale_candidates(
                 item.equip_loc == 'VENDOR_GEM') or (
                 item.equip_loc == 'INVTYPE_BAG' and spare_bag(state, item)):
             allowed.append(item)
-    from wotlkbuddy.questing.quest_sets import spare_pieces
+    from wotlkbuddy.questing.quest_sets import left_over, spare_pieces
     return (*allowed, *(MerchantItem(p.bag, p.slot, p.item, p.quantity, 1, p.price, 0, False, 'VENDOR_JUNK')
-                        for p in spare_pieces(state) if p.item not in protected_item_ids))
+                        for p in (*(p for p in spare_pieces(state) if p.item not in protected_item_ids),
+                                  *left_over(state))))
 
 
 def spare_bag(state, item):
@@ -345,8 +346,10 @@ def _sale_skip_message(item, status, skipped_count):
 
 
 def armor_note(state):
-    """Why old armor may be among what he keeps."""
-    return '' if state.gear_scan_complete else ' (armor and weapons only because the list of what he wears did not arrive)'
+    """Which quest items he keeps, and why old armor may be among the rest."""
+    quest=', '.join(f'{i.item} x{i.quantity}' for i in getattr(state,'quest_items',None) or ())
+    return (f'; quest items: {quest}' if quest else '') + (
+        '' if state.gear_scan_complete else ' (armor and weapons only because the list of what he wears did not arrive)')
 
 
 def list_past(kept, state, *, driver, fresh):
