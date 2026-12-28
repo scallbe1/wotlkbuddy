@@ -846,11 +846,26 @@ def next_steps(origin,path,yards=15.):
     return out or list((path or ())[:1])
 
 
+def could_join(player,mob,steps):
+    """One out of sight that may come at him on these steps: on this floor, and near enough to notice him.
+
+    Live 20261228-041649, the same tower: level 15 and 16 Marines within 24 yards, who notice
+    him at seven, and he stood on the stairs for three minutes.
+    """
+    from wotlkbuddy.questing.encounter import gray_to
+    from wotlkbuddy.questing.safe_rest import REACH_MARGIN,aggro_radius
+    if min(abs(mob.position.z-p.z) for p in steps)>=OTHER_FLOOR:
+        return False
+    return (player is None or not gray_to(player,mob)
+            or min(mob.position.distance_to(p) for p in steps)<=aggro_radius(player,mob)+REACH_MARGIN)
+
+
 OTHER_FLOOR=5.      # yards up or down, with the way there out of sight
 
 
 def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unknown,origin,
                        crowd_limit,weak,driver,pack_positions,detection_yards,player=None,ahead=()):
+    from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.hunt_routes import remember_pack
     from time import monotonic
     if getattr(driver,'clearing_before_patrol',False) is True:
@@ -860,12 +875,12 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
         options=[c for c in candidates if sizes.get(c[1]) and c[0]<=30]
         best=min(options,key=lambda c:(sizes[c[1]],c[0]),default=None)
         return ([best],1) if best else ([],0)
-    heights={e.guid:e.position.z for e in enemies}
+    known={e.guid:e for e in enemies}
     # Live 20261228-032016, the tower of Northwatch Hold: those on the floors above and
     # below him were 'a pack round the bend' and he did not set foot on the stairs.
     if ahead:
         blocked_nearby=[(d,g) for d,g in blocked_nearby
-                        if g not in heights or min(abs(heights[g]-p.z) for p in (origin,*ahead))<OTHER_FLOOR]
+                        if g not in known or could_join(player,known[g],(origin,*ahead))]
     corridor_count=len(candidates)+sum(d<=18 for d,_ in blocked_nearby)
     # Prefer an available ranged pull. If none is available, a manageable
     # census permits the existing checked walking route around the bend.
@@ -885,10 +900,11 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
             'stopping before pulling into group')
     close_behind=[guid for distance,guid in blocked_nearby if distance<=(24 if awareness is not None else 18)]
     if player is not None and awareness is not None and close_behind:
+        from wotlkbuddy.questing.fight_verdict import fits
         from wotlkbuddy.questing.isolation import WEAK_ENGAGED, fair_fight
-        by_guid={e.guid:e for e in enemies}
-        behind=[by_guid.get(g) for g in close_behind]
-        if None not in behind and len(behind)<=WEAK_ENGAGED and fair_fight(player,behind):
+        behind=[known.get(g) for g in close_behind]
+        if None not in behind and len(behind)<=WEAK_ENGAGED and (
+                fair_fight(player,behind) or len(behind)>1 and all(gray_to(player,m) for m in behind) and fits(player,behind)):
             # Live 20261219-015956: two or three Ancestors far below his level
             # round the crypt stairs held him in place; they are a fight he wins.
             close_behind=[]
