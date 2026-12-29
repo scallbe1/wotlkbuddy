@@ -19,7 +19,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.lookout import LOOKOUT
 from wotlkbuddy.navigation.ledges import CUT_OFF, Ledges, stands
-from wotlkbuddy.navigation.lift_links import by_lift, lifts_on, off_the_edge
+from wotlkbuddy.navigation.lift_links import by_lift, lifts_on, off_the_edge, shorter_by_lift
 from wotlkbuddy.navigation.realm_terrain import default_atlas
 from wotlkbuddy.navigation.roads import along_road
 from wotlkbuddy.navigation.seams import arrives, mended
@@ -156,6 +156,9 @@ class NavigationProxy:
                                lambda p: self.nearest_point(map_id, p), map_id, a, b)
                 if over is not None:
                     return over
+            else:
+                path = shorter_by_lift(lambda p, q: mended(mesh, map_id, p, q),
+                                       lambda p: self.nearest_point(map_id, p), map_id, a, b, path)
             if not stands(map_id, a):
                 return path
             if self._ledges is None:

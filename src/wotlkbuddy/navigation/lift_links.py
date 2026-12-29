@@ -155,7 +155,31 @@ def by_lift(find, nearest, map_id, start, goal, *, now=monotonic, lifts=None):
     return way
 
 
+def shorter_by_lift(find, nearest, map_id, start, goal, path, *, lifts=None, now=monotonic):
+    """The way by lift when the mesh does get there but far round, else `path`.
+
+    From the top of the Great Lift to the foot of it the mesh walks 2300 yards, through the elites of
+    Razorfen. A ride is looked for only where the straight lines to and from a lift could save enough.
+    """
+    lifts, walked = lifts_on(map_id) if lifts is None else lifts, length(path)
+
+    def least(e):
+        return min(start.distance_to(Vec3(e.x, e.y, a.z))+goal.distance_to(Vec3(e.x, e.y, b.z))
+                   for a in e.stops for b in e.stops if abs(a.z-b.z) >= 20)
+    if not any(least(e)+WORTH_A_RIDE < walked for e in lifts):
+        return path
+    way = by_lift(find, nearest, map_id, start, goal, now=now, lifts=lifts)
+    if way is not None and length(way)+WORTH_A_RIDE < walked:
+        return way
+    key = map_id, round(start.x/50), round(start.y/50), round(goal.x/5), round(goal.y/5), round(goal.z/5)
+    _nowhere[key] = now()           # no ride saves anything here: not looked for again for a while
+    return path
+
+
 def _search(find, nearest, lifts, start, goal, rides):
+    """The shortest of them: live 20261229-221338 the first one found from Freewind Post to a camp on the
+    pillars went 4200 yards by way of the Great Lift, and he flew to the Barrens instead of walking 2000."""
+    best = None
     close = sorted((e for e in lifts if hypot(e.x-goal.x, e.y-goal.y) <= NEAR),
                    key=lambda e: hypot(e.x-goal.x, e.y-goal.y))
     for lift in close:
@@ -171,6 +195,6 @@ def _search(find, nearest, lifts, start, goal, rides):
                     ridden = _search(find, nearest, elsewhere, start, feet[0], rides-1)
                     if ridden is not None and (before is None or length(ridden)+WORTH_A_RIDE < length(before)):
                         before = ridden         # down the Great Lift, not 2000 yards round it
-                if before is not None:
-                    return [*before, *after]
-    return None
+                if before is not None and (best is None or length(before)+length(after) < length(best)):
+                    best = [*before, *after]
+    return best
