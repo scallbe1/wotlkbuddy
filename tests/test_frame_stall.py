@@ -191,6 +191,18 @@ def test_with_the_monitor_off_he_reads_the_game_window(monkeypatch, readable):
     assert look() is readable and len(asked) == (2 if readable else 1)
 
 
+def test_a_game_that_stopped_drawing_is_put_away_and_back(monkeypatch):
+    """Live 20261229-141020: its own window stood still as well, though it answered to keys."""
+    from wotlkbuddy.live import frame_stall
+    monkeypatch.setattr(frame_stall, '_reloaded', [None])
+    watch = Watch()
+    screen = Stream(watch)
+    assert frame_stall.revive_addon(capture=screen, reload=None, front=lambda: True, log=watch.lines.append,
+                                    screen=lambda: 'same', window=lambda: pytest.fail('not needed'),
+                                    redraw=lambda: setattr(screen, 'resume_at', 0.), now=watch.now, sleep=watch.sleep)
+    assert watch.lines[-1] == 'WoW draws again'
+
+
 def test_the_window_is_read_only_while_its_grid_changes(monkeypatch):
     from wotlkbuddy.live import capture
     monkeypatch.setattr(capture, '_window', None)

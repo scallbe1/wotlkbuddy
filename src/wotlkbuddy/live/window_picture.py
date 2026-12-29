@@ -4,6 +4,7 @@ Live 20261229-140149: the whole screen had not changed for an hour and a half, a
 the monitor off, while the game went on behind it. Its window can still be read by itself.
 """
 import ctypes
+import time
 from functools import partial
 
 SRCCOPY = 0x00CC0020
@@ -63,6 +64,29 @@ def grab(window, printed):
         gdi32.DeleteObject(bitmap)
         gdi32.DeleteDC(memory)
         user32.ReleaseDC(window, source)
+
+
+def draw_again(log, *, sleep=time.sleep):
+    """Wake the monitor, and have the game start drawing again by putting its window away and back."""
+    from wotlkbuddy.live.control import WindowsKeyboard
+    from wotlkbuddy.live.self_update import wow_to_front, wow_window
+    window = wow_window()
+    if window is None:
+        return
+    from ctypes import wintypes as w
+    user32 = ctypes.WinDLL('user32')
+    user32.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    user32.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+    user32.IsHungAppWindow.argtypes = [w.HWND]
+    log('Waking the monitor, and minimizing and restoring WoW' + (
+        '; Windows says WoW does not respond' if user32.IsHungAppWindow(window[0]) else ''))
+    user32.PostMessageW(window[0], 0x0112, 0xF170, -1)      # WM_SYSCOMMAND, SC_MONITORPOWER, on
+    user32.mouse_event(0x0001, 1, 0, 0, 0)                  # the mouse a hair to the right
+    sleep(2.)
+    user32.ShowWindow(window[0], 6)                         # SW_MINIMIZE
+    sleep(2.)
+    wow_to_front(WindowsKeyboard(), log)
+    sleep(3.)
 
 
 def pictures():
