@@ -19,7 +19,7 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.lookout import LOOKOUT
 from wotlkbuddy.navigation.ledges import CUT_OFF, Ledges, stands
-from wotlkbuddy.navigation.lift_links import by_lift
+from wotlkbuddy.navigation.lift_links import by_lift, lifts_on, off_the_edge
 from wotlkbuddy.navigation.realm_terrain import default_atlas
 from wotlkbuddy.navigation.roads import along_road
 from wotlkbuddy.navigation.seams import arrives, mended
@@ -168,7 +168,8 @@ class NavigationProxy:
             return self._ledges.off(mesh, lambda p: self.nearest_point(map_id, p),
                                     (lambda x, y: atlas.height(map_id, x, y)) if atlas else lambda x, y: None,
                                     a, b, path)
-        return along_road(map_id, start, end, whole) or whole(start, end)
+        return off_the_edge(lambda p: self.nearest_point(map_id, p),
+                            along_road(map_id, start, end, whole) or whole(start, end), lifts_on(map_id))
 
     def plain_path(self, map_id: int, start: Vec3, end: Vec3) -> list[Vec3]:
         """The mesh's way or none; no search for a jump off a ledge (some 200 questions, 48 seconds)."""

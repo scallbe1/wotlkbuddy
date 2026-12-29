@@ -16,6 +16,7 @@ ABOVE = Vec3(-4617., -1852., 86.)               # the Barrens' edge, at the Grea
 def forget(monkeypatch):
     monkeypatch.setattr(L, '_landings', {})
     monkeypatch.setattr(L, '_nowhere', {})
+    monkeypatch.setattr(L, '_middles', {})
 
 
 def level(p):
@@ -80,3 +81,40 @@ def test_the_route_finder_uses_it(monkeypatch):
 
 def test_every_long_lift_has_two_stops_far_apart():
     assert {11898, 11899} <= {e.entry for e in load_elevators() if e.map_id == 1 and e.high-e.low >= 20}
+
+
+FREEWIND = next(e for e in load_elevators() if e.map_id == 1 and e.entry == 11899 and e.x < -5000)
+WAY = (-.707, .707)             # the gangway leads this way from the lift, eleven yards wide
+
+
+def gangway(p):
+    """The ground at Freewind Post: the gangway from the lift, and the mesa 25 yards on."""
+    dx, dy = p.x-FREEWIND.x, p.y-FREEWIND.y
+    along, across = dx*WAY[0]+dy*WAY[1], dx*WAY[1]-dy*WAY[0]
+    on = 7. <= along <= 25. and abs(across) <= 5.5 or along > 25.
+    return p if on and abs(p.z-89.3) <= 5. else None
+
+
+def across(p):
+    return abs((p.x-FREEWIND.x)*WAY[1]-(p.y-FREEWIND.y)*WAY[0])
+
+
+def test_he_waits_for_the_lift_in_the_middle_of_the_gangway():
+    """Live 20261229-013356: sent to its edge, and three times over it, 130 yards down."""
+    assert across(L.landings(gangway, FREEWIND, 89.03)[0]) < 2.
+
+
+def test_along_the_gangway_he_keeps_to_the_middle():
+    point = lambda along, side: Vec3(FREEWIND.x+WAY[0]*along+WAY[1]*side, FREEWIND.y+WAY[1]*along-WAY[0]*side, 89.3)
+    corner = [point(9., 0.), point(25., 5.4), point(60., 30.)]      # from corner to corner, as the mesh has it
+    path = L.off_the_edge(gangway, corner, L.lifts_on(1))
+    assert path[0] == corner[0] and path[-1] == corner[-1]
+    along = lambda p: (p.x-FREEWIND.x)*WAY[0]+(p.y-FREEWIND.y)*WAY[1]
+    assert all(across(p) <= 2. for p in path if along(p) < 24.)
+    assert all(L._round(gangway, p) >= 3 for p in path[1:-1])
+    assert L.off_the_edge(gangway, [BELOW, Vec3(-5100., -2200., -44.)], L.lifts_on(1)) == [BELOW, Vec3(-5100., -2200., -44.)]
+
+
+def test_up_a_lift_is_not_next_door():
+    assert not L.on_this_level(Vec3(-5358., -2482., -44.), Vec3(-5453., -2408., 89.))
+    assert L.on_this_level(Vec3(0., 0., 0.), Vec3(30., 0., 12.)) and L.on_this_level(Vec3(0., 0., 0.), Vec3(400., 0., 90.))
