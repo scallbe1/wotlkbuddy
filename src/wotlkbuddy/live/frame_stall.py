@@ -157,7 +157,8 @@ RELOAD_AGAIN = 300.         # seconds: a reload that did not help is not repeate
 _reloaded = [None]
 
 
-def revive_addon(*, capture, reload, front, log, screen=None, now=monotonic, sleep=real_sleep):
+def revive_addon(*, capture, reload, front, log, screen=None, window=lambda: False,
+                 now=monotonic, sleep=real_sleep):
     """The grid does not change any more while the game runs: reload the interface. True when he did.
 
     Live 20261229-122628: after a teleport the same frame stood there for an hour and a half. The game
@@ -179,8 +180,14 @@ def revive_addon(*, capture, reload, front, log, screen=None, now=monotonic, sle
     before = screen and screen()
     sleep(1.)
     drawn = screen and screen() != before
-    log('The addon stopped reporting' + ('' if drawn else ', and the whole picture of the screen stands still')
-        + '; reloading the interface')
+    if screen and not drawn:                # the monitor is off, and the game goes on behind it
+        log('The whole picture of the screen stands still, as with the monitor off')
+        if not window():
+            _reloaded[0] = now()
+            log('He sees nothing until the monitor is on again')
+            return False
+        return True
+    log('The addon stopped reporting; reloading the interface')
     _reloaded[0] = now()
     try:
         after = reload()

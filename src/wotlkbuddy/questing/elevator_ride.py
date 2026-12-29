@@ -199,7 +199,7 @@ def ride_elevator(*, crossing, keyboard, pid, owner, seconds, log, ghost=False):
     """Open client memory and the telemetry monitor, then ride (alive, or as a ghost)."""
     import mss
     from wotlkbuddy.game.win32 import ProcessMemory
-    from wotlkbuddy.live.capture import decode_bgra_frame
+    from wotlkbuddy.live.capture import look_at
     from wotlkbuddy.live.elevator import read_platform
     from wotlkbuddy.live.world_position import observe_world_position
 
@@ -209,8 +209,7 @@ def ride_elevator(*, crossing, keyboard, pid, owner, seconds, log, ghost=False):
         region = screen.monitors[1]
 
         def guard():
-            frame = screen.grab(region)
-            snap = decode_bgra_frame(frame.raw, frame.width, frame.height)
+            snap = look_at(screen, region)
             if (keyboard.emergency_stop_requested() or not keyboard.wow_is_foreground()
                     or snap.truncated or snap.player.guid != owner or not safe_rider(snap, ghost)):
                 raise LiveControlError('Unsafe character state during elevator ride')
