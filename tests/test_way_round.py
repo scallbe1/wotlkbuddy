@@ -187,18 +187,18 @@ OUTSIDE = Vec3(1040., 722., 54.)
 
 
 def stuck(monkeypatch, *, here=OUTSIDE, cooldown=0, quests=(NS(quest_id=461, complete=True, title='The Hidden Niche'),),
-          trips=3):
+          trips=3, why='camp', ids=(461,)):
     rides, logs, deferrals = [], [], {}
-    shelf = NS(steps=[NS(kind='turnin', supported=True, quest_id=461, entry=1761, npc_name='Dusty Shelf',
-                         giver_type='object', world_position=Vec3(971.9, 704.9, 85.))])
+    shelf = NS(steps=[NS(kind='turnin', supported=True, quest_id=i, entry=1761, npc_name='Dusty Shelf',
+                         giver_type='object', world_position=Vec3(971.9, 704.9, 85.)) for i in ids])
     monkeypatch.setattr('wotlkbuddy.questing.hearth_travel.bound_anchor',
                         lambda *a: (6739, Vec3(500., 1600., 130.)))
     monkeypatch.setattr('wotlkbuddy.questing.hearth.ride_hearthstone', lambda **kw: rides.append(kw['dest']))
     drv = NS(stuck_trips={}, hearth_memory={}, emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
     st = NS(player=PLAYER, quests=quests, hearth=NS(cooldown_remaining=cooldown, bind_name='The Sepulcher'))
-    left = [stuck_exit.note_stuck_trip(st, LiveControlError('camp'), driver=drv, quest_id=461, capture=lambda: st,
+    left = [stuck_exit.note_stuck_trip(st, LiveControlError(why), driver=drv, quest_id=ids[n % len(ids)], capture=lambda: st,
                                        log=logs.append, deferrals=deferrals, now=lambda: 0., profile=shelf,
-                                       position=lambda s: (1, NS(position=here, map_id=0))) for _ in range(trips)]
+                                       position=lambda s: (1, NS(position=here, map_id=0))) for n in range(trips)]
     return left, rides, deferrals
 
 
@@ -218,3 +218,13 @@ def test_without_the_hearthstone_another_hand_in_goes_first(monkeypatch):
     assert left[-1] and not rides and deferrals == {('me', 461): stuck_exit.SET_ASIDE_SECONDS}
     left, _, deferrals = stuck(monkeypatch, cooldown=900)
     assert left[-1] and deferrals              # no other hand-in: new quests go first (live 20261226-220547)
+
+
+def test_no_way_to_one_goal_is_no_reason_to_leave_this_place(monkeypatch):
+    """Live 20261229-001606: Freewind Post up a lift; he spent the Hearthstone and a teleport on it."""
+    why = 'Navmesh route does not reach the quest destination (partial path)'
+    left, rides, deferrals = stuck(monkeypatch, why=why, trips=4)
+    assert left[0] and not rides and set(deferrals) == {('me', 461)}
+    # Three goals he cannot get to from here: then it is the place.
+    left, rides, _ = stuck(monkeypatch, why=why, trips=3, ids=(461, 493, 495))
+    assert len(rides) == 1

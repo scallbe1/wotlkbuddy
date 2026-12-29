@@ -213,17 +213,34 @@ def nothing_to_do(profile, state, quest, map_id):
             or not works(profile, state, quest, map_id))
 
 
-def maybe_run_escort(args, *, profile, state, current, location, cap, driver, nav, db, pid,
-                     report, log):
-    """Run a pending escort; True when this cycle was spent on it."""
+def waiting_escort(args, *, profile, state, current, db):
+    """The escort he would do next, or None."""
     from wotlkbuddy.questing.quest_metadata import metadata_for
-    if getattr(args, 'only', 'objectives') not in ('all', 'objectives'):
-        return False
+    if getattr(args, 'only', 'objectives') not in ('all', 'objectives') or db is None:
+        return None
     from wotlkbuddy.questing.quest_priority import active_deferrals
     memory = escort_memory(args)
     deferred = set(active_deferrals(state, getattr(args, '_quest_deferrals', None)))
     deferred |= {q.quest_id for q in state.quests if nothing_to_do(profile, state, q, current.map_id)}
-    escort = pending_escort(state, current, metadata_for(db), memory, deferred=deferred)
+    return pending_escort(state, current, metadata_for(db), memory, deferred=deferred)
+
+
+def escort_at_hand(args, *, profile, state, current, db, journey):
+    """The escort whose man stands here, when the hand-in to make first is a journey.
+
+    Live 20261229-001606: Piznik five yards away with Gerenzo's Orders, and he left to hand in
+    a letter 6779 yards off.
+    """
+    from wotlkbuddy.questing.quest_batching import CLOSE_BY
+    escort = waiting_escort(args, profile=profile, state=state, current=current, db=db)
+    near = escort is not None and escort.route[0].distance_to(current.position) <= journey/CLOSE_BY
+    return escort if near else None
+
+
+def maybe_run_escort(args, *, profile, state, current, location, cap, driver, nav, db, pid,
+                     report, log):
+    """Run a pending escort; True when this cycle was spent on it."""
+    escort = waiting_escort(args, profile=profile, state=state, current=current, db=db)
     if escort is None:
         return False
     return run_live_escort(args, escort, profile=profile, state=state, location=location, cap=cap,

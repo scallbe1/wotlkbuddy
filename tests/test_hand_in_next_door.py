@@ -74,3 +74,27 @@ def test_out_of_the_game_he_waits_in_one_cycle_and_says_so(monkeypatch):
     assert s.wait_for_character(None) is back
     assert 'disconnected, logged out' in said[0] and 'Back in the game after 55 min' in said[-1]
     assert 8 <= len(said) <= 13 and not s.steps
+
+
+def test_what_waits_here_goes_before_a_hand_in_far_away(monkeypatch):
+    """Live 20261229-001606: Piznik five yards away with an escort, and he left for a hand-in 6779 yards off."""
+    from wotlkbuddy.questing import escort_session
+    profile, state, current, args = above_his_level()
+    state = replace(state, quests=(state.quests[1],))
+    receiver = receiver_position(profile, 361)
+    current.position = Vec3(receiver.x + 4000., receiver.y, receiver.z)
+    here = NS(title="Gerenzo's Orders", npc_name='Piznik', route=(Vec3(receiver.x + 4005., receiver.y, receiver.z),))
+    monkeypatch.setattr(escort_session, 'waiting_escort', lambda *a, **k: here)
+    logs = []
+    assert choose_ready_turnin(args, profile, state, current, log=logs.append) is None
+    assert "'A Letter Undelivered' is 4000y away" in logs[-1]
+    here.route = (Vec3(receiver.x + 8000., receiver.y, receiver.z),)
+    assert choose_ready_turnin(args, profile, state, current, log=logs.append).quest_id == 361
+
+
+@pytest.mark.parametrize('work, stays', [(50., True), (2000., False)])
+def test_the_work_beside_him_goes_before_a_lower_hand_in_far_away(monkeypatch, work, stays):
+    from wotlkbuddy.questing import quest_batching as qb
+    monkeypatch.setattr(qb, 'receiver_distance', lambda *a: 1874.)
+    monkeypatch.setattr(qb, 'objective_distance', lambda *a: work)
+    assert qb.beside_him(None, NS(profile_step=1), NS(quest_id=1), NS(position=None), None) is stays
