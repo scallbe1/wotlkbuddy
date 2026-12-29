@@ -157,7 +157,7 @@ RELOAD_AGAIN = 300.         # seconds: a reload that did not help is not repeate
 _reloaded = [None]
 
 
-def revive_addon(*, capture, reload, front, log, screen=None, window=lambda: False,
+def revive_addon(*, capture, reload, front, log, screen=None, window=lambda: False, redraw=lambda: None,
                  now=monotonic, sleep=real_sleep):
     """The grid does not change any more while the game runs: reload the interface. True when he did.
 
@@ -182,6 +182,13 @@ def revive_addon(*, capture, reload, front, log, screen=None, window=lambda: Fal
     drawn = screen and screen() != before
     if screen and not drawn:                # the monitor is off, and the game goes on behind it
         log('The whole picture of the screen stands still, as with the monitor off')
+        redraw()
+        try:
+            if capture().sequence != first:
+                log('WoW draws again')
+                return True
+        except Exception:                   # not up yet; the window is asked next
+            pass
         if not window():
             _reloaded[0] = now()
             log('He sees nothing until the monitor is on again')
