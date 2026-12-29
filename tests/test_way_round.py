@@ -207,6 +207,11 @@ def test_three_stops_in_one_place_and_he_starts_over_from_the_inn(monkeypatch):
     assert left == [False, False, True] and len(rides) == 1 and not deferrals
 
 
+def test_an_elite_on_its_round_is_waited_out_with_other_work(monkeypatch):
+    left, rides, deferrals = stuck(monkeypatch, why='No safe delivery detour: route enters known realm elite patrol')
+    assert left == [False, False, True] and not rides and deferrals
+
+
 def test_close_to_the_goal_he_stays(monkeypatch):
     left, rides, _ = stuck(monkeypatch, here=Vec3(980., 700., 74.), trips=6)
     assert not any(left) and not rides

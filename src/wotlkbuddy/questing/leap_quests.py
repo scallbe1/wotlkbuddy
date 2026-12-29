@@ -5,7 +5,7 @@ in the air beside them. Live 20261229-024233: he took it for finished, asked for
 the planks, left them by teleport, walked back and asked Dorn 250 times more.
 """
 from functools import lru_cache
-from math import hypot
+from math import cos, hypot, pi, sin
 from pathlib import Path
 from time import monotonic, sleep as real_sleep
 from types import SimpleNamespace
@@ -14,8 +14,8 @@ from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 
 TABLE = Path(__file__).with_name('leap_quests.tsv')
-ON_THE_LEDGE = 45.          # yards from the place, along the ground
-SENT_UP = 30.               # seconds after he takes it
+ON_THE_LEDGE = 80.          # yards from the place, along the ground
+SENT_UP = 90.               # seconds after he takes it; live 20261229-053000: between 30 and 36
 STEP = .3                   # seconds forward between two looks at the journal
 ABOVE_GROUND = 45.          # yards: a Blink here breaks the fall
 
@@ -62,6 +62,22 @@ def take_it_again(quest, place, *, position, profile, cap, driver, nav, db, pid,
         except (OSError, RuntimeError):         # the loading screen
             continue
     raise LiveControlError(f'{quest.title!r}: {giver.npc_name} did not send him up')
+
+
+def lip(place, where, nav):
+    """The ground up there nearest the place, that he can walk to; None when there is none."""
+    for yards in range(8, 60, 4):
+        for turn in range(16):
+            x, y = place.position.x+yards*cos(turn*pi/8), place.position.y+yards*sin(turn*pi/8)
+            for up in range(24, -1, -6):
+                ground = nav.nearest_point(place.map_id, Vec3(x, y, place.position.z+up))
+                if ground is None or hypot(ground.x-x, ground.y-y) > 2. or ground.z < place.position.z-5.:
+                    continue
+                way = nav.find_path(place.map_id, where.position, ground)
+                if way and way[-1].distance_to(ground) <= 3.:
+                    return ground
+                break
+    return None
 
 
 def leap(quest, place, *, position, cap, driver, nav, log, face=None, sleep=real_sleep):

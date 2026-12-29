@@ -36,7 +36,7 @@ def test_a_quest_he_has_again_is_not_called_finished():
 def test_battlegrounds_and_pvp_are_never_for_him():
     for quest in (8370, 8426, 8404, 8568, 7142, 7843, 13234):
         assert not_for_him(quest, 80), quest
-    assert not not_for_him(6621, 30)
+    assert not not_for_him(6621, 34)
 
 
 def test_what_the_operator_does_not_want_is_not_taken():

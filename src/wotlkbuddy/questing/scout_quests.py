@@ -62,6 +62,11 @@ def go_and_leap(quest, place, *, profile, cap, driver, nav, pid, log, db):
     kw = dict(position=position, cap=cap, driver=driver, nav=nav, log=log)
     if not leap_quests.on_the_ledge(position(cap()), place):
         leap_quests.take_it_again(quest, place, profile=profile, db=db, pid=pid, **kw)
+    from wotlkbuddy.professions.reach import walk_to
+    where = position(cap())
+    edge = leap_quests.lip(place, where, nav)
+    if edge is not None and edge.distance_to(where.position) > 4.:
+        walk_to(edge, cap=cap, driver=driver, nav=nav, pid=pid, log=log)
     leap_quests.leap(quest, place, **kw)
 
 

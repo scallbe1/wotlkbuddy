@@ -424,7 +424,7 @@ def return_and_turnin(
                             rebuilt=detour_around_encounters(nav,world.map_id,measured.position,destination,hazards,
                                 max_distance=MAX_DELIVERY_PATH,rejected=rejected,guard=guard_retry,log=log) if hazards else None
                             if not rebuilt:
-                                raise EncounterRouteUnavailable('No safe delivery detour around observed pack')
+                                raise EncounterRouteUnavailable(f'No safe delivery detour around observed pack: {reason}')
                         else:
                             rebuilt=fresh_delivery_route(nav,world.map_id,measured.position,destination)
                     except (EncounterRouteUnavailable, LiveControlError):

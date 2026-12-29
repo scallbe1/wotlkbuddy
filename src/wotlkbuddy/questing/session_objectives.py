@@ -116,13 +116,20 @@ def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,curr
     return True
 
 
-def capture_or_scout(args,profile,*,db,**kw):
-    """Something to capture, a place to look at, an item to use or someone to talk to. True when he went to it."""
+def capture_or_scout(args,profile,*,db,location,**kw):
+    """Something to capture, a place to look at, an item to use or someone to talk to. True when he went to it.
+
+    A lift on the way is ridden. Live 20261229-122628: Dorn stands below Freewind Post, and he
+    was refused the way down again and again.
+    """
     from wotlkbuddy.questing.capture_session import maybe_run_capture
     from wotlkbuddy.questing.scout_quests import maybe_run_scout
     from wotlkbuddy.questing.use_quests import maybe_run_errand
-    return (maybe_run_capture(args,db=db,**kw) or maybe_run_scout(args,profile=profile,db=db,**kw)
-            or maybe_run_errand(args,profile=profile,db=db,**kw))
+    from wotlkbuddy.questing.elevator_exit import ride_out_transport
+    with ride_out_transport(location=location,**{k:kw[k] for k in ('cap','driver','nav','pid','report','log')}):
+        return (maybe_run_capture(args,db=db,**kw) or maybe_run_scout(args,profile=profile,db=db,**kw)
+                or maybe_run_errand(args,profile=profile,db=db,**kw))
+    return True             # he rode it; the next cycle goes on from there
 
 
 def leave_for_the_inn(state,where,*,driver,capture,pid,spawns,log):
@@ -166,7 +173,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
                         cap=cap,driver=driver,nav=nav,db=db,pid=pid,report=report,log=log):
         return
     if capture_or_scout(args,quest_profile,state=state,current=current,cap=cap,driver=driver,nav=nav,
-                        db=db,pid=pid,report=report,log=log):
+                        db=db,pid=pid,report=report,log=log,location=location):
         return
     from wotlkbuddy.questing.quest_batching import local_batch_plan, ready_receivers
     driver.ready_receivers = ready_receivers(args, quest_profile, state)

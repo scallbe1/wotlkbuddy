@@ -22,6 +22,7 @@ from math import inf
 from time import monotonic
 
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.standstill import Standstill
 from wotlkbuddy.questing.hunt_telemetry import HandInHere
 
 STRIKES = 5
@@ -55,6 +56,7 @@ def record_strike(state, quest_id, memory, exc, *, log, now=monotonic):
     key = strike_key(owner, quest_id)
     count, before, killed = memory.get(key, (0, progress, kills))
     count = 1 if progress > before or kills - killed else count + 1
+    count = STRIKES if isinstance(exc, Standstill) else count      # that one took minutes, not seconds
     memory[key] = (count, progress, kills)
     if count < STRIKES:
         log(f'Quest {quest_id}: attempt failed without progress ({count}/{STRIKES} before '

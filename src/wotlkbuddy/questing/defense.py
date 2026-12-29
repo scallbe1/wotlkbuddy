@@ -462,9 +462,9 @@ OUT_OF_SIGHT = 'line of sight'
 _unseen = {}                  # target GUID -> when a cast at it last failed for sight
 
 
-def hidden(guid):
+def hidden(guid, within=4.):
     """A cast at it was refused for sight in the last seconds."""
-    return monotonic() - _unseen.get(guid, -99.) <= 4.
+    return monotonic() - _unseen.get(guid, -99.) <= within
 
 
 BLOCKING_ERRORS = (OUT_OF_SIGHT, 'while stunned', 'interrupted', 'while silenced', 'while fleeing',

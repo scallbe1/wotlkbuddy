@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.standstill import Standstill
 
 TRIES = 3                   # failed goes at one quest per run
 PLACES = 4                  # places tried in one go
@@ -106,10 +107,14 @@ def finished(state, quest_id):
 
 def after_use(errand, before, *, cap, position, census, defend, strike, collect, log,
               sleep=real_sleep, now=monotonic):
-    """Fight and loot what came, and wait for the journal. True when it moved on."""
+    """Fight and loot what came, and wait for the journal. True when it moved on.
+
+    Only what is new or gets hurt is worth more patience. Live 20261229-053000: the robot of
+    A Dip in the Moonwell also stands there for show; he tried to select it for two hours.
+    """
     quest, calls = errand.quest.quest_id, errand.use.calls
     patience = CALLED_SECONDS if calls else SETTLE_SECONDS
-    until, fought = now()+patience, False
+    until, fought, seen = now()+patience, False, set()
     while True:
         state = cap()
         if state.player.dead:
@@ -129,9 +134,12 @@ def after_use(errand, before, *, cap, position, census, defend, strike, collect,
         come = [m for m in census(state, where) if m.entry in calls and m.health
                 and m.position.distance_to(where.position) <= SIGHT]
         if come:
-            strike(state, min(come, key=lambda m: m.position.distance_to(where.position)))
-            until = max(until, now()+patience)
-        elif now() >= until:
+            target = min(come, key=lambda m: m.position.distance_to(where.position))
+            strike(state, target)
+            if (target.guid, target.health) not in seen:
+                seen.add((target.guid, target.health))
+                until = max(until, now()+patience)
+        if now() >= until:
             return False
         sleep(.4)
 
@@ -332,7 +340,7 @@ def maybe_run_errand(args, *, profile, state, current, cap, driver, nav, db, pid
         run(errand, profile=profile, cap=cap, driver=driver, nav=nav, db=db, pid=pid, log=log)
     except LiveControlError as exc:
         latest = cap()
-        tried[key] = tried.get(key, 0)+(1 if isinstance(exc, UseFailed) or latest.player.dead else .5)
+        tried[key] = tried.get(key, 0)+(1 if isinstance(exc, (UseFailed, Standstill)) or latest.player.dead else .5)
         log(f'{errand.quest.title!r}: {exc}')
         raise
     moved = marks(cap(), quest_id) != before

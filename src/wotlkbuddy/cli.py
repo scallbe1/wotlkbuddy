@@ -9,6 +9,7 @@ import time
 from math import inf
 from dataclasses import asdict
 
+from wotlkbuddy.live.standstill import watched
 from wotlkbuddy.live.console_log import log_console, elapsed_console
 from wotlkbuddy.questing.profile import bundled_questing_profiles
 from wotlkbuddy.bots.grind import GrindBot
@@ -304,7 +305,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         log(f'Switch to WoW now; post-quest progression begins in {args.countdown:g}s.')
         time.sleep(args.countdown)
     from wotlkbuddy.questing.session_startup import prepare_phase
-    cap = lambda: capture_monitor(args.monitor)
+    cap = watched(lambda: capture_monitor(args.monitor))
     startup = prepare_phase(args, cap=cap, log=log)
     first, driver, pid, world = startup.first, startup.driver, startup.pid, startup.world
     needs_recovery = startup.needs_recovery
