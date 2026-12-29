@@ -1,5 +1,6 @@
 """Separate eligibility to visit a receiver from verified quest completion."""
 from wotlkbuddy.questing.quest_requirements import load_quest_requirements
+from wotlkbuddy.questing.scout_quests import scout_places
 
 
 def can_visit_receiver(profile, quest):
@@ -15,6 +16,8 @@ def can_visit_receiver(profile, quest):
     if quest.objectives:
         return False
     qid = quest.quest_id
+    if qid in scout_places():
+        return False            # a place to go to, and the journal lists no row for it (Test of Faith)
     if any(s.quest_id == qid and s.kind.casefold() == 'objective'
            for s in profile.steps):
         return False

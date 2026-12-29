@@ -16,6 +16,7 @@ SAME_PLACE_YARDS = 60.
 TRIES = 3                   # stops at one place before he leaves it
 NEARLY_THERE_YARDS = 70.    # this close he stays: the inn would undo the trip
 SET_ASIDE_SECONDS = 600.
+REFUSED = 'turn-in not confirmed'
 NO_WAY = '(partial path)'   # the walking mesh does not get there at all
 
 
@@ -101,7 +102,22 @@ def start_over_from_the_inn(state, where, goal, *, driver, spawns, capture, posi
     return True
 
 
-def set_aside(state, quest_id, deferrals, log, now):
+def note_refusal(state, exc, *, driver, quest_id, deferrals, log, now=monotonic):
+    """He stood before the receiver and it did not take the quest: twice, and other work goes first.
+
+    Live 20261229-024233: Test of Faith was asked for 253 times, eighty minutes long. Each
+    time it happens again after a wait the wait is twice as long.
+    """
+    if REFUSED not in str(exc) or state.player.dead:
+        return False
+    refusals = driver.__dict__.setdefault('refused_hand_ins', {}) if hasattr(driver, '__dict__') else {}
+    refusals[quest_id] = count = refusals.get(quest_id, 0) + 1
+    if count < 2:
+        return False
+    return set_aside(state, quest_id, deferrals, log, now, seconds=SET_ASIDE_SECONDS * 2**min(count - 2, 6))
+
+
+def set_aside(state, quest_id, deferrals, log, now, seconds=SET_ASIDE_SECONDS):
     """His other work goes first for a while: another ready hand-in, or new quests.
 
     Live 20261226-220547: with one hand-in and nothing else ready he ran at the
@@ -112,7 +128,7 @@ def set_aside(state, quest_id, deferrals, log, now):
               and (not isinstance(deferrals, dict) or deferrals.get((owner, q.quest_id), 0) <= now())]
     if not isinstance(deferrals, dict):
         return False
-    deferrals[(owner, quest_id)] = now() + SET_ASIDE_SECONDS
+    deferrals[(owner, quest_id)] = now() + seconds
     log(f'Quest {quest_id}: {repr(others[0].title) if others else "his other work"} goes first '
-        f'for {SET_ASIDE_SECONDS/60:.0f} minutes')
+        f'for {seconds/60:.0f} minutes')
     return True

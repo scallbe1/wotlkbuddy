@@ -629,5 +629,8 @@ def deliver_with_deferral(args,deliver,**kwargs):
                 kwargs['log'](f'Quest {qid}: hand-in trip stopped ({exc}); reward kept, trying again from here')
                 from wotlkbuddy.questing.stuck_exit import note_stuck_trip
                 note_stuck_trip(state,exc,deferrals=memory,**kwargs)
+            else:
+                from wotlkbuddy.questing.stuck_exit import note_refusal
+                note_refusal(state,exc,driver=driver,quest_id=qid,deferrals=memory,log=kwargs['log'])
         raise
 

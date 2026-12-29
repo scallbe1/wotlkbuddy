@@ -121,7 +121,7 @@ def capture_or_scout(args,profile,*,db,**kw):
     from wotlkbuddy.questing.capture_session import maybe_run_capture
     from wotlkbuddy.questing.scout_quests import maybe_run_scout
     from wotlkbuddy.questing.use_quests import maybe_run_errand
-    return (maybe_run_capture(args,db=db,**kw) or maybe_run_scout(args,profile=profile,**kw)
+    return (maybe_run_capture(args,db=db,**kw) or maybe_run_scout(args,profile=profile,db=db,**kw)
             or maybe_run_errand(args,profile=profile,db=db,**kw))
 
 
