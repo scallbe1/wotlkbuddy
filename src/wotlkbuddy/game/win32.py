@@ -51,6 +51,21 @@ class PROCESSENTRY32W(ctypes.Structure):
     ]
 
 
+class _REGION(ctypes.Structure):
+    _fields_ = [
+        ("BaseAddress", ctypes.c_size_t),
+        ("AllocationBase", ctypes.c_size_t),
+        ("AllocationProtect", wintypes.DWORD),
+        ("RegionSize", ctypes.c_size_t),
+        ("State", wintypes.DWORD),
+        ("Protect", wintypes.DWORD),
+        ("Type", wintypes.DWORD),
+    ]
+
+
+_COMMITTED, _PRIVATE, _READ_WRITE = 0x1000, 0x20000, (0x04, 0x40)
+
+
 @dataclass(frozen=True, slots=True)
 class ProcessInfo:
     pid: int
@@ -145,6 +160,19 @@ class ProcessMemory:
             raise ProcessAccessError(ctypes.get_last_error(),
                                      f"Cannot read {size} bytes at 0x{address:08X}")
         return buffer.raw
+
+    def regions(self):
+        """(address, size) of the memory the program has written for itself."""
+        self._check()
+        query = self._dll.VirtualQueryEx
+        query.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(_REGION), ctypes.c_size_t]
+        query.restype = ctypes.c_size_t
+        address, region = 0x10000, _REGION()
+        while address < 1 << 32 and query(self._handle, ctypes.c_void_p(address), ctypes.byref(region),
+                                          ctypes.sizeof(region)):
+            if region.State == _COMMITTED and region.Type == _PRIVATE and region.Protect in _READ_WRITE:
+                yield address, region.BaseAddress + region.RegionSize - address
+            address = (region.BaseAddress or 0) + region.RegionSize
 
     def read_u32(self, address: int) -> int:
         return struct.unpack("<I", self.read(address, 4))[0]
