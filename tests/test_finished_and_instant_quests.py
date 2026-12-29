@@ -43,7 +43,7 @@ def test_what_the_operator_does_not_want_is_not_taken():
     """The operator 20261228: 'should probably just block those quests from being taken then'"""
     from wotlkbuddy.questing.givers_on_the_way import known_givers
     import inspect
-    for quest in (480, 6543, 6545, 6546, 6547, 6571, 6581):
+    for quest in (480, 6543, 6545, 6546, 6547, 6571, 6581, 1090, 1092):
         assert not_for_him(quest, 29), quest
     assert 'not_for_him(qid' in inspect.getsource(known_givers)
 

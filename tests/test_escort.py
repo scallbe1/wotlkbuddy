@@ -404,3 +404,11 @@ def test_he_turns_to_the_attacker_before_he_picks_it(monkeypatch):
     kw = escort_session.live_follow_kwargs(cap=lambda: frame, driver=driver, nav=None, pid=1, log=lambda _: None)
     kw['engage'](frame, NS(guid='rat', entry=4001, name='Rat', position=Vec3(-25, 0, 0)))
     assert order == ['turn', ('pick', {})]
+
+
+def test_an_escort_the_operator_does_not_want_is_left_alone(monkeypatch):
+    """The operator 20261228 of Gerenzo's Orders: 'Should probably blacklist that quest'. It may still be in the journal."""
+    catalog = NS(records={435: ET.fromstring(ERLAND_XML)})
+    here = NS(position=ERLAND_ROUTE[0])
+    monkeypatch.setattr('wotlkbuddy.questing.group_quests.not_for_him', lambda quest, level: quest == 435)
+    assert E.pending_escort(state([quest()]), here, catalog, {}, routes=ROUTES) is None
