@@ -106,3 +106,28 @@ def test_a_ghost_stuck_fast_gets_up_where_it_is(monkeypatch):
         nav=NS(find_path=lambda m, a, b: (a, b)), read_hazards=lambda s, c: (), read_spawn_hints=None,
         scout_surroundings=None, sleep=sleep, now=lambda: clock[0], log=said.append, breadcrumbs=[])
     assert spot == here and how == rs.LAST_RESORT and len(walks) == 1 and any('stuck fast' in m for m in said)
+
+
+def test_dead_in_the_middle_of_a_pool_he_gets_up_in_the_water(monkeypatch):
+    """Live 20261229-213958, the gully in Thousand Needles: every place within reach of the body is under water."""
+    from wotlkbuddy.questing import death_recovery
+    monkeypatch.setattr(sight, 'wall_atlas', lambda: None)
+    monkeypatch.setattr(rs, 'water_check', lambda m: lambda p: True)
+    ghost, clock, said = [Vec3(37., 0., 0.)], [0.], []
+
+    def walk(path, label):
+        ghost[0] = path[-1]
+        return True
+
+    def sleep(seconds):
+        clock[0] += seconds
+    state = NS(player=PLAYER, swimming=True, death_state=NS(ghost=True, retrieve_ready=True))
+    nav = NS(find_path=lambda m, a, b: [a, b], nearest_point=lambda m, p: p)
+    spot, how = death_recovery.scout_reclaim_site(
+        observe=lambda: (state, NS(position=ghost[0], map_id=1)), walk=walk, corpse=Vec3(0., 0., 0.), corpse_map=1,
+        nav=nav, read_hazards=lambda s, c: rs.hazards_of(PLAYER, 1, [hide(35., 5.)]), read_spawn_hints=None,
+        scout_surroundings=None, sleep=sleep, now=lambda: clock[0], log=said.append, breadcrumbs=[])
+    assert how == rs.LAST_RESORT and spot.distance_to(Vec3(35., 5., 0.)) > 26. and 'swimming ashore' in ' '.join(said)
+    typed = []
+    death_recovery.retrieve_on_land(state, NS(position=spot), 1, NS(chat=typed.append), lambda: None, dry=False)
+    assert typed == ['/run RetrieveCorpse()']

@@ -222,8 +222,27 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         breadcrumbs=breadcrumbs,sleep=sleep,now=now,log=log,work=work)
     if chosen is not None:
         return chosen,True
-    return quietest_moment(observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,nav=nav,
-        read_hazards=read_hazards,places=(observe()[1].position,*scouted),wet=wet,sleep=sleep,log=log),LAST_RESORT
+    return least_bad_site(scouted,wet,observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,nav=nav,
+        read_hazards=read_hazards,sleep=sleep,log=log),LAST_RESORT
+
+
+def least_bad_site(scouted, wet, *, observe, corpse, corpse_map, nav, read_hazards, log, **kw):
+    """The quietest dry place he has seen, or one in the water.
+
+    Live 20261229-213958: he died in the middle of a pool, and as every place near his body
+    is under water he stayed a ghost. The first thing he does once up is swim ashore.
+    """
+    quietest=lambda places,wet: quietest_moment(observe=observe,corpse=corpse,corpse_map=corpse_map,
+        nav=nav,read_hazards=read_hazards,places=places,wet=wet,log=log,**kw)
+    state,position=observe()
+    chosen=quietest((position.position,*scouted),wet)
+    if chosen is None:
+        sites=plan_resurrection_sites(nav,corpse_map,position.position,corpse,
+            tuple(read_hazards(state,corpse)),scout=True,dry=False)
+        if sites:
+            log('No dry ground near enough to his body; getting up in the water and swimming ashore')
+            chosen=quietest([point for point,_ in sites],lambda point: False)
+    return chosen
 
 
 def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, places, wet, sleep, log):
@@ -384,9 +403,9 @@ def validate_corpse_coordinates(known_corpse):
     return int(map_value), Vec3(x, y, z)
 
 
-def retrieve_on_land(state, position, corpse_map, driver, guard):
+def retrieve_on_land(state, position, corpse_map, driver, guard, *, dry=True):
     from wotlkbuddy.questing.resurrection_site import water_check
-    if getattr(state,'swimming',None) is True or water_check(corpse_map)(position.position):
+    if dry and (getattr(state,'swimming',None) is True or water_check(corpse_map)(position.position)):
         raise LiveControlError('Reclaim position drifted into water; remaining a ghost')
     guard()
     driver.chat('/run RetrieveCorpse()')
@@ -584,7 +603,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                 not reclaim_window_ok(nav,corpse_map,position.position,
                     tuple(read_hazards(state,corpse)),fallback=True)):
             raise LiveControlError('Final reclaim check failed; fallback window changed')
-    retrieve_on_land(state, position, corpse_map, driver, guard)
+    retrieve_on_land(state, position, corpse_map, driver, guard, dry=fallback != LAST_RESORT)
     state, position = wait_for(
         lambda s, p: not s.player.dead and not s.death_state.ghost and
         s.player.health > 0 and p.map_id == corpse_map, 30)

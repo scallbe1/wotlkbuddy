@@ -1296,7 +1296,7 @@ def scan_and_clear_hostiles(
     state=initial; guard(state)
     from wotlkbuddy.questing.patrol_hold import before_advance
     state=before_advance(driver,state,player_position,path_ahead,fresh,log)
-    if state.player.health/max(1,state.player.max_health)<.30:
+    if state.player.health/max(1,state.player.max_health)<.30 and getattr(driver,'_withdrawing_to_rest',0) is not True:
         raise LiveControlError('Mage below 30% health out of combat; rest before advancing')
     blocked = getattr(driver, 'blocked_combat_guids', None)
     if blocked is None:

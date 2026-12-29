@@ -138,6 +138,15 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
         return state
     from wotlkbuddy.questing.sight import walled
     _, where = location()
+    if getattr(state, 'swimming', None) is True:
+        # No food, water or bandage in the water. Live 20261229-213958: he stood in the gully's
+        # pool at 144 of 665 health, five meals were put off 'until ashore', and he pulled the next one.
+        from wotlkbuddy.questing.recovery_rest import swim_to_land
+        swim_to_land(where, nav=nav, sample=location, driver=driver, log=log, rejected=[],
+                     read_hazards=lambda s, _: tuple(m.position for m in live_threats(s, where, driver)))
+        state, where = location()
+        if state.player.in_combat or state.player.dead:
+            return state
     threats = live_threats(state, where, driver)
     near = [m for m in threats
             if (floor_distance(m.position, where.position) < clearance(state.player, m)
@@ -206,16 +215,10 @@ def quest_corpse_first(state, driver, capture):
     return capture()
 
 
-def before_meal(state, driver, health_goal, mana_goal, capture):
-    """Loot a quest corpse first, then withdraw when this meal will sit him down."""
-    state = quest_corpse_first(state, driver, capture)
+def withdraw_now(state, driver, capture):
+    """Out of the water and out of reach, by the walk the run has bound."""
     withdraw = getattr(driver, 'withdraw_before_rest', None)
     if not callable(withdraw) or getattr(driver, '_withdrawing_to_rest', False):
-        return state
-    res = state.resources
-    hungry = state.player.health < health_goal*max(1, state.player.max_health)
-    thirsty = res is not None and res.mana < mana_goal*max(1, res.max_mana)
-    if not (hungry or thirsty):
         return state
     driver._withdrawing_to_rest = True
     try:
@@ -223,6 +226,15 @@ def before_meal(state, driver, health_goal, mana_goal, capture):
     finally:
         driver._withdrawing_to_rest = False
     return capture()
+
+
+def before_meal(state, driver, health_goal, mana_goal, capture):
+    """Loot a quest corpse first, then withdraw when this meal will sit him down."""
+    state = quest_corpse_first(state, driver, capture)
+    res = state.resources
+    hungry = state.player.health < health_goal*max(1, state.player.max_health)
+    thirsty = res is not None and res.mana < mana_goal*max(1, res.max_mana)
+    return withdraw_now(state, driver, capture) if hungry or thirsty else state
 
 
 def hostiles_within(driver, state, yards):
