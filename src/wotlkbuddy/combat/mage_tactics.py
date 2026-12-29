@@ -383,8 +383,12 @@ def bandage_instead(state,driver,log):
 
     Live 20261225-133830: four potions in ten minutes on single bears, one of
     them a second before the ready Nova. A Heavy Wool Bandage heals 301, the
-    potion 160.
+    potion 160. Never in the water, nor when the root did not hold this one: live
+    20261229-220038 the potion waited for that until he had 30 of 665 health.
     """
+    if (getattr(state,'swimming',None) is True
+            or state.player.target_guid in (getattr(driver,'root_did_not_hold',None) or ())):
+        return False
     return (bandage_slot(state) is not None and only_one_on_him(state,driver,log)
             and (bool(FROZEN.intersection(state.target_auras)) or nova_ready(state,driver) is not None))
 
@@ -629,6 +633,7 @@ def measured_melee_retreat(state,*,driver,fresh,log,sleep):
         followed=[g for g,d in close.items() if g in after and after[g]<=d+.5]
         if followed:
             log('Frost retreat: an attacker kept up (not rooted); fighting from here')
+            driver.root_did_not_hold=frozenset(followed)
             return state
         log(f'Frost retreat: stepped back from {len(close)} rooted attacker(s)')
         if not after:

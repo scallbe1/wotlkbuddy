@@ -163,8 +163,15 @@ def swim_to_land(where, *, nav, sample, driver, log, read_hazards, rejected):
         if driver.emergency_stop_requested() or not driver.wow_is_foreground():
             raise LiveControlError('Shore search interrupted by Escape or loss of focus')
 
+    def around(state, pos):
+        """Each enemy with the distance at which it notices him; a flat 26 yards left no bank in a pool of them."""
+        from wotlkbuddy.questing.resurrection_site import hazards_of
+        from wotlkbuddy.questing.safe_rest import live_threats
+        return (hazards_of(state.player, pos.map_id, live_threats(state, pos, driver), driver)
+                or tuple(read_hazards(state, pos.position)))
+
     def scan(state, pos, upcoming):
-        threats = tuple(read_hazards(state, pos.position))
+        threats = around(state, pos)
         if not safe_crossing((pos.position, *upcoming), threats):
             raise LiveControlError('Shore approach blocked by a patrol')
         return state
@@ -172,7 +179,7 @@ def swim_to_land(where, *, nav, sample, driver, log, read_hazards, rejected):
     state, where = sample()
     if state.player.in_combat or state.swimming is not True:
         return
-    hazards = tuple(read_hazards(state,where.position))
+    hazards = around(state, where)
     path = land_route(nav, where, hazards, rejected=rejected, guard=guard)
     if path is None:
         path = way_back_out(nav, where, driver, rejected)
