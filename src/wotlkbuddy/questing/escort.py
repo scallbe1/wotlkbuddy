@@ -282,7 +282,7 @@ def on_his_way(escort, state, *, position=None, census=None, **_):
 
 
 def run_escort(escort, *, args, profile, cap, driver, nav, db, pid, log, visit, take,
-               follow_kwargs, sleep=real_sleep, now=monotonic):
+               follow_kwargs, comes_back=lambda: False, sleep=real_sleep, now=monotonic):
     memory = escort_memory(args)
     state = cap()
     key = (state.player.guid, escort.quest_id)
@@ -316,9 +316,15 @@ def run_escort(escort, *, args, profile, cap, driver, nav, db, pid, log, visit, 
         if quest is not None:
             abandon(escort, cap=cap, driver=driver, log=log, sleep=sleep, now=now)
         from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
+        take_it = lambda: accept(escort, profile=profile, cap=cap, driver=driver, nav=nav, db=db, pid=pid, log=log,
+                                 visit=visit, take=take)
         try:
-            accept(escort, profile=profile, cap=cap, driver=driver, nav=nav, db=db, pid=pid, log=log,
-                   visit=visit, take=take)
+            try:
+                take_it()
+            except NpcTargetUnavailable:
+                if not comes_back():
+                    raise
+                take_it()
         except NpcTargetUnavailable:
             memory[key] -= 1        # nobody there is not a failed escort
             memory[('absent', *key)] = now()

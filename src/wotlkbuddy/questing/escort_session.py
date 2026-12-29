@@ -65,6 +65,19 @@ def into_view(path, target, hidden, least):
     return out
 
 
+def look_at(state, threat, *, cap, driver, log):
+    """Tab finds only what is before him. Live 20261229-004432: his back to them after the
+    Blink, 'could not be selected' for 17 seconds, and Piznik was dead."""
+    from wotlkbuddy.questing.threat_scan import face_pick
+    if state.player.target_guid == threat.guid:
+        return state
+    missed = getattr(driver.awareness, 'missed', None)
+    if isinstance(missed, dict):
+        missed.pop(threat.guid, None)
+    return face_pick(state, threat.guid, (threat,), driver, lambda _, wait=.1: (real_sleep(wait), cap())[1], log,
+                     driver.awareness)
+
+
 def live_follow_kwargs(*, cap, driver, nav, pid, log):
     from wotlkbuddy.live.world_position import (verified_live_position,
                                                 verified_nearby_creature_details)
@@ -130,6 +143,7 @@ def live_follow_kwargs(*, cap, driver, nav, pid, log):
             state = cap()
             if state.player.in_combat:
                 return
+        state = look_at(state, threat, cap=cap, driver=driver, log=log)
         state = driver.awareness.acquire(state, threat.guid, threat.entry)
         if state.player.in_combat or state.player.target_guid != threat.guid:
             return
@@ -202,6 +216,39 @@ def escort_visit(*, location, cap, driver, nav, db, pid, log):
         return visit_remote_quest_giver(giver, location=location, driver=driver, nav=nav,
                                         visit=visit_rested, pid=pid, capture=cap, spawns=db, log=log)
     return visit
+
+
+COMES_BACK = 360.           # seconds: Piznik and Kanati Greycloud are back after 300
+HERE = 60.                  # yards from his place
+
+
+def wait_for_him(escort, *, observe, census, defend, halted, log, sleep=real_sleep, now=None):
+    """Stay until he stands there again. True when he does.
+
+    Live 20261229-004432: thirteen minutes through a mine to Piznik, who died; two and a half
+    minutes before he was back the mage left for a hand-in across the continent.
+    """
+    from time import monotonic
+    from wotlkbuddy.questing.escort import nearest_npc
+    now = now or monotonic
+    state, where = observe()
+    if where.position.distance_to(escort.route[0]) > HERE:
+        return False
+    started = now()
+    log(f'Escort {escort.title!r}: waiting here for {escort.npc_name} to come back, up to {COMES_BACK/60:.0f} minutes')
+    while now()-started < COMES_BACK:
+        if halted():
+            raise LiveControlError('Escape pressed or WoW lost focus while waiting')
+        state, where = observe()
+        if state.player.dead:
+            return False
+        if state.player.in_combat:
+            defend(state)
+        elif nearest_npc(census(state, where), escort.npc_entry, escort.route[0]) is not None:
+            log(f'Escort {escort.title!r}: {escort.npc_name} is back')
+            return True
+        sleep(2.)
+    return False
 
 
 def nothing_to_do(profile, state, quest, map_id):
@@ -290,12 +337,18 @@ def run_live_escort(args, escort, *, profile, state, location, cap, driver, nav,
     from wotlkbuddy.questing.goal_commitment import remember_goal
     remember_goal(args, state, escort.quest_id, 'escort', log)
     from wotlkbuddy.questing.quest_offers import accept_npc_offers
+    follow = live_follow_kwargs(cap=cap, driver=driver, nav=nav, pid=pid, log=log)
+
+    def observe():
+        state = cap()
+        return state, follow['position'](state)
     try:
         run_escort(escort, args=args, profile=profile, cap=cap, driver=driver, nav=nav, db=db,
                    pid=pid, log=log, visit=escort_visit(location=location, cap=cap, driver=driver,
                                                         nav=nav, db=db, pid=pid, log=log),
-                   take=accept_npc_offers,
-                   follow_kwargs=live_follow_kwargs(cap=cap, driver=driver, nav=nav, pid=pid, log=log))
+                   take=accept_npc_offers, follow_kwargs=follow,
+                   comes_back=lambda: wait_for_him(escort, observe=observe, log=log,
+                                                   **{k: follow[k] for k in ('census', 'defend', 'halted')}))
         report['escort'] = {'status': 'complete', 'quest_id': escort.quest_id}
     except EscortFailed as exc:
         report['escort'] = {'status': 'failed', 'quest_id': escort.quest_id, 'reason': str(exc)}

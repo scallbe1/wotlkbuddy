@@ -17,7 +17,8 @@ TOGETHER=7.         # yards from his target: inside the 8-yard circle put on it
 WOULD_WAKE=10.      # an enemy not fighting him this close to the circle's middle: no Blizzard
 STOP_BELOW=.35      # of his health: the channel ends and he defends himself
 FIRST_TICKS=2.2     # seconds; by then the circle has hurt two of them, or it lies wrong
-CURSOR=((.50,.46),(.50,.50),(.50,.42),(.47,.47),(.53,.47),(.50,.55),(.50,.38),(.44,.44),(.56,.44))
+CURSOR=((.50,.50),(.50,.46),(.50,.42),(.50,.55),(.47,.47),(.53,.47),(.50,.38),(.44,.44),(.56,.44))
+DOWN=.02            # of the screen: one step from its body toward its feet
 GROUND=(.50,.47)    # when none of them comes under the cursor: just ahead of him, where they
 AHEAD=(7.,13.)      # stand at this distance (live 20261228-221810 at 9.5 yards: two of three dead)
 
@@ -81,6 +82,21 @@ def straight_ahead(state,driver):
     return abs(atan2(sin(turn),cos(turn)))<=.35
 
 
+def to_the_feet(state,mouse,x,y,guids,fresh):
+    """Down its body to where it stands: the circle lies on the ground the cursor points at, and
+    behind a chest that is the floor yards farther back. Live 20261229-004432: on two rooted
+    ones 9 yards before him, 'it hits nobody'.
+    """
+    for _ in range(8):
+        mouse.move(x,y+DOWN)
+        lower=fresh(state,.1)
+        if lower.blizzard_observation not in guids:
+            mouse.move(x,y)
+            return fresh(lower,.05)
+        state,y=lower,y+DOWN
+    return state
+
+
 def put_it_down(state,driver,action,group,fresh,mouse):
     """Hover one of them, press Blizzard, click. (the state after the click, why it was not put down or None)
 
@@ -94,6 +110,7 @@ def put_it_down(state,driver,action,group,fresh,mouse):
         if state.player.target_guid!=target or not ready_blizzard(state):
             return state,'the root ended first'
         if state.blizzard_observation in guids:
+            state=to_the_feet(state,mouse,x,y,guids,fresh)
             break
     else:
         if not straight_ahead(state,driver):

@@ -389,3 +389,18 @@ def test_a_restarted_bot_joins_him_on_his_way_instead_of_giving_the_quest_back()
     assert E.on_his_way(erland(), None, **look(away)) and not E.on_his_way(erland(), None, **look(start))
     assert E.under_way({('started', 'me', 435): 100., ('me', 435): 1}, now=lambda: 160.)
     assert not E.under_way({('started', 'me', 435): 100.}, now=lambda: 100.+E.ESCORT_SECONDS)
+
+
+def test_he_turns_to_the_attacker_before_he_picks_it(monkeypatch):
+    """Live 20261229-004432: his back to them after a Blink, 'could not be selected' for 17 seconds; Piznik was dead."""
+    from wotlkbuddy.questing import escort_session, threat_scan
+    order, frame = [], NS(player=NS(in_combat=False, target_guid='', guid='me'), current_cast_remaining_ms=900)
+    monkeypatch.setattr(threat_scan, 'face_pick', lambda s, guid, *a, **k: order.append('turn') or s)
+    aware = NS(missed={'rat': 9.}, acquire=lambda s, g, e: order.append(('pick', dict(aware.missed))) or s)
+    driver = NS(awareness=aware, emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
+    monkeypatch.setattr('wotlkbuddy.live.world_position.verified_live_position',
+                        lambda s, pid: (1, NS(position=Vec3(0, 0, 0), map_id=1)))
+    monkeypatch.setattr('wotlkbuddy.questing.sight.no_shot', lambda *a: False)
+    kw = escort_session.live_follow_kwargs(cap=lambda: frame, driver=driver, nav=None, pid=1, log=lambda _: None)
+    kw['engage'](frame, NS(guid='rat', entry=4001, name='Rat', position=Vec3(-25, 0, 0)))
+    assert order == ['turn', ('pick', {})]

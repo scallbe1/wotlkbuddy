@@ -185,3 +185,16 @@ def test_one_hurt_by_somebody_else_is_no_hit():
     seen = iter(range(500, 0, -1))
     driver.awareness.survey = lambda s, where, probe=False: (s, (mob('a', 8), mob('b', 9, health=next(seen))), ())
     assert 'hits nobody' in cast(state, driver)[-1] and said == ['/stopcasting']
+
+
+def test_the_circle_goes_to_their_feet_not_to_the_floor_behind_them():
+    """Live 20261229-004432: 'it hits nobody' on two rooted ones nine yards before him."""
+    state, driver, _, clicks, world = scene(mob('a', 9), mob('b', 10))
+    at = []
+
+    def move(x, y):
+        at.append((x, round(y, 2)))
+        world.update(obs='a' if .44 <= y <= .57 else '-')
+    driver.corpse_mouse = lambda: NS(move=move, left_click=lambda: clicks.append(at[-1]) or world.update(aim=False, obs='channel'))
+    cast(state, driver)
+    assert clicks == [(.5, .56)]
