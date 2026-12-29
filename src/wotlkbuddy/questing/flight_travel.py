@@ -99,13 +99,17 @@ def plan_flight(state, world, destination, *, driver, nav, log):
 
 
 def consider_flight(initial, world, destination, *, capture, driver, nav, world_position, pid, log,
-                    sleep=real_sleep):
-    """Fly when it clearly beats walking; return a fresh (state, world)."""
+                    sleep=real_sleep, been=()):
+    """Fly when it clearly beats walking, and on from there when that does too; a fresh (state, world).
+
+    Live 20261229-004432: from the Crossroads he walked 5200 yards to Freewind Post, with the
+    flight to Camp Taurajo known, 1500 yards nearer.
+    """
     from wotlkbuddy.questing.flightpath_discovery import visit_possible
     if not visit_possible(initial):
         return initial, world
     choice = plan_flight(initial, world, destination, driver=driver, nav=nav, log=log)
-    if choice is None:
+    if choice is None or choice.destination_id in been:
         return initial, world
     network, masters, _, db, memo = flight_context(driver, world.map_id)
     source, target = network.nodes[choice.source_id], network.nodes[choice.destination_id]
@@ -133,7 +137,9 @@ def consider_flight(initial, world, destination, *, capture, driver, nav, world_
             return current, where
     if where.map_id != world.map_id:
         raise LiveControlError('Flight landed on another map')
-    return state, where
+    return consider_flight(state, where, destination, capture=capture, driver=driver, nav=nav,
+                           world_position=world_position, pid=pid, log=log, sleep=sleep,
+                           been=(*been, choice.source_id, choice.destination_id))
 
 
 def going_on(exc, state, here, stopped):

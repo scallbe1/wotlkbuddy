@@ -107,3 +107,18 @@ def test_the_place_is_known_before_the_quest_is_taken(monkeypatch):
     assert P.his_post() is None                 # he guards nobody yet
     ward.watch_over(NS(entry=4276, guid='piznik'), 'Piznik')
     assert P.his_post() is not None and len(said) == 1
+
+
+@pytest.mark.parametrize('back_at,away,waits', [(150., 5., True), (9999., 5., False), (150., 500., False)])
+def test_he_waits_for_him_to_come_back(back_at, away, waits):
+    """Live 20261229-004432: thirteen minutes to get to Piznik, and he left halfway through his return."""
+    from wotlkbuddy.questing.escort_session import wait_for_him
+    clock, fought = [0.], []
+    escort = NS(title='t', npc_name='Piznik', npc_entry=4276, route=(Vec3(0., 0., 0.),))
+
+    def observe():
+        return NS(player=NS(dead=False, in_combat=clock[0] == 10.)), NS(position=Vec3(away, 0., 0.))
+    here = wait_for_him(escort, observe=observe, defend=fought.append, halted=lambda: False, log=lambda _: None,
+                        census=lambda s, w: [NS(entry=4276, health=484, position=Vec3(0., 0., 0.))] if clock[0] >= back_at else [],
+                        sleep=lambda s: clock.__setitem__(0, clock[0]+s), now=lambda: clock[0])
+    assert here is waits and (away > 60 or len(fought) == 1)

@@ -178,3 +178,19 @@ def test_he_sells_beside_the_flight_master_unless_he_is_on_a_sale(monkeypatch):
     driver.sell_in_passing, driver.vendor_trip_active = (lambda: calls.append(1)), True
     assert ft.sell_before_boarding(driver, print) is False and calls == [1]
     assert ft.sell_before_boarding(NS(), print) is False
+
+
+def test_after_landing_he_flies_on_when_that_saves_time_too(monkeypatch):
+    """Live 20261229-004432: Sun Rock Retreat to the Crossroads, then 5200 yards on foot past Camp Taurajo's flight."""
+    node = lambda i, x: TaxiNode(i, 0, Vec3(x, 0, 0), str(i), (2224, 0))
+    network = TaxiNetwork({1: node(1, 0), 2: node(2, 3000), 3: node(3, 6000)},
+                          (TaxiEdge(1, 1, 2, 50, 3000.), TaxiEdge(2, 2, 3, 50, 3000.), TaxiEdge(3, 2, 1, 50, 3000.)))
+    driver, flown = NS(flight_memo={'catalog': (network, {}), 'db': object(), 'known': {1, 2, 3}}), []
+
+    def fly(state, source, target, **kw):
+        flown.append((source.node_id, target.node_id))
+        return state, NS(map_id=0, position=target.position)
+    monkeypatch.setattr(ft, 'fly', fly)
+    _, where = ft.consider_flight(_state(), NS(map_id=0, position=Vec3(0, 0, 0)), Vec3(6100, 0, 0), capture=_state,
+                                  driver=driver, nav=StraightNav(), world_position=None, pid=1, log=lambda m: None)
+    assert flown == [(1, 2), (2, 3)] and where.position.x == 6000
