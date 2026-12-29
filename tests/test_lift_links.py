@@ -1,0 +1,82 @@
+"""Live 20261229-001606: 'no complete way there' up to Freewind Post, nine times, with two lifts beside it."""
+import pytest
+
+from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.live.elevator import elevator_crossings, load_elevators
+from wotlkbuddy.navigation import lift_links as L
+from wotlkbuddy.navigation.proxy import NavigationProxy
+from wotlkbuddy.questing.elevator_ride import elevator_source
+
+LONGHORN = Vec3(-5454.95, -2442.79, 90.02)      # in Freewind Post
+BELOW = Vec3(-5000., -2150., -44.)              # the floor of Thousand Needles
+ABOVE = Vec3(-4617., -1852., 86.)               # the Barrens' edge, at the Great Lift
+
+
+@pytest.fixture(autouse=True)
+def forget(monkeypatch):
+    monkeypatch.setattr(L, '_landings', {})
+    monkeypatch.setattr(L, '_nowhere', {})
+
+
+def level(p):
+    return next((n for n, z in (('floor', -42.), ('mesa', 89.)) if abs(p.z-z) <= 5.), None)
+
+
+def mesa(p):
+    return level(p) == 'mesa' and p.y < -2300.
+
+
+def mesh(asked=None, slope=None):
+    """Three pieces of ground nothing joins but `slope` yards of a way down."""
+    def find(a, b):
+        if asked is not None:
+            asked.append((a, b))
+        piece = lambda p: (level(p), mesa(p))
+        if piece(a) == piece(b):
+            return [a, b]
+        if slope and {piece(a), piece(b)} == {('floor', False), ('mesa', False)}:
+            return [a, Vec3(a.x+slope, a.y, a.z), b]
+        return [a, Vec3(a.x, a.y+1, a.z)]       # as far as it goes
+    return find
+
+
+def way(start, goal, **kw):
+    return L.by_lift(mesh(**kw), lambda p: p, 1, start, goal)
+
+
+def rides(path):
+    return [(c.elevator.entry, c.end.z > c.start.z) for c in elevator_crossings(path, 1)]
+
+
+def test_up_from_the_floor_by_the_lift_of_freewind_post():
+    path = way(BELOW, LONGHORN)
+    assert path[0] == BELOW and path[-1] == LONGHORN and [up for _, up in rides(path)] == [True]
+    assert elevator_source(path, BELOW, LONGHORN, 1).end.z > 88.
+
+
+def test_from_the_barrens_down_one_lift_and_up_the_other():
+    assert [up for _, up in rides(way(ABOVE, LONGHORN))] == [False, True]
+    assert [up for _, up in rides(way(ABOVE, LONGHORN, slope=2000.))] == [False, True]      # not round it on foot
+    assert [up for _, up in rides(way(ABOVE, LONGHORN, slope=100.))] == [True]              # a short walk is
+
+
+def test_far_from_any_lift_or_without_a_way_nothing_is_searched_twice():
+    asked = []
+    assert L.by_lift(mesh(asked), lambda p: p, 1, BELOW, Vec3(5000., 0., 0.)) is None and not asked
+    high = Vec3(-5454., -2442., 300.)
+    assert L.by_lift(mesh(asked), lambda p: p, 1, BELOW, high) is None and asked
+    asked.clear()
+    assert L.by_lift(mesh(asked), lambda p: p, 1, BELOW, high) is None and not asked
+
+
+def test_the_route_finder_uses_it(monkeypatch):
+    proxy = NavigationProxy.__new__(NavigationProxy)
+    monkeypatch.setattr('wotlkbuddy.navigation.proxy.along_road', lambda *a: None)
+    monkeypatch.setattr(proxy, '_mesh_path', lambda m, a, b, smooth: mesh()(a, b), raising=False)
+    monkeypatch.setattr(proxy, 'nearest_point', lambda m, p: p, raising=False)
+    path = proxy.find_path(1, BELOW, LONGHORN)
+    assert path[-1] == LONGHORN and rides(path)
+
+
+def test_every_long_lift_has_two_stops_far_apart():
+    assert {11898, 11899} <= {e.entry for e in load_elevators() if e.map_id == 1 and e.high-e.low >= 20}

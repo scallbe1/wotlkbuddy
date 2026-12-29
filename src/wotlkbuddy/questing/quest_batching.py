@@ -104,6 +104,18 @@ def nearest_ready(profile,state,current,*,excluded=()):
     return close
 
 
+def beside_him(profile,lower,below,current,state):
+    """His next work is right here and the lower hand-in a journey: the work first, not there and back.
+
+    Live 20261228-221810: at Bael Modan, with the next step of Revenge of Gann there, he left
+    for Freewind Post.
+    """
+    journey=receiver_distance(profile,below.quest_id,current.position)
+    if getattr(lower,'profile_step',None) is None:
+        return False
+    return journey<inf and objective_distance(profile,lower,current,state)<=journey/CLOSE_BY
+
+
 CLOSE_BY=4.             # a hand-in this many times nearer than the journey he is about to make
 
 
@@ -464,6 +476,13 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
         return here
     resumed=resume_ready_delivery(args,profile,state,log=log)
     first=nearest_ready(profile,state,current,excluded=risky) if resumed is None else resumed
+    if first is not None:
+        from wotlkbuddy.questing.escort_session import escort_at_hand
+        journey=receiver_distance(profile,first.quest_id,current.position)
+        near=escort_at_hand(args,profile=profile,state=state,current=current,db=db,journey=journey) if journey<inf else None
+        if near is not None:
+            log(f'{near.title!r} first: {near.npc_name} is here, and the hand-in of {first.title!r} is {journey:.0f}y away')
+            return None
     lower=lower_level_work(args,profile,state,current,first,db=db) if first is not None else None
     if lower is None and first is not None:
         explain_lower_quests(args,profile,state,current,first,log)
@@ -471,7 +490,7 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
         levels={q.quest_id:q.level for q in state.quests}
         below=ready_below(profile,state,current,levels.get(lower.quest_id) or state.player.level,
                           excluded=(*risky,*active_delivery_deferrals(args,state)))
-        if below is not None:
+        if below is not None and not beside_him(profile,lower,below,current,state):
             log(f'Lowest level first: handing in {below.title!r} (level {levels.get(below.quest_id)}) '
                 f'before {lower.title!r} (level {levels.get(lower.quest_id)}); receiver '
                 f'{receiver_distance(profile,below.quest_id,current.position):.0f}y away')

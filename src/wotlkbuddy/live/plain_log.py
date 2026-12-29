@@ -62,6 +62,7 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'.*(?:offer handled|no remaining eligible|checking quest offers|no verifiable offer|trainer window closed|selecting training gossip).*', None),
     (r'(?:Trainer (?:before|after|:)|Trainer: enabled|Service \d|Quest catch-up|Interacting with|Interact|Inventory priority|Probing|Live client|Item \d+: untagged).*', None),
     (r'Patrol (?:clear|out of sight after)|Waiting here for patrol|NPC (?:approach|retreat)|Obstacle bypass|Already at this|No eligible CollectItem', None),
+    (r'Object quest giver .* outside sweep distance this cycle', None),
     (r'Fireball caused no|\w+ caused no observable|Defensive [\w ]+: did not go off', None),
     (r'Priority \d+ Get ready: (?:Check spells|Equip upgrades|Craft|Brew|Repair|Learn).*', None),
     (r'(\d+) live hostile\(s\) within ([\d.]+)y; resting to (\d+%) health / (\d+%) mana.*', r'Resting to \3 health and \4 mana: \1 enemies within \2 yards'),

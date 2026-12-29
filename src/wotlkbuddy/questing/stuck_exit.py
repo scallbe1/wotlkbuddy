@@ -16,6 +16,7 @@ SAME_PLACE_YARDS = 60.
 TRIES = 3                   # stops at one place before he leaves it
 NEARLY_THERE_YARDS = 70.    # this close he stays: the inn would undo the trip
 SET_ASIDE_SECONDS = 600.
+NO_WAY = '(partial path)'   # the walking mesh does not get there at all
 
 
 def note_stuck_trip(state, exc, *, driver, quest_id, capture, log, pid=None, spawns=None, profile=None,
@@ -35,14 +36,20 @@ def note_stuck_trip(state, exc, *, driver, quest_id, capture, log, pid=None, spa
             profile, spawns, quest_id, where.map_id, where.position)[1]
     except (LiveControlError, OSError, ValueError, RuntimeError):
         return False
+    cornered = NO_WAY in str(exc) and not no_way_there(driver, where.position, quest_id)
+    if NO_WAY in str(exc) and not cornered:
+        # Live 20261229-001606: no way up to Freewind Post, and he left the place he stood at
+        # by Hearthstone and by teleport, where three other quests waited.
+        return set_aside(state, quest_id, deferrals, log, now)
     count, place = trips.get(quest_id, (0, where.position))
     count = count + 1 if place.distance_to(where.position) <= SAME_PLACE_YARDS else 1
     trips[quest_id] = (count, where.position)
-    if count < TRIES or goal.distance_to(where.position) <= NEARLY_THERE_YARDS:
+    if count < TRIES and not cornered or goal.distance_to(where.position) <= NEARLY_THERE_YARDS:
         return False
     trips.pop(quest_id)
-    log(f'Quest {quest_id}: {count} trips in a row stopped within {SAME_PLACE_YARDS:.0f} yards of here; '
-        'leaving this spot')
+    driver.no_way_from = None
+    log(f'Quest {quest_id}: ' + (f'no way from here to any of {TRIES} goals; ' if cornered else
+        f'{count} trips in a row stopped within {SAME_PLACE_YARDS:.0f} yards of here; ') + 'leaving this spot')
     if start_over_from_the_inn(state, where, goal, driver=driver, spawns=spawns, capture=capture,
                                position=position, log=log):
         return True
@@ -50,6 +57,15 @@ def note_stuck_trip(state, exc, *, driver, quest_id, capture, log, pid=None, spa
     if leave_stuck_place(state, where, driver=driver, capture=capture, position=position, log=log):
         return True
     return set_aside(state, quest_id, deferrals, log, now)
+
+
+def no_way_there(driver, here, quest_id):
+    """The trouble is that one goal. False once three goals have no way from here: then it is this place."""
+    place, goals = getattr(driver, 'no_way_from', None) or (here, set())
+    if place.distance_to(here) > SAME_PLACE_YARDS:
+        place, goals = here, set()
+    driver.no_way_from = place, goals | {quest_id}
+    return len(goals | {quest_id}) < TRIES
 
 
 def start_over_from_the_inn(state, where, goal, *, driver, spawns, capture, position, log):
