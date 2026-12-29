@@ -281,3 +281,15 @@ def test_he_rests_where_he_is_when_a_wall_hides_the_neighbours(wall, monkeypatch
     rows[:] = [hide('o', 10.)]          # on his side of the wall: too close to sit down
     rest(logs.append)
     assert looked and 'live hostile(s) within' in logs[-1]
+
+
+def test_he_walks_on_to_a_lone_enemy_he_could_not_open_on(wall, monkeypatch):
+    """Live 20261229-205838: a Boiling Elemental behind a rise; the wall data has no hills."""
+    potions(monkeypatch, 2)
+    behind_the_rise = driver([hide('h', 11.)], camp_pull_failures={'h': (3, 0.)})
+    logs = boundary(behind_the_rise, state(), [Vec3(4., 0., 60.), Vec3(8., 0., 60.)])
+    assert 'stepping out to fight 1' in logs[-1] and behind_the_rise.corner_step == ('h',)
+    three = driver([hide(g, 11., y) for g, y in (('a', 0.), ('b', 1.), ('c', 2.))],
+                   camp_pull_failures={g: (3, 0.) for g in 'abc'})
+    with pytest.raises(LiveControlError, match='no pull'):
+        boundary(three, state(), [Vec3(4., 0., 60.), Vec3(8., 0., 60.)])
