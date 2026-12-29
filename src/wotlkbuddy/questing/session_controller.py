@@ -558,6 +558,14 @@ class QuestSession:
             log_console('A newer version is out; restarting with it')
         return newer
 
+    def revive_addon(self) -> None:
+        from wotlkbuddy.live import self_update
+        from wotlkbuddy.live.capture import screen_digest
+        from wotlkbuddy.live.frame_stall import revive_addon
+        revive_addon(capture=lambda: capture_monitor(self.args.monitor), log=log_console,
+                     reload=lambda: self_update.reload_interface(sleep=time.sleep),
+                     front=lambda: WindowsKeyboard().wow_is_foreground(), screen=lambda: screen_digest(self.args.monitor))
+
     def _run_cycles(self) -> dict:
         while self.town_start_pending() and not self.time_expired():
             self.town_start_done = self.town_start()
@@ -568,6 +576,7 @@ class QuestSession:
             if self.newer_version_out():
                 self.reason = 'newer_version'
                 break
+            self.revive_addon()
             self.pause_after_empty_cycles()
             if self.quick_cycles >= self.args.max_cycles:
                 break       # so many in a row that got nothing done; one that does starts the count again

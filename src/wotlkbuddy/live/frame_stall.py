@@ -153,6 +153,50 @@ def hold_for_frame(*, capture, tracker, sleep=real_sleep, limit=STALLED_HOLD_SEC
         'screen capture stopped updating, so the run stopped instead of restarting quest cycles')
 
 
+RELOAD_AGAIN = 300.         # seconds: a reload that did not help is not repeated at once
+_reloaded = [None]
+
+
+def revive_addon(*, capture, reload, front, log, screen=None, now=monotonic, sleep=real_sleep):
+    """The grid does not change any more while the game runs: reload the interface. True when he did.
+
+    Live 20261229-122628: after a teleport the same frame stood there for an hour and a half. The game
+    went on, he even turned when told to, and 41 tries in a row ended at 'telemetry stalled'.
+    """
+    try:
+        first = capture().sequence
+        started = now()
+        while capture().sequence == first:
+            if now()-started >= STALLED_WAIT_SECONDS:
+                break
+            sleep(STALLED_POLL_SECONDS)
+        else:
+            return False
+    except Exception:                       # no grid at all: loading, or something in front of it
+        return False
+    if not front() or _reloaded[0] is not None and now()-_reloaded[0] < RELOAD_AGAIN:
+        return False
+    before = screen and screen()
+    sleep(1.)
+    drawn = screen and screen() != before
+    log('The addon stopped reporting' + ('' if drawn else ', and the whole picture of the screen stands still')
+        + '; reloading the interface')
+    _reloaded[0] = now()
+    try:
+        after = reload()
+    except LiveControlError as exc:         # WoW lost the focus just then
+        log(f'Not reloaded: {exc}')
+        return False
+    if after is not None:
+        sleep(1.)
+        try:
+            moving = capture().sequence != after.sequence
+        except Exception:
+            moving = False
+        log('The addon reports again' if moving else 'The addon still does not report after the reload')
+    return True
+
+
 _tracker = None
 
 
