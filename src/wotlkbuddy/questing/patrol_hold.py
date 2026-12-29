@@ -372,16 +372,18 @@ def ready_for(state, group):
             and rested_for(state.player, state.resources, group, bars(state, group)))
 
 
-def round_the_corner(state, driver, enemies, blocking, origin, spots, map_id, log, patient=False):
+def round_the_corner(state, driver, enemies, blocking, origin, spots, map_id, log, patient=False, tried=()):
     """Step to where he can see them when what waits there is a fight he takes.
 
     Indoors the operator opens from 3 to 23 yards, as soon as he comes round the
     corner. Standing before it, nothing can be pulled, so waiting there for
-    'a pull of two or fewer' could only time out.
+    'a pull of two or fewer' could only time out. tried: he could not open on these
+    from here either. The wall data has no hills: live 20261229-205838 a lone Boiling
+    Elemental behind a rise kept him stepping forward and back for 14 minutes.
     """
     from wotlkbuddy.questing.isolation import arrival, on_the_move
     from wotlkbuddy.questing.sight import no_shot
-    if not blocking or not all(no_shot(map_id, origin, m.position) for m in blocking):
+    if not blocking or not all(m.guid in tried or no_shot(map_id, origin, m.position) for m in blocking):
         return False
     close = arrival(enemies, spots[0], player=state.player, driver=driver, map_id=map_id) if spots else ()
     if patient and len(close) > 1 and on_the_move(driver, map_id, close):
@@ -486,8 +488,9 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         if not looked and second_look(driver, map_id, enemies, origin):
             looked, state = True, fresh(state, .6)
             continue
-        failed = {g for g, (n, t) in (getattr(driver, 'camp_pull_failures', None) or {}).items()
-                  if n >= 3 and now() - t < 120}
+        tried = {g: n for g, (n, t) in (getattr(driver, 'camp_pull_failures', None) or {}).items()
+                 if now() - t < 120}
+        failed = {g for g, n in tried.items() if n >= 3}
         reachable = [e for e in enemies if floor_distance(e.position, origin) <= 33
                      and e.guid not in failed]
         limit = lambda group: limit_now(state, group)
@@ -520,7 +523,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             continue
         if pick is None or pick.count > most:
             if round_the_corner(state, driver, enemies, blocking, origin, spots, map_id, log,
-                                patient=now() < alone_by):
+                                patient=now() < alone_by, tried=tried):
                 driver.corner_step = tuple(m.guid for m in blocking)
                 return state
             if not_yet_in_reach(state, driver, enemies, blocking, origin, spots, map_id, log):
