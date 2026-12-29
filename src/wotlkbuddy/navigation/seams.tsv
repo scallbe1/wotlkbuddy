@@ -1,3 +1,5 @@
 # Places where two parts of the navmesh touch but the map files leave them unlinked. Measured on the map files the bot walks by.
 # map	yards around the last point that lie behind the break	the points across it: x y z, outside first
 1	60	1511.5 -4218.5 41.3	1508.2 -4219.8 43.0	1503.0 -4222.0 44.0	Orgrimmar: the ramp from the street into the mage tower (trainers, portal trainer upstairs)
+1	400	-4893.5 -1970.5 91.0	-4900.3 -1967.0 87.5	-4908.4 -1965.2 85.0	-4916.6 -1963.4 83.3	-4924.7 -1961.6 82.4	-4932.8 -1959.8 81.7	-4941.0 -1958.0 81.2	-4949.1 -1956.2 80.8	-4957.2 -1954.3 80.8	-4965.4 -1952.5 80.9	-4973.5 -1950.7 81.3	-4981.6 -1948.9 81.9	-4989.7 -1947.1 82.7	-4997.9 -1945.3 83.7	-5006.0 -1943.5 85.1	-5014.1 -1941.7 87.0	-5020.0 -1941.0 89.0	Darkcloud Pinnacle: the long rope bridge to its western pillars (Thousandneedlesbridge 195840; the walking map has no deck there)
+1	90	-5152.0 -2116.0 89.8	-5152.8 -2117.4 91.3	Darkcloud Pinnacle: the step off the southern rope bridge

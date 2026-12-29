@@ -118,3 +118,34 @@ def test_along_the_gangway_he_keeps_to_the_middle():
 def test_up_a_lift_is_not_next_door():
     assert not L.on_this_level(Vec3(-5358., -2482., -44.), Vec3(-5453., -2408., 89.))
     assert L.on_this_level(Vec3(0., 0., 0.), Vec3(30., 0., 12.)) and L.on_this_level(Vec3(0., 0., 0.), Vec3(400., 0., 90.))
+
+
+def test_the_shortest_ride_and_not_the_long_way_round_on_foot(monkeypatch):
+    """Live 20261229-221338: from Freewind Post to the pillars by way of the Great Lift, 4200 yards."""
+    asked = []
+    foot = Vec3(-4760., -2000., -44.)
+    walked = mesh(slope=2300.)(ABOVE, foot)
+    ridden = L.shorter_by_lift(mesh(asked, slope=2300.), lambda p: p, 1, ABOVE, foot, walked)
+    assert [up for _, up in rides(ridden)] == [False] and L.length(ridden) < 700.
+    asked.clear()
+    near = [ABOVE, Vec3(-4700., -1852., 86.)]
+    assert L.shorter_by_lift(mesh(asked), lambda p: p, 1, *near, near) is near and not asked       # nothing to save
+    assert len(rides(way(LONGHORN, Vec3(-5000., -1900., 89.), slope=100.))) == 1
+
+
+def test_the_bridge_at_darkcloud_pinnacle_and_the_step_behind_it():
+    """'Grimtotem Spying' and 'no complete way there', four chests' worth: the walking map has no deck."""
+    from wotlkbuddy.navigation.seams import mended
+    ground, chest_1, chest_3 = Vec3(-4903.6, -1831.9, 57.3), Vec3(-4922.2, -1831.9, 81.), Vec3(-5184.8, -2164.5, 94.7)
+
+    def piece(p):
+        if p.y < -2117. and p.x < -5140.:
+            return 'south'
+        return 'west' if p.x < -5016. or p.x < -4906. and p.z > 70. and p.y > -1900. else 'east'
+
+    def find(a, b):
+        return [a, b] if piece(a) == piece(b) else [a, Vec3(a.x, a.y+1, a.z)]
+    for goal in (chest_1, chest_3):
+        for a, b in ((ground, goal), (goal, ground)):
+            path = mended(find, 1, a, b)
+            assert path[0] == a and path[-1] == b and any(p.x == -4957.2 for p in path)

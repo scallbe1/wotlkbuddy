@@ -2,7 +2,7 @@
 
 The map files the bot walks by are cut into small tiles, and here and there a
 ramp or a doorway is left without a link: in Orgrimmar everything in the mage
-tower above the ground floor. A search from below then ends under the platform,
+tower above the ground floor; in Thousand Needles a whole rope bridge. A search from below then ends under the platform,
 and the portal trainer upstairs 'cannot be reached' (live 20261227-050609). The
 breaks are data (seams.tsv), used only when the mesh alone does not get there.
 """
@@ -35,12 +35,14 @@ def arrives(path, goal):
                            and abs(path[-1].z-goal.z) <= OTHER_FLOOR)
 
 
-def mended(find, map_id, start, goal):
-    """The mesh's way from start to goal; over a known break when it does not get there without."""
+def mended(find, map_id, start, goal, over=()):
+    """The mesh's way from start to goal; over known breaks when it does not get there without. over: crossed already."""
     path = find(start, goal)
     if arrives(path, goal):
         return path
     for seam in seams():
+        if seam in over:
+            continue
         inner = seam.points[-1]
         if seam.map_id != map_id or min(inner.distance_to(start), inner.distance_to(goal)) > seam.reach:
             continue
@@ -48,7 +50,7 @@ def mended(find, map_id, start, goal):
             before = find(start, link[0])
             if not arrives(before, link[0]):
                 continue
-            after = find(link[-1], goal)
+            after = mended(find, map_id, link[-1], goal, (*over, seam))
             if arrives(after, goal):
                 return [*before, *link[1:-1], *after]
     return path

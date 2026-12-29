@@ -94,10 +94,14 @@ def hand_in_here(giver,visited,*,profile,cap,driver,log):
     return cap()
 
 
-def worth_the_walk(candidates,state,radius,profile):
+def worth_the_walk(candidates,state,radius,profile,committed=False):
     """Catch-up offers within the sweep, or beyond it for a quest below everything
     in his journal (lowest level first): Escorting Erland (11), 1000 yards off,
-    was never fetched while he did quests of 15 to 22 (live 20261221-010933)."""
+    was never fetched while he did quests of 15 to 22 (live 20261221-010933).
+    committed: he is in the middle of a quest. Live 20261229-221338 he had fought his way to Ordanus,
+    sold his bags empty, and set off for a quest 3400 yards away in another zone."""
+    if committed:
+        return tuple(c for c in candidates if c.giver.distance<=radius)
     # Unfinished quests only: a finished one is a hand-in, not work (Sample for
     # Helbrim, 15, done with its receiver in the Barrens, held back Until Death
     # Do Us Part, 15). And only what he can work on: The Warsong Reports (19) has no known
@@ -113,7 +117,7 @@ def worth_the_walk(candidates,state,radius,profile):
 
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                            hud, set_native_status, log, memory=None, now=monotonic,
-                           recovery_memory=None,on_accepted=None,waiting=()):
+                           recovery_memory=None,on_accepted=None,waiting=(),committed=False):
     """Local sweeps complement, rather than replace, ordinary quest discovery."""
     local=memory is not None
     state,current=location()
@@ -145,7 +149,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     if local and not givers and not near_objects:
         radius = 160 if state.quests else DISCOVERY_RADIUS
         candidates=worth_the_walk(recovery_offers(profile,state,current,db,memory,now=now(),
-                                                  radius=DISCOVERY_RADIUS,waiting=waiting),state,radius,profile)
+                                                  radius=DISCOVERY_RADIUS,waiting=waiting),state,radius,profile,committed)
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,nav=nav,
                                      state=state,world=current,now=now,log=log)
     elif not local and not givers and not near_objects and recovery_memory is not None:
@@ -259,7 +263,7 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
             recovery_memory=args._recovery_offer_memory={}
     if args.only not in ('all','quests') and not (local and memory is not None):
         return
-    from wotlkbuddy.questing.goal_commitment import errand_waits
+    from wotlkbuddy.questing.goal_commitment import current_goal, errand_waits
     if not local and profiles_root is not None:
         from wotlkbuddy.questing.crossing import release_goal
         release_goal(args,profile,cap())
@@ -276,10 +280,10 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         driver=driver,nav=nav,db=db,pid=pid,hud=hud,
         set_native_status=set_native_status,log=log,memory=memory if local else None,
         recovery_memory=recovery_memory,waiting=active_delivery_deferrals(args,cap()),
+        committed=current_goal(args,cap()) is not None,
         on_accepted=escort_follower(args,profile=profile,location=location,cap=cap,driver=driver,
                                     nav=nav,db=db,pid=pid,report=report,log=log))
     report['local_accepted_quests' if local else 'accepted_quests']=offers
-    from wotlkbuddy.questing.goal_commitment import errand_waits
     if local and db is not None:
         from wotlkbuddy.questing.hearth import move_hearth_to_quests
         move_hearth_to_quests(profile=profile,cap=cap,driver=driver,nav=nav,spawns=db,

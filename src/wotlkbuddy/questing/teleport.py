@@ -145,12 +145,12 @@ def quicker(state, world, destination, **kw):
 def _quicker(state, world, destination, *, capture, driver, nav, world_position, log, spawns=None,
              now=monotonic, sleep=real_sleep, **_):
     from wotlkbuddy.questing.hearth_travel import (HEARTH_SECONDS, MIN_SAVING_SECONDS, RUN_YARDS_PER_SECOND,
-                                                   STUCK_CYCLES, bound_anchor, travel_saving)
+                                                   STUCK_CYCLES, bound_anchor, travel_saving, tried_before)
     io = dict(capture=capture, driver=driver, position=world_position, log=log, now=now, sleep=sleep)
     memory, hearth = _memory(driver), getattr(state, 'hearth', None)
     ready = hearth is not None and hearth.cooldown_remaining == 0
     inn = bound_anchor(state, world, memory, spawns) if ready else None
-    if memory.get('stuck_cycles', 0) >= STUCK_CYCLES and inn is None:
+    if inn is None and memory.get('stuck_cycles', 0) >= STUCK_CYCLES and tried_before(memory, destination):
         return leave_stuck_place(state, world, **io)
     if world.position.distance_to(destination)/RUN_YARDS_PER_SECOND <= TELEPORT_SECONDS+MIN_SAVING_SECONDS:
         return None

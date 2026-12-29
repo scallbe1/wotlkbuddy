@@ -108,6 +108,8 @@ def test_stuck_with_no_hearthstone_he_leaves_by_teleport_once_every_half_hour(mo
         c = Client(state(1, 3), NS(map_id=1, position=FAR))
         c.hearth_memory['stuck_cycles'] = 4
         goal = Vec3(2310., -2554., 102.)
+        assert tp.quicker(c.st, c.world, goal, nav=None, world_position=c.position, **c.io()) is None  # a new goal
+        c.hearth_memory['stuck_cycles'] = 5
         first = tp.quicker(c.st, c.world, goal, nav=None, world_position=c.position, **c.io())
         assert first[1].position == ORGRIMMAR.landing and c.hearth_memory['stuck_cycles'] == 0
         c.hearth_memory['stuck_cycles'] = 4

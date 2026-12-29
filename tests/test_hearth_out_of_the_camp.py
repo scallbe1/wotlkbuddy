@@ -50,3 +50,16 @@ def test_stopped_in_the_same_place_again_and_again_he_leaves_by_the_stone(monkey
     memory['stuck_cycles'] = 9           # he is at the inn: nothing to leave
     go()
     assert len(rides) == 1
+
+
+def test_a_new_goal_is_tried_on_foot_before_the_stone():
+    """Live 20261229-221338: no way to one chest, four times; Arnak, 315 yards off, began with the Hearthstone."""
+    memory, chest, arnak = {'stuck_cycles': 3}, Vec3(-4922., -1832., 81.), Vec3(-4754., -2109., 83.)
+    assert not hearth_travel.tried_before(memory, chest)
+    memory['stuck_cycles'] = 4
+    assert hearth_travel.tried_before(memory, chest) and not hearth_travel.tried_before(memory, arnak)
+    assert not hearth_travel.tried_before(memory, arnak)        # the same trip, after a fight on the way
+    memory['stuck_cycles'] = 5
+    assert hearth_travel.tried_before(memory, arnak)
+    memory.pop('stuck_cycles')
+    assert not hearth_travel.tried_before(memory, chest)        # he got something done since

@@ -195,6 +195,22 @@ def consider_hearth(initial,world,destination,*,driver,log,**kw):
 RIDE_YARDS=200.
 
 
+def tried_before(memory,destination):
+    """He set out for this place in an earlier one of the cycles that ended at once; notes it.
+
+    Live 20261229-221338: no way to one chest, four times; then the next quest, 315 yards off
+    with a free way to it, began with the Hearthstone and a flight to another zone.
+    """
+    cycle=memory.get('stuck_cycles',0)
+    if not cycle:
+        memory.pop('stuck_goals',None)
+    goals=memory.setdefault('stuck_goals',[])
+    first=min((c for g,c in goals if g.distance_to(destination)<=60. and c<=cycle),default=None)
+    if first is None:
+        goals.append((destination,cycle))
+    return first is not None and first<cycle
+
+
 def quickest_way(initial,world,destination,*,spawns=None,capture,driver,nav,
                     world_position,pid,log,now=monotonic,sleep=sleep):
     """Compare routes before any strategic movement; return fresh origin."""
@@ -219,7 +235,8 @@ def quickest_way(initial,world,destination,*,spawns=None,capture,driver,nav,
             nav=nav,world_position=world_position,pid=pid,log=log)
     entry,anchor=resolved
     saving=travel_saving(nav,world.map_id,world.position,anchor,destination,state=initial,driver=driver)
-    stuck=memory.get('stuck_cycles',0)>=STUCK_CYCLES and anchor.distance_to(world.position)>RIDE_YARDS
+    stuck=(tried_before(memory,destination) and memory.get('stuck_cycles',0)>=STUCK_CYCLES
+           and anchor.distance_to(world.position)>RIDE_YARDS)
     if not stuck and (saving is None or saving<=MIN_SAVING_SECONDS):
         travel_note(driver,log,'Hearthstone: not used ('+('no comparable route from the inn' if saving is None
                     else f'saves {saving:.0f}s, needs over {MIN_SAVING_SECONDS:.0f}s')+')')
