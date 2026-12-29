@@ -1,4 +1,4 @@
-"""Read WotLKBuddy telemetry from screen pixels, without accessing WoW memory.
+"""Read WotLKBuddy telemetry from the game's memory, or from screen pixels with an older addon.
 
 WoW rescales UI textures: an addon cell of 2.4 units takes 3.2 physical pixels
 in a window 1037 pixels high, so physical sampling pitch must be
@@ -225,42 +225,11 @@ def from_memory():
         raise _ValidChecksumPayloadError(f'Telemetry checksum valid but payload invalid: {exc}') from exc
 
 
-_window = None          # reads the game's window instead of the screen, when the screen stands still
-
-
-def read_the_window(log, *, pictures=None, sleep=real_sleep):
-    """Read the game's own window from now on. True when the grid changes there."""
-    global _window
-    if pictures is None:
-        from wotlkbuddy.live.window_picture import pictures
-    try:
-        ways = pictures()
-    except (OSError, AttributeError) as exc:
-        log(f'The game window cannot be read: {exc}')
-        return False
-    for name, picture in ways:
-        try:
-            first = decode_bgra_frame(*picture()).sequence
-            sleep(.7)
-            moving = decode_bgra_frame(*picture()).sequence != first
-        except (TelemetryError, OSError) as exc:
-            log(f'The game window ({name}): {exc}')
-            continue
-        if moving:
-            _window = picture
-            log(f'Reading the game window itself ({name}); the monitor may stay off')
-            return True
-        log(f'The game window ({name}) stands still too')
-    return False
-
-
 def look_at(screen, region):
-    """The frame in this part of the screen, or in the game's window while that is what he reads."""
+    """The newest frame: from memory, or from this part of the screen with an older addon."""
     state = from_memory()
     if state is not None:
         return state
-    if _window is not None:
-        return decode_bgra_frame(*_window())
     frame = screen.grab(region)
     return decode_bgra_frame(frame.raw, frame.width, frame.height)
 
@@ -268,8 +237,6 @@ def look_at(screen, region):
 def _grab_verified(screen, monitor, key):
     """Grab the calibrated RGB grid only, falling back to a full new capture."""
     global _monitor_layout
-    if _window is not None:
-        return decode_bgra_frame(*_window())
     if key is not None and _monitor_layout is not None and _monitor_layout[0]==key:
         layout=_monitor_layout[1]
         left=max(0,floor(layout.x))
@@ -412,7 +379,6 @@ def _held_key_controls():
 
 
 def _capture_once(mss, monitor_index, sleep):
-    global _window
     from wotlkbuddy.live.bag_memory import remember_bags
     state = from_memory()
     if state is not None:
@@ -431,7 +397,6 @@ def _capture_once(mss, monitor_index, sleep):
                 if isinstance(exc,_ValidChecksumPayloadError) or not (missing or mixed):
                     raise
                 if attempt == 2:
-                    _window = None          # the screen again; it is looked at anew when that stands still
                     raise TransientFrameUnavailable(
                         'Telemetry marker not visible or checksum invalid in 3 consecutive frames; '
                         'keep WoW unobstructed and /wbt show') from exc

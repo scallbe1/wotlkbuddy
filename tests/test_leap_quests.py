@@ -97,3 +97,20 @@ def test_a_refused_hand_in_is_not_asked_for_again_and_again():
     assert not refuse() and not deferrals and not refuse('attacked on the way')
     assert refuse() and deferrals['me', 7] == 600.
     assert refuse() and deferrals['me', 7] == 1200.
+
+
+def test_every_fixed_command_in_the_code_may_be_typed():
+    """Live 20261229-150602: '/cast Slow Fall' was not on the list; the run ended on the ledge."""
+    import re
+    from pathlib import Path
+    from wotlkbuddy.questing.interaction import KeyboardQuestInput
+    source = Path(L.__file__).resolve().parents[1]
+    commands = {m[1] for f in source.rglob('*.py')
+                for m in re.finditer(r"""\.chat\(\s*'(/(?:cast|click|run|start|stop|target|clear)[^'{]*)'\s*\)""", f.read_text('utf-8'))}
+    assert '/cast Slow Fall' in commands and len(commands) > 15
+    for command in sorted(commands-{'/targetenemy'}):       # that one is a key
+        typed = []
+        keyboard = KeyboardQuestInput.__new__(KeyboardQuestInput)
+        keyboard._tap = lambda code, **k: typed.append(code)
+        keyboard.chat(command)
+        assert len(typed) == len(command)+2, command
