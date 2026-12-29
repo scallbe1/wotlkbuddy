@@ -203,9 +203,48 @@ def _monitor_key(index, monitor):
     return (index, *(monitor[k] for k in fields))
 
 
+_window = None          # reads the game's window instead of the screen, when the screen stands still
+
+
+def read_the_window(log, *, pictures=None, sleep=real_sleep):
+    """Read the game's own window from now on. True when the grid changes there."""
+    global _window
+    if pictures is None:
+        from wotlkbuddy.live.window_picture import pictures
+    try:
+        ways = pictures()
+    except (OSError, AttributeError) as exc:
+        log(f'The game window cannot be read: {exc}')
+        return False
+    for name, picture in ways:
+        try:
+            first = decode_bgra_frame(*picture()).sequence
+            sleep(.7)
+            moving = decode_bgra_frame(*picture()).sequence != first
+        except (TelemetryError, OSError) as exc:
+            log(f'The game window ({name}): {exc}')
+            continue
+        if moving:
+            _window = picture
+            log(f'Reading the game window itself ({name}); the monitor may stay off')
+            return True
+        log(f'The game window ({name}) stands still too')
+    return False
+
+
+def look_at(screen, region):
+    """The frame in this part of the screen, or in the game's window while that is what he reads."""
+    if _window is not None:
+        return decode_bgra_frame(*_window())
+    frame = screen.grab(region)
+    return decode_bgra_frame(frame.raw, frame.width, frame.height)
+
+
 def _grab_verified(screen, monitor, key):
     """Grab the calibrated RGB grid only, falling back to a full new capture."""
     global _monitor_layout
+    if _window is not None:
+        return decode_bgra_frame(*_window())
     if key is not None and _monitor_layout is not None and _monitor_layout[0]==key:
         layout=_monitor_layout[1]
         left=max(0,floor(layout.x))
@@ -348,6 +387,7 @@ def _held_key_controls():
 
 
 def _capture_once(mss, monitor_index, sleep):
+    global _window
     with mss.mss() as screen:
         if not 0 <= monitor_index < len(screen.monitors):
             raise ValueError(f'Invalid monitor index {monitor_index}; available 0..{len(screen.monitors) - 1}')
@@ -363,6 +403,7 @@ def _capture_once(mss, monitor_index, sleep):
                 if isinstance(exc,_ValidChecksumPayloadError) or not (missing or mixed):
                     raise
                 if attempt == 2:
+                    _window = None          # the screen again; it is looked at anew when that stands still
                     raise TransientFrameUnavailable(
                         'Telemetry marker not visible or checksum invalid in 3 consecutive frames; '
                         'keep WoW unobstructed and /wbt show') from exc

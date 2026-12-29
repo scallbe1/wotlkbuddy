@@ -175,7 +175,7 @@ def board(io, dockside, crossing, deadline, log):
 
 def live_io(memory, screen, keyboard, owner, transport):
     """The hooks `ride` needs, read from the running client."""
-    from wotlkbuddy.live.capture import decode_bgra_frame
+    from wotlkbuddy.live.capture import look_at
     from wotlkbuddy.live.elevator import pose_from_matrix, transport_readings
     from wotlkbuddy.live.world_position import WORLD_MAP_ID_ADDRESS, observe_world_position
     region = screen.monitors[1]
@@ -186,8 +186,7 @@ def live_io(memory, screen, keyboard, owner, transport):
 
     def guard():
         stop_check()
-        frame = screen.grab(region)
-        snap = decode_bgra_frame(frame.raw, frame.width, frame.height)
+        snap = look_at(screen, region)
         if snap.truncated or snap.player.guid != owner or snap.player.dead or snap.player.in_combat:
             raise LiveControlError('Unsafe character state during the crossing')
 

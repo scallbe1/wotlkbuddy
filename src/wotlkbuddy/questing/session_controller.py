@@ -560,11 +560,12 @@ class QuestSession:
 
     def revive_addon(self) -> None:
         from wotlkbuddy.live import self_update
-        from wotlkbuddy.live.capture import screen_digest
+        from wotlkbuddy.live.capture import read_the_window, screen_digest
         from wotlkbuddy.live.frame_stall import revive_addon
         revive_addon(capture=lambda: capture_monitor(self.args.monitor), log=log_console,
                      reload=lambda: self_update.reload_interface(sleep=time.sleep),
-                     front=lambda: WindowsKeyboard().wow_is_foreground(), screen=lambda: screen_digest(self.args.monitor))
+                     front=lambda: WindowsKeyboard().wow_is_foreground(), screen=lambda: screen_digest(self.args.monitor),
+                     window=lambda: read_the_window(log_console))
 
     def _run_cycles(self) -> dict:
         while self.town_start_pending() and not self.time_expired():
