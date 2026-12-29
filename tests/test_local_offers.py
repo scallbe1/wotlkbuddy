@@ -137,5 +137,7 @@ def test_a_finished_quest_does_not_count_as_journal_work_for_far_givers():
     state.quests.append(NS(quest_id=435,level=11,complete=False))
     assert local_offers.worth_the_walk([clarice],state,160,work)==(clarice,)       # no known way to do that one
     assert local_offers.worth_the_walk([clarice],state,160,work,True)==()          # in the middle of another
+    far=NS(**{**vars(clarice),'giver':NS(distance=9000.)})
+    assert local_offers.worth_the_walk([far],state,160,work)==()                   # not across the world for it
     work.steps.append(NS(kind='objective',quest_id=435))
     assert local_offers.worth_the_walk([clarice],state,160,work)==()

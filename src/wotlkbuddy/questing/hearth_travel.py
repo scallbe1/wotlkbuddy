@@ -181,8 +181,10 @@ def consider_hearth(initial,world,destination,*,driver,log,**kw):
     if where.position.distance_to(world.position)>RIDE_YARDS:
         from wotlkbuddy.questing.hunt_telemetry import HandInHere
         from wotlkbuddy.questing.quest_batching import NEXT_DOOR_YARDS
+        # Live 20261229-221338: by teleport to Orgrimmar on his way to Ashenvale, and past a hand-in 380 yards off.
+        beside=max(NEXT_DOOR_YARDS,where.position.distance_to(destination)/4 if destination else 0.)
         for quest_id,(title,place) in getattr(driver,'ready_receivers',{}).items():
-            if place.distance_to(where.position)<=NEXT_DOOR_YARDS:
+            if place.distance_to(where.position)<=beside:
                 raise HandInHere(state.player.guid,quest_id,f'{title!r} is handed in '
                                  f'{place.distance_to(where.position):.0f}y from here; doing that before going on')
         repair=getattr(driver,'repair_in_town',None)

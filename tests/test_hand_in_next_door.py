@@ -37,7 +37,7 @@ def test_a_finished_quest_is_handed_in_next_door_whatever_its_level():
     assert choose_ready_turnin(args, profile, state, current, log=logs.append) is None
 
 
-@pytest.mark.parametrize('landed, stops', [(65., True), (400., False)])
+@pytest.mark.parametrize('landed, stops', [(65., True), (400., True), (1500., False)])
 def test_a_ride_that_lands_him_next_door_stops_there(monkeypatch, landed, stops):
     """The bat set him down in Tarren Mill and he walked straight out again."""
     profile, state, current, args = above_his_level()
@@ -46,7 +46,7 @@ def test_a_ride_that_lands_him_next_door_stops_there(monkeypatch, landed, stops)
     assert set(driver.ready_receivers) == {361}
     there = NS(map_id=0, position=Vec3(receiver.x + landed, receiver.y, receiver.z))
     monkeypatch.setattr(hearth_travel, 'quickest_way', lambda *a, **k: (state, there))
-    away = NS(map_id=0, position=Vec3(receiver.x + 3000., receiver.y, receiver.z))
+    away = NS(map_id=0, position=Vec3(receiver.x + 5000., receiver.y, receiver.z))
     ride = lambda origin: hearth_travel.consider_hearth(state, origin, Vec3(0., 0., 0.), driver=driver,
                                                         log=lambda m: None)
     if stops:

@@ -147,7 +147,7 @@ class NavigationProxy:
                   *, smooth: bool = True) -> list[Vec3]:
         """The way from start to end: along a known safe road, or the navmesh's."""
         def mesh(a, b):
-            return self._mesh_path(map_id, a, b, smooth)
+            return self._known_path(map_id, a, b, smooth)
 
         def whole(a, b):
             path = mended(mesh, map_id, a, b)
@@ -176,7 +176,21 @@ class NavigationProxy:
 
     def plain_path(self, map_id: int, start: Vec3, end: Vec3) -> list[Vec3]:
         """The mesh's way or none; no search for a jump off a ledge (some 200 questions, 48 seconds)."""
-        return mended(lambda a, b: self._mesh_path(map_id, a, b, True), map_id, start, end)
+        return mended(lambda a, b: self._known_path(map_id, a, b, True), map_id, start, end)
+
+    def _known_path(self, map_id, start, end, smooth):
+        """The mesh never changes: one way is asked for once.
+
+        Live 20261229-221338: a way by lift asks 200 times for the same few stretches at the lifts, a
+        plan compares dozens of ways, and three quests were given up after four minutes of planning.
+        """
+        known = self.__dict__.setdefault('_paths', {})
+        key = map_id, start, end, smooth
+        if key not in known:
+            if len(known) >= 20_000:
+                known.clear()
+            known[key] = tuple(self._mesh_path(map_id, start, end, smooth))
+        return list(known[key])
 
     def _mesh_path(self, map_id, start, end, smooth):
         data = self._request({"op": "path", "map_id": map_id,

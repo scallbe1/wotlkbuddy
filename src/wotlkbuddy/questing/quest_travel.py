@@ -22,9 +22,16 @@ def guard_quest_travel(location, driver, owner, map_id):
 
 
 def complete_quest_route(nav, world, destination):
+    """The way there, over its lifts."""
+    from wotlkbuddy.questing.elevator_ride import elevator_source
     raw = nav.find_path(world.map_id, world.position, destination)
     if not raw or abs(raw[0].z - world.position.z) > 2.5:
         raise EncounterRouteUnavailable('Quest route starts on an unverified floor')
+    # Live 20261229-221338: from Freewind Post, up on its pillar, there was 'no route' to any quest giver.
+    if elevator_source(raw, world.position, destination, world.map_id) is not None:
+        if hypot(raw[-1].x-destination.x, raw[-1].y-destination.y) > 6:
+            raise EncounterRouteUnavailable('The way by lift does not reach the quest destination')
+        return tuple(raw)
     return validate_nav_path(raw, world.position, destination, max_step=18,
                              max_distance=PATH_BUDGET)
 
@@ -109,12 +116,23 @@ def quickest_start(state, world, destination, *, location, driver, nav, now, cap
                   world_position=lambda s: verified_live_position(s, pid=pid), pid=pid, now=now)
 
 
-def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monotonic, **kwargs):
+def to_the_lift(nav, world, destination, *, driver, owner, pid, log, ride):
+    """None without a lift on the way; else his stop to walk to, or True when he has just ridden it."""
+    from wotlkbuddy.questing.service_travel import AT_THE_LIFT_YARDS, lift_seconds, next_lift
+    foot, crossing = next_lift(nav, world, destination, log)
+    if crossing is None or world.position.distance_to(foot) > AT_THE_LIFT_YARDS:
+        return foot if crossing is not None else None
+    ride(crossing=crossing, keyboard=driver.keyboard, pid=pid, owner=owner, seconds=lift_seconds(crossing), log=log)
+    return True
+
+
+def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monotonic, ride=None, **kwargs):
     """Follow bounded local legs; only the final normal visit may target an NPC."""
     state, world = location()
     owner, map_id = state.player.guid, world.map_id
     quickest_start(state, world, giver.position, location=location, driver=driver, nav=nav, now=now, **kwargs)
-    left = inf
+    from wotlkbuddy.questing.elevator_ride import MAX_RIDES, ride_elevator
+    left, rides = inf, 0
     while True:
         deadline = now() + 450      # for one leg, not for the whole trip
         _, world = guard_quest_travel(location, driver, owner, map_id)
@@ -126,8 +144,15 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
             return visit(npc_name=giver.name, npc_id=giver.entry, driver=driver, nav=nav,
                          radius=600, destination_hint=giver.position, _travel_budget=remaining,
                          now=now, **kwargs)
+        foot = to_the_lift(nav, world, giver.position, driver=driver, owner=owner, pid=kwargs.get('pid', 0),
+                           log=kwargs.get('log', lambda _: None), ride=ride or ride_elevator)
+        if foot is True:
+            left, rides = inf, rides+1
+            if rides > MAX_RIDES:
+                raise EncounterRouteUnavailable('The way to the quest giver keeps asking for lifts')
+            continue
         try:
-            path = complete_quest_route(nav, world, giver.position)
+            path = complete_quest_route(nav, world, foot or giver.position)
         except (LiveControlError, OSError, ValueError, RuntimeError, TimeoutError) as exc:
             guard_quest_travel(location, driver, owner, map_id)
             raise EncounterRouteUnavailable(f'No complete route to remote quest giver: {exc}') from exc
@@ -143,7 +168,7 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
         if length >= left:
             raise EncounterRouteUnavailable('The way to the quest giver gets no shorter')
         left = length
-        if distance <= 600 and length <= 700:
+        if foot is None and distance <= 600 and length <= 700:
             return visit(npc_name=giver.name, npc_id=giver.entry, driver=driver, nav=nav,
                          radius=600, destination_hint=giver.position, _travel_budget=remaining,
                          now=now, **kwargs)

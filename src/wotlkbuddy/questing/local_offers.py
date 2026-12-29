@@ -5,6 +5,7 @@ from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers, profile_object_givers
 from wotlkbuddy.questing.escort_session import visit_rested as visit_npc     # rests first beside an escort
 from wotlkbuddy.questing import leveling_plan
+from wotlkbuddy.questing.quest_priority import YARDS_PER_LEVEL
 from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
@@ -112,7 +113,8 @@ def worth_the_walk(candidates,state,radius,profile,committed=False):
     ready=any(getattr(q,'complete',False) for q in state.quests)
     lowest=min((q.level for q in state.quests if (getattr(q,'level',0) or 0)>0 and not getattr(q,'complete',False)
                 and (workable is None or q.quest_id in workable)),default=inf if ready else 0)
-    return tuple(c for c in candidates if c.giver.distance<=radius or (lowest and c.level_rank<lowest))
+    return tuple(c for c in candidates if c.giver.distance<=radius 
+                 or (lowest and c.level_rank<lowest and c.giver.distance<=YARDS_PER_LEVEL*(lowest-c.level_rank)))
 
 
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,

@@ -35,12 +35,15 @@ def test_exclamation_giver_names_pass_the_gate():
 
 
 def test_an_old_quest_in_another_zone_beats_newer_zone_work():
-    """Operator: go to other zones to finish quests, especially old ones."""
+    """Operator: go to other zones to finish quests, especially old ones. But 20261229, 'Log says walking
+    2010 yards to go. Like are you kidding': a level is worth 400 yards, not any distance."""
     profile = _profile((NEAR, FAR))
     state = _state([(1, 10), (2, 4)])
-    rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
     candidates = [NS(quest_id=1, profile_step=1), NS(quest_id=2, profile_step=2)]
-    assert min(candidates, key=rank).quest_id == 2
+    rank = quest_ranker(profile, state, NS(position=Vec3(3800, 0, 0)))
+    assert min(candidates, key=rank).quest_id == 2      # 3500 yards and 2200
+    rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
+    assert min(candidates, key=rank).quest_id == 1      # 300 yards and 6000
     state = _state([(1, 10), (2, 10)])  # same level: the nearer one
     rank = quest_ranker(profile, state, NS(position=Vec3(0, 0, 0)))
     assert min(candidates, key=rank).quest_id == 1
