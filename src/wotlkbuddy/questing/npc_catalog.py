@@ -104,6 +104,7 @@ def nearby_profile_quest_givers(
     """
     if not 30 <= radius <= 600:
         raise ValueError('Quest-giver discovery radius out of bounds')
+    from wotlkbuddy.navigation.lift_links import on_this_level
     from wotlkbuddy.questing.group_quests import is_group_quest
     from wotlkbuddy.questing.quest_metadata import character_tokens,metadata_for
     race,cls=character_tokens(telemetry)
@@ -164,6 +165,9 @@ def nearby_profile_quest_givers(
             spawns, step, map_id=map_id, origin=origin, radius=radius)
         if position is None:
             _skip(step, 'no verified spawn of the giver nearby')
+            continue
+        if not on_this_level(position, origin):
+            _skip(step, 'up or down a lift from here')
             continue
         seen.add(step.entry)
         results.append(NpcDestination(

@@ -1,6 +1,7 @@
 """Repair equipped gear before continued questing using verified merchant UI."""
 from time import monotonic, sleep as real_sleep
 
+from wotlkbuddy.navigation.lift_links import on_this_level
 from wotlkbuddy.questing.merchant import (
     _capture_fresh, verify_merchant_state, wait_merchant_closed)
 from wotlkbuddy.questing.quest_vendor import open_purchase_window
@@ -106,7 +107,9 @@ def maintain_equipment(*,profile,profiles_root,location,cap,driver,pid,nav,db,
     options=service_candidates(profile=profile,profiles_root=profiles_root,
         spawns=db,origin=current.position,map_id=current.map_id,role='repair',catalog=nearby_service_npcs)
     if durability>trip_threshold(profile):
-        options=tuple(npc for npc in options if npc.position.distance_to(current.position)<=IN_TOWN_YARDS)
+        # Live 20261229-013356: back to life under Freewind Post, and up the lift to its smith at 80%.
+        options=tuple(npc for npc in options if npc.position.distance_to(current.position)<=IN_TOWN_YARDS
+                      and on_this_level(npc.position,current.position))
         if not options:
             return None
     reason='no verified repair vendor within 1800 yards'
