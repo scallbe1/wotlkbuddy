@@ -15,6 +15,7 @@ from typing import Callable
 from wotlkbuddy.live.addon_memory import AddonMemory, NoFrame
 from wotlkbuddy.live.lookout import LOOKOUT
 from wotlkbuddy.live.quest_history import with_history
+from wotlkbuddy.live.xp_log import XP
 from wotlkbuddy.live.codec import (COLS, MAGIC, ROWS, ClientTelemetry,
                                    TelemetryError, decode_pixels, parse_payload)
 
@@ -291,6 +292,7 @@ def capture_monitor(monitor_index: int = 0, *,
 
     state = capture_through_outage(grab, sleep=sleep)
     LOOKOUT.note(state, grab)
+    XP.note(state)
     return state
 
 

@@ -202,10 +202,14 @@ def _record_turnin_audit(report, cap, quest_profile):
 
 
 def _choose_live_profile(profiles_root, first, log, map_id=None):
-    """Pick the quest profile for the live character's own race, class and journal."""
+    """Pick the quest profile for the live character's own race, class and journal, or by his leveling plan."""
+    from wotlkbuddy.questing import leveling_plan
     from wotlkbuddy.questing.profile import choose_quest_profile
     from wotlkbuddy.questing.quest_metadata import character_tokens
     race, class_name = character_tokens(first)
+    plan = leveling_plan.use(race, class_name)
+    if plan is not None:
+        return leveling_plan.first_profile(plan, first.player.level, map_id)
     return choose_quest_profile(profiles_root, level=first.player.level,
         race=race, class_name=class_name or 'Mage',
         journal_quest_ids=tuple(q.quest_id for q in first.quests), map_id=map_id, log=log)

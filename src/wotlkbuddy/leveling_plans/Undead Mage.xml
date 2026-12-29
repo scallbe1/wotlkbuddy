@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The way from level 1 to 58 for an Undead Mage. The bot takes this plan by itself when race and class fit;
+  any other character keeps to questing_profiles/Auto-Loader.xml. For another one, copy this file,
+  change race and class, and start it in that race's own zone.
+
+  Stage   the zones for the levels from..to. A zone is every quest profile of that name. When a stage has no
+          quest left that he can take, the nearest one on the same continent is next, then the other continent.
+          Its zones lie on one continent; going to the other one takes the zeppelin.
+  only    of this zone, nothing but these quests.
+  Skip    never taken.
+  Wait    not worked below that level. A quest pays in full until he is 5 levels above it, and he died a
+          third as often on quests 4 to 5 levels below him.
+
+  Where the numbers come from: 465 run logs of two Undead Mages, 20261129 to 20261229.
+-->
+<LevelingPlan name="Undead Mage 1-58" race="Undead" class="Mage">
+  <Stage from="1" to="9" continent="Eastern Kingdoms"><Zone name="Tirisfal Glades"/></Stage>
+  <!-- the quick ones of Silverpine: Prove Your Worth, Supplying the Sepulcher to Return to Podrig, Wild Hearts, Return to Quinn -->
+  <Stage from="10" to="11" continent="Eastern Kingdoms"><Zone name="Tirisfal Glades"/><Zone name="Silverpine Forest" only="421 6321 6323 6322 6324 429 430"/></Stage>
+  <Stage from="12" to="15" continent="Kalimdor"><Zone name="The Barrens"/></Stage>
+  <Stage from="16" to="20" continent="Kalimdor"><Zone name="The Barrens"/><Zone name="Stonetalon Mountains"/></Stage>
+  <Stage from="21" to="26" continent="Kalimdor"><Zone name="The Barrens"/><Zone name="Stonetalon Mountains"/><Zone name="Ashenvale"/></Stage>
+  <Stage from="27" to="29" continent="Eastern Kingdoms"><Zone name="Hillsbrad Foothills"/></Stage>
+  <Stage from="30" to="31" continent="Kalimdor"><Zone name="Thousand Needles"/><Zone name="Stonetalon Mountains"/><Zone name="Ashenvale"/></Stage>
+  <Stage from="32" to="33" continent="Kalimdor"><Zone name="Desolace"/></Stage>
+  <Stage from="34" to="35" continent="Kalimdor"><Zone name="Dustwallow Marsh"/><Zone name="Thousand Needles"/></Stage>
+  <Stage from="36" to="38" continent="Kalimdor"><Zone name="Desolace"/><Zone name="Dustwallow Marsh"/><Zone name="Thousand Needles"/></Stage>
+  <Stage from="39" to="41" continent="Eastern Kingdoms"><Zone name="Stranglethorn Vale"/><Zone name="Arathi Highlands"/><Zone name="Alterac Mountains"/></Stage>
+  <Stage from="42" to="44" continent="Eastern Kingdoms"><Zone name="Badlands"/><Zone name="Stranglethorn Vale"/><Zone name="Swamp of Sorrows"/></Stage>
+  <Stage from="45" to="47" continent="Kalimdor"><Zone name="Tanaris"/><Zone name="Feralas"/></Stage>
+  <Stage from="48" to="49" continent="Eastern Kingdoms"><Zone name="The Hinterlands"/><Zone name="Searing Gorge"/><Zone name="Stranglethorn Vale"/></Stage>
+  <Stage from="50" to="51" continent="Kalimdor"><Zone name="Tanaris"/><Zone name="Feralas"/><Zone name="Azshara"/></Stage>
+  <Stage from="52" to="54" continent="Kalimdor"><Zone name="Un'Goro Crater"/></Stage>
+  <Stage from="55" to="56" continent="Kalimdor"><Zone name="Felwood"/><Zone name="Winterspring"/><Zone name="Azshara"/></Stage>
+  <Stage from="57" to="58" continent="Eastern Kingdoms"><Zone name="Western Plaguelands"/></Stage>
+
+  <Skip quest="461" name="The Hidden Niche" why="774 minutes and 18 deaths for 680 XP"/>
+  <Skip quest="408" name="The Family Crypt" why="291 minutes for 910 XP; 179 minutes and 6 deaths the first time"/>
+  <Skip quest="371" name="At War With The Scarlet Crusade" why="185 minutes for 840 XP; 136 the first time"/>
+  <Skip quest="372" name="At War With The Scarlet Crusade" why="89 minutes and 4 deaths; 134 minutes the first time"/>
+  <Skip quest="422" name="Arugal's Folly" why="107 minutes, and its third part cost 29 deaths the first time"/>
+  <Skip quest="423" name="Arugal's Folly" why="the part after it"/>
+  <Skip quest="424" name="Arugal's Folly" why="the part after it"/>
+
+  <Wait quest="530" until="24" name="A Husband's Revenge" why="5 deaths at 19"/>
+  <Wait quest="1960" until="20" name="Investigate the Alchemist Shop" why="4 deaths at 18, 12 the first time"/>
+  <Wait quest="1961" until="20" name="Gathering Materials" why="9 deaths at 19"/>
+  <Wait quest="516" until="25" name="Beren's Peril" why="13 deaths at 21"/>
+  <Wait quest="893" until="26" name="Weapons of Choice" why="level 24"/>
+  <Wait quest="498" until="27" name="The Rescue" why="367 minutes and 19 deaths at 24"/>
+  <Wait quest="496" until="27" name="Elixir of Suffering" why="6 deaths at 22"/>
+  <Wait quest="549" until="27" name="WANTED: Syndicate Personnel" why="7 deaths at 22"/>
+  <Wait quest="501" until="27" name="Elixir of Pain" why="6 deaths at 23"/>
+  <Wait quest="502" until="27" name="Elixir of Pain" why="4 deaths at 23"/>
+  <Wait quest="527" until="27" name="Battle of Hillsbrad" why="4 deaths at 23"/>
+  <Wait quest="528" until="27" name="Battle of Hillsbrad" why="4 deaths at 25"/>
+  <Wait quest="6441" until="29" name="Satyr Horns" why="8 deaths at 26"/>
+  <Wait quest="4841" until="29" name="Pacify the Centaur" why="6 deaths at 29"/>
+</LevelingPlan>

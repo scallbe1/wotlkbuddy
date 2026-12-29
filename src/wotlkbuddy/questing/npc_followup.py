@@ -3,6 +3,7 @@ from dataclasses import replace
 
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.combat import creature_entry_from_guid
+from wotlkbuddy.questing.group_quests import is_group_quest
 from wotlkbuddy.questing.profile import OrderStep, condition_value
 from wotlkbuddy.questing.quest_metadata import character_tokens
 from wotlkbuddy.questing.quest_offers import accept_npc_offers, remaining_profile_pickups
@@ -17,7 +18,7 @@ def followup_profile(profile, catalog, state, npc_id, name, completed):
     done = {qid for qid, flag in state.quest_completions if flag} | {completed}
     extra = []
     for qid in sorted(catalog.givers.get(('creature', npc_id), ())):
-        if qid in known or qid in active or qid in done:
+        if qid in known or qid in active or qid in done or is_group_quest(qid):
             continue
         if catalog.discovery_eligible(catalog.get(qid), state, active, done):
             extra.append(OrderStep('pickup', qid, catalog.records[qid].attrib['title'],

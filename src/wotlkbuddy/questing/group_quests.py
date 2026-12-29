@@ -1,6 +1,6 @@
 """Quests marked Group, Dungeon, Raid, Heroic or PvP, and battleground quests, are never taken or worked.
 
-Nor are those the operator does not want (skipped_quests.tsv).
+Nor are those the operator does not want (skipped_quests.tsv), or his leveling plan leaves out.
 
 A solo character cannot finish them (the operator's rule). Arugal's Folly and
 Pyrewood Ambush are Group quests and were accepted and worked anyway.
@@ -19,7 +19,8 @@ def group_quest_ids():
 
 
 def is_group_quest(quest_id):
-    return isinstance(quest_id, int) and quest_id in group_quest_ids()
+    from wotlkbuddy.questing.leveling_plan import left_out
+    return isinstance(quest_id, int) and (quest_id in group_quest_ids() or left_out(quest_id))
 
 
 @lru_cache(maxsize=1)
@@ -32,7 +33,8 @@ def quest_levels():
 
 def waits_for_level(quest_id, level):
     """The level he has to reach before he works this quest, or None."""
-    needed = quest_levels().get(quest_id)
+    from wotlkbuddy.questing.leveling_plan import waits_until
+    needed = max(quest_levels().get(quest_id, 0), waits_until(quest_id))
     return needed if needed and isinstance(level, int) and level < needed else None
 
 

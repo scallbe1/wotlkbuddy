@@ -4,6 +4,7 @@ from time import monotonic
 from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
 from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers, profile_object_givers
 from wotlkbuddy.questing.escort_session import visit_rested as visit_npc     # rests first beside an escort
+from wotlkbuddy.questing import leveling_plan
 from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
@@ -150,8 +151,8 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     elif not local and not givers and not near_objects and recovery_memory is not None:
         # In ordinary quest runs nobody is at the feet to visit, and walking
         # to the next unaccepted profile giver is exactly catch-up's job.
-        candidates=recovery_offers(profile,state,current,db,recovery_memory,
-                                   now=now(),radius=DISCOVERY_RADIUS,waiting=waiting)
+        candidates=recovery_offers(profile,state,current,db,recovery_memory,now=now(),waiting=waiting,
+                                   radius=inf if leveling_plan.active() else DISCOVERY_RADIUS)  # its next zone
         recovery=plan_recovery_offer(candidates,location=location,driver=driver,
                                      nav=nav,state=state,world=current,now=now,
                                      log=log) if candidates else None
@@ -301,8 +302,13 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         return
     if profiles_root is not None:
         from wotlkbuddy.questing.crossing import change_continent
+        from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
+        from wotlkbuddy.questing.quest_priority import active_deferrals
+        state=cap()
+        # What failed again and again here does not keep him on this continent.
+        aside=(*active_delivery_deferrals(args,state),*active_deferrals(state,getattr(args,'_quest_deferrals',None)))
         if change_continent(profile=profile,profiles_root=profiles_root,location=location,cap=cap,
-                            driver=driver,nav=nav,db=db,pid=pid,report=report,log=log):
+                            driver=driver,nav=nav,db=db,pid=pid,report=report,log=log,waiting=aside):
             return
     # After the ordinary offer search finds nothing, and no journal work
     # remains, allow a single bounded native XP milestone attempt.
