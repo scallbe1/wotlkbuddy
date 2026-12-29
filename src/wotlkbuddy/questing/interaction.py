@@ -261,7 +261,7 @@ class KeyboardQuestInput:
             '/run RepopMe()', '/run RetrieveCorpse()', '/reload',
             '/cast Arcane Intellect', '/cast [target=player] Arcane Intellect',
             '/cast Frost Armor', '/cast Fireball', '/cast Frostbolt', '/cast Shoot', '/startattack', '/stopattack', '/cast Polymorph',
-            '/cast Teleport: Orgrimmar', '/cast Teleport: Undercity',
+            '/cast Slow Fall', '/cast Teleport: Orgrimmar', '/cast Teleport: Undercity',
             '/cast Conjure Food', '/cast Conjure Water', '/stopcasting', '/stopspelltarget', '/cast Blizzard', '/cast Cone of Cold', '/changeactionbar 1',
         ) or re.fullmatch(r'/run LootSlot\(([1-9]|1[0-6])\)', command) is not None
         allowed_npc_travel = (
@@ -288,7 +288,7 @@ class KeyboardQuestInput:
                 not allowed_npc_travel and not allowed_item_track and
                 not allowed_consumable and not allowed_bandage and
                 not verified_potion_command(command) and
-                command not in ('/run AcceptQuest()', '/run CompleteQuest()', COMPLETE_IF_READY, '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()', '/run CloseTaxiMap()') and
+                command not in ('/run AcceptQuest()', '/run CompleteQuest()', COMPLETE_IF_READY, '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()', '/run CloseTaxiMap()', '/run CloseLoot()') and
                 not re.fullmatch(r'/run GetQuestReward\((0|[1-9]|1[0-2])\)', command) and
                 not re.fullmatch(r'/run EquipItemByName\(([1-9][0-9]{0,7}),([1-35-9]|1[0-68]|2[0-3])\)', command) and
                 not re.fullmatch(r'/wbtrepair [1-9][0-9]{0,7} [1-9][0-9]{0,6}|/wbtequip [0-4] (?:[1-9]|[12][0-9]|3[0-6]) [1-9][0-9]{0,7} (?:[1-35-9]|1[0-68])|/wbtequipconfirm [1-4] [1-9][0-9]{0,7} (?:[1-35-9]|1[0-68])', command) and

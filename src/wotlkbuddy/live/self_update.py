@@ -18,6 +18,12 @@ from pathlib import Path
 
 RESTART = 75                    # exit code: a newer version is out, start me again
 FAULT = 76                      # exit code: a fault in the bot itself, not Escape or another window
+
+
+class BotFault(Exception):
+    """A fault in the bot in the middle of a run, whatever Python calls it."""
+
+
 STARTED = 'WOTLKBUDDY_STARTED'  # the child's version; '' when it must not look for another
 AGAIN = 'WOTLKBUDDY_AGAIN'      # set after an update: WoW is in front already
 RELOAD = 'WOTLKBUDDY_RELOAD'    # the addon was replaced: /reload before the first look

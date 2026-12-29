@@ -171,6 +171,7 @@ def test_only_a_fault_in_the_code_counts_as_one(monkeypatch):
         return cli.execute_cli_command(NS(func=func))
     monkeypatch.setenv(su.STARTED, 'abc')
     assert runs_into(AttributeError('entry')) == su.FAULT and runs_into(RuntimeError('Escape pressed')) == 1
+    assert runs_into(su.BotFault('a ValueError in mid-run')) == su.FAULT
     monkeypatch.delenv(su.STARTED)
     with pytest.raises(AttributeError):
         runs_into(AttributeError('entry'))

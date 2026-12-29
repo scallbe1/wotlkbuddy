@@ -13,6 +13,7 @@ frame been frozen, is it worth a log line yet, and has the patience run out.
 from time import monotonic
 from time import sleep as real_sleep
 
+from wotlkbuddy.live.codec import TelemetryError
 from wotlkbuddy.live.control import LiveControlError
 
 STALLED_POLL_SECONDS = 0.08
@@ -154,60 +155,42 @@ def hold_for_frame(*, capture, tracker, sleep=real_sleep, limit=STALLED_HOLD_SEC
 
 
 RELOAD_AGAIN = 300.         # seconds: a reload that did not help is not repeated at once
+LOADING_SECONDS = 20.       # a loading screen takes less
 _reloaded = [None]
 
 
-def revive_addon(*, capture, reload, front, log, screen=None, window=lambda: False, redraw=lambda: None,
-                 now=monotonic, sleep=real_sleep):
-    """The grid does not change any more while the game runs: reload the interface. True when he did.
-
-    Live 20261229-122628: after a teleport the same frame stood there for an hour and a half. The game
-    went on, he even turned when told to, and 41 tries in a row ended at 'telemetry stalled'.
-    """
-    try:
-        first = capture().sequence
-        started = now()
-        while capture().sequence == first:
-            if now()-started >= STALLED_WAIT_SECONDS:
-                break
-            sleep(STALLED_POLL_SECONDS)
-        else:
-            return False
-    except Exception:                       # no grid at all: loading, or something in front of it
-        return False
-    if not front() or _reloaded[0] is not None and now()-_reloaded[0] < RELOAD_AGAIN:
-        return False
-    before = screen and screen()
-    sleep(1.)
-    drawn = screen and screen() != before
-    if screen and not drawn:                # the monitor is off, and the game goes on behind it
-        log('The whole picture of the screen stands still, as with the monitor off')
-        redraw()
+def reporting(capture, seconds, now, sleep):
+    """Two different frames come within these seconds."""
+    first, until = None, now()+seconds
+    while now() < until:
         try:
-            if capture().sequence != first:
-                log('WoW draws again')
-                return True
-        except Exception:                   # not up yet; the window is asked next
-            pass
-        if not window():
-            _reloaded[0] = now()
-            log('He sees nothing until the monitor is on again')
-            return False
-        return True
+            sequence = capture().sequence
+        except (LiveControlError, TelemetryError):
+            sequence = None
+        except Exception:                   # not a matter of the addon; whoever captures next reports it
+            return True
+        if first is not None and sequence not in (None, first):
+            return True
+        first = sequence if first is None else first
+        sleep(STALLED_POLL_SECONDS)
+    return False
+
+
+def revive_addon(*, capture, reload, front, log, now=monotonic, sleep=real_sleep):
+    """The addon writes no new frame while the game runs: reload the interface. True when he did."""
+    if reporting(capture, LOADING_SECONDS, now, sleep) or not front():
+        return False
+    if _reloaded[0] is not None and now()-_reloaded[0] < RELOAD_AGAIN:
+        return False
     log('The addon stopped reporting; reloading the interface')
     _reloaded[0] = now()
     try:
-        after = reload()
+        reload()
     except LiveControlError as exc:         # WoW lost the focus just then
         log(f'Not reloaded: {exc}')
         return False
-    if after is not None:
-        sleep(1.)
-        try:
-            moving = capture().sequence != after.sequence
-        except Exception:
-            moving = False
-        log('The addon reports again' if moving else 'The addon still does not report after the reload')
+    log('The addon reports again' if reporting(capture, LOADING_SECONDS, now, sleep)
+        else 'The addon still does not report after the reload')
     return True
 
 

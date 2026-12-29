@@ -154,69 +154,30 @@ def test_a_long_freeze_reports_on_the_schedule_not_once_per_poll():
     assert stream.grabs > 40
 
 
-def test_a_dead_grid_is_reloaded_once_and_a_live_one_never(monkeypatch):
-    """Live 20261229-122628: the same frame for an hour and a half after a teleport, and 41 tries in vain."""
+def test_a_dead_addon_is_reloaded_once_and_a_living_one_never(monkeypatch):
     from wotlkbuddy.live import frame_stall
+    from wotlkbuddy.live.codec import TelemetryError
     monkeypatch.setattr(frame_stall, '_reloaded', [None])
-    watch, reloads, pictures = Watch(), [], iter(range(99))
+    watch, reloads = Watch(), []
     screen = Stream(watch)
+
+    def nothing():
+        if screen.resume_at is None:
+            raise TelemetryError('nothing of it to be read')
+        return screen()
 
     def reload():
         reloads.append(watch.t)
         screen.resume_at = watch.t
-        return frame(screen.frozen_sequence)
 
-    def look(front=True):
-        return frame_stall.revive_addon(capture=screen, reload=reload, front=lambda: front, log=watch.lines.append,
-                                        screen=lambda: next(pictures), now=watch.now, sleep=watch.sleep)
+    def look(capture=screen, front=True):
+        return frame_stall.revive_addon(capture=capture, reload=reload, front=lambda: front, log=watch.lines.append,
+                                        now=watch.now, sleep=watch.sleep)
     assert not look(front=False) and not reloads
     assert look() and len(reloads) == 1 and watch.lines[-1] == 'The addon reports again'
-    assert not look() and len(reloads) == 1
+    before = watch.t
+    assert not look() and len(reloads) == 1 and watch.t-before < 1.
     screen.resume_at = None                     # dead again at once: not reloaded over and over
     assert not look()
     watch.t += frame_stall.RELOAD_AGAIN
-    assert look() and len(reloads) == 2
-
-
-@pytest.mark.parametrize('readable', (True, False))
-def test_with_the_monitor_off_he_reads_the_game_window(monkeypatch, readable):
-    """Live 20261229-140149: the whole screen stood still, and reloading the addon changed nothing."""
-    from wotlkbuddy.live import frame_stall
-    monkeypatch.setattr(frame_stall, '_reloaded', [None])
-    watch, asked = Watch(), []
-    look = lambda: frame_stall.revive_addon(
-        capture=Stream(watch), reload=lambda: asked.append('reload'), front=lambda: True, log=watch.lines.append,
-        screen=lambda: 'same', window=lambda: asked.append('window') or readable, now=watch.now, sleep=watch.sleep)
-    assert look() is readable and asked == ['window']
-    assert look() is readable and len(asked) == (2 if readable else 1)
-
-
-def test_a_game_that_stopped_drawing_is_put_away_and_back(monkeypatch):
-    """Live 20261229-141020: its own window stood still as well, though it answered to keys."""
-    from wotlkbuddy.live import frame_stall
-    monkeypatch.setattr(frame_stall, '_reloaded', [None])
-    watch = Watch()
-    screen = Stream(watch)
-    assert frame_stall.revive_addon(capture=screen, reload=None, front=lambda: True, log=watch.lines.append,
-                                    screen=lambda: 'same', window=lambda: pytest.fail('not needed'),
-                                    redraw=lambda: setattr(screen, 'resume_at', 0.), now=watch.now, sleep=watch.sleep)
-    assert watch.lines[-1] == 'WoW draws again'
-
-
-def test_the_window_is_read_only_while_its_grid_changes(monkeypatch):
-    from wotlkbuddy.live import capture
-    monkeypatch.setattr(capture, '_window', None)
-    frames = {'black': iter(()), 'dead': iter([5, 5]), 'live': iter([5, 6, 7])}
-
-    def decode(name, width, height):
-        number = next(frames[name], None)
-        if number is None:
-            raise capture.TelemetryError('Telemetry marker not visible')
-        return frame(number)
-    monkeypatch.setattr(capture, 'decode_bgra_frame', decode)
-    ways = lambda *names: lambda: [(n, lambda n=n: (n, 1, 1)) for n in names]
-    said = []
-    assert not capture.read_the_window(said.append, pictures=ways('black', 'dead'), sleep=lambda _: None)
-    assert capture._window is None and len(said) == 2
-    assert capture.read_the_window(said.append, pictures=ways('black', 'live'), sleep=lambda _: None)
-    assert capture.look_at(None, None).sequence == 7
+    assert look(nothing) and len(reloads) == 2

@@ -560,13 +560,10 @@ class QuestSession:
 
     def revive_addon(self) -> None:
         from wotlkbuddy.live import self_update
-        from wotlkbuddy.live.capture import read_the_window, screen_digest
         from wotlkbuddy.live.frame_stall import revive_addon
-        from wotlkbuddy.live.window_picture import draw_again
         revive_addon(capture=lambda: capture_monitor(self.args.monitor), log=log_console,
                      reload=lambda: self_update.reload_interface(sleep=time.sleep),
-                     front=lambda: WindowsKeyboard().wow_is_foreground(), screen=lambda: screen_digest(self.args.monitor),
-                     window=lambda: read_the_window(log_console), redraw=lambda: draw_again(log_console))
+                     front=lambda: WindowsKeyboard().wow_is_foreground())
 
     def _run_cycles(self) -> dict:
         while self.town_start_pending() and not self.time_expired():
@@ -638,7 +635,10 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     screen_lock.report(log_console)
     from wotlkbuddy.live.stay_awake import screen_kept_on
     with screen_kept_on(log_console), screen_lock.saver_off(log_console):
-        result = {'continuous': session.run()}
+        try:
+            result = {'continuous': session.run()}
+        except ValueError as exc:           # before the run that is a wrong setting; from here on a fault
+            raise self_update.BotFault(str(exc)) from exc
     if session.reason == 'newer_version':
         raise SystemExit(self_update.RESTART)
     print(json.dumps(result, indent=2, ensure_ascii=False))
