@@ -13,6 +13,7 @@ from wotlkbuddy.live.control import LiveControlError, WindowsKeyboard
 from wotlkbuddy.live import self_update
 from wotlkbuddy.live.capture import capture_monitor, TransientFrameUnavailable
 from wotlkbuddy.live.world_position import WorldPositionError
+from wotlkbuddy.live.xp_log import XP
 from wotlkbuddy.questing.session_supervisor import (
     SessionIdentityChanged, SupervisedInterruption, observe_owner, recovery_action,
     RecoveryAction, supervise_interruption, explicit_stop, finish_active_combat,
@@ -576,6 +577,7 @@ class QuestSession:
                 self.reason = 'newer_version'
                 break
             self.revive_addon()
+            XP.report(log_console)
             self.pause_after_empty_cycles()
             if self.quick_cycles >= self.args.max_cycles:
                 break       # so many in a row that got nothing done; one that does starts the count again
@@ -635,10 +637,13 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     screen_lock.report(log_console)
     from wotlkbuddy.live.stay_awake import screen_kept_on
     with screen_kept_on(log_console), screen_lock.saver_off(log_console):
+        XP.start()
         try:
             result = {'continuous': session.run()}
         except ValueError as exc:           # before the run that is a wrong setting; from here on a fault
             raise self_update.BotFault(str(exc)) from exc
+        finally:
+            XP.report(log_console, final=True)
     if session.reason == 'newer_version':
         raise SystemExit(self_update.RESTART)
     print(json.dumps(result, indent=2, ensure_ascii=False))

@@ -1,5 +1,5 @@
 """Travel-aware catch-up with complete routes and existing guarded NPC visits."""
-from math import hypot
+from math import hypot, inf
 from time import monotonic
 
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable, path_avoids_pack
@@ -54,6 +54,9 @@ def choose_recovery_route(candidates, *, nav, world, guard, hazards=(), now=mono
                 log(f'Quest catch-up: no route to {offer.giver.name} '
                     f'(entry {offer.giver.entry}): {exc}')
                 guard()  # Player state failures must never be swallowed as a bad route.
+                if offer.giver.distance > DISCOVERY_RADIUS:     # another zone: a flight may lead there
+                    ranked.append((recovery_locality_band(offer.giver.distance), offer.zone_rank, offer.level_rank,
+                                   offer.giver.distance, index, offer))
                 continue
             guard()
             if not path_avoids_pack(path, hazards):
@@ -111,15 +114,14 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
     state, world = location()
     owner, map_id = state.player.guid, world.map_id
     quickest_start(state, world, giver.position, location=location, driver=driver, nav=nav, now=now, **kwargs)
-    for _ in range(16):
+    left = inf
+    while True:
         deadline = now() + 450      # for one leg, not for the whole trip
         _, world = guard_quest_travel(location, driver, owner, map_id)
         distance = world.position.distance_to(giver.position)
         remaining = deadline - now()
         if remaining < 15:
             raise EncounterRouteUnavailable('Quest discovery travel budget exhausted')
-        if distance > DISCOVERY_RADIUS:
-            raise EncounterRouteUnavailable('Quest giver moved outside discovery travel budget')
         if distance <= 3:
             return visit(npc_name=giver.name, npc_id=giver.entry, driver=driver, nav=nav,
                          radius=600, destination_hint=giver.position, _travel_budget=remaining,
@@ -138,6 +140,9 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
         if remaining < 15:
             raise EncounterRouteUnavailable('Quest discovery planning exhausted travel budget')
         length = sum(a.distance_to(b) for a, b in zip(path, path[1:]))
+        if length >= left:
+            raise EncounterRouteUnavailable('The way to the quest giver gets no shorter')
+        left = length
         if distance <= 600 and length <= 700:
             return visit(npc_name=giver.name, npc_id=giver.entry, driver=driver, nav=nav,
                          radius=600, destination_hint=giver.position, _travel_budget=remaining,
@@ -148,5 +153,4 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
         _, arrived = guard_quest_travel(location, driver, owner, map_id)
         if hypot(arrived.position.x-waypoint.x, arrived.position.y-waypoint.y) > 7:
             raise EncounterRouteUnavailable('Quest travel leg endpoint not confirmed')
-    raise EncounterRouteUnavailable('Quest discovery travel leg budget exhausted')
 

@@ -22,6 +22,15 @@ def _own_quest_history(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_leveling_plan():
+    """The plan in use is remembered for the whole process."""
+    from wotlkbuddy.questing import leveling_plan
+    leveling_plan._active[0] = None
+    yield
+    leveling_plan._active[0] = None
+
+
+@pytest.fixture(autouse=True)
 def _forget_the_blizzard_button():
     """Which button Blizzard is on is remembered for the whole process."""
     from wotlkbuddy.combat.blizzard import BAR_SLOT

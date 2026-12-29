@@ -15,6 +15,7 @@ from wotlkbuddy.questing.profile import QuestingProfile
 from wotlkbuddy.live.codec import ClientTelemetry, QuestRewardChoice
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.faction_catalog import faction_of
+from wotlkbuddy.live.xp_log import XP
 
 
 @dataclass(frozen=True)
@@ -441,7 +442,7 @@ def turnin_profile_quest(
         server_confirmed=history(confirmed) is True
         evidence='server_history' if server_confirmed else 'xp_and_verified_followup'
         notify(f'Quest {quest_id} completion verified by {evidence}; reward taken: '
-               f'{reward_note}')
+               f'{XP.hand_in(reward, confirmed)}{reward_note}')
         unlocked = followup_profile(profile,catalog,confirmed,npc_id,npc_name,quest_id)
         followup = accept_followup(unlocked,confirmed,npc_id,npc_name,quest_id,
             capture=capture,driver=driver,sleep=sleep,now=now,log=notify)

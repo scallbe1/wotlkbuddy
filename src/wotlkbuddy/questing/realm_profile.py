@@ -125,6 +125,7 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
     catalog=metadata_for(db)
     if not hasattr(catalog,'records') or state.truncated:
         return profile
+    from wotlkbuddy.questing import leveling_plan
     active={q.quest_id:q for q in state.quests}
     done={qid for qid,flag in state.quest_completions if flag}
     existing={s.quest_id for s in profile.steps if s.kind in ('pickup','turnin','objective')}
@@ -136,6 +137,8 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
         if qid in existing or qid in done or is_group_quest(qid):
             continue
         quest=active.get(qid)
+        if quest is None and leveling_plan.active() and not leveling_plan.fits(rule.level,state.player.level):
+            continue
         if below is not None and (quest is not None or not 0<rule.level<below):
             continue
         if quest is None and not catalog.discovery_eligible(
@@ -275,11 +278,13 @@ def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=No
     if profiles_root is not None and not state.truncated:
         from wotlkbuddy.questing.journal_profiles import supplement_active_journal
         profile=supplement_active_journal(profile,state,current,db,profiles_root,log)
+    from wotlkbuddy.questing import leveling_plan
+    profile=leveling_plan.with_stage(profile,state,current.map_id,db,log)
     profile=classify_profile_receivers(profile,db,active_ids={q.quest_id for q in state.quests},log=log)
     profile=augment_profile(profile,state,current,db,log)
     from wotlkbuddy.questing.crossing import workable
     from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
-    if not state.truncated and not workable(profile,state,active_delivery_deferrals(args,state)):
+    if leveling_plan.active() is None and not state.truncated and not workable(profile,state,active_delivery_deferrals(args,state)):
         # Nothing in the journal to work on now: look for quests further afield.
         profile=augment_profile(profile,state,current,db,pickup_radius=NEW_QUEST_YARDS)
     elif not state.truncated:

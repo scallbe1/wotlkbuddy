@@ -58,7 +58,7 @@ def profile_map(path):
 
 
 def workable(profile, state, waiting=()):
-    """Some quest in his journal can be worked on or handed in at his level, here. waiting: hand-ins set aside."""
+    """Some quest in his journal can be worked on or handed in at his level, here. waiting: those set aside."""
     from wotlkbuddy.questing.group_quests import not_for_him
     from wotlkbuddy.questing.kill_order import quest_comes_later
     definitions = {q.quest_id: q for q in profile.quests}
@@ -78,20 +78,26 @@ def release_goal(args, profile, state):
         memory.pop(state.player.guid, None)
 
 
-def due(profile, state, map_id, profiles_root):
-    """The crossing to take now, or None: no work here, and the loader's profile is over there."""
+def due(profile, state, map_id, profiles_root, db=None, waiting=()):
+    """The crossing to take now, or None: no work here, and the loader's profile, or his plan's next zone, is over there."""
     from wotlkbuddy.live.faction_catalog import faction_of
     from wotlkbuddy.questing.profile import ProfileError, select_quest_profile
     from wotlkbuddy.questing.quest_metadata import character_tokens
-    if state.player.dead or state.player.in_combat or workable(profile, state):
+    from wotlkbuddy.questing import leveling_plan
+    if state.player.dead or state.player.in_combat or workable(profile, state, waiting):
         return None
     race, class_name = character_tokens(state)
+    team = faction_of(race)
+    ships = [c for c in crossings() if c.team == team and c.from_map == map_id]
+    if leveling_plan.active() is not None:
+        wanted = leveling_plan.wanted_map(state, map_id, db)
+        return next((c for c in ships if c.to_map == wanted), None)
     try:
         path = select_quest_profile(profiles_root, level=state.player.level, race=race, class_name=class_name or 'Mage')
     except ProfileError:
         return None
-    wanted, team = profile_map(path), faction_of(race)
-    return next((c for c in crossings() if c.team == team and c.from_map == map_id and c.to_map == wanted), None)
+    wanted = profile_map(path)
+    return next((c for c in ships if c.to_map == wanted), None)
 
 
 def aboard(io):
@@ -225,10 +231,11 @@ def io_without_platform(io):
     return NS(pose=lambda: None, position=io.position, guard=io.guard, keyboard=io.keyboard, now=io.now, sleep=io.sleep)
 
 
-def change_continent(*, profile, profiles_root, location, cap, driver, nav, db, pid, report, log, riding=ride_live):
+def change_continent(*, profile, profiles_root, location, cap, driver, nav, db, pid, report, log, riding=ride_live,
+                     waiting=()):
     """Take the crossing that is due. True when he went."""
     state, current = location()
-    crossing = due(profile, state, current.map_id, profiles_root)
+    crossing = due(profile, state, current.map_id, profiles_root, db, waiting)
     if crossing is None:
         return False
     from wotlkbuddy.live.control import WindowsKeyboard

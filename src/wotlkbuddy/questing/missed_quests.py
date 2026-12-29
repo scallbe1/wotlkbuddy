@@ -44,7 +44,11 @@ def candidate_rank(step,index,metadata,state,active,done,cutoff):
     if not catalog_giver_matches(metadata,step):
         return None
     if rule is not None:
-        if active_predecessor_pending(rule,active,done) or not quest_eligible(metadata,rule,state,active,done):
+        from wotlkbuddy.questing import leveling_plan
+        if active_predecessor_pending(rule,active,done):
+            return None
+        # With a leveling plan the profile holds only what he is to take now, some of it above his level.
+        if leveling_plan.active() is None and not quest_eligible(metadata,rule,state,active,done):
             return None
         return (rule.level if rule.level>0 else state.player.level,index)
     # Without a world export, earlier profile order is a route hint only.
@@ -54,8 +58,8 @@ def candidate_rank(step,index,metadata,state,active,done,cutoff):
 
 def recovery_offers(profile,state,current,db,memory,*,now,metadata=None,radius=CATCHUP_RADIUS,waiting=()):
     """Discover missed opportunities on any supported profile/map/class."""
-    if not 30 <= radius <= 4000:
-        raise ValueError('Quest discovery radius outside travel budget')
+    if not radius >= 30:
+        raise ValueError('Quest discovery radius too small')
     if (profile is None or db is None or state.truncated or state.player.dead
             or state.player.in_combat or not state.player.guid
             or len(state.quests)>=23 or getattr(state,'resources',None) is None):
