@@ -152,3 +152,29 @@ def test_a_long_freeze_reports_on_the_schedule_not_once_per_poll():
     reported = [line for line in watch.lines if 'unchanged for' in line]
     assert 2 <= len(reported) <= 5
     assert stream.grabs > 40
+
+
+@pytest.mark.parametrize('drawn', (True, False))
+def test_a_dead_grid_is_reloaded_once_and_a_live_one_never(monkeypatch, drawn):
+    """Live 20261229-122628: the same frame for an hour and a half after a teleport, and 41 tries in vain."""
+    from wotlkbuddy.live import frame_stall
+    monkeypatch.setattr(frame_stall, '_reloaded', [None])
+    watch, reloads, pictures = Watch(), [], iter(range(99))
+    screen = Stream(watch)
+
+    def reload():
+        reloads.append(watch.t)
+        screen.resume_at = watch.t
+        return frame(screen.frozen_sequence)
+
+    def look(front=True):
+        return frame_stall.revive_addon(capture=screen, reload=reload, front=lambda: front, log=watch.lines.append,
+                                        screen=lambda: next(pictures) if drawn else 'same', now=watch.now, sleep=watch.sleep)
+    assert not look(front=False) and not reloads
+    assert look() and len(reloads) == 1 and watch.lines[-1] == 'The addon reports again'
+    assert ('stands still' in watch.lines[0]) is not drawn
+    assert not look() and len(reloads) == 1
+    screen.resume_at = None                     # dead again at once: not reloaded over and over
+    assert not look()
+    watch.t += frame_stall.RELOAD_AGAIN
+    assert look() and len(reloads) == 2
