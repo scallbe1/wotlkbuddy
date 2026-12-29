@@ -104,6 +104,7 @@ def nearby_profile_quest_givers(
     """
     if not 30 <= radius <= 600:
         raise ValueError('Quest-giver discovery radius out of bounds')
+    from wotlkbuddy.questing.group_quests import is_group_quest
     from wotlkbuddy.questing.quest_metadata import character_tokens,metadata_for
     race,cls=character_tokens(telemetry)
     metadata=metadata_for(spawns)
@@ -126,7 +127,7 @@ def nearby_profile_quest_givers(
     for index, step in enumerate(profile.steps):
         if (step.kind != 'pickup' or not step.supported or step.entry <= 0
                 or step.quest_id in in_journal or step.quest_id in completed
-                or step.entry in seen
+                or step.entry in seen or is_group_quest(step.quest_id)
                 # Object givers arrive through profile_object_givers, which
                 # uses the step's own coordinates; the creature-spawn path
                 # below can never verify them and must not report them as

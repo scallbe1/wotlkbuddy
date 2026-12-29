@@ -116,9 +116,11 @@ def pending_escort(state, current, catalog, memory, *, routes=None, deferred=())
     records = getattr(catalog, 'records', None)
     if not records:
         return None
+    from wotlkbuddy.questing.group_quests import not_for_him
     escorts = []
     for quest in state.quests:
-        if quest.complete or quest.quest_id not in records:
+        if (quest.complete or quest.quest_id not in records
+                or not_for_him(quest.quest_id, getattr(state.player, 'level', 0) or 0)):
             continue
         escort = escort_definition(records[quest.quest_id], routes)
         if escort is None:
