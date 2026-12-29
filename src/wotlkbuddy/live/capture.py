@@ -12,6 +12,7 @@ from math import ceil, floor
 from time import sleep as real_sleep
 from typing import Callable
 
+from wotlkbuddy.live.addon_memory import AddonMemory, NoFrame
 from wotlkbuddy.live.lookout import LOOKOUT
 from wotlkbuddy.live.quest_history import with_history
 from wotlkbuddy.live.codec import (COLS, MAGIC, ROWS, ClientTelemetry,
@@ -203,6 +204,27 @@ def _monitor_key(index, monitor):
     return (index, *(monitor[k] for k in fields))
 
 
+_memory = AddonMemory()
+
+
+def from_memory():
+    """The addon's frame out of the game's memory; None while there is none to be had there.
+
+    Live 20261229-122628: the operator turns his monitor off, and the picture of the screen stood
+    still for hours while the game went on. Once this has worked the picture is not looked at again.
+    """
+    try:
+        frame = _memory.frame()
+    except NoFrame as exc:
+        if _memory.worked:
+            raise TransientFrameUnavailable(f'The addon reports nothing: {exc}') from exc
+        return None
+    try:
+        return _parse_verified(*frame)
+    except TelemetryError as exc:
+        raise _ValidChecksumPayloadError(f'Telemetry checksum valid but payload invalid: {exc}') from exc
+
+
 _window = None          # reads the game's window instead of the screen, when the screen stands still
 
 
@@ -234,6 +256,9 @@ def read_the_window(log, *, pictures=None, sleep=real_sleep):
 
 def look_at(screen, region):
     """The frame in this part of the screen, or in the game's window while that is what he reads."""
+    state = from_memory()
+    if state is not None:
+        return state
     if _window is not None:
         return decode_bgra_frame(*_window())
     frame = screen.grab(region)
@@ -388,6 +413,10 @@ def _held_key_controls():
 
 def _capture_once(mss, monitor_index, sleep):
     global _window
+    from wotlkbuddy.live.bag_memory import remember_bags
+    state = from_memory()
+    if state is not None:
+        return remember_bags(state)
     with mss.mss() as screen:
         if not 0 <= monitor_index < len(screen.monitors):
             raise ValueError(f'Invalid monitor index {monitor_index}; available 0..{len(screen.monitors) - 1}')
@@ -395,7 +424,6 @@ def _capture_once(mss, monitor_index, sleep):
         key=_monitor_key(monitor_index,monitor)
         for attempt in range(3):
             try:
-                from wotlkbuddy.live.bag_memory import remember_bags
                 return remember_bags(_grab_verified(screen,monitor,key))
             except TelemetryError as exc:
                 missing=str(exc)=='Telemetry marker not visible; keep WoW unobstructed'

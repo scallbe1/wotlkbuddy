@@ -2561,7 +2561,29 @@ local function tickData()
     return table.concat(lines, '\n') .. '\n'
 end
 
+-- BEGIN MEMORY FRAME
+-- The same frame, kept in one table that never moves. The bot reads it from the game's memory, so
+-- the monitor may be off: the game then goes on and only its picture stands still (20261229).
+-- Slots: three marks, frame number, length, checksum, six bytes each, and the frame number again.
+local MEMORY_SLOTS = 1160
+local memoryFrame = {}
+for i = 1, MEMORY_SLOTS do memoryFrame[i] = 0 end
+local function publishInMemory(number, data, length, checksum)
+    memoryFrame[1], memoryFrame[2], memoryFrame[3] = 187649984473771, 201326592123457, 90071992547401
+    memoryFrame[4], memoryFrame[5], memoryFrame[6] = number, length, checksum
+    local slot = 6
+    for i = 1, length, 6 do
+        local a, b, c, d, e, f = string.byte(data, i, i + 5)
+        slot = slot + 1
+        memoryFrame[slot] = a + 256 * ((b or 0) + 256 * ((c or 0) + 256 * ((d or 0)
+            + 256 * ((e or 0) + 256 * (f or 0)))))
+    end
+    memoryFrame[MEMORY_SLOTS] = number
+end
+-- END MEMORY FRAME
+
 local sequence = 0
+local frameNumber = 0
 local function publish()
     local ok, data = pcall(tickData)
     if not ok then
@@ -2574,6 +2596,8 @@ local function publish()
         checksum = (checksum + i * string.byte(data, i)) % 65536
     end
     sequence = (sequence + 1) % 256
+    frameNumber = frameNumber + 1
+    publishInMemory(frameNumber, data, length, checksum)
     for i = 1, 4 do setPixel(i, unpack(MAGIC[i])) end
     setPixel(5, 3, length % 256, math.floor(length / 256))
     setPixel(6, sequence, checksum % 256, math.floor(checksum / 256))
