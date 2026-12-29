@@ -241,3 +241,11 @@ def test_objects_that_hold_a_quest_item_have_a_place():
         placed = {int(line.split('\t')[0]) for line in stream}
     named = {e for ways in quest_ways().values() for w in ways if w.way in ('pick', 'find') for e, _ in w.sources}
     assert len(named-placed) < .03*len(named)
+
+
+def test_a_look_alike_that_cannot_be_selected_does_not_hold_him():
+    """Live 20261229-053000: the robot on show beside its console, for two hours."""
+    world = World(quest(ISHAMUHALE), mobs=[mob(3257, 'on show')], bags={10338: 1})
+    world.strike = lambda s, m: world.struck.append(m.entry)
+    assert not world.run(errand(world, ISHAMUHALE))
+    assert len(world.used) == 2 and len(world.struck) < 60

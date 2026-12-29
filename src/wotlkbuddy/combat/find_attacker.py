@@ -107,12 +107,17 @@ def turn_to_one_on_him(state, *, driver, fresh, log, skip=()):
     return state, None
 
 
+STILL_HIDDEN = 20.      # seconds; one he could not see just before is no better than the one he cannot see now
+
+
 def leave_the_hidden_one(state, *, driver, fresh, log, hidden, sleep=real_sleep):
     """His target cannot be seen from here: fight another one that is on him, or step to where he sees it.
 
     Live 20261228-202656, Bael Modan: a Rifleman 21 yards off behind a wall was his
     target, a Soldier stood beside him. Twenty-five Frostbolts in a row were refused
     ('Target not in line of sight'), for a minute, until the Soldier had killed him.
+    Live 20261229-053000: an Engineer and a Builder, neither in sight, and he turned from
+    one to the other 350 times in 40 minutes. When he can see none of them he steps.
     """
     from wotlkbuddy.combat.crowd_control import LinkedFight
     guid = state.player.target_guid
@@ -121,7 +126,7 @@ def leave_the_hidden_one(state, *, driver, fresh, log, hidden, sleep=real_sleep)
     fight = getattr(driver, 'linked_fight', None)
     fight = fight if isinstance(fight, LinkedFight) else None
     asleep = {fight.secondary.guid} if fight and not fight.primary_dead else set()
-    unseen = {m for m in on_him(state, driver) if hidden(m)}
+    unseen = {m for m in on_him(state, driver) if hidden(m, STILL_HIDDEN)}
     if on_him(state, driver)-asleep-unseen-{guid}:
         log('No clear line to his target from here; fighting the one that is on him first')
         state, enemy = turn_to_one_on_him(state, driver=driver, fresh=fresh, log=log, skip={guid, *asleep, *unseen})

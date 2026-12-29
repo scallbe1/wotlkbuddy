@@ -255,7 +255,23 @@ def classify_profile_receivers(profile,db,*,active_ids=(),log=lambda _:None):
     return replace(profile,steps=tuple(steps))
 
 
+def on_this_continent(profile,map_id,log):
+    """Without the quests and places of a profile that is for the other continent.
+
+    Its coordinates mean nothing here. Live 20261229-053000: at level 30 the Hillsbrad profile came
+    up in Kalimdor, and he searched the Barrens and Stonetalon for Hillsbrad's flowers for an hour.
+    """
+    from pathlib import Path
+    from wotlkbuddy.questing.crossing import profile_map
+    meant=profile_map(profile.source_path) if Path(profile.source_path).is_file() else None
+    if meant is None or meant==map_id:
+        return profile
+    log(f'{profile.name} is for the other continent; its places are not looked for here')
+    return replace(profile,quests=(),vendors=(),steps=())
+
+
 def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=None,args=None):
+    profile=on_this_continent(profile,current.map_id,log)
     if profiles_root is not None and not state.truncated:
         from wotlkbuddy.questing.journal_profiles import supplement_active_journal
         profile=supplement_active_journal(profile,state,current,db,profiles_root,log)

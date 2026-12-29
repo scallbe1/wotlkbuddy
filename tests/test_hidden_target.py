@@ -39,7 +39,7 @@ def fight(monkeypatch):
                      direct_path_clear=lambda a, b: game.clear, face_combat_target=lambda s: s,
                      emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True)
     game.act = lambda hidden=('rifleman',): F.leave_the_hidden_one(
-        state(), driver=game.driver, fresh=state, log=game.said.append, hidden=lambda g: g in hidden, sleep=None)
+        state(), driver=game.driver, fresh=state, log=game.said.append, hidden=lambda g, within=4.: g in hidden, sleep=None)
     return game
 
 
@@ -109,3 +109,15 @@ def test_he_does_not_wait_out_a_cast_that_was_refused(monkeypatch):
     assert defense.refused_at_once(snap((5, 'far', REFUSED)))
     assert not defense.refused_at_once(snap((4, 'far', REFUSED)))
     assert not defense.refused_at_once(snap((5, 'far', "Can't do that while stunned")))
+
+
+def test_two_he_cannot_see_are_not_worth_turning_to_and_fro(fight, monkeypatch):
+    """Live 20261229-053000: 350 times in 40 minutes, each refusal forgotten before the next one."""
+    from wotlkbuddy.questing import defense
+    monkeypatch.setattr(defense, 'monotonic', lambda: 100.)
+    monkeypatch.setattr(defense, '_unseen', {'rifleman': 98., 'soldier': 93.})
+    assert defense.hidden('rifleman') and not defense.hidden('soldier') and defense.hidden('soldier', F.STILL_HIDDEN)
+    asked = []
+    monkeypatch.setattr(F, 'step_to_see', lambda state, **k: asked.append('step') or state)
+    fight.act(hidden=('rifleman', 'soldier'))
+    assert asked == ['step'] and fight.target == 'rifleman'

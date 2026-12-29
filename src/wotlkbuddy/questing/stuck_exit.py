@@ -16,6 +16,7 @@ SAME_PLACE_YARDS = 60.
 TRIES = 3                   # stops at one place before he leaves it
 NEARLY_THERE_YARDS = 70.    # this close he stays: the inn would undo the trip
 SET_ASIDE_SECONDS = 600.
+A_PATROL = 'elite patrol'
 REFUSED = 'turn-in not confirmed'
 NO_WAY = '(partial path)'   # the walking mesh does not get there at all
 
@@ -48,6 +49,10 @@ def note_stuck_trip(state, exc, *, driver, quest_id, capture, log, pid=None, spa
     if count < TRIES and not cornered or goal.distance_to(where.position) <= NEARLY_THERE_YARDS:
         return False
     trips.pop(quest_id)
+    if A_PATROL in str(exc):
+        # Live 20261229-053000: an elite walked its round between him and Wizlo. Three times he left
+        # for Orgrimmar and came back twenty minutes later; between two rounds the way is free.
+        return set_aside(state, quest_id, deferrals, log, now)
     driver.no_way_from = None
     log(f'Quest {quest_id}: ' + (f'no way from here to any of {TRIES} goals; ' if cornered else
         f'{count} trips in a row stopped within {SAME_PLACE_YARDS:.0f} yards of here; ') + 'leaving this spot')
