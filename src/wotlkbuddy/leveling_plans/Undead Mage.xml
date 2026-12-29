@@ -56,5 +56,6 @@
   <Wait quest="527" until="27" name="Battle of Hillsbrad" why="4 deaths at 23"/>
   <Wait quest="528" until="27" name="Battle of Hillsbrad" why="4 deaths at 25"/>
   <Wait quest="6441" until="29" name="Satyr Horns" why="8 deaths at 26"/>
+  <Wait quest="5062" until="32" name="Sacred Fire" why="3 deaths at 30 for one of ten herbs; they stand among level 28 and 29 elementals"/>
   <Wait quest="4841" until="29" name="Pacify the Centaur" why="6 deaths at 29"/>
 </LevelingPlan>

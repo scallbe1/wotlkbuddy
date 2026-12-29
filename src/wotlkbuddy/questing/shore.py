@@ -4,7 +4,7 @@ from math import cos, hypot, pi, sin
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
-from wotlkbuddy.questing.resurrection_site import clearance, MIN_CLEARANCE
+from wotlkbuddy.questing.resurrection_site import clearance, notices, MIN_CLEARANCE
 
 ROUTE_ERRORS = (OSError, RuntimeError, ValueError, TimeoutError, LiveControlError)
 
@@ -12,7 +12,7 @@ ROUTE_ERRORS = (OSError, RuntimeError, ValueError, TimeoutError, LiveControlErro
 def safe_crossing(path, hazards):
     """Check closest approach on each segment, including between waypoints."""
     for h in hazards:
-        limit = min(MIN_CLEARANCE, hypot(path[0].x-h.x, path[0].y-h.y))
+        limit = min(getattr(h, 'reach', MIN_CLEARANCE), hypot(path[0].x-h.x, path[0].y-h.y))
         for a, b in zip(path, path[1:]):
             dx, dy = b.x-a.x, b.y-a.y
             t = max(0., min(1., ((h.x-a.x)*dx+(h.y-a.y)*dy)/max(.0001, dx*dx+dy*dy)))
@@ -78,13 +78,13 @@ def land_route(nav, where, hazards=(), *, rejected=(), guard=lambda: None):
             try:
                 if (point is None or point.distance_to(start)<3
                         or any(point.distance_to(p)<5 for p in rejected)
-                        or clearance(point,hazards)<MIN_CLEARANCE or not dry_bank(point, wet)):
+                        or any(notices(h,point) for h in hazards) or not dry_bank(point, wet)):
                     continue
                 support = surface_supported(atlas, m, point)
                 if support is False or (support is None and point.z < start.z+1):
                     continue
                 path = shore_path(nav, where, point)
-                if not path or not dry_bank(path[-1],wet) or clearance(path[-1], hazards)<MIN_CLEARANCE:
+                if not path or not dry_bank(path[-1],wet) or any(notices(h,path[-1]) for h in hazards):
                     continue
                 if not safe_crossing((start, *path), hazards):
                     continue

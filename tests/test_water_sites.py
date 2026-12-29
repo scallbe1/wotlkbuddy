@@ -69,3 +69,27 @@ def test_ghost_drift_into_water_blocks_retrieve(monkeypatch):
     with pytest.raises(LiveControlError, match='water'):
         death_recovery.retrieve_on_land(NS(swimming=False), NS(position=Vec3(0,0,0)), 0, driver, lambda:None)
     driver.chat.assert_not_called()
+
+
+def test_a_bank_is_free_when_nobody_there_would_notice_him(monkeypatch):
+    """Live 20261229-220038: 'no safe shore within 96 yards', with a bank 14 yards off."""
+    import wotlkbuddy.questing.resurrection_site as site
+    from wotlkbuddy.navigation import realm_mesh
+    monkeypatch.setattr(realm_mesh, 'default_mesh_atlas', lambda: None)
+    monkeypatch.setattr(site, 'water_check', lambda m: lambda p: not 12 < p.x < 25)
+    nav = NS(nearest_point=lambda m, p: p, find_path=lambda m, a, b: [a, b])
+    where = NS(map_id=1, position=Vec3(0, 0, 0))
+    around = lambda reach: tuple(site.Hazard(x, y, 0., reach) for x, y in ((40, 0), (40, 25), (40, -25)))
+    assert recovery_rest.land_route(nav, where, around(18.)) is not None
+    assert recovery_rest.land_route(nav, where, around(30.)) is None
+
+
+def test_no_potion_is_held_for_a_bandage_he_cannot_use(monkeypatch):
+    from wotlkbuddy.combat import mage_tactics as mt
+    monkeypatch.setattr(mt, 'bandage_slot', lambda s: (0, 1))
+    monkeypatch.setattr(mt, 'only_one_on_him', lambda *a: True)
+    monkeypatch.setattr(mt, 'nova_ready', lambda *a: 8)
+    state = lambda swimming: NS(swimming=swimming, player=NS(target_guid='e'), target_auras=())
+    assert mt.bandage_instead(state(False), NS(), print)
+    assert not mt.bandage_instead(state(True), NS(), print)
+    assert not mt.bandage_instead(state(False), NS(root_did_not_hold=frozenset('e')), print)
