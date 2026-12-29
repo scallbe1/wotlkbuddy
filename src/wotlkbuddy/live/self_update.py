@@ -78,14 +78,16 @@ class Watch:
         self.looked = clock()
 
     def due(self, capture) -> bool:
-        """Never in a fight or as a ghost, so nothing happens to him while the bot restarts."""
+        """Never in a fight, so nothing happens to him while the bot restarts. Nothing can happen to a ghost:
+        one that cannot get up may well be what the newer version is for."""
         if not self.started or self.clock()-self.looked < LOOK_EVERY:
             return False
         try:
             state = capture()
         except (OSError, ValueError, RuntimeError):         # the next task's start looks again
             return False
-        if state.truncated or state.player.dead or state.player.in_combat:
+        ghost = getattr(getattr(state, 'death_state', None), 'ghost', False) is True
+        if state.truncated or state.player.dead and not ghost or state.player.in_combat:
             return False
         self.looked = self.clock()
         return self.newer(checkout(), self.started)

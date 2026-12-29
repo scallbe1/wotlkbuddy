@@ -449,8 +449,13 @@ def _rest_after_encounter(*, initial, capture, driver, defend, log, sleep, max_r
             return state
         if getattr(state,'swimming',None) is True:
             # No food, water or sitting in the water (live 20261213-165915:
-            # he trod water for half a minute after each fight). Move on;
-            # the rest happens once he is on land.
+            # he trod water for half a minute after each fight). To land first,
+            # and on with the trip when there is none near.
+            from wotlkbuddy.questing.safe_rest import withdraw_now
+            state=check(withdraw_now(state,driver,capture))
+            if state.player.in_combat:
+                continue
+        if getattr(state,'swimming',None) is True:
             log('In the water after the fight: moving on to recover on land')
             return state
         state=bandage_if_hurt(state,driver=driver,log=log,

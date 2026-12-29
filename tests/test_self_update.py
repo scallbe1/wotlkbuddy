@@ -85,6 +85,11 @@ def test_never_in_a_fight_and_not_without_the_keeper():
     assert not kept.due(state())            # looked at the start
     now[0] = 61.
     assert not kept.due(state(in_combat=True)) and not kept.due(state(dead=True))
+    ghost = lambda: NS(**vars(state(dead=True)()), death_state=NS(ghost=True))
+    asked = kept.newer
+    kept.newer = lambda *a: 'asked'
+    assert kept.due(ghost) == 'asked'       # one that cannot get up may need the newer version
+    kept.newer, kept.looked = asked, -1e9
     assert kept.due(state()) and not alone.due(state())
 
 

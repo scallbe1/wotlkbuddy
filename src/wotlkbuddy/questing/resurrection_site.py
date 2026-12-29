@@ -368,10 +368,10 @@ def water_check(map_id):
 
 
 def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints=(),
-                            route_points=(), scout=False):
+                            route_points=(), scout=False, dry=True):
     """Rank reachable outer-ring navmesh points; never fall back to the body."""
     points = []
-    wet = water_check(map_id)
+    wet = water_check(map_id) if dry else lambda point: False
     def add(point):
         if (point is not None and all(isfinite(v) for v in (point.x,point.y,point.z))
                 and in_reclaim_ring(point,corpse) and not wet(point)

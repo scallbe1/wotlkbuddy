@@ -245,6 +245,10 @@ def pull_exact(state, enemy, *, driver, fresh, log):
     action = selected_action(state, opening=True)
     if action is None:
         return state, False
+    from wotlkbuddy.questing.fight_verdict import bars, rested_for
+    if not rested_for(state.player, state.resources, (enemy,), bars(state, (enemy,))):
+        log(f'Camp clearing: not rested for {enemy.name}: {state.player.health}/{state.player.max_health} health')
+        return state, False
     log(f'Camp clearing: {action.name} on {enemy.name} {enemy.guid} from outside the camp')
     driver.cast_action_spell(state, action.spell_id)
     state = observe_cast(state, action=action, target_guid=enemy.guid, fresh=fresh)
