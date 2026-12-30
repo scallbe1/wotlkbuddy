@@ -9,6 +9,7 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
 
 RUN_YARDS_PER_SECOND=7.
+FLIGHT_YARDS_PER_SECOND=28.
 HEARTH_SECONDS=15.
 # The same rule CopilotBuddy uses for a flight shortcut: take it when the
 # whole trip beats walking by more than 30 seconds. (A 120-second rule kept
@@ -114,13 +115,13 @@ def quickest_seconds(nav,map_id,origin,destination,*,state=None,driver=None):
     """Seconds by the quickest known way from origin: walking, or a known flight."""
     walked=walking_cost(nav,map_id,origin,destination,route_danger(state,map_id))
     best=None if walked is None else walked/RUN_YARDS_PER_SECOND
-    flown=flight_seconds(nav,map_id,origin,destination,state=state,driver=driver)
+    flown=flight_seconds(nav,map_id,origin,destination,state=state,driver=driver,walked=walked)
     if flown is not None and (best is None or flown<best):
         best=flown
     return best
 
 
-def flight_seconds(nav,map_id,origin,destination,*,state,driver):
+def flight_seconds(nav,map_id,origin,destination,*,state,driver,walked=None):
     from wotlkbuddy.questing.flight_travel import BOARDING_SECONDS, FARE_RESERVE, flight_context
     context=flight_context(driver,map_id) if driver is not None else None
     if context is None or state is None:
@@ -135,7 +136,8 @@ def flight_seconds(nav,map_id,origin,destination,*,state,driver):
     try:
         choices=travel_choices(nav,network,map_id=map_id,origin=origin,destination=destination,
                                known=known,team=team,cash=cash,reserve=FARE_RESERVE,
-                               boarding_seconds=BOARDING_SECONDS,danger=route_danger(state,map_id))
+                               boarding_seconds=BOARDING_SECONDS,danger=route_danger(state,map_id),
+                               direct=walked)
     except (OSError,ValueError,RuntimeError,TimeoutError):
         return None
     return min((c.seconds for c in choices if c.mode=='flight'),default=None)
@@ -150,6 +152,12 @@ def travel_saving(nav,map_id,origin,anchor,destination,*,state=None,driver=None)
     Undercity and a 483-yard walk takes about three minutes).
     """
     direct=quickest_seconds(nav,map_id,origin,destination,state=state,driver=driver)
+    if direct is not None:
+        from wotlkbuddy.questing.flight_travel import BOARDING_SECONDS
+        gap=hypot(anchor.x-destination.x,anchor.y-destination.y)
+        least=min(gap/RUN_YARDS_PER_SECOND,gap/FLIGHT_YARDS_PER_SECOND+BOARDING_SECONDS)
+        if direct-least-HEARTH_SECONDS<=0.:
+            return direct-least-HEARTH_SECONDS          # not even straight from the inn: no need to look
     onward=quickest_seconds(nav,map_id,anchor,destination,state=state,driver=driver)
     if onward is None:
         return None

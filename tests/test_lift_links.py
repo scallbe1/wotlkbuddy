@@ -187,3 +187,17 @@ def test_from_freewind_post_down_the_lift_to_a_quest_giver(monkeypatch):
     assert len(rode) == 1 and rode[0] < 0 and sent[-1] is None
     route = quest_travel.complete_quest_route(nav, NS(map_id=1, position=LONGHORN), BELOW)
     assert route[-1] == BELOW
+
+
+def test_a_way_up_is_first_asked_for_from_the_top():
+    """Live 20261230-170903: all the land round a pillar was searched for a way up it, for every lift."""
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.navigation.lift_links import leads
+    foot, top, asked = Vec3(0, 0, 0), Vec3(50, 0, 120), []
+
+    def find(ways):
+        return lambda a, b: asked.append((a.z, b.z)) or ([a, b] if ways else [a])
+    assert not leads(find(False), foot, top) and asked == [(120, 0)]
+    asked.clear()
+    assert leads(find(True), foot, top) == [foot, top] and leads(find(True), top, foot) == [top, foot]
+    assert asked == [(120, 0), (0, 120), (120, 0)]
