@@ -154,11 +154,17 @@ def _as_entry(entry: object) -> int:
         return -1
 
 
+BOLTS=('bolt','smite','fireball','wrath','blast','lightning','moonfire','shoot','word: pain','frost shock','flame shock','starfire')
+
+
 def holds_nova_for_casts(entry):
     """A curse alongside a melee attack or enrage still leaves a rootable brawler."""
     if not casts_at_range(entry):
         return False
     record=known_capabilities(entry)
+    if record and record[0]=='healer' and record[2] and not heals_itself(entry):
+        # Live 20261230-205519: the Grimtotem Stomper, a fighter with a Healing Ward and an Earth Shock.
+        return any(word in record[2].casefold() for word in BOLTS)
     if not record or record[0]!='caster' or not record[2]:
         return True
     # Sunder Armor, Savage Rage and Curse of Thule. Require positive melee

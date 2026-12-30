@@ -207,7 +207,8 @@ def readiness_delay(state):
 
 
 def _can_continue_defense(state, target_guid, driver):
-    return (state.player.target_guid == target_guid and state.player.in_combat
+    from wotlkbuddy.combat.area_burst import spent
+    return (not spent(driver) and state.player.target_guid == target_guid and state.player.in_combat
             and not protected_control_target(state, driver))
 
 

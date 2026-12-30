@@ -7,6 +7,7 @@ from math import cos, sin, hypot, isfinite
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.combat.area_burst import area_burst
 from wotlkbuddy.combat.blink import FROZEN,blink_past
 from wotlkbuddy.combat.cone_of_cold import cone_of_cold
 from wotlkbuddy.combat.mage_extras import before_beat  # noqa: F401  class_runtime calls it first
@@ -884,6 +885,10 @@ def reactive_control_and_kite(state,*,driver,fresh,log,sleep=real_sleep):
     # A sheep holds one of them, and both spells would wake it.
     crowd=(bool(others) and knows_blizzard(state) and nova_ready(state,driver) is not None
            and two_at_his_side(state,driver,others))
+    if others and not crowd:
+        state=timed('area spells',area_burst)(state,driver=driver,fresh=fresh,log=log)
+        if driver.area_cast:
+            return state
     if crowd and len(others)>=2:
         state=haste_pair_opener(state,driver,fresh,log,f'{len(others)+1} attackers')
     elif len(others)>=2:
