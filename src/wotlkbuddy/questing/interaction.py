@@ -269,7 +269,7 @@ class KeyboardQuestInput:
             '/cast Evocation', '/cast Mana Shield', '/cast [target=player] Remove Curse', '/cast Conjure Mana Gem',
             '/cast Ice Block', '/cast Ice Armor', '/cast Fire Ward', '/cast Frost Ward',
             '/cast Slow Fall', '/cast Teleport: Orgrimmar', '/cast Teleport: Undercity',
-            '/cast Conjure Food', '/cast Conjure Water', '/stopcasting', '/stopspelltarget', '/cast Blizzard', '/cast Cone of Cold', '/changeactionbar 1',
+            '/cast Conjure Food', '/cast Conjure Water', '/stopcasting', '/stopspelltarget', '/cast Blizzard', '/cast Cone of Cold', '/cast Arcane Explosion', '/changeactionbar 1',
         ) or re.fullmatch(r'/run LootSlot\(([1-9]|1[0-6])\)', command) is not None
         allowed_npc_travel = (
             command.startswith('/wbttravel npc ') and

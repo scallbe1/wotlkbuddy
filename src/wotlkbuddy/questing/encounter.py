@@ -306,6 +306,7 @@ def decide_and_open(state,chosen,enemies,unknown,*,driver,awareness,position,pla
     plan=verdict.plan()
     if verdict.kind!='take':
         return state,plan
+    driver.pulled=chosen.guid,{m.guid for m in verdict.group},{m.guid:m.position for m in enemies}
     return open_with_control(state,plan,chosen,enemies,driver=driver,awareness=awareness,
                              quest_entries=quest_entries,log=log)
 

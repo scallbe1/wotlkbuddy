@@ -12,6 +12,7 @@ from time import monotonic
 from wotlkbuddy.live.control import LiveControlError
 
 
+TOTEM_HEALTH=10     # a ward or totem is not one more enemy
 BAR_SLOT={}         # player guid -> action slot; the addon reports it only out of combat
 TOGETHER=7.         # yards from his target: inside the 8-yard circle put on it
 WOULD_WAKE=10.      # an enemy not fighting him this close to the circle's middle: no Blizzard
@@ -61,7 +62,8 @@ def blizzard_group(state,driver):
     if sheep is not None and (sheep in taken or any(m.guid==sheep and gap(m)<=WOULD_WAKE for m in enemies)):
         return (),'it would wake the sheep'
     idle=next((m for m in (*enemies,*unknown) if m.guid not in taken and gap(m)<=WOULD_WAKE
-               and not on_him(m) and not gray_to(state.player,m)),None)
+               and not on_him(m) and not gray_to(state.player,m)
+               and getattr(m,'health',99)>TOTEM_HEALTH),None)     # a ward or totem
     if idle is not None:
         return (),f'{getattr(idle,"name",None) or idle.entry} beside them is not in the fight yet'
     if any(unwinnable_enemy(state.player,m) or abs(m.position.z-where.position.z)>3 for m in group):

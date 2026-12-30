@@ -388,6 +388,9 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
             joiners.append(m)
             reasons.append(f'{getattr(m, "name", None) or m.entry} ({why})')
     have = {chosen.guid, *(m.guid for m in joiners)}
+    from wotlkbuddy.questing.lost_fights import came_together
+    pack = came_together(player, chosen.guid)
+    company += [(m, 'came along when he died') for m in enemies if m.guid in pack]
     for m, why in company:
         if m.guid not in have:
             have.add(m.guid)

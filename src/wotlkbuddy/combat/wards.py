@@ -77,6 +77,9 @@ class WardResponse:
         ward = getattr(state, 'target_ward', None)
         if not ward or not live(state):
             return state, False
+        from wotlkbuddy.combat.crowd_control import others_on_him
+        if others_on_him(state, driver):        # three seconds each while two and three of them beat him
+            return state, False
         guid, name = ward
         owner = state.player.target_guid
         select = getattr(driver, 'target_objective_name', None)

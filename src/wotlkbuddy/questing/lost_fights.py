@@ -13,6 +13,7 @@ from time import monotonic
 
 RECENT_SECONDS = 45.     # attackers verified this long before the death count
 _RECENT = []             # (time, player guid, entry, level, creature guid) of verified attackers
+_PACKS = {}              # (player guid, player level) -> [creature guids that were on him together when he died]
 _LOST = {}               # (player guid, player level) -> {entry: name}
 
 
@@ -30,7 +31,9 @@ def record_death(player_guid, player_level, log=lambda _: None, now=monotonic, n
     _RECENT[:] = [r for r in _RECENT if r[1] != player_guid]
     entries = {r[2] for r in recent}
     # Two of a kind are not one either: live 20261227-002339, two Felmusk Satyrs.
-    if len({r[4] for r in recent if r[4]}) > 1:
+    together = frozenset(r[4] for r in recent if r[4])
+    if len(together) > 1:
+        remember_pack(player_guid, player_level, together, log)
         return None
     # Only a creature at or above his level: losing to a weaker one means
     # something else went wrong (low health going in, an unseen attacker).
@@ -43,6 +46,25 @@ def record_death(player_guid, player_level, log=lambda _: None, now=monotonic, n
         log(f'Lost a fight to {lost[entry]} (entry {entry}) one-on-one; not fighting it again '
             f'at level {player_level}')
     return entry
+
+
+def remember_pack(player_guid, player_level, together, log):
+    """Those who killed him together count as one pull from now on.
+
+    Live 20261230-205519: the same Grimtotem Stomper pulled three times from the same spot as 'one in that
+    fight'; two more came each time, and he died each time.
+    """
+    packs = _PACKS.setdefault((player_guid, player_level), [])
+    joined = [p for p in packs if p & together]
+    packs[:] = [p for p in packs if not p & together]+[together.union(*joined)]
+    if not joined:
+        log(f'Lost to {len(together)} enemies together; from now on pulling one of them counts as pulling all')
+
+
+def came_together(player, guid):
+    """The creatures that were on him together with this one when he died at this level."""
+    return next((p-{guid} for p in _PACKS.get((getattr(player, 'guid', None), getattr(player, 'level', None)), ())
+                 if guid in p), frozenset())
 
 
 TOO_FAR_ABOVE = 3        # levels: red, not a fair fight (elite_avoidance.unwinnable_enemy)

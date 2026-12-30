@@ -165,7 +165,7 @@ def control_worthy(target):
     # healing the Neophyte until Arlan died.
     entry = getattr(target, 'entry_id', None) or getattr(target, 'entry', None)
     if maximum > 0 and health > 0 and isinstance(entry, int) and mob_roles.is_healer(entry):
-        return True
+        return health >= HEALER_MIN_HEALTH * maximum or mob_roles.heals_itself(entry)
     # A scratch is not banked damage. Live 20261220-122215: every add was
     # first hit by the emergency Frost Nova (about 20 of 273), and from then
     # on 'not castable' each time: not one Polymorph went off in 45 minutes
@@ -174,6 +174,7 @@ def control_worthy(target):
 
 
 CONTROL_MIN_HEALTH = .75
+HEALER_MIN_HEALTH = .75      # one that heals others with a ward only; one with a healing spell is caged at any health
 
 
 def control_action(state, enemy, rule, driver=None):
@@ -912,6 +913,11 @@ def sheep_the_healer(state,primary,candidates,rules,*,driver,fresh,log):
     if not healers or not others:
         return None
     healer=primary if is_healer(primary) else healers[0]
+    # A sheep heals to the full. Live 20261230-205519, three times: a Grimtotem Stomper at 392 of 684 sheeped,
+    # and a fresh Geomancer begun on. The wounded one is killed, and the fresh one may be sheeped.
+    target=getattr(state,'combat_target',None)
+    if target is not None and healer.guid==state.player.target_guid and not control_worthy(target):
+        return None
     # Keep the current target when it is the one to kill: switching costs a cast.
     order=sorted(others,key=lambda e:(e.guid!=primary.guid,casts_at_range(e)))
     for damage in order:
@@ -980,6 +986,15 @@ def reactive_healer_pull(state,primary,candidates,rules,*,driver,fresh,log):
     return back_to(state,primary,driver=driver,fresh=fresh)
 
 
+def uncounted(on_him,driver,log):
+    """Who came that the fight check had not counted, and where they stood at the pull: what its reach is judged by."""
+    chosen,counted,stood=getattr(driver,'pulled',None) or (None,(),{})
+    more=[e for e in on_him if e.guid not in counted and e.guid in stood]
+    if chosen in stood and any(e.guid==chosen for e in on_him) and more:
+        log('Came along uncounted: '+', '.join(f'{e.name or e.entry} {stood[e.guid].distance_to(stood[chosen]):.0f}y'
+            ' from the one he pulled' for e in more))
+
+
 def others_on_him(state,driver,log=lambda _:None):
     """Enemies besides his target that have him as theirs, a sheep he made excepted.
 
@@ -1005,6 +1020,7 @@ def others_on_him(state,driver,log=lambda _:None):
     if len(on_him)>1 and seen!=getattr(driver,'_on_him_said',None):
         log('On him now: '+', '.join(f'{e.name or e.entry} L{e.level} {e.position.distance_to(where.position):.0f}y'
             f'{" (casts)" if casts_at_range(e) else ""}{" (sheeped)" if e.guid==held else ""}' for e in on_him))
+        uncounted(on_him,driver,log)
     driver._on_him_said=seen
     return tuple(e for e in on_him if e.guid not in (state.player.target_guid,held))
 

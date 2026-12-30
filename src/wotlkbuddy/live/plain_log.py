@@ -181,6 +181,8 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Silenced|No ready damage spell', 'Using the wand'),
     (r'Counterspell on (.*?): stopped', r'Counterspelled \1'),
     (r'Frost Nova: verified', 'Frost Nova'),
+    (r'Arcane Explosion on (\d+)', r'Arcane Explosion on \1 enemies'),
+    (r'Lost to (\d+) enemies together', r'Lost to \1 enemies at once; he will not pull that group again at this level'),
     (r'(Cone of Cold on \d+|Fire Ward against|Frost Ward against)( .*)', r'\1\2'),
     (r'Blizzard on (\d+)', r'Blizzard on \1 enemies'),
     (r'Icy Veins active', 'Icy Veins'),
