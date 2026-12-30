@@ -197,6 +197,13 @@ def shorter_by_lift(find, nearest, map_id, start, goal, path, *, lifts=None, now
     return path
 
 
+def leads(find, a, b):
+    """The way from a to b. Is b up on something, the way down is asked for first: a pillar's top is soon
+    searched, all the land round its foot is not (live 20261230-170903: 15 seconds, nearly all for ways up
+    that do not exist)."""
+    return find(a, b) if b.z-a.z < 20. or arrives(find(b, a), a) else ()
+
+
 def _search(find, nearest, lifts, start, goal, rides):
     """The shortest of them: live 20261229-221338 the first one found from Freewind Post to a camp on the
     pillars went 4200 yards by way of the Great Lift, and he flew to the Barrens instead of walking 2000."""
@@ -206,12 +213,12 @@ def _search(find, nearest, lifts, start, goal, rides):
     for lift in close:
         elsewhere = [e for e in lifts if hypot(e.x-lift.x, e.y-lift.y) > SAME_PLACE]
         for end in {s.z for s in lift.stops}:
-            after = next((way for p in landings(nearest, lift, end) if arrives(way := find(p, goal), goal)), None)
+            after = next((way for p in landings(nearest, lift, end) if arrives(way := leads(find, p, goal), goal)), None)
             if after is None:
                 continue
             for z in {s.z for s in lift.stops if abs(s.z-end) >= 20}:
                 feet = landings(nearest, lift, z)
-                before = next((way for p in feet if arrives(way := find(start, p), p)), None)
+                before = next((way for p in feet if arrives(way := leads(find, start, p), p)), None)
                 if feet and rides > 1 and (before is None or length(before) > WORTH_A_RIDE):
                     ridden = _search(find, nearest, elsewhere, start, feet[0], rides-1)
                     if ridden is not None and (before is None or length(ridden)+WORTH_A_RIDE < length(before)):
