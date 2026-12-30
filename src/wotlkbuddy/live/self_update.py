@@ -18,6 +18,8 @@ from pathlib import Path
 
 RESTART = 75                    # exit code: a newer version is out, start me again
 FAULT = 76                      # exit code: a fault in the bot itself, not Escape or another window
+REFUSED = 77                    # exit code: it stopped on an error, and not because the operator wanted it to
+GOOD = 'refs/wotlkbuddy/good'   # the last version that ran for a while, also after the window was closed
 
 
 class BotFault(Exception):
@@ -154,6 +156,20 @@ def step_back(root, good, log, *, git=git) -> bool:
     return True
 
 
+def last_good(root, *, git=git):
+    try:
+        return git(root, 'rev-parse', '--verify', '--quiet', GOOD)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def remember_good(root, version, *, git=git) -> None:
+    try:
+        git(root, 'update-ref', GOOD, version)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def on_main(root, log, *, git=git) -> None:
     try:
         if git(root, 'rev-parse', '--abbrev-ref', 'HEAD') == 'HEAD':
@@ -169,9 +185,10 @@ def keep_running(argv, *, root, log=print, run=run_child, git=git, clock=time.mo
     Live 20261227-211933: an AttributeError ended the run and he stood in the Barrens
     until the operator would have noticed. Live 20261230-064336: a new version stopped at once,
     twice, and he stood in Thousand Needles all night waiting for a fix; now the last version
-    that ran goes on, and looks for one newer than the faulty one.
+    that ran goes on, and looks for one newer than the faulty one. Live 20261230-164942: it also
+    has to when the new one gives up with an error of the bot's own, and at the operator's own start.
     """
-    extra, again, faults, good, bad = [], False, 0, None, None
+    extra, again, faults, good, bad = [], False, 0, last_good(root, git=git), None
     while True:
         on_main(root, log, git=git)
         newest = pull(root, log, git=git)
@@ -181,14 +198,16 @@ def keep_running(argv, *, root, log=print, run=run_child, git=git, clock=time.mo
         environ[AGAIN], environ[RELOAD] = '1' if again else '', '1' if addon(root, log) else ''
         started = clock()
         code = run([sys.executable, '-m', 'wotlkbuddy', *argv, *extra], environ)
-        if code not in (RESTART, FAULT):
+        at_once = clock()-started < LOOK_EVERY
+        if not at_once and not back and version:
+            good = version
+            remember_good(root, good, git=git)
+        older = not back and good is not None and version and good != version
+        if code not in (RESTART, FAULT) and not (code == REFUSED and at_once and older):
             on_main(root, log, git=git)
             return code
-        at_once = clock()-started < LOOK_EVERY
         faults = faults+1 if code == FAULT and at_once else 0
-        if not at_once and not back:
-            good = version or None
-        if faults > 1 and not back and good is not None and version:
+        if older and (faults > 1 or code == REFUSED):
             bad, faults = version, 0
         elif faults > 1:
             wait(root, environ[STARTED], log)

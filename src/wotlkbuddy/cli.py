@@ -862,7 +862,9 @@ def execute_cli_command(args):
             import traceback
             from wotlkbuddy.live import console_log
             console_log.write_details(''.join(traceback.format_exception(exc)))
-            return 1
+            from wotlkbuddy.live import self_update
+            his_doing = any(word in str(exc).casefold() for word in ('escape', 'focus', 'foreground'))
+            return self_update.REFUSED if self_update.kept() and not his_doing else 1
         except Exception as exc:        # not one of the bot's own refusals: a fault in its code
             from wotlkbuddy.live import console_log, self_update
             if not self_update.kept():

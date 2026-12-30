@@ -56,10 +56,10 @@ def recovery_action(state):
 
 
 def observe_owner(*,identity,capture,keyboard,expired,sleep,attempts=20,stop_on_focus_loss=False):
-    """Wait without sending input; every returned frame is checked afresh."""
-    owner=identity.get('guid')
-    if not owner:
-        raise LiveControlError('No verified session character')
+    """Wait without sending input; every returned frame is checked afresh.
+
+    The first look of a run says whose run it is.
+    """
     for _ in range(attempts):
         if keyboard.emergency_stop_requested():
             raise LiveControlError('Escape pressed; continuous session stopped')
@@ -73,9 +73,8 @@ def observe_owner(*,identity,capture,keyboard,expired,sleep,attempts=20,stop_on_
                 state=capture()
             except (TransientFrameUnavailable,WorldPositionError):
                 state=None
-            if state is not None and not state.truncated:
-                if state.player.guid!=owner:
-                    raise SessionIdentityChanged('Continuous session character GUID changed')
+            if state is not None and not state.truncated and state.player.guid:
+                bind_session_owner(identity,state)
                 return state
         sleep(1.)
     return None
