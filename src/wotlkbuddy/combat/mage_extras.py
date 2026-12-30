@@ -2,18 +2,15 @@
 
 The operator 20261229: 'mana shield is a useful skill, so is conjure mana gem, evocation, remove
 curse and so on'. He had bought them and never cast one. All twelve buttons are taken, so they are
-cast by name. The addon reports no cooldown for them; the times are kept here.
+cast by name; the addon says which he has learned and which are ready.
 """
 from time import monotonic
 
 from wotlkbuddy.live.potion_telemetry import MANA_GEMS
 
-# Spell -> (level it is taught at, seconds before he casts it again).
-SPELLS = {'Remove Curse': (18, 8.), 'Mana Shield': (20, 8.), 'Evocation': (20, 481.), 'Fire Ward': (20, 31.),
-          'Frost Ward': (22, 31.), 'Conjure Mana Gem': (28, 60.), 'Ice Armor': (30, 0.), 'Ice Block': (30, 301.)}
 RETRY = 30.             # after one that did nothing
-ASK_AGAIN = 1800.       # about a spell he did not know
-GEM_SECONDS = 121.
+SETTLE = 3.             # until the addon shows its cooldown
+GEM_AGAIN = 1800.       # after a gem that did not show
 SHIELD_BELOW, SHIELD_MANA = .60, .40    # his health; and mana, which pays for what it absorbs
 GEM_BELOW = .50
 EVOCATE_BELOW = .40     # it gives back about 60% of the bar in 8 seconds
@@ -21,40 +18,15 @@ ICE_BELOW = .20
 FROZEN = frozenset({'Frost Nova', 'Frostbite'})
 SCHOOLS = {'Fire Ward': ('fire', 'flame', 'scorch', 'immolat', 'pyro'), 'Frost Ward': ('frost', 'icicle', 'ice lance', 'blizzard')}
 
-_asked = {}             # (character, spell) -> (known, when)
-_next = {}              # spell or 'gem' -> when he may use it again
+_next = {}              # spell or 'gem' -> not before this
 
 
 def knows(state, spell):
-    return _asked.get((state.player.guid, spell), (False, 0.))[0]
+    return spell in (getattr(state, 'extra_spells', None) or {})
 
 
 def ready(state, spell, now):
-    return knows(state, spell) and now >= _next.get(spell, 0.)
-
-
-def ask_spellbook_once(*, capture, driver, log, sleep, now=monotonic):
-    """Which of them he knows; those he does not are asked about again later, for the trainer teaches more."""
-    state, new = capture(), []
-    if getattr(state, 'player', None) is None or state.player.in_combat or state.player.dead or state.truncated:
-        return
-    for spell, (level, _) in SPELLS.items():
-        known, when = _asked.get((state.player.guid, spell), (False, -1e9))
-        if state.player.level < level or known or now()-when < ASK_AGAIN:
-            continue
-        driver.chat('/wbtability '+spell)
-        for _ in range(8):
-            sleep(.15)
-            state = capture()
-            answer = getattr(state, 'spellbook_diagnostic', None)
-            if getattr(answer, 'name', None) == spell:
-                _asked[state.player.guid, spell] = answer.status == 'OK', now()
-                new += [spell] if answer.status == 'OK' else []
-                break
-        if state.player.in_combat:
-            break
-    if new:
-        log('Also knows: '+', '.join(new))
+    return (getattr(state, 'extra_spells', None) or {}).get(spell) is True and now >= _next.get(spell, 0.)
 
 
 def share(state):
@@ -74,7 +46,7 @@ def cast(state, spell, *, driver, fresh, now, command=None):
     for _ in range(4):
         state = fresh(state, .15)
         if spell in state.player_auras or state.resources is not None and state.resources.mana < before-10:
-            _next[spell] = now()+SPELLS[spell][1]
+            _next[spell] = now()+SETTLE
             return state, True
         if state.player.dead:
             break
@@ -94,7 +66,7 @@ def use_gem(state, *, driver, fresh, log, now):
     if stone is None or share(state) > GEM_BELOW or now() < _next.get('gem', 0.):
         return state, False
     before = state.resources.mana
-    _next['gem'] = now()+GEM_SECONDS
+    _next['gem'] = now()+RETRY
     driver.chat(f'/use {stone.bag} {stone.slot}')
     state = fresh(state, .3)
     if state.resources is not None:
@@ -179,7 +151,7 @@ def evocate(state, *, driver, fresh, log, now, stop=lambda _: False):
         if state.resources.mana > best+.05*state.resources.max_mana:
             best, rose = state.resources.mana, now()
     done = best > first+.1*max(1, getattr(state.resources, 'max_mana', 1) or 1)
-    _next['Evocation'] = now()+(SPELLS['Evocation'][1] if done else RETRY)
+    _next['Evocation'] = now()+(SETTLE if done else RETRY)
     log(f'Evocation: mana {first} to {best}' if done else 'Evocation did not go off')
     return state, done
 
@@ -226,7 +198,7 @@ def make_gem(state, *, driver, fresh, log, now=monotonic):
             or share(state) < .6 or state.mage_supplies is None or state.mage_supplies.water_count < 1
             or getattr(state, 'swimming', None)):
         return state
-    _next['Conjure Mana Gem'] = now()+ASK_AGAIN      # an addon that does not list gems never shows one
+    _next['Conjure Mana Gem'] = now()+GEM_AGAIN      # an addon that does not list gems never shows one
     driver.chat('/cast Conjure Mana Gem')
     for _ in range(9):
         state = fresh(state, .5)

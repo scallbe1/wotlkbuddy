@@ -273,8 +273,10 @@ def ready_wow(log, *, countdown, environ=os.environ, sleep=time.sleep, keyboard=
         if keyboard is None:
             from wotlkbuddy.live.control import WindowsKeyboard
             keyboard = WindowsKeyboard()
-        log(f'WoW is in front; starting in {countdown:g}s' if front(keyboard, log)
-            else f'Switch to WoW now; starting in {countdown:g}s')
+        if front(keyboard, log):
+            countdown = min(countdown, 1.)
+        else:
+            log(f'Switch to WoW now; starting in {countdown:g}s')
     sleep(countdown)
     if environ.get(RELOAD):
         reload_interface(sleep=sleep, look=look, driver=driver)

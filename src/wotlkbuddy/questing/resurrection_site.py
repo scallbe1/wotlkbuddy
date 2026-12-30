@@ -5,6 +5,7 @@ from math import atan2, cos, sin, pi, hypot, isfinite, sqrt
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
+from wotlkbuddy.navigation.proxy import ahead, near_way
 
 # AzerothCore CORPSE_RECLAIM_RADIUS is 39 yards in 3D. Plan slightly
 # inside it for movement drift; live retrieve readiness remains mandatory.
@@ -87,13 +88,14 @@ def local_reclaim_threats(nav, map_id, point, hazards):
     threats. Do not infer a wall merely from a failed path query.
     """
     local = []
+    ahead(nav,map_id,ways=[(point,e) for e in nearby_threats(point,hazards) if point.distance_to(e)>10])
     for enemy in nearby_threats(point,hazards):
         distance = point.distance_to(enemy)
         if distance <= 10:
             local.append(enemy)
             continue
         try:
-            path = nav.find_path(map_id,point,enemy)
+            path = near_way(nav)(map_id,point,enemy)
             if (len(path)>=2 and path[0].distance_to(point)<=2 and
                     path[-1].distance_to(enemy)<=2):
                 length = sum(a.distance_to(b) for a,b in zip(path,path[1:]))
@@ -383,18 +385,29 @@ def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints
     # including cave floors where nearest_point probes at corpse Z fail.
     for point in route_points:
         add(point)
-    for desired in reclaim_probe_positions(origin,corpse):
+    probes = tuple(reclaim_probe_positions(origin,corpse))
+    ahead(nav,map_id,probes)
+    for desired in probes:
         add(project_reclaim_probe(nav,map_id,desired))
     # Static spawn positions include friendly, neutral and dead creatures.
     # Use them to rank sites, never as a veto on the ghost's travel.
     points.sort(key=lambda p: reclaim_site_rank(p,origin,corpse,hazards,spawn_hints=spawn_hints))
+    ahead(nav,map_id,ways=[(origin,p) for p in points[:24]])
+    for way in dict.fromkeys((near_way(nav),nav.find_path)):    # the second knows how to get off a ledge
+        sites = reachable_sites(way,map_id,origin,corpse,points[:24],wet,12 if scout else 6)
+        if sites:
+            break
+    return sites
+
+
+def reachable_sites(way,map_id,origin,corpse,points,wet,enough):
     sites = []
-    for point in points[:24]:
+    for point in points:
         if origin.distance_to(point) <= 1.5 and in_reclaim_ring(origin,corpse):
             sites.append((point, ()))
             continue
         try:
-            raw = nav.find_path(map_id,origin,point)
+            raw = way(map_id,origin,point)
             if not raw or raw[0].distance_to(origin)>2.5 or raw[-1].distance_to(point)>2:
                 continue
             path = validate_nav_path(raw,origin,point,max_step=9)
@@ -403,7 +416,7 @@ def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints
         except (OSError,RuntimeError,ValueError,TimeoutError,LiveControlError):
             continue
         sites.append((point,path))
-        if len(sites)>=(12 if scout else 6):
+        if len(sites)>=enough:
             break
     return sites
 
@@ -421,7 +434,10 @@ def plan_rest_site(nav,map_id,origin,hazards,*,route_hints=(),short=False):
         return ()
     initial_clearance=clearance(origin,initial)
     points=list(route_hints)
-    for radius in ((5.,8.,12.,16.,22.) if short else (8.,14.,22.,32.,44.)):
+    radii=(5.,8.,12.,16.,22.) if short else (8.,14.,22.,32.,44.)
+    ahead(nav,map_id,[Vec3(origin.x+r*cos(2*pi*i/12),origin.y+r*sin(2*pi*i/12),origin.z+dz)
+                      for r in radii for i in range(12) for dz in (0.,-4.,4.)])
+    for radius in radii:
         for i in range(12):
             angle=2*pi*i/12
             for dz in (0.,-4.,4.):

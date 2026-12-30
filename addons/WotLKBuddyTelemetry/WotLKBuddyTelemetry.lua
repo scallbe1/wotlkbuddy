@@ -1379,6 +1379,13 @@ local function tickData()
         if not name then break end
         if kind=='Curse' then appendLine('CU\t'..safe(name,44)); break end
     end
+    local extra={'XS'}  -- Mage spells without a button, as in bandage_telemetry.py: - not learned, 0 cooling down, 1 ready
+    for _,name in ipairs({'Remove Curse','Mana Shield','Evocation','Fire Ward','Frost Ward','Conjure Mana Gem','Ice Armor','Ice Block'}) do
+        local known,cooling=GetSpellInfo(name) and true or false,0
+        if known then local _,seconds=GetSpellCooldown(name); cooling=seconds or 0 end
+        extra[#extra+1]=not known and '-' or cooling>1.5 and '0' or '1'
+    end
+    appendLine(table.concat(extra,'\t'))
     -- Food and water cannot be used while swimming.
     if IsSwimming then appendLine('SW\t' .. (IsSwimming() and '1' or '0')) end
     local taxi=taxiRows()

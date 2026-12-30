@@ -4,20 +4,20 @@ from types import SimpleNamespace as NS
 import pytest
 
 from wotlkbuddy.combat import crowd_control, mage_extras as X
+from wotlkbuddy.live.bandage_telemetry import EXTRA_SPELLS
 from wotlkbuddy.live.potion_telemetry import PotionStack
 
 
 @pytest.fixture(autouse=True)
 def fresh_memory(monkeypatch):
     monkeypatch.setattr(X, '_next', {})
-    monkeypatch.setattr(X, '_asked', {('me', s): (True, 0.) for s in X.SPELLS})
     monkeypatch.setattr(crowd_control, 'others_on_him', lambda *_: ())
 
 
 class Game:
     """Every spell in `works` does what it says; time passes with every look."""
 
-    def __init__(self, works=tuple(X.SPELLS), in_combat=True, health=600, mana=2000, auras=(), on_target=(), **kw):
+    def __init__(self, works=EXTRA_SPELLS, in_combat=True, health=600, mana=2000, auras=(), on_target=(), **kw):
         self.said, self.typed, self.clock, self.works, self.channel = [], [], 0., works, 0
         stacks = kw.pop('stacks', ())
         target = NS(dead=False, health=500, max_health=600, attacks_player=True, entry_id=1, reaction=2, attackable=True)
@@ -27,7 +27,7 @@ class Game:
             resources=NS(mana=mana, max_mana=2253, free_bag_slots=9, class_token='MAGE'), combat_target=target,
             player_auras=tuple(auras), target_auras=tuple(on_target), action_spells=(), current_cast_remaining_ms=None,
             fireball_cast_remaining_ms=None, target_cast=None, player_curse=None, swimming=False,
-            mage_supplies=NS(water_count=3), merchant_open=False, loot_open=False, trainer_open=False,
+            mage_supplies=NS(water_count=3), extra_spells=dict.fromkeys(EXTRA_SPELLS, True), merchant_open=False, loot_open=False, trainer_open=False,
             potion_inventory=NS(bag_complete=True, uses_mana=True, stacks=tuple(stacks)))
         vars(self.state).update(kw)
 
@@ -146,27 +146,19 @@ def test_ice_block_only_as_the_last_way_out(monkeypatch):
     assert '/cast Ice Block' not in potion.typed
 
 
-def test_he_asks_the_spellbook_once(monkeypatch):
-    monkeypatch.setattr(X, '_asked', {})
-    game, typed = Game(in_combat=False), []
-
-    def chat(command):
-        typed.append(command)
-        name = command.removeprefix('/wbtability ')
-        game.state.spellbook_diagnostic = NS(name=name, status='NO_MATCH' if name == 'Ice Block' else 'OK')
-    for _ in range(2):
-        X.ask_spellbook_once(capture=lambda: game.state, driver=NS(chat=chat), log=game.said.append,
-                             sleep=lambda _: None, now=lambda: 0.)
-    assert len(typed) == len(X.SPELLS) and X.knows(game.state, 'Evocation') and not X.knows(game.state, 'Ice Block')
+def test_only_what_the_addon_calls_ready():
+    for spells in (None, {}, {'Mana Shield': False}):
+        game = Game(health=350, extra_spells=spells)
+        game.beat()
+        assert game.typed == []
 
 
 def test_the_chat_takes_every_command_he_types():
     from wotlkbuddy.questing import interaction
     driver = interaction.KeyboardQuestInput.__new__(interaction.KeyboardQuestInput)
     driver._tap = lambda *_, **__: None
-    for spell in X.SPELLS:
+    for spell in EXTRA_SPELLS:
         driver.chat('/cast [target=player] Remove Curse' if spell == 'Remove Curse' else '/cast '+spell)
-        driver.chat('/wbtability '+spell)
 
 
 def test_the_addon_names_the_curse_and_lists_the_gems():
@@ -187,6 +179,8 @@ def test_the_curse_row_is_read():
         rows: bytes
         recently_bandaged: bool = None
         player_curse: str = None
+        extra_spells: dict = None
     read = with_bandage_status(lambda data, sequence: Seen(data))
-    assert read(b'A\t1\nBF\t0\nCU\tCurse of Weakness\nZ\t1\n', 1) == Seen(b'A\t1\nZ\t1\n', False, 'Curse of Weakness')
+    assert read(b'A\t1\nBF\t0\nCU\tCurse of Weakness\nXS\t1\t0\t-\nZ\t1\n', 1) == Seen(
+        b'A\t1\nZ\t1\n', False, 'Curse of Weakness', {'Remove Curse': True, 'Mana Shield': False})
     assert read(b'BF\t1\n', 1).player_curse is None

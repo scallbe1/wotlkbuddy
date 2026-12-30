@@ -34,11 +34,13 @@ class NavmeshWaypointsTests(unittest.TestCase):
         nav=object.__new__(DetourNavigator)
         nav._dll=DLL()
         nav._loaded=True
-        path=nav.find_path(0,Vec3(100,200,20),Vec3(125,230,25))
+        path=nav.find_path(0,Vec3(100,200,20),Vec3(700,230,25))
         self.assertEqual(len(path),3)
         self.assertEqual(path[1],Vec3(110,210,22))
-        self.assertEqual(nav._dll.calls[:2],[('tile',0,100,200,1),('tile',0,125,230,1)])
+        self.assertEqual(nav._dll.calls[:2],[('tile',0,100,200,1),('tile',0,700,230,1)])
         self.assertEqual(nav._dll.calls[2],('free',))
+        nav.find_path(0,Vec3(710,200,20),Vec3(720,230,25))        # that ground is ready: not asked for again
+        self.assertEqual(sum(c[0]=='tile' for c in nav._dll.calls),2)
         nav.close()
         nav.close()
         self.assertEqual(nav._dll.calls.count(('unload',)),1)

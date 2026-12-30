@@ -51,6 +51,11 @@ def arrens_profile():
 
 
 class ArrenQuestOrderTests(unittest.TestCase):
+    def setUp(self):
+        begin=patch('wotlkbuddy.questing.session_controller.QuestSession.begin')     # it reads the live game
+        begin.start()
+        self.addCleanup(begin.stop)
+
     def test_unfinished_night_web_never_triggers_future_arren_pickup(self):
         state=snap(quests=(unfinished_night_web(),))
         givers=nearby_profile_quest_givers(

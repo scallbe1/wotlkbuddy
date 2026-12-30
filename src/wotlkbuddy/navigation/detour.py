@@ -71,6 +71,13 @@ class DetourNavigator:
             raise RuntimeError('Navigation.dll could not load the adjacent mmaps; '
                                'verify terrain format and DLL bitness')
         self._loaded = True
+        self._ready = None          # (map, tile) made ready last: asking again for the same one costs time only
+
+    def _tiles(self, map_id, position):
+        tile = map_id, int(position.x//(1600/3)), int(position.y//(1600/3))
+        if tile != getattr(self, '_ready', None):
+            self._dll.EnsureTiles_C(map_id, XYZ.from_vec(position), 1)
+            self._ready = tile
 
     def close(self) -> None:
         if getattr(self, '_loaded', False):
@@ -87,8 +94,8 @@ class DetourNavigator:
                   *, smooth: bool = True) -> list[Vec3]:
         if map_id < 0:
             raise ValueError('Invalid world map ID')
-        self._dll.EnsureTiles_C(map_id, XYZ.from_vec(start), 1)
-        self._dll.EnsureTiles_C(map_id, XYZ.from_vec(end), 1)
+        self._tiles(map_id, start)
+        self._tiles(map_id, end)
         length = c_int()
         points = self._dll.CalculatePath_C(
             map_id, XYZ.from_vec(start), XYZ.from_vec(end), smooth, byref(length)
@@ -105,7 +112,7 @@ class DetourNavigator:
     def nearest_point(self, map_id: int, position: Vec3) -> Vec3 | None:
         if map_id < 0:
             raise ValueError('Invalid world map ID')
-        self._dll.EnsureTiles_C(map_id, XYZ.from_vec(position), 1)
+        self._tiles(map_id, position)
         out = XYZ()
         ok = self._dll.FindNearestPoint_C(map_id, XYZ.from_vec(position), byref(out))
         return out.as_vec() if ok else None
@@ -126,8 +133,8 @@ class DetourNavigator:
             return result('invalid_coordinates')
         if hypot(end.x-start.x,end.y-start.y)>2.6 or abs(end.z-start.z)>2.0:
             return result('segment_too_long')
-        self._dll.EnsureTiles_C(map_id, XYZ.from_vec(start), 1)
-        self._dll.EnsureTiles_C(map_id, XYZ.from_vec(end), 1)
+        self._tiles(map_id, start)
+        self._tiles(map_id, end)
         nearest=self.nearest_point(map_id,end)
         if nearest is None:
             return result('no_native_surface')

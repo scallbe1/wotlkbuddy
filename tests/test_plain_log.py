@@ -19,6 +19,19 @@ def test_measurements_are_for_the_details_only(line):
     assert PlainLog().line(line) is None
 
 
+def test_the_start_of_a_run_is_three_lines():
+    """The operator 20261230: 'this is ugly and meaningless dialog for starting up a bot'."""
+    log = PlainLog()
+    said = [log.line(line) for line in (
+        'Version 9226027', 'Newer version running; carrying on in 2s',
+        'Reading the addon from memory (found in 1.5s); the monitor may be off',
+        'What can lock this screen: the screen saver after 5 minutes, with a password',
+        'The screen saver and its lock are off until this run ends',
+        'Arlan, level 30, 44,921 of 47,400 XP', 'Session supervising interruption: corpse',
+        'Priority 1 Stay alive: Recover corpse safely (verified death; starting corpse recovery)')]
+    assert [s for s in said if s] == ['Version 9226027', 'Arlan, level 30, 44,921 of 47,400 XP', 'Going back to his body']
+
+
 @pytest.mark.parametrize('line,said', [
     ('Fight check for Thistlefur Avenger L24: TAKE: Thistlefur Avenger L24 (1 of at most 2) at 100% health, 83% mana',
      'Pulling Thistlefur Avenger level 24 (1 in that fight) at 100% health and 83% mana'),

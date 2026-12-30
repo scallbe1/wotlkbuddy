@@ -75,6 +75,7 @@ def test_the_route_finder_uses_it(monkeypatch):
     monkeypatch.setattr('wotlkbuddy.navigation.proxy.along_road', lambda *a: None)
     monkeypatch.setattr(proxy, '_mesh_path', lambda m, a, b, smooth: mesh()(a, b), raising=False)
     monkeypatch.setattr(proxy, 'nearest_point', lambda m, p: p, raising=False)
+    monkeypatch.setattr(proxy, 'ask_ahead', lambda *a: None, raising=False)
     path = proxy.find_path(1, BELOW, LONGHORN)
     assert path[-1] == LONGHORN and rides(path)
 
