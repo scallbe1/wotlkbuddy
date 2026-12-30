@@ -20,7 +20,9 @@ def audit_deferrals(args, state, report, log, *, now=monotonic):
         expires = objectives.get(qid)
         kind = 'objective'
         if qid in deliveries:
-            expires = delivery_memory[(owner, qid)]
+            # One the leveling plan keeps for a higher level has no time in the memory: live 20261230-064402
+            # looking it up there ended the run, twice, and he stood still for seven hours.
+            expires = (delivery_memory or {}).get((owner, qid), float('inf'))
             kind = 'delivery'
         if expires is not None:
             rows.append({'quest_id': qid, 'title': quest.title, 'kind': kind,

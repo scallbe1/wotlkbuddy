@@ -143,24 +143,54 @@ def wait_for_a_fix(root, started, log, *, git=git, sleep=time.sleep) -> None:
         sleep(LOOK_EVERY)
 
 
+def step_back(root, good, log, *, git=git) -> bool:
+    """The version that ran before this one, until a newer one than the faulty one is out."""
+    try:
+        git(root, 'checkout', '--quiet', '--detach', good)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log(f'Could not go back to the version before: {exc}')
+        return False
+    log(f'The newest version stops at once; carrying on with the one before it ({good[:7]}) until a fix is out')
+    return True
+
+
+def on_main(root, log, *, git=git) -> None:
+    try:
+        if git(root, 'rev-parse', '--abbrev-ref', 'HEAD') == 'HEAD':
+            git(root, 'checkout', '--quiet', 'main')
+    except (OSError, subprocess.SubprocessError) as exc:
+        log(f'Could not return to the newest version: {exc}')
+
+
 def keep_running(argv, *, root, log=print, run=run_child, git=git, clock=time.monotonic,
                  addon=update_addon, wait=wait_for_a_fix) -> int:
     """Pull, run, and again after a newer version or a fault. Anything else ends it.
 
     Live 20261227-211933: an AttributeError ended the run and he stood in the Barrens
-    until the operator would have noticed.
+    until the operator would have noticed. Live 20261230-064336: a new version stopped at once,
+    twice, and he stood in Thousand Needles all night waiting for a fix; now the last version
+    that ran goes on, and looks for one newer than the faulty one.
     """
-    extra, again, faults = [], False, 0
+    extra, again, faults, good, bad = [], False, 0, None, None
     while True:
+        on_main(root, log, git=git)
         newest = pull(root, log, git=git)
-        environ = {**os.environ, STARTED: git(root, 'rev-parse', 'HEAD') if newest else ''}
+        version = git(root, 'rev-parse', 'HEAD') if newest else ''
+        back = bool(version) and version == bad and good is not None and step_back(root, good, log, git=git)
+        environ = {**os.environ, STARTED: version}
         environ[AGAIN], environ[RELOAD] = '1' if again else '', '1' if addon(root, log) else ''
         started = clock()
         code = run([sys.executable, '-m', 'wotlkbuddy', *argv, *extra], environ)
         if code not in (RESTART, FAULT):
+            on_main(root, log, git=git)
             return code
-        faults = faults+1 if code == FAULT and clock()-started < LOOK_EVERY else 0
-        if faults > 1:
+        at_once = clock()-started < LOOK_EVERY
+        faults = faults+1 if code == FAULT and at_once else 0
+        if not at_once and not back:
+            good = version or None
+        if faults > 1 and not back and good is not None and version:
+            bad, faults = version, 0
+        elif faults > 1:
             wait(root, environ[STARTED], log)
         elif code == FAULT:
             log('Starting again after a fault of the bot itself')
