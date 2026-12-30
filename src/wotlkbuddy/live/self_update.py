@@ -53,10 +53,10 @@ def pull(root, log, *, git=git) -> bool:
         before = git(root, 'rev-parse', 'HEAD')
         git(root, 'pull', '--ff-only', '--quiet', 'origin', 'main')
         if git(root, 'rev-parse', 'HEAD') != before:
-            log('Updated to the newest version: ' + git(root, 'log', '-1', '--format=%b').split('\n')[0])
+            log('Bot updated')
         return True
     except (OSError, subprocess.SubprocessError) as exc:
-        log(f'Could not update, running the version that is here: {exc}')
+        log(f'Could not update; using the version already here ({exc})')
         return False
 
 
@@ -123,7 +123,7 @@ def update_addon(root, log, *, wow=None) -> bool:
     except (OSError, ValueError, AttributeError) as exc:
         log(f'Could not copy the new addon into WoW: {exc}')
         return False
-    log('The WoW addon was updated too; the interface reloads once')
+    log('WoW addon updated; reloading the interface')
     return True
 
 
@@ -140,7 +140,7 @@ def let_go_of_keys() -> None:
 
 def wait_for_a_fix(root, started, log, *, git=git, sleep=time.sleep) -> None:
     """The same version stopped twice within a minute: only another one gets any further."""
-    log('The bot stopped twice on a fault of its own; it starts again when a newer version is out (Ctrl+C ends it)')
+    log('The bot crashed twice. It starts again when a fix is out (Ctrl+C to quit)')
     while not newer_version(root, started, git=git):
         sleep(LOOK_EVERY)
 
@@ -150,9 +150,9 @@ def step_back(root, good, log, *, git=git) -> bool:
     try:
         git(root, 'checkout', '--quiet', '--detach', good)
     except (OSError, subprocess.SubprocessError) as exc:
-        log(f'Could not go back to the version before: {exc}')
+        log(f'Could not go back to the version before ({exc})')
         return False
-    log(f'The newest version stops at once; carrying on with the one before it ({good[:7]}) until a fix is out')
+    log('The new version does not start. Using the one before it until a fix is out')
     return True
 
 
@@ -212,7 +212,7 @@ def keep_running(argv, *, root, log=print, run=run_child, git=git, clock=time.mo
         elif faults > 1:
             wait(root, environ[STARTED], log)
         elif code == FAULT:
-            log('Starting again after a fault of the bot itself')
+            log('Starting it again')
         again, extra = True, ['--countdown', '2', '--no-town-start']
 
 

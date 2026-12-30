@@ -19,33 +19,67 @@ def test_measurements_are_for_the_details_only(line):
     assert PlainLog().line(line) is None
 
 
-def test_the_start_of_a_run_is_three_lines():
-    """The operator 20261230: 'this is ugly and meaningless dialog for starting up a bot'."""
+def test_the_start_of_a_run_says_only_what_he_does():
+    """The operator 20261230: 'ugly and meaningless dialog', and 'you say "Going to town first" but then change your mind'."""
     log = PlainLog()
     said = [log.line(line) for line in (
-        'Version 9226027', 'Newer version running; carrying on in 2s',
+        'Version 73c4c47', 'Newer version running; carrying on in 2s',
         'Reading the addon from memory (found in 1.5s); the monitor may be off',
         'What can lock this screen: the screen saver after 5 minutes, with a password',
-        'The screen saver and its lock are off until this run ends',
-        'Arlan, level 30, 44,921 of 47,400 XP', 'Session supervising interruption: corpse',
-        'Priority 1 Stay alive: Recover corpse safely (verified death; starting corpse recovery)')]
-    assert [s for s in said if s] == ['Version 9226027', 'Arlan, level 30, 44,921 of 47,400 XP', 'Going back to his body']
+        'Arlan, level 30, 47,383 of 47,400 XP',
+        'Run start: a look at what he needs from a town before questing (attempt 1/3)',
+        'Undead Mage 1-58: 5 quests to take in Thousand Needles, Stonetalon Mountains, Ashenvale',
+        'Equipment durability: the most worn piece is at 80%; repair waits',
+        'Run start: healing potions on hand are enough; no trip to town to restock or sell, only a merchant close by',
+        "Lowest level first: 'Grimtotem Spying' (level 28) before handing in 'Alliance Relations'",
+        "SELECTED: Quest priority: 'Grimtotem Spying' (5064); local work, level 28, journal progress 0%, "
+        'objective distance 296.9y, profile step 31; finish nearby work before distant travel')]
+    assert [s for s in said if s] == ['Bot started (version 73c4c47)', 'Arlan, level 30, 47,383 of 47,400 XP',
+                                      "Working on 'Grimtotem Spying' (level 28), 296 yards away"]
 
 
 @pytest.mark.parametrize('line,said', [
     ('Fight check for Thistlefur Avenger L24: TAKE: Thistlefur Avenger L24 (1 of at most 2) at 100% health, 83% mana',
-     'Pulling Thistlefur Avenger level 24 (1 in that fight) at 100% health and 83% mana'),
+     'Pulling Thistlefur Avenger level 24'),
     ('Defensive Frostbolt: observed target HP 583->382', 'Frostbolt hit: 583 to 382 health'),
-    ('Emergency health potion: observed resource 210->523', 'Drank a healing potion: 210 to 523 health'),
+    ('Emergency health potion: observed resource 210->523', 'Drank a potion: 210 to 523 health'),
     ('Healer in the fight: sheeping Thistlefur Shaman 0xF130000F54002DAA; killing Thistlefur Pathfinder '
-     '0xF130000F56002DB7 first', 'Healer in the fight: sheeping Thistlefur Shaman; killing Thistlefur Pathfinder first'),
-    ('Session supervising interruption: Defense lost player identity, telemetry or input focus', 'He died'),
+     '0xF130000F56002DB7 first', 'Sheeping the healer Thistlefur Shaman; killing Thistlefur Pathfinder first'),
+    ('Session supervising interruption: Defense lost player identity, telemetry or input focus', None),
+    ('Priority 1 Stay alive: Recover corpse safely (verified death; starting corpse recovery)',
+     'He is dead; going back to his body'),
     ('Priority 1 Stay alive: Escape critical danger (health 48%; potion 46 in the bags, cooling down; bandage in bags; '
-     'attacker melee; root or control, back away)', 'In danger: health 48%; potion 46 in the bags, cooling down; bandage in bags'),
-    ('Something nobody thought of, 12.5y away', 'Something nobody thought of, 12 yards away'),
+     'attacker melee; root or control, back away)', 'In danger at 48% health'),
+    ('On him now: Galak Mauler L27 21y, Galak Stormer L27 32y (casts)',
+     'Fighting 2 at once: Galak Mauler (27), Galak Stormer (27)'),
+    ('On him now: Galak Mauler L27 21y', None),
+    ('Camp plan: 2 standing guard(s) [Galak Scout L25 guard 33y; Galak Windchaser L24 guard (wanders 5y) 45y], '
+     '1 patrol(s) [Galak Windchaser L25 patrol 30y]; 0 on another floor', 'Ahead: 2 enemies and 1 patrol'),
+    ('Fight check for Galak Scout L25: AVOID: 3 would come (at most 1): Galak Windchaser (17y from where he fights)',
+     'Not pulling Galak Scout level 25: 3 enemies would come'),
+    ('Quest 1431 completion verified by server_history; reward taken: 1,610 XP; gold and experience only (no reward panel)',
+     'Handed in: 1,610 XP'),
+    ('Session supervising interruption: NPC visit to Shan\'ti stopped: Terrain drop during turn (42.87 -> 40.81); '
+     'fresh Detour replan required', 'Trying again: he got stuck'),
+    ('Quest 5147 (Wanted - Arnak Grimtotem): 5 failed attempts in a row with no progress (last: nothing has changed for '
+     '4 minutes); all his other work goes first until he levels', 'Leaving Wanted - Arnak Grimtotem for later: no progress for 4 minutes'),
+    ('Error: WoW lost foreground; continuous session stopped', 'Stopped: WoW was not in front'),
+    ('Error: No verified session character', 'Stopped by an error: No verified session character'),
+    ('Something nobody thought of, 12.5y away', None),
 ])
 def test_what_happens_is_said_in_ordinary_words(line, said):
     assert PlainLog().line(line) == said
+
+
+def test_a_quiet_minute_says_what_is_still_going_on():
+    clock = [0.]
+    log = PlainLog(now=lambda: clock[0])
+    assert log.line('Taxi booking: Crossroads, The Barrens to Freewind Post, Thousand Needles, live fare 408c') == 'Flying to Freewind Post'
+    clock[0] = 59.
+    assert log.line('Navigation goal: nothing for him') is None
+    clock[0] = 61.
+    assert log.line('Navigation goal: nothing for him') == 'Still flying to Freewind Post'
+    assert log.line('Navigation goal: nothing for him') is None
 
 
 def test_a_walk_and_a_repeat_are_said_once_in_a_while():
@@ -53,9 +87,9 @@ def test_a_walk_and_a_repeat_are_said_once_in_a_while():
     log = PlainLog(now=lambda: clock[0])
     walk = 'Action: navigating waypoint 3/38 XYZ (1.0,2.0,3.0) toward goal (4.0,5.0,6.0); {}y away'
     assert log.line(walk.format('371.7')) == 'Walking, 372 yards to go'
-    assert log.line(walk.format('360.0')) is None and log.line('WoW is back') and log.line('WoW is back') is None
+    assert log.line(walk.format('360.0')) is None and log.line('Icy Veins active') and log.line('Icy Veins active') is None
     clock[0] = 61.
-    assert log.line(walk.format('60.0')) == 'Walking, 60 yards to go' and log.line('WoW is back')
+    assert log.line(walk.format('60.0')) == 'Walking, 60 yards to go' and log.line('Icy Veins active')
 
 
 def test_the_details_keep_everything(tmp_path, monkeypatch, capsys):

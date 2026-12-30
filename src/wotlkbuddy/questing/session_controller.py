@@ -481,7 +481,7 @@ class QuestSession:
         retries at the start of the next cycles until the visit completes.
         """
         self.town_start_attempts = getattr(self, 'town_start_attempts', 0) + 1
-        log_console('Run start: visiting town to train, sell and restock potions before questing'
+        log_console('Run start: a look at what he needs from a town before questing'
                     f' (attempt {self.town_start_attempts}/{self.TOWN_START_ATTEMPTS})')
         self.args._town_start = True
         try:

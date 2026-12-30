@@ -18,16 +18,16 @@ class RunLogFile(unittest.TestCase):
                                              stamp='20261128-210000',
                                              force=True)
             self.assertTrue(path.endswith('run-20261128-210000.log'))
-            console_log.log_console('First line', stream=open('/dev/null', 'w')
+            console_log.log_console('Icy Veins active', stream=open('/dev/null', 'w')
                                     if not _windows() else _null_stream())
             renamed = console_log.set_run_log_identity('Aarr', 'MAGE', 12)
             self.assertTrue(renamed.endswith('Aarr_MAGE_lvl12_v9.9.9_20261128-210000.log'))
-            console_log.log_console('Second line', stream=_null_stream())
+            console_log.log_console('Made a mana gem', stream=_null_stream())
             console_log.stop_run_log()
             with open(renamed, encoding='utf-8') as handle:
                 text = handle.read()
-            self.assertIn('First line', text)
-            self.assertIn('Second line', text)
+            self.assertIn('Icy Veins', text)
+            self.assertIn('Made a mana gem', text)
 
     def test_second_start_is_idempotent(self):
         with tempfile.TemporaryDirectory() as here:
