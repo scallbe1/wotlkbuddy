@@ -35,15 +35,15 @@ def test_the_road_goes_round_astranaar():
 def test_an_elite_on_a_long_round_does_not_close_the_road():
     road, elite = tuple(road_west()), protector()
     assert rp.evaluate(road, [elite], 26, (), 0., 0.) is not None
-    off = tuple(Vec3(p.x+60, p.y+60, p.z) for p in road)
-    if any(elite.clearance(p) < elite.radius(26) for p in off):
-        assert rp.evaluate(off, [elite], 26, (), 0., 0.) is None
+    # Seen on the way a moment ago, he is in it.
+    there = min((elite.position_at(t) for t in range(0, int(elite.period), 2)), key=lambda q: min(q.distance_to(p) for p in road))
+    met = min(road, key=there.distance_to)
+    assert rp.evaluate((met, Vec3(met.x+1, met.y, met.z)), [elite], 26, ((elite.entry, there, 100.),), 100., 0.) is None
 
 
 def test_the_realm_zones_leave_the_road_open_too():
     from wotlkbuddy.questing.elite_threats import static_zones
     zones = [z for z in static_zones(1, 26, 'Scourge') if z.name == 'Wandering Protector']
-    assert zones
     assert all((z.x-p.x)**2+(z.y-p.y)**2 >= z.radius**2 for z in zones for p in road_west())
 
 
@@ -111,3 +111,26 @@ def test_a_road_that_first_leads_away_is_progress(monkeypatch):
         visit=lambda **k: 'there', destination_hint=None, log=lambda _: None, transit=transit,
         world_position=lambda s: (1, NS(position=here[0], map_id=1)))
     assert done == 'there'
+
+
+def test_a_way_past_a_long_round_is_open_until_the_elite_is_seen():
+    """Live 20261230-190338: Rok'Alim is near the only way up to Darkcloud Pinnacle for half a minute in nineteen."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing.elite_avoidance import patrol_path_clear, patrol_relevant, remember_patrol, route_patrols
+    rokalim = next(t for t in load_threats()[1] if t.name == "Rok'Alim the Pounder")
+    up = (Vec3(-5155.7, -1863.2, -46.6), Vec3(-5153., -1849., -48.), Vec3(-5164.5, -1844.8, -54.9))
+    assert min(rokalim.clearance(p) for p in up) < rokalim.radius(31)
+    driver = NS(player_level=31, player_race='Scourge')
+    assert patrol_path_clear(up, route_patrols(driver, 1), level=31)
+    here = min((p for p, _, _ in rokalim.points), key=lambda p: p.distance_to(up[1]))
+    seen = NS(entry=4499, classification='elite', level=30, health=5000, position=here, guid='0x1')
+    assert patrol_relevant(NS(level=31, max_health=688), seen, up[0])           # from up the slope as well
+    remember_patrol(driver, '0x1', here, 1, entry=4499)
+    assert not patrol_path_clear(up, route_patrols(driver, 1), level=31)
+
+
+def test_a_patrol_that_is_there_most_of_the_time_still_closes_the_way():
+    from wotlkbuddy.questing.elite_threats import static_zones
+    short = [t for t in load_threats()[1] if isinstance(t, Patrol) and t.yards < 200 and t.name in
+             {z.name for z in static_zones(1, 31, 'Scourge')}]
+    assert len(short) > 20

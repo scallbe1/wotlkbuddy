@@ -90,7 +90,10 @@ def patrol_relevant(player,mob,origin):
     gold=(getattr(mob,'entry',getattr(mob,'entry_id',None)) in ALWAYS_AVOID
           or str(getattr(mob,'classification','')).lower() in EXCEPTIONAL_RANKS
           or far_above(player,mob) or too_big(player,mob))
-    return (gold and abs(mob.position.z-origin.z)<=8
+    from wotlkbuddy.questing.elite_threats import on_long_round
+    # One that counts only when he sees it is seen from up a slope too, not only on his own floor.
+    floor=40 if on_long_round(getattr(mob,'entry',getattr(mob,'entry_id',None))) else 8
+    return (gold and abs(mob.position.z-origin.z)<=floor
             and mob.position.distance_to(origin)<=80)
 
 

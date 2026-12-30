@@ -398,7 +398,7 @@ def return_and_turnin(
                             driver.emergency_stop_requested() or not driver.wow_is_foreground()):
                         raise LiveControlError('Unsafe player state after delivery height mismatch')
                     if encounter:
-                        encounter_replans=replans(driver,encounter_replans)
+                        encounter_replans=replans(driver,encounter_replans,measured.position)
                         if encounter_replans>12:
                             raise EncounterRouteUnavailable('Delivery encounter replan budget exhausted')
                         label=f'Delivery encounter displacement recovery {encounter_replans}/12'
