@@ -117,3 +117,18 @@ def test_three_far_below_him_with_one_healer_are_a_fight_he_takes(level, rows, l
     assert V.fight_limit(player, group) == limit and V.fits(player, group) is (limit == 3)
     if limit == 3:
         assert V.needs(player, group) == (.90, .80)
+
+
+@pytest.mark.parametrize('levels,stops', [((28, 29), False), ((28, 30), True), ((28, None), True)])
+def test_two_below_his_level_round_the_bend_do_not_stop_the_climb(levels, stops):
+    from wotlkbuddy.questing.encounter import Enemy
+    guards = tuple(Enemy(f'g{i}', 3833, 'Guard', Vec3(9., i, 0), level, 'normal', 700) for i, level in enumerate(levels))
+    look = dict(awareness=NS(), assess=lambda *_: None, enemies=guards, unknown=(), origin=Vec3(0, 0, 0),
+                crowd_limit=1, weak=False, driver=NS(), pack_positions=[g.position for g in guards],
+                detection_yards=35, ahead=[Vec3(5, 0, 0)], player=NS(level=30, health=665, max_health=665))
+    behind = [(9., g.guid) for g in guards]
+    if stops:
+        with pytest.raises(LiveControlError):
+            corridor_pack_gate([], behind, **look)
+    else:
+        assert corridor_pack_gate([], behind, **look) == ([], 2)

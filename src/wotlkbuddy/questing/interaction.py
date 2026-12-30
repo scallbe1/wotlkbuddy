@@ -103,6 +103,11 @@ def verified_potion_command(command):
     return int(match[1]) <= 120 and int(match[2]) in (*HEALTH_RANKS, *MANA_RANKS)
 
 
+# Seconds before the same key goes down again. Four thousandths were too few now and then: over 60 runs
+# '/use 0 11' went wrong 8 times in 47, a slot without a double digit twice in 530.
+SAME_KEY_AGAIN=.05
+
+
 class KeyboardQuestInput:
     """Fixed slash commands typed through Windows SendInput (not Lua injection).
 
@@ -331,8 +336,12 @@ class KeyboardQuestInput:
                 code, shifted = _SPECIAL[letter]
             keys.append((code,shifted))
         self._tap(_ENTER)
+        previous=None
         for code,shifted in keys:
+            if code==previous:
+                real_sleep(SAME_KEY_AGAIN)
             self._tap(code, shifted=shifted, typing=True)
+            previous=code
         self._tap(_ENTER)
 
     def set_phase_status(self, phase: str, quest_id: int = 0) -> None:
