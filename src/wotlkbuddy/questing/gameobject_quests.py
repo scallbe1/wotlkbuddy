@@ -729,7 +729,10 @@ def skirt_camps(driver,nav,sample,log):
 
 def object_route(nav,world,destination,alternate,recorded,skirt=lambda world,target,raw:raw):
     if alternate:
-        return destination,alternate
+        # A way to where he can watch a patrol, or to step back, ends there and not at the object.
+        # Live 20261230-043927: called 'partial' five times in 90 seconds, and the quest was given up.
+        end=alternate[-1]
+        return (destination if hypot(end.x-destination.x,end.y-destination.y)<=15 else end),alternate
     # A place he clears by the operator's recording is entered where that starts.
     target=recorded[0].point if recorded else destination
     return target,skirt(world,target,nav.find_path(world.map_id,world.position,target))
@@ -814,7 +817,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
                 alternate=recover_object_encounter(driver,nav,map_id,world,destination,
                     sample=sample,guard=guard,log=log)
                 continue
-            if waypoints[-1]==route[-1] and not recorded and ended_there(endpoint,world,destination):
+            if waypoints[-1]==route[-1] and target==destination and ended_there(endpoint,world,destination):
                 return fresh(s)
             s,world=sample(); guard(s)
             if world.position.distance_to(waypoints[-1])>7:

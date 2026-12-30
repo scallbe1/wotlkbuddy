@@ -136,9 +136,9 @@ def widening_trainers(*,profile,db,where,profiles_root,catalog,state,goal,driver
 def automatic_training_candidate(args,profile,profiles_root,location,db,nav,driver,goal,log,*,essential=False):
     """Keep routine training local, but allow verified essential service travel."""
     from wotlkbuddy.questing.npc_catalog import nearby_service_npcs
-    from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
+    from wotlkbuddy.questing.quest_batching import failed_deliveries
     state,where=location()
-    if not essential and active_delivery_deferrals(args,state):
+    if not essential and failed_deliveries(args,state):
         log('Training deferred: resolve interrupted quest delivery before optional travel')
         return None
     found,candidates=widening_trainers(profile=profile,db=db,where=where,profiles_root=profiles_root,

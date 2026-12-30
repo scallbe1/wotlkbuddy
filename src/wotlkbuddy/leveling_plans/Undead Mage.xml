@@ -10,7 +10,7 @@
   only    of this zone, nothing but these quests.
   Skip    never taken.
   Wait    not worked below that level. A quest pays in full until he is 5 levels above it, and he died a
-          third as often on quests 4 to 5 levels below him.
+          third as often on quests 4 to 5 levels below him. With hand_in="yes" not handed in before either.
 
   Where the numbers come from: 465 run logs of two Undead Mages, 20261129 to 20261229.
 -->
@@ -57,6 +57,7 @@
   <Wait quest="528" until="27" name="Battle of Hillsbrad" why="4 deaths at 25"/>
   <Wait quest="6441" until="29" name="Satyr Horns" why="8 deaths at 26"/>
   <Wait quest="1088" until="34" name="Ordanus" why="he and two of his casters share the top room of a tower of druids who heal; one death and 25 minutes at 30"/>
+  <Wait quest="1432" until="32" hand_in="yes" name="Alliance Relations" why="Takata Steelblade stands in Desolace: 2 deaths and 40 minutes on the way at 30, among level 33 and 34 beasts"/>
   <Wait quest="5062" until="32" name="Sacred Fire" why="3 deaths at 30 for one of ten herbs; they stand among level 28 and 29 elementals"/>
   <Wait quest="4841" until="29" name="Pacify the Centaur" why="6 deaths at 29"/>
 </LevelingPlan>
