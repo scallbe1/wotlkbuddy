@@ -21,6 +21,9 @@ def apply_tactics(state,*,reactive=False,**kwargs):
         return state
     from wotlkbuddy.combat import survival
     driver=kwargs.get('driver')
+    first=getattr(tactics,'before_beat',None)
+    if first is not None:
+        state=first(state,**kwargs)
     if survival.critical(state):
         survival.announce(state,driver,kwargs.get('log'))
         reactive=True

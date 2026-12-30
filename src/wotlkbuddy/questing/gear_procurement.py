@@ -131,6 +131,9 @@ def bag_copies(state, item):
     return sum(1 for b in state.bag_armor if b.item_id == item)
 
 
+REFUSED = set()     # (character, item) no vendor sold him this run
+
+
 def buy_one(state, offer, *, driver, fresh, log):
     """Send exactly one verified purchase; confirm by bag contents and copper."""
     before, cash = bag_copies(state, offer.item), state.resources.money_copper
@@ -148,6 +151,7 @@ def buy_one(state, offer, *, driver, fresh, log):
             break
     log(f'Armor purchase of {offer.item_name} not confirmed (sold out, dearer than {offer.price}c, or '
         'the addon needs updating with install-addon and /reload); not repeating it')
+    REFUSED.add((getattr(state.player, 'guid', None), offer.item))
     return state, False
 
 
@@ -208,7 +212,8 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
         return 0
     if (state.resources.class_token or '').upper() != 'MAGE':
         return 0
-    offers = load_offers() if offers is None else offers
+    offers = [o for o in (load_offers() if offers is None else offers)
+              if (state.player.guid, o.item) not in REFUSED]
     budget = spend_limit(state.resources.money_copper)
     if not offers or budget <= 0:
         return 0

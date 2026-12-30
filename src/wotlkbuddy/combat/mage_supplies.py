@@ -308,6 +308,9 @@ def maintain_mage_supplies(
     state=first
     session.guard(state)
 
+    from wotlkbuddy.combat.mage_extras import before_drinking, make_gem
+    extras=dict(driver=driver,fresh=session.fresh,log=log)
+    state=before_drinking(state,mana_goal,**extras)
     state=session.start_meal(state,health_goal,mana_goal)
     for kind, goal in (('water', mana_goal), ('food', health_goal)):
         # Consume existing supplies first, then replenish only if necessary.
@@ -361,7 +364,7 @@ def maintain_mage_supplies(
     # Food conjuration spends mana after the water pass. Recheck the
     # requested mana goal using existing verified water, without restocking
     # again or exceeding the bounded consume observation.
-    state = session.consume(state, 'water', mana_goal)
+    state = session.consume(make_gem(state,**extras) if restock else state, 'water', mana_goal)
     restore_priority(driver, previous_priority)
     return state
 

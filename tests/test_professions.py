@@ -483,3 +483,11 @@ def test_harmless_enemies_at_a_herb_do_not_count(monkeypatch):
     assert f.g.company(s, NS(position=here)) is None
     tame[:] = [m.__class__(m.guid, m.entry, here, 300, 14, 24) for m in tame[:2]]
     assert f.g.company(s, NS(position=here)) == '2 enemies stand there'
+
+
+def test_only_the_first_stack_of_a_herb_is_kept():
+    """The operator 20261229: 'sell extra stacks of herbs, we have tons of briarthorn'."""
+    bags = [NS(item_id=BRIARTHORN, quantity=n) for n in (9, 20, 20)]+[NS(item_id=BRUISEWEED, quantity=7), NS(item_id=LEADED_VIAL, quantity=20)]
+    extra = craft.extra_herbs(bags, row(alchemy=150))
+    assert [id(i) in extra for i in bags] == [True, False, True, False, False]
+    assert craft.extra_herbs(bags, None) == set()

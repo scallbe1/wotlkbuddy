@@ -100,3 +100,11 @@ def test_replaced_armor_is_sold_at_the_same_vendor(monkeypatch):
                   log=logs.append, sleep=None, now=None)
     assert calls[0]['npc_id'] == ANDREA and calls[0]['protect_mage_gear'] is True
     assert logs[-1] == 'Sold replaced armor and junk at Andrea Boynton: 5 item(s), 120c, free bag slots 21 -> 26'
+
+
+def test_nothing_that_wants_a_pvp_rank_is_on_the_list():
+    """Live 20261230-035911: Sergeant Ba'sha's Sergeant's Cloak, asked for twice. 'you cant buy armor upgrades that are from PVP'."""
+    from wotlkbuddy.questing.gear_procurement import load_offers
+    offers = load_offers()
+    assert len(offers) > 700 and not {12799, 12792, 12777, 12805} & {o.entry for o in offers}
+    assert not any('Sergeant' in o.item_name or 'Champion' in o.item_name for o in offers)
