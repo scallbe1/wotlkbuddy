@@ -130,7 +130,7 @@ def _ready(state: ClientTelemetry, memory: dict, map_id: int) -> bool:
 def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetry],
                      driver, world_position, log: Callable[[str], None],
                      sleep: Callable[[float], None] = real_sleep,
-                     now=monotonic, blocked_route=False, planned_bind=None) -> ClientTelemetry:
+                     now=monotonic, blocked_route=False, planned_bind=None, why='') -> ClientTelemetry:
     """Stone to the bound town, then verify arrival near the service point."""
     first = capture()
     guid = first.player.guid
@@ -158,7 +158,7 @@ def ride_hearthstone(*, dest, memory: dict, capture: Callable[[], ClientTelemetr
     if slot_info is None or not ready:
         raise HearthRideUnavailable('Stone not bound, not off cooldown, or not in bags')
     bag, slot = slot_info
-    log(f'Hearthstone: casting at bag {bag} slot {slot}; '
+    log(f'Hearthstone: casting{f" ({why})" if why else ""} at bag {bag} slot {slot}; '
         f'{walking:.0f}y would otherwise be walked')
     driver.chat(f'/use {bag} {slot}')
     state = first

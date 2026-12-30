@@ -303,6 +303,16 @@ class Town:
                    nav=self.nav, spawns=self.db, visit=visit_npc, destination_hint=position, log=self.log,
                    service=serve)
 
+    def too_far(self, position, reach):
+        """Near on the map, but a lift or a long way round: not something he comes past.
+
+        Live 20261230-174404: vials 156 yards off, up on the pillar, and he spent his Hearthstone on them.
+        """
+        from wotlkbuddy.questing.hearth_travel import walking_cost
+        _, world = self.location()
+        cost = walking_cost(self.nav, world.map_id, world.position, position)
+        return cost is None or cost > 2*reach
+
     def errand(self, reach=None):
         """One trainer or vial seller he has business with. False when there is none (in reach)."""
         state, where = self.where()
@@ -313,7 +323,7 @@ class Town:
         money = state.resources.money_copper
         due = lessons(row, state.player.level, money)
         found = trainer_for(due, row, skip, **where) if due else None
-        if found is not None and (reach is None or found[2] <= reach):
+        if found is not None and (reach is None or found[2] <= reach and not self.too_far(found[1], reach)):
             npc, position, yards, what = found
             self.calling = npc
             self.log(f'{npc.profession}: {npc.name} teaches {", ".join(what)}; going there ({yards:.0f}y)')
@@ -322,7 +332,7 @@ class Town:
             return True
         packs = vials_wanted(row, state, money) if row.alchemy > 0 else {}
         found = nearest_npc([s for s in VIAL_SELLERS if s.entry not in skip], **where) if packs else None
-        if found is None or (reach is not None and found[2] > reach):
+        if found is None or (reach is not None and (found[2] > reach or self.too_far(found[1], reach))):
             return False
         npc, position, yards = found
         self.calling = npc

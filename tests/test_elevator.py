@@ -260,3 +260,21 @@ def test_it_still_ends_when_he_gets_no_nearer_or_something_else_is_wrong():
     reason, tries = lift_walk([(0, HERB, None)]*50)
     assert reason == HERB and len(tries) < 6
     assert lift_walk([(40, 'Escape pressed', None)]) == ('Escape pressed', [0])
+
+
+def test_a_step_down_beside_the_shaft_is_off_the_lift():
+    """Live 20261230-174404: off the platform into a dip six yards lower, and he pushed at its wall for 110 seconds."""
+    crossing = first_crossing([UP, MID, DOWN], 0)
+    shaft = Shaft(crossing.elevator)
+    shaft.player = crossing.elevator.landing(crossing.approach, crossing.start.z+.5, elevator_ride.WAIT_MARGIN)
+    step = shaft.step
+
+    def into_the_dip(seconds):
+        before = shaft.player
+        step(seconds)
+        if not shaft.on and abs(before.z-crossing.end.z) < 8:
+            low = crossing.end.z-6
+            shaft.player = Vec3(before.x, before.y, low) if before.z == low else Vec3(shaft.player.x, shaft.player.y, low)
+    shaft.step = into_the_dip
+    ride_crossing(shaft.io(), crossing, seconds=130, log=lambda _: None)
+    assert not shaft.on and shaft.player.z == crossing.end.z-6 and shaft.t < 45

@@ -21,6 +21,7 @@ from wotlkbuddy.live.elevator import attached, first_crossing, to_world
 from wotlkbuddy.live.transport_route import transport_edges
 from wotlkbuddy.live.world_travel import MAX_PATH_POINTS, validate_nav_path
 
+OFF_YARDS = 12.0         # stepped off into a dip beside the shaft: he is off all the same, and the way goes on
 LEVEL_YARDS = 2.0        # CopilotBuddy: within 2 yards of the link height
 STILL_YARDS = .05        # platform moved less than this between samples
 SAMPLE_SECONDS = .2      # CopilotBuddy samples every 400 ms; boarding windows are short
@@ -101,6 +102,8 @@ def step_to(io, target, *, arrive, deadline, stop_when=lambda pose, on: False, l
             _pulse(io, side, .25)
             pushes, last_gap = 0, None
             continue
+        elif pushes >= 6:
+            return False            # nothing helps: live 20261230-174404 he pushed at a wall for 110 seconds
         pushes += 1
         _pulse(io, KEY_FORWARD, min(.3, gap/RUN_YARDS))
     return False
@@ -167,9 +170,9 @@ def _leave(io, crossing, exit_at, deadline, log):
         raise ElevatorFailed('Not on the elevator when it reached the far stop')
     log(f'Elevator stopped at z {pose.z:.1f}; stepping off')
     moving = lambda p, on: p is None or (on and abs(p.z-end.z) > 1)
-    step_to(io, exit_at, arrive=1.2, deadline=deadline, stop_when=moving)
+    step_to(io, exit_at, arrive=1.2, deadline=deadline, stop_when=moving, log=log)
     point, _, on = _world(io, io.pose())
-    return not on and abs(point.z-end.z) <= LEVEL_YARDS*2
+    return not on and abs(point.z-end.z) <= OFF_YARDS
 
 
 def ride_crossing(io, crossing, *, seconds, log):
@@ -287,7 +290,7 @@ def walk_with_elevator(route, *, sample, walk, nav, destination, map_id,
     snap, arrived = sample()
     if (snap.truncated or snap.player.guid != owner or snap.player.dead
             or snap.player.in_combat or arrived.map_id != map_id
-            or abs(arrived.z-crossing.end.z) > LEVEL_YARDS*2):
+            or abs(arrived.z-crossing.end.z) > OFF_YARDS):
         raise LiveControlError('Elevator destination landing not verified')
     log('Elevator exit verified; replanning to original destination')
     if deadline-now() < 15:

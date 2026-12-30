@@ -25,7 +25,7 @@ def test_long_vendor_trip_prefers_bound_inn_and_only_attempts_once(monkeypatch):
     origin=Vec3(1000,0,30)
     home=Vec3(0,0,30)
     driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True)
-    state=NS(player=NS(in_combat=False,dead=False))
+    state=NS(player=NS(in_combat=False,dead=False),resources=NS(free_bag_slots=2))
     monkeypatch.setattr(vendor_egress,'home_inn',lambda *a:(5688,home))
     ride=Mock()
     monkeypatch.setattr(vendor_egress,'ride_hearthstone',ride)
@@ -42,7 +42,7 @@ def test_short_blocked_vendor_route_still_considers_home(monkeypatch):
     monkeypatch.setattr(vendor_egress,'home_inn',lambda *a:(5688,Vec3(0,0,30)))
     ride=Mock(side_effect=HearthRideUnavailable('cooldown'))
     monkeypatch.setattr(vendor_egress,'ride_hearthstone',ride)
-    args=dict(state=NS(player=NS(in_combat=False,dead=False)),
+    args=dict(state=NS(player=NS(in_combat=False,dead=False),resources=NS(free_bag_slots=2)),
         where=NS(position=Vec3(200,0,30),map_id=0),
         options=[NS(distance=100)],catalog=lambda *a:[NS(distance=40)],
         spawns=Mock(),driver=NS(emergency_stop_requested=lambda:False,
@@ -101,7 +101,7 @@ def test_a_merchant_nearer_than_half_the_way_back_from_home_beats_the_hearthston
     monkeypatch.setattr(vendor_egress,'home_inn',lambda *a:(7731,Vec3(5200,0,30)))
     ride=Mock()
     monkeypatch.setattr(vendor_egress,'ride_hearthstone',ride)
-    args=dict(state=NS(player=NS(in_combat=False,dead=False)),where=NS(position=Vec3(0,0,30),map_id=1),
+    args=dict(state=NS(player=NS(in_combat=False,dead=False),resources=NS(free_bag_slots=2)),where=NS(position=Vec3(0,0,30),map_id=1),
         catalog=lambda *a:[NS(distance=2)],spawns=Mock(),
         driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True),
         capture=Mock(),world_position=Mock(),log=Mock())
