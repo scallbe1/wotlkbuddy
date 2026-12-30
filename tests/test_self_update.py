@@ -180,3 +180,29 @@ def test_only_a_fault_in_the_code_counts_as_one(monkeypatch):
     monkeypatch.delenv(su.STARTED)
     with pytest.raises(AttributeError):
         runs_into(AttributeError('entry'))
+
+
+def test_a_version_that_stops_at_once_gives_way_to_the_one_before(repos):
+    """Live 20261230-064336: the new version stopped twice in 24 seconds, and he stood still for seven hours."""
+    home, his, first = repos
+    ran, now, waited = [], [0.], []
+
+    def run(command, environ):
+        ran.append(((his/'bot.py').read_text(), environ[su.STARTED]))
+        now[0] += 20 if ran[-1][0] == 'two' else 3600
+        if len(ran) == 1:
+            commit(home, 'two')
+            return su.RESTART
+        if ran[-1][0] == 'two':
+            return su.FAULT
+        if ran[-1][0] == 'one' and len(ran) == 4:
+            return su.FAULT                                     # a rare one of the old version: on with it
+        if ran[-1][0] == 'one':
+            commit(home, 'three')
+            return su.RESTART
+        return 1
+    code = su.keep_running(['run'], root=his, log=lambda _: None, run=run, clock=lambda: now[0],
+                           addon=lambda *_: False, wait=lambda *_: waited.append(1))
+    assert code == 1 and [text for text, _ in ran] == ['one', 'two', 'two', 'one', 'one', 'three'] and not waited
+    assert ran[3][1] == ran[2][1] != first                      # it looks for one newer than the faulty one
+    assert shell(his, 'rev-parse', '--abbrev-ref', 'HEAD') == 'main'
