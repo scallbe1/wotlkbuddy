@@ -20,7 +20,8 @@ def restore_self_buff(*,state,capture,driver,name,field,sleep=real_sleep,log=lam
     state=check(capture())
     if state.player.in_combat or getattr(state.mage_buffs,field):
         return state
-    commands=rule.commands
+    from wotlkbuddy.combat.mage_extras import knows
+    commands=(('/cast Ice Armor',) if name=='Frost Armor' and knows(state,'Ice Armor') else ())+rule.commands
     for command in commands:
         if rule.clear_target and state.player.target_guid:
             driver.chat('/cleartarget')

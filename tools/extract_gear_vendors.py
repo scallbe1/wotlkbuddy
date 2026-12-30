@@ -6,7 +6,10 @@ Score uses the same weights as the addon's armorInfo (bag and worn items):
 1 per armor, 20 spell power, 10 intellect, 5 spirit, 3 stamina, 6 spell haste,
 6 spell crit,
 10 per point of damage per second on a wand.
-Only direct copper offers (no extended cost), one per purchase.
+Only direct copper offers (no extended cost), one per purchase. Nothing that wants a PvP
+rank or a standing with a faction: the vendor shows the price and refuses the sale (live
+20261230-035911: Sergeant Ba'sha's Sergeant's Cloak, twice). Vendors whom the realm hides
+from a leveling character are left out as in remove_absent_npcs.py.
 """
 import csv
 import gzip
@@ -14,6 +17,9 @@ import io
 import re
 import sys
 
+from remove_absent_npcs import absent
+
+EARNED = ('requiredhonorrank', 'RequiredCityRank', 'RequiredReputationFaction', 'requiredspell')
 TABLES = ('item_template', 'npc_vendor', 'creature_template', 'creature')
 # InventoryType -> equipment slot (the addon's armorSlots); robes are chests.
 SLOTS = {1: 1, 3: 3, 5: 5, 20: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 16: 15}
@@ -87,7 +93,7 @@ def main(source, target):
         wand = kind == (2, 19)
         if ((wand or kind == (4, 1) and inv in SLOTS)
                 and (allowed == -1 or allowed & MAGE) and int(it['BuyCount']) == 1
-                and int(it['BuyPrice']) > 0):
+                and int(it['BuyPrice']) > 0 and not any(int(it[k]) for k in EARNED)):
             stats = {}
             for k in range(1, 11):
                 stat, value = int(it[f'stat_type{k}']), int(it[f'stat_value{k}'])
@@ -98,7 +104,7 @@ def main(source, target):
                 score += int(10 * (float(it['dmg_min1']) + float(it['dmg_max1'])) / 2 / (int(it['delay']) / 1000) + .5)
             items[int(it['entry'])] = (it['name'], 18 if wand else SLOTS[inv], int(it['RequiredLevel']),
                                        int(it['ItemLevel']), int(it['BuyPrice']), int(it['armor']), score)
-    spawned = {int(c['id']) for c in data['creature']}
+    spawned = {int(c['id']) for c in data['creature']} - {a[0] for a in absent(source)}
     names = {int(c['entry']): (c['name'], int(c['faction'])) for c in data['creature_template']}
     rows = set()
     for v in data['npc_vendor']:

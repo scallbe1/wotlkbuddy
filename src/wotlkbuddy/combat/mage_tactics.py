@@ -9,6 +9,7 @@ from time import monotonic, sleep as real_sleep
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.combat.blink import FROZEN,blink_past
 from wotlkbuddy.combat.cone_of_cold import cone_of_cold
+from wotlkbuddy.combat.mage_extras import before_beat  # noqa: F401  class_runtime calls it first
 from wotlkbuddy.combat.mob_roles import holds_nova_for_casts
 from wotlkbuddy.combat.crowd_control import LinkedFight, reactive_control
 from wotlkbuddy.combat.controlled_recovery import PROACTIVE_RECOVERY_HEALTH, recovery_needed, recover_rooted, bandage_slot, recover_controlled

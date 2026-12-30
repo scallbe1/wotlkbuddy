@@ -18,6 +18,19 @@ def state(*items, done=()):
               player=NS(guid='me', in_combat=False, dead=False))
 
 
+@pytest.fixture(autouse=True)
+def the_lost_pages_wanted(monkeypatch, request):
+    from wotlkbuddy.questing import group_quests
+    if 'not_done' not in request.node.name:
+        monkeypatch.setattr(group_quests, 'is_group_quest', lambda quest: False)
+
+
+def test_pages_of_a_quest_not_done_are_all_sold_and_nothing_is_made(monkeypatch):
+    pressed, now = [], state(PAGE, PAGE+1, PAGE+2, PAGE+3, PAGE+4)
+    qs.make_quest_items(cap=lambda: now, driver=NS(chat=pressed.append), log=print, sleep=lambda _: None)
+    assert pressed == [] and len(qs.spare_pieces(now)) == 5
+
+
 def test_four_pages_become_a_chapter(monkeypatch):
     monkeypatch.setattr(qs, '_told', {})
     now, said, pressed = [state(PAGE, PAGE+1, PAGE+2, PAGE+3, PAGE+4)], [], []

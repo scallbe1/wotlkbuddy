@@ -3,7 +3,7 @@ from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPositionError
-from wotlkbuddy.professions.catalog import (BRIARTHORN, BRUISEWEED, EMPTY_VIAL, GREATER, HEALING,
+from wotlkbuddy.professions.catalog import (BRIARTHORN, BRUISEWEED, EMPTY_VIAL, GREATER, HEALING, HERB_BY_ITEM,
     LEADED_VIAL, LESSER, MINOR, PEACEBLOOM, POTIONS, REAGENTS, SILVERLEAF, TRAINERS, VIAL_SELLERS,
     VIALS, craft_chance, held)
 
@@ -52,6 +52,20 @@ def reagent_sale_allowed(item, row):
     if item.item_id in (PEACEBLOOM, SILVERLEAF, EMPTY_VIAL) and row.alchemy > 0 and not minors_useful(row):
         return None
     return False
+
+
+def extra_herbs(items, row):
+    """The ids of the herb stacks past the first of a kind: a stack brews a stack of potions.
+
+    The operator 20261229: 'sell extra stacks of herbs, we have tons of briarthorn, unless we're
+    going to make potions'. There were 49, and no Bruiseweed to brew them with.
+    """
+    out, kept = set(), {}
+    for i in sorted((i for i in items if i.item_id in HERB_BY_ITEM), key=lambda i: -i.quantity):
+        if row is not None and kept.get(i.item_id, 0) >= STACK:
+            out.add(id(i))
+        kept[i.item_id] = kept.get(i.item_id, 0)+i.quantity
+    return out
 
 
 def vials_wanted(row, state, money):

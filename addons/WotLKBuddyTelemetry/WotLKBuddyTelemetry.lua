@@ -1213,6 +1213,8 @@ end
 -- BEGIN POTION INVENTORY AND MERCHANT OBSERVATION
 local function potionRows()
     local kinds={[118]=1,[858]=1,[929]=1,[1710]=1,[3928]=1,[13446]=1,[22829]=1,[33447]=1,
+                 -- Mana gems: Agate, Jade, Citrine, Ruby, Emerald, Sapphire.
+                 [5514]=4,[5513]=4,[8007]=4,[8008]=4,[22044]=4,[33312]=4,
                  [2455]=2,[3385]=2,[3827]=2,[6149]=2,[13443]=2,[13444]=2,[22832]=2,[33448]=2}
     -- Stat scrolls (Agility, Intellect, Protection, Spirit, Stamina, Strength),
     -- observed so Python can read them when looted. Never Scroll of Recall.
@@ -1372,6 +1374,11 @@ local function tickData()
     appendPotionRows(appendLine,CAPACITY-20-payloadBytes)
     local bandaged=recentlyBandagedRow()
     if bandaged then appendLine(bandaged) end
+    for i=1,40 do       -- a curse on him, for Remove Curse
+        local name,_,_,_,kind=UnitDebuff('player',i)
+        if not name then break end
+        if kind=='Curse' then appendLine('CU\t'..safe(name,44)); break end
+    end
     -- Food and water cannot be used while swimming.
     if IsSwimming then appendLine('SW\t' .. (IsSwimming() and '1' or '0')) end
     local taxi=taxiRows()

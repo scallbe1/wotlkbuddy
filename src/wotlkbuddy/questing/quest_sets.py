@@ -44,7 +44,9 @@ def in_bags(state):
 
 
 def finished(quest, state):
-    return any(done and qid == quest for qid, done in getattr(state, 'quest_completions', ()))
+    """Done, or one he does not do (the operator 20261229: 'sell all shredder pages and dont pursue the quest')."""
+    from wotlkbuddy.questing.group_quests import is_group_quest
+    return is_group_quest(quest) or any(done and qid == quest for qid, done in getattr(state, 'quest_completions', ()))
 
 
 def all_made(quest, state):

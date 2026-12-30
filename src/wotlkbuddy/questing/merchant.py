@@ -113,8 +113,9 @@ def safe_sale_candidates(
     essentials={6948,RUNE,2455,3385,3827,6149,13443,13444,22832,33448,
                 }
     from wotlkbuddy.questing.first_aid import first_aid_sale_allowed
-    from wotlkbuddy.professions.craft import reagent_sale_allowed
+    from wotlkbuddy.professions.craft import extra_herbs, reagent_sale_allowed
     pieces={}
+    extra=extra_herbs(state.merchant_items, getattr(state, 'professions', None))
     for item in state.merchant_items:
         if item.vendor_price<=0 or item.item_id in HEALING_POTIONS or item.item_id in essentials:
             continue
@@ -125,7 +126,7 @@ def safe_sale_candidates(
                  pieces[item.item_id]>(needed or {}).get(item.item_id,inf))
         if (item.item_id in protected_item_ids and not surplus) or item.item_id in retain or item.quest_flag != 0 or item.locked:
             continue
-        if reagent_sale_allowed(item, getattr(state, 'professions', None)) is False:
+        if id(item) not in extra and reagent_sale_allowed(item, getattr(state, 'professions', None)) is False:
             continue
         aid_sale = first_aid_sale_allowed(item, getattr(state, 'mage_supplies', None))
         if aid_sale is not None:

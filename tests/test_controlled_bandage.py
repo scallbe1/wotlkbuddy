@@ -84,6 +84,7 @@ def test_bandage_status_decoder():
     class Frame:
         payload: bytes
         recently_bandaged: bool | None=None
+        player_curse: object = None
     decode=with_bandage_status(lambda data,sequence:Frame(data))
     assert decode(b'P\tdata\nBF\t0\n',1)==Frame(b'P\tdata\n',False)
     assert decode(b'BF\t1\n',1).recently_bandaged is True

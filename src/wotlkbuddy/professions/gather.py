@@ -240,8 +240,8 @@ class Gatherer:
             for yards, node in self.in_sight(state, world, REAGENTS, reach):
                 herb = HERB_BY_ENTRY[node.entry]
                 within = max(reach, POTION_HERB_YARDS) if herb.item in waited_for else reach
-                if yards > within:
-                    continue
+                if yards > within or held(state.professions, herb.item) >= STACK:
+                    continue        # a stack of them brews a stack of potions; more only fills the bags
                 # Asked again only from much nearer. Live 20261228-025304: a Bruiseweed no path
                 # reaches was asked about every 20 yards, 48 seconds each time.
                 if yards > ASK_AGAIN*self.refused.get(node.guid, 1e9):
@@ -311,7 +311,7 @@ class Gatherer:
         """(index, spot, yards) of the nearest one round `middle` not seen lately, or None."""
         _, world = self.location()
         crowd, row = self.crowd(state, world), state.professions
-        items = {i for i in potion_herbs(row) if pickable(HERB_BY_ITEM[i], row)}
+        items = {i for i in potion_herbs(row) if pickable(HERB_BY_ITEM[i], row) and held(row, i) < STACK}
         near = sorted((s.position.distance_to(world.position), i, s) for i, s in enumerate(herb_spots())
                       if s.map_id == world.map_id and HERB_BY_ENTRY[s.entry].item in items
                       and s.position.distance_to(middle) <= AROUND_YARDS

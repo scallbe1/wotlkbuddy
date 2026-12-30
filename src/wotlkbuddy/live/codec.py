@@ -557,6 +557,7 @@ class ClientTelemetry:
     professions: object | None = None  # professions.catalog.Professions
     quest_items: tuple | None = None   # quest_sets.Loose rows; None: not sent this frame
     recently_bandaged: bool | None = None
+    player_curse: str | None = None
     fire_blast_samples: tuple[tuple[int,int,int,int,int,int], ...] = ()
     taxi: object | None = None  # TaxiObservation; absent with older addons
     swimming: bool | None = None  # IsSwimming(); absent with older addons
