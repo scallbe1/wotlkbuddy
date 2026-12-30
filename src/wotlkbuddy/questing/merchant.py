@@ -617,8 +617,13 @@ SAME_BUILDING_YARDS = 40.
 
 
 def got_stuck(error):
-    text=str(error).lower()
-    return 'no forward progress' in text or 'fresh detour route unavailable' in text
+    """Any walk to him that ended on the way, whatever stopped it (npc_visit words them all like this).
+
+    Two known wordings were not enough: live 20261230-034845 the third was 'Unexpected movement
+    during wall backtrack', and he went back to the same gate.
+    """
+    text=str(error)
+    return text.startswith('NPC visit to ') and ' stopped: ' in text
 
 
 def behind_the_same_gate(target,map_id):

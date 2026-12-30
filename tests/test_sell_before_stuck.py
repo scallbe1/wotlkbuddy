@@ -137,7 +137,9 @@ def test_an_attack_ends_the_pause(monkeypatch, state):
     assert clock.slept == 1
 
 
-def test_a_merchant_behind_a_shut_gate_is_not_tried_again_and_again(monkeypatch):
+@pytest.mark.parametrize('why', ['no forward progress during continuous ghost movement',
+                                 'Unexpected movement during wall backtrack', 'something new'])
+def test_a_merchant_behind_a_shut_gate_is_not_tried_again_and_again(monkeypatch, why):
     """Live 20261230-022238: 78 times to the same merchant in the Hall of Legends, 50 minutes."""
     monkeypatch.setattr(merchant, 'STUCK_ON_THE_WAY', [])
     hall = [NpcDestination(n, i, Vec3(x, 0, 0), x, 'catalog', 'merchant')
@@ -147,7 +149,7 @@ def test_a_merchant_behind_a_shut_gate_is_not_tried_again_and_again(monkeypatch)
     def visit(*, npc_name, **_):
         tried.append(npc_name)
         if npc_name != 'Down the street':
-            raise LiveControlError(f'NPC visit to {npc_name} stopped: no forward progress during continuous ghost movement')
+            raise LiveControlError(f'NPC visit to {npc_name} stopped: {why}')
     state = bags(1)
     monkeypatch.setattr(merchant, 'verified_live_position', lambda s, pid: (pid, NS(position=Vec3(0, 0, 0), map_id=1)))
     monkeypatch.setattr(merchant, 'nearby_service_npcs', lambda **_: tuple(hall))
