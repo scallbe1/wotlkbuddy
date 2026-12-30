@@ -179,6 +179,8 @@ def test_only_a_fault_in_the_code_counts_as_one(monkeypatch):
     monkeypatch.setenv(su.STARTED, 'abc')
     assert runs_into(AttributeError('entry')) == su.FAULT and runs_into(RuntimeError('Escape pressed')) == 1
     assert runs_into(su.BotFault('a ValueError in mid-run')) == su.FAULT
+    assert runs_into(RuntimeError('No verified session character')) == su.REFUSED
+    assert runs_into(RuntimeError('WoW lost foreground; continuous session stopped')) == 1
     monkeypatch.delenv(su.STARTED)
     with pytest.raises(AttributeError):
         runs_into(AttributeError('entry'))
@@ -208,3 +210,27 @@ def test_a_version_that_stops_at_once_gives_way_to_the_one_before(repos):
     assert code == 1 and [text for text, _ in ran] == ['one', 'two', 'two', 'one', 'one', 'three'] and not waited
     assert ran[3][1] == ran[2][1] != first                      # it looks for one newer than the faulty one
     assert shell(his, 'rev-parse', '--abbrev-ref', 'HEAD') == 'main'
+
+
+def test_a_version_that_gives_up_at_once_gives_way_too_even_at_his_own_start(repos):
+    """Live 20261230-164942 and 165042: 'No session character' after 2 seconds, twice, and he stood there."""
+    home, his, _ = repos
+    now = [0.]
+
+    def start(*endings):
+        ran, endings = [], iter(endings)
+
+        def run(*_):
+            ran.append((his/'bot.py').read_text())
+            code, seconds = next(endings)
+            now[0] += seconds
+            return code
+        code = su.keep_running(['run'], root=his, log=lambda _: None, run=run, clock=lambda: now[0], addon=lambda *_: False)
+        return code, ran
+    assert start((1, 3600)) == (1, ['one'])                     # he stopped a version that ran well
+    commit(home, 'two')
+    assert start((su.REFUSED, 2), (1, 3600)) == (1, ['two', 'one'])
+    assert start((1, 2)) == (1, ['two'])                        # Escape ends it, however early
+    assert start((su.REFUSED, 2), (su.REFUSED, 2)) == (su.REFUSED, ['two', 'one'])      # not the version, then
+    commit(home, 'three')
+    assert start((1, 3600)) == (1, ['three']) and start((su.REFUSED, 2)) == (su.REFUSED, ['three'])

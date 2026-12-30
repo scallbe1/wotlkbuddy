@@ -335,3 +335,43 @@ def test_a_run_begins_with_who_he_is_and_with_getting_up(monkeypatch, dead):
     session.interrupted = lambda exc, cycle: done.append(str(exc))
     session.begin()
     assert said == ['Arlan, level 30, 44,921 of 47,400 XP'] and done == (['corpse'] if dead else [])
+
+
+@pytest.mark.parametrize('dead', [False, True])
+def test_a_run_starts_with_nothing_known_about_him(monkeypatch, tmp_path, dead):
+    """Live 20261230-164942: 'No verified session character'. Only the screen and the keyboard are stand-ins here."""
+    import time
+    from argparse import Namespace
+    from wotlkbuddy.live import capture, self_update
+    from wotlkbuddy.questing import session_controller as sc
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(self_update, 'ready_wow', lambda *_, **__: None)
+    monkeypatch.setattr(time, 'sleep', lambda _: None)
+    hero = dict(name='Arlan', level=30, in_combat=False, guid='me', class_token='MAGE')
+    frames = iter([None, NS(truncated=True, player=NS(guid=''))])
+    him = NS(player=NS(dead=dead, **hero), truncated=False, player_xp=44921, player_xp_max=47400)
+
+    def look(_=0):
+        state = next(frames, him)
+        if state is None:
+            raise capture.TransientFrameUnavailable('still loading')
+        return state
+    said, order = [], []
+    monkeypatch.setattr(sc, 'capture_monitor', look)
+    monkeypatch.setattr(sc, 'log_console', said.append)
+    monkeypatch.setattr(sc, 'WindowsKeyboard',
+                        lambda: NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True))
+
+    def stage(args, **_):
+        order.append(args.only)
+        raise sc.SessionFocusLost('WoW lost foreground; the test ends here')
+
+    def recover(*_, **__):
+        order.append('up')
+        him.player.dead = False
+        return {}
+    args = Namespace(only='continuous', enable_input=True, countdown=2., max_cycles=12, auto_minutes=20, monitor=0)
+    with pytest.raises(sc.SessionFocusLost):
+        sc.run_continuous(args, progress=stage, recover=recover)
+    assert 'Arlan, level 30, 44,921 of 47,400 XP' in said
+    assert order == ['up']*dead+['objectives']
