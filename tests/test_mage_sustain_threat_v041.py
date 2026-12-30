@@ -240,7 +240,7 @@ class WaterConfirmationTests(unittest.TestCase):
         with self.assertRaisesRegex(SupplyInterrupted,'refusing additional /use'):
             maintain_mage_supplies(capture=game.capture,driver=game,sleep=game.sleep,
                 mana_goal=.95,health_goal=0,restock=False)
-        self.assertEqual(game.commands,['/use 0 1'])
+        self.assertEqual(game.commands,['/use 0 1']*3)
         self.assertLess(game.seq,100)
 
 

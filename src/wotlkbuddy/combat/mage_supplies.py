@@ -108,13 +108,19 @@ class SupplySession:
         return (state.resources.mana/max(1,state.resources.max_mana)
                 if kind=='water' else state.player.health/max(1,state.player.max_health))
 
-    def confirm_consumption(self,state,kind,count,low_mark):
-        """Wait for delayed bag telemetry; never resend an ambiguous /use."""
+    def confirm_consumption(self,state,kind,count,low_mark,last=True):
+        """The state once it is used; None when it was not, and this was not the last try.
+
+        Live 20261230-000749: eight sips in two hours did not go off, each cost him half a minute
+        on his feet and an attempt at his quest. A second sip at worst wastes a water.
+        """
         after=self.fresh(state,1.0)
         for _ in range(6):
             if self.supply_count(after,kind)<count or self.resource_ratio(after,kind)>=low_mark:
                 return after
             after=self.fresh(after,.5)
+        if not last:
+            return None
         # A missed /use (e.g. a recent spell or inventory change) need not
         # invalidate the quest. Give natural regeneration a bounded chance
         # to meet readiness without repeating an unconfirmed input.
@@ -234,9 +240,15 @@ class SupplySession:
             raise LiveControlError('Invalid exact conjured item bag identity')
         self.log(f'Using verified conjured {kind} item {item} from bag {bag} slot {slot}; '
             f'HP {state.player.health}/{state.player.max_health}, mana {state.resources.mana}/{state.resources.max_mana}')
-        self.driver.chat(f'/use {bag} {slot}')
-        self.mark_healing(state,kind)
-        after = self.confirm_consumption(state,kind,count,low_mark)
+        for left in (2,1,0):
+            self.driver.chat(f'/use {bag} {slot}')
+            self.mark_healing(state,kind)
+            after = self.confirm_consumption(state,kind,count,low_mark,last=not left)
+            if after is not None:
+                break
+            state = self.capture()
+            self.guard(state)
+            self.log(f'The {kind} was not used; trying again')
         if self.supply_count(after,kind)>=count:
             self.log(f'{kind.title()} consumption unconfirmed, but live resource goal recovered; no duplicate /use')
             return after

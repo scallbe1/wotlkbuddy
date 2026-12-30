@@ -648,6 +648,11 @@ def _free_bag_space(
         return (static_merchants(options,spawns,world.map_id,log) if local_only else
                 prefer_static_merchants(options,spawns,world.map_id,log))
     options,visit=rank(catalog(world.position,world.map_id)),visit_npc
+    if (not options and not (local_only or raise_cash or force_sale)
+            and initial.resources.free_bag_slots>=MIN_PULL_FREE_SLOTS):
+        # Live 20261230-000749: 18 of 30 eyes, two slots free where one is enough to go on, and the
+        # Hearthstone took him 3870 yards off to sell. He took up another quest there.
+        raise EncounterRouteUnavailable('Full bags soon: no merchant within 600 yards')
     if not options and not local_only and initial.resources.free_bag_slots<MIN_PULL_FREE_SLOTS:
         # Live 20261225-143150: inside Durnholde Keep the nearest was 671 yards off, and 72 cycles ended
         # on 'no merchant within 600 yards'. Before the Hearthstone: live 20261228-144543 it took him

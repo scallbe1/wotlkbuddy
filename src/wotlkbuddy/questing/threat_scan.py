@@ -865,7 +865,6 @@ OTHER_FLOOR=5.      # yards up or down, with the way there out of sight
 
 def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unknown,origin,
                        crowd_limit,weak,driver,pack_positions,detection_yards,player=None,ahead=()):
-    from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.hunt_routes import remember_pack
     from time import monotonic
     if getattr(driver,'clearing_before_patrol',False) is True:
@@ -904,7 +903,7 @@ def corridor_pack_gate(candidates,blocked_nearby,*,awareness,assess,enemies,unkn
         from wotlkbuddy.questing.isolation import WEAK_ENGAGED, fair_fight
         behind=[known.get(g) for g in close_behind]
         if None not in behind and len(behind)<=WEAK_ENGAGED and (
-                fair_fight(player,behind) or len(behind)>1 and all(gray_to(player,m) for m in behind) and fits(player,behind)):
+                fair_fight(player,behind) or len(behind)>1 and all(isinstance(m.level,int) and m.level<player.level for m in behind) and fits(player,behind)):
             # Live 20261219-015956: two or three Ancestors far below his level
             # round the crypt stairs held him in place; they are a fight he wins.
             close_behind=[]
