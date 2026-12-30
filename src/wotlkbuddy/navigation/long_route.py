@@ -18,6 +18,7 @@ from math import hypot
 from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.navigation.proxy import ahead, near_way
 
 STEP = 40.0                 # yards between grid points: short, cheap navmesh queries
 RUN_YARDS = 7.0
@@ -89,12 +90,20 @@ class Grid:
         self.points[cell] = found
         return found
 
+    def look_round(self, cell, here):
+        """The ground of all eight neighbours in one question to the mesh, and the steps there in another."""
+        around = [(cell[0]+dx, cell[1]+dy) for dx, dy in NEIGHBOURS]
+        ahead(self.nav, self.map_id, [Vec3(self.origin.x+self.shift[0]+x*STEP, self.origin.y+self.shift[1]+y*STEP, here.z)
+                                      for x, y in around if (x, y) not in self.points])
+        ahead(self.nav, self.map_id, ways=[(here, p) for c in around if (p := self.point(c, here.z)) is not None
+                                           and (here, p) not in self.edges])
+
     def step(self, a, b):
         """A short navmesh path a -> b, or None when the mesh does not join them nearby."""
         key = (a, b)
         if key not in self.edges:
             try:
-                path = list(self.nav.find_path(self.map_id, a, b) or ())
+                path = list(near_way(self.nav)(self.map_id, a, b) or ())
             except (OSError, RuntimeError, ValueError, TimeoutError):
                 path = []
             walked = sum(p.distance_to(q) for p, q in zip(path, path[1:]))
@@ -163,6 +172,7 @@ def long_route(nav, map_id, origin, destination, *, refuse, cost, max_expansions
                     f'{expansions} grid points searched')
                 return tuple(out), total
             blocked(reason or 'no navmesh join')
+        grid.look_round(cell, here)
         for dx, dy in NEIGHBOURS:
             nxt = (cell[0]+dx, cell[1]+dy)
             there = grid.point(nxt, here.z)

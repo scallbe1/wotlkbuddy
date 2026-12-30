@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from time import perf_counter
 from typing import Any
 
 from wotlkbuddy.game.types import Vec3
@@ -23,6 +24,8 @@ def _vec(value: object) -> Vec3:
 
 def process_request(nav: DetourNavigator, payload: dict[str, Any]) -> dict[str, Any]:
     op = payload.get("op")
+    if op == "many":            # one trip through the pipe for all of them
+        return {"ok": True, "result": [answer(nav, ask) for ask in payload["asks"]]}
     if op == "ping":
         return {"ok": True, "result": "pong"}
     if op == "path":
@@ -48,6 +51,13 @@ def process_request(nav: DetourNavigator, payload: dict[str, Any]) -> dict[str, 
     raise ValueError(f"Unknown operation: {op!r}")
 
 
+def answer(nav: DetourNavigator, payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return process_request(nav, payload)
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
 def serve(nav: DetourNavigator) -> None:
     for line in sys.stdin:
         payload = None
@@ -55,7 +65,9 @@ def serve(nav: DetourNavigator) -> None:
             payload = json.loads(line)
             if not isinstance(payload, dict):
                 raise ValueError("Expected a JSON object")
+            started = perf_counter()
             result = process_request(nav, payload)
+            result["ms"] = round(1000*(perf_counter()-started), 2)
         except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
             result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         print(json.dumps(result, separators=(",", ":")), flush=True)

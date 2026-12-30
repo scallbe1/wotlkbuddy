@@ -31,7 +31,7 @@ Obstacle recovery|Backtrack|  (strafe|backward|forward)|No verified lateral|Reje
 Multi-relay|Navigation planning|Route planner|Long route|Checking local bypass|Passive ghost|Reclaim watch|Ghost |Assault evidence
 Recorded verified death|Captured death|Quest \d+: (receiver|resuming|delivery)|Quest \d+ (receiver|delivery)|Delivery segment|NPC return path
 GameObject|Distant camp|Local scan empty|KillMob entry \d+: live journal requires|No remembered enemy|No clear local|Enemies on the way are fought
-World navigation stopped|Route interrupted|Fresh |Telemetry rate|Profile quest giver|Visiting |Target confirmed|Training (checked|priority)
+Newer version running|Reading the addon from memory|What can lock|The screen saver |Map helper|World navigation stopped|Route interrupted|Fresh |Telemetry rate|Profile quest giver|Visiting |Target confirmed|Training (checked|priority)
 Startup audit|Action bar|Talents|Run log file|Verified spare|No further verified|Bag audit|Pull geometry|Realm |Tiles
 Fire Blast (to finish|chained)|Finishing |Quick Frostbolt|Follow-up|Frost retreat|Blink held|Frost Nova (held|kept|:)|Emergency escape held
 Fight check: |Quest pull rejected|Camp guard|Clearing the camp first|Actual pull|Uncontrolled attacker|Priority enemy|Unresolved aggro|Aggro (recovery|during)
@@ -91,7 +91,8 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Priority 1 Stay alive: Escape critical danger \((.*?)(?:; attacker.*)?\)$', r'In danger: \1'),
     (r'Priority 1 Stay alive: Recover corpse.*', 'Going back to his body'),
     (r'Priority (?:2 Combat|3 Recover|5 Quest): .*', None),
-    (r'Session supervising interruption: .*(?:died during combat|Defense lost player identity|verified living Mage).*', 'He died'),
+    (r'Session supervising interruption: (?:corpse|defend|Only a verified living Mage).*', None),
+    (r'Session supervising interruption: .*(?:died during combat|Defense lost player identity).*', 'He died'),
     (r'Frost Nova: verified.*', 'Frost Nova'),
     (r'Controlled recovery interrupted: .*health (\d+)->(\d+)', r'Bandaged: \1 to \2 health'),
     (r'Rooted First Aid: self-bandaging.*?at HP (\S+)', r'Bandaging at \1 health'),

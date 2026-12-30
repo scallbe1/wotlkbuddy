@@ -29,6 +29,12 @@ class NavigationWorkerUnavailable(LiveControlError):
     """The current route cannot be verified because IPC failed."""
 
 
+def _point(data):
+    if data is None or len(data)!=3 or not all(isfinite(v) and abs(v)<=100000 for v in data):
+        return None
+    return Vec3(*data)
+
+
 def exchange(proc, payload, result):
     try:
         if proc.poll() is not None or not proc.stdin or not proc.stdout:
@@ -44,6 +50,37 @@ def exchange(proc, payload, result):
         result.put((True,response))
     except (OSError,ValueError,EOFError) as exc:
         result.put((False,exc))
+
+
+SPENT = {'questions': 0, 'trips': 0, 'seconds': 0., 'worker': 0.}    # this run; xp_log puts it in the details
+BATCH = 200             # points in one trip
+WAYS = 20               # ways in one trip: a long one takes a while
+
+
+def ahead(nav, map_id, points=(), ways=()):
+    """Have the answers ready before they are asked for one by one, where the helper can do that."""
+    ask = getattr(nav, 'ask_ahead', None)
+    if callable(ask):
+        with suppress(OSError, RuntimeError, ValueError, LiveControlError):   # each question raises its own later
+            ask(map_id, points, ways)
+
+
+def near_way(nav):
+    """find_path for somewhere close by: the mesh's own way, no thought of roads, lifts and ledges."""
+    return nav.plain_path if hasattr(type(nav), 'plain_path') else nav.find_path
+
+
+class Ground:
+    """The walkable point nearest to one, and `ahead` for many of them at once."""
+
+    def __init__(self, nav, map_id):
+        self.nav, self.map_id = nav, map_id
+
+    def __call__(self, point):
+        return self.nav.nearest_point(self.map_id, point)
+
+    def ahead(self, points):
+        ahead(self.nav, self.map_id, points)
 
 
 class NavigationProxy:
@@ -122,6 +159,7 @@ class NavigationProxy:
             self._discard()
         if self._proc is None:
             self._start()
+        started=monotonic()
         result=Queue(maxsize=1)
         self._thread=Thread(target=exchange,args=(self._proc,payload,result),daemon=True)
         self._thread.start()
@@ -136,6 +174,10 @@ class NavigationProxy:
         self._thread.join(timeout=.25)
         self._thread=None
         self.completed_queries += 1
+        SPENT['trips']+=1
+        SPENT['questions']+=len(payload.get('asks',(1,)))
+        SPENT['seconds']+=monotonic()-started
+        SPENT['worker']+=response.get('ms',0.)/1000
         if not response['ok']:
             raise RuntimeError(f"Navigation helper: {response.get('error','unknown error')}")
         return response.get('result')
@@ -146,19 +188,20 @@ class NavigationProxy:
     def find_path(self, map_id: int, start: Vec3, end: Vec3,
                   *, smooth: bool = True) -> list[Vec3]:
         """The way from start to end: along a known safe road, or the navmesh's."""
+        near = Ground(self, map_id)
+
         def mesh(a, b):
             return self._known_path(map_id, a, b, smooth)
 
         def whole(a, b):
             path = mended(mesh, map_id, a, b)
             if not arrives(path, b):
-                over = by_lift(lambda p, q: mended(mesh, map_id, p, q),
-                               lambda p: self.nearest_point(map_id, p), map_id, a, b)
+                over = by_lift(lambda p, q: mended(mesh, map_id, p, q), near, map_id, a, b)
                 if over is not None:
                     return over
             else:
                 path = shorter_by_lift(lambda p, q: mended(mesh, map_id, p, q),
-                                       lambda p: self.nearest_point(map_id, p), map_id, a, b, path)
+                                       near, map_id, a, b, path)
             if not stands(map_id, a):
                 return path
             if self._ledges is None:
@@ -168,11 +211,10 @@ class NavigationProxy:
                     self._ledges.settle(a)
                 return path
             atlas = default_atlas()
-            return self._ledges.off(mesh, lambda p: self.nearest_point(map_id, p),
+            return self._ledges.off(mesh, near,
                                     (lambda x, y: atlas.height(map_id, x, y)) if atlas else lambda x, y: None,
                                     a, b, path)
-        return off_the_edge(lambda p: self.nearest_point(map_id, p),
-                            along_road(map_id, start, end, whole) or whole(start, end), lifts_on(map_id))
+        return off_the_edge(near, along_road(map_id, start, end, whole) or whole(start, end), lifts_on(map_id))
 
     def plain_path(self, map_id: int, start: Vec3, end: Vec3) -> list[Vec3]:
         """The mesh's way or none; no search for a jump off a ledge (some 200 questions, 48 seconds)."""
@@ -192,6 +234,30 @@ class NavigationProxy:
             known[key] = tuple(self._mesh_path(map_id, start, end, smooth))
         return list(known[key])
 
+    def ask_ahead(self, map_id, points=(), ways=()):
+        """Everything not known yet in as few trips as can be.
+
+        Live 20261230-162956: 4,400 questions one by one took 42 seconds beside his body.
+        """
+        near, paths = self.__dict__.setdefault('_near', {}), self.__dict__.setdefault('_paths', {})
+        spots = [((map_id, p), {"op": "nearest", "map_id": map_id, "point": [p.x, p.y, p.z]})
+                 for p in dict.fromkeys(points) if (map_id, p) not in near]
+        trips = [((map_id, a, b, True), {"op": "path", "map_id": map_id, "start": [a.x, a.y, a.z],
+                                         "end": [b.x, b.y, b.z], "smooth": True})
+                 for a, b in dict.fromkeys(ways) if (map_id, a, b, True) not in paths]
+        if len(near) > 100_000 or len(paths) > 20_000:
+            near.clear(), paths.clear()
+        several = [asks[i:i+n] for asks, n in ((spots, BATCH), (trips, WAYS)) for i in range(0, len(asks), n)]
+        for part in several:
+            answers = self._request({"op": "many", "asks": [ask for _, ask in part]})
+            for (key, ask), got in zip(part, answers):
+                if not got.get('ok'):
+                    continue            # asked again by itself, and its error raised there
+                if ask['op'] == 'nearest':
+                    near[key] = _point(got['result'])
+                else:
+                    paths[key] = tuple(Vec3(*p) for p in got['result'])
+
     def _mesh_path(self, map_id, start, end, smooth):
         data = self._request({"op": "path", "map_id": map_id,
                               "start": [start.x, start.y, start.z],
@@ -199,11 +265,14 @@ class NavigationProxy:
         return [Vec3(*point) for point in data]
 
     def nearest_point(self, map_id: int, position: Vec3) -> Vec3 | None:
-        data = self._request({"op": "nearest", "map_id": map_id,
-                              "point": [position.x, position.y, position.z]})
-        if data is None or len(data)!=3 or not all(isfinite(v) and abs(v)<=100000 for v in data):
-            return None
-        return Vec3(*data)
+        known = self.__dict__.setdefault('_near', {})
+        key = map_id, position
+        if key not in known:
+            if len(known) >= 100_000:
+                known.clear()
+            known[key] = _point(self._request({"op": "nearest", "map_id": map_id,
+                                               "point": [position.x, position.y, position.z]}))
+        return known[key]
 
     def segment_clear(self, map_id: int, start: Vec3, end: Vec3) -> bool:
         """Short on-mesh clearance check delegated to the x86 Detour worker."""

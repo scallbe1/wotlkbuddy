@@ -136,11 +136,13 @@ def test_a_run_that_ends_for_a_newer_version_says_so_with_its_exit_code(monkeypa
         def __init__(self, *_):
             pass
 
+        def begin(self):
+            pass
+
         def run(self):
             return {}
     monkeypatch.setattr(sc, 'QuestSession', Session)
     monkeypatch.setattr(sc.self_update, 'ready_wow', lambda *_, **__: None)
-    monkeypatch.setattr('wotlkbuddy.live.capture.telemetry_rate_line', lambda _: 'rate')
     args = NS(enable_input=True, countdown=2, max_cycles=80, auto_minutes=180, monitor=0)
     with pytest.raises(SystemExit) as end:
         sc.run_continuous(args, progress=None, recover=None)

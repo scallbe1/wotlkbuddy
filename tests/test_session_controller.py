@@ -318,3 +318,20 @@ def test_a_different_refusal_reason_starts_the_count_again():
         report = {'active_objective': {'status': 'local_retry',
                                        'reason': reason}}
         assert s.handle_objectives(report, cycle) is False, reason
+
+
+@pytest.mark.parametrize('dead', [False, True])
+def test_a_run_begins_with_who_he_is_and_with_getting_up(monkeypatch, dead):
+    """The operator 20261230: 'ugly and meaningless dialog'. It went to town first, and then found him dead."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing import session_controller as sc
+    said, done = [], []
+    state = NS(player=NS(name='Arlan', level=30, dead=dead, in_combat=False, guid='me', class_token='MAGE'), truncated=False,
+               player_xp=44921, player_xp_max=47400)
+    monkeypatch.setattr(sc, 'WindowsKeyboard', lambda: None)
+    monkeypatch.setattr(sc, 'log_console', said.append)
+    session = sc.QuestSession.__new__(sc.QuestSession)
+    session.wait_for_character = lambda _: state
+    session.interrupted = lambda exc, cycle: done.append(str(exc))
+    session.begin()
+    assert said == ['Arlan, level 30, 44,921 of 47,400 XP'] and done == (['corpse'] if dead else [])

@@ -15,6 +15,11 @@ def args():
 
 
 class ContinuousQuestTests(unittest.TestCase):
+    def setUp(self):
+        begin=patch('wotlkbuddy.questing.session_controller.QuestSession.begin')     # it reads the live game
+        begin.start()
+        self.addCleanup(begin.stop)
+
     def run_loop(self, responses):
         modes=[]
         items=iter(responses)

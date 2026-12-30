@@ -106,7 +106,11 @@ class Ledges:
 
     @staticmethod
     def beside_him(nearest, height, start, ground):
+        ask = getattr(nearest, 'ahead', None)
         for r in RINGS if ground is not None else [r for r in RINGS if r <= INDOORS]:
+            if callable(ask):
+                ring = [(start.x+r*cos(k*pi/8), start.y+r*sin(k*pi/8)) for k in range(16)]
+                ask([Vec3(x, y, z) for x, y in ring if (z := start.z if ground is None else height(x, y)) is not None])
             for k in range(16):
                 x, y = start.x+r*cos(k*pi/8), start.y+r*sin(k*pi/8)
                 z = start.z if ground is None else height(x, y)

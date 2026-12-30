@@ -52,9 +52,6 @@ def prepare_character(*,cap,driver,log):
         progress_dps_talents(capture=cap,driver=driver,log=log,
                              max_points=budget)
     reconcile_mage_hotbar(capture=cap,driver=driver,log=log)
-    from time import sleep
-    from wotlkbuddy.combat.mage_extras import ask_spellbook_once
-    ask_spellbook_once(capture=cap,driver=driver,log=log,sleep=sleep)
     return cap()
 
 

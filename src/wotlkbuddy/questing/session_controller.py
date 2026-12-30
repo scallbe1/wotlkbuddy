@@ -566,6 +566,17 @@ class QuestSession:
                      reload=lambda: self_update.reload_interface(sleep=time.sleep),
                      front=lambda: WindowsKeyboard().wow_is_foreground())
 
+    def begin(self) -> None:
+        """Who and where he is in one line, and up from the dead before anything else."""
+        state = self.wait_for_character(WindowsKeyboard())
+        if state is None:
+            return
+        so_far = (f', {state.player_xp:,} of {state.player_xp_max:,} XP'
+                  if state.player_xp is not None and state.player_xp_max else '')
+        log_console(f'{state.player.name}, level {state.player.level}{so_far}')
+        if state.player.dead:
+            self.interrupted(SupervisedInterruption(recovery_action(state).value), 0)
+
     def _run_cycles(self) -> dict:
         while self.town_start_pending() and not self.time_expired():
             self.town_start_done = self.town_start()
@@ -628,8 +639,7 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     if log_path is not None:
         log_console(f'Run log file: {log_path}')
     self_update.ready_wow(log_console, countdown=args.countdown)
-    from wotlkbuddy.live.capture import screen_digest, telemetry_rate_line, capture_once
-    log_console(telemetry_rate_line(lambda: capture_once(getattr(args, 'monitor', 0))))
+    from wotlkbuddy.live.capture import screen_digest
     from wotlkbuddy.live.frame_stall import tracker
     tracker().attach_screen_probe(lambda: screen_digest(getattr(args, 'monitor', 0)))
     session = QuestSession(args, progress, recover, time.monotonic())
@@ -639,6 +649,7 @@ def run_continuous(args: argparse.Namespace, *, progress: Callable, recover: Cal
     with screen_kept_on(log_console), screen_lock.saver_off(log_console):
         XP.start()
         try:
+            session.begin()
             result = {'continuous': session.run()}
         except ValueError as exc:           # before the run that is a wrong setting; from here on a fault
             raise self_update.BotFault(str(exc)) from exc

@@ -10,6 +10,7 @@ the way to its lower stop and the way on from its upper stop are joined here, or
 way round. The long step between them is what elevator_ride looks for.
 """
 from functools import lru_cache
+from importlib import resources
 from math import cos, hypot, pi, sin
 from time import monotonic
 
@@ -23,7 +24,20 @@ SAME_PLACE = 60.        # two lifts this close go to the same two places
 WORTH_A_RIDE = 400.     # yards of walking saved: the wait for a lift costs about half a minute
 FORGET = 600.
 
-_landings, _nowhere, _middles = {}, {}, {}
+
+
+def _known_landings():
+    """lift_landings.tsv. Live 20261230-162956: found anew after every start, with 3,800 questions."""
+    known = {}
+    for line in resources.files('wotlkbuddy.navigation').joinpath('lift_landings.tsv').read_text('utf-8').splitlines():
+        if line and not line.startswith('#'):
+            map_id, x, y, z, points = line.split('\t')
+            known[int(map_id), float(x), float(y), float(z)] = tuple(
+                Vec3(*map(float, p.split(','))) for p in points.split())
+    return known
+
+
+_landings, _nowhere, _middles = _known_landings(), {}, {}
 
 
 def arrives(path, goal):
@@ -42,15 +56,13 @@ def landings(nearest, lift, z):
     """
     key = lift.map_id, lift.x, lift.y, z
     if key not in _landings:
-        found = []
-        for reach in BESIDE:
-            for k in range(24):
-                goal = Vec3(lift.x+reach*cos(k*pi/12), lift.y+reach*sin(k*pi/12), z)
-                point = ground(nearest, goal, LEVEL)
-                if point is not None:
-                    room = sum(ground(nearest, Vec3(point.x+d*cos(b*pi/6), point.y+d*sin(b*pi/6), point.z)) is not None
-                               for d in (2., 4., 6.) for b in range(12))
-                    found.append((room, point))
+        goals = [Vec3(lift.x+reach*cos(k*pi/12), lift.y+reach*sin(k*pi/12), z) for reach in BESIDE for k in range(24)]
+        all_at_once(nearest, goals)
+        points = [p for goal in goals if (p := ground(nearest, goal, LEVEL)) is not None]
+        around = {p: [Vec3(p.x+d*cos(b*pi/6), p.y+d*sin(b*pi/6), p.z) for d in (2., 4., 6.) for b in range(12)]
+                  for p in points}
+        all_at_once(nearest, [q for ring in around.values() for q in ring])
+        found = [(sum(ground(nearest, q) is not None for q in around[p]), p) for p in points]
         found.sort(key=lambda f: -f[0])
         apart = []                  # a few of them, not all beside the best
         for _, point in found:
@@ -58,6 +70,12 @@ def landings(nearest, lift, z):
                 apart.append(point)
         _landings[key] = tuple(apart)
     return _landings[key]
+
+
+def all_at_once(nearest, points):
+    ask = getattr(nearest, 'ahead', None)
+    if callable(ask):
+        ask(points)
 
 
 def ground(nearest, goal, level=1.5):
@@ -113,11 +131,14 @@ def _middle(nearest, p, side):
 
 def _round(nearest, p):
     """Yards of ground on every side of it, 4 at most."""
+    all_at_once(nearest, [Vec3(p.x+d*cos(k*pi/4), p.y+d*sin(k*pi/4), p.z) for d in range(1, 5) for k in range(8)])
     return next((d-1 for d in range(1, 5) for k in range(8) if ground(
         nearest, Vec3(p.x+d*cos(k*pi/4), p.y+d*sin(k*pi/4), p.z)) is None), 4)
 
 
 def _across(nearest, p, side):
+    all_at_once(nearest, [Vec3(p.x+d*side[0], p.y+d*side[1], p.z) for d in range(-WIDE, WIDE+1) if d])
+
     def room(sign):
         for d in range(1, WIDE+1):
             if ground(nearest, Vec3(p.x+sign*d*side[0], p.y+sign*d*side[1], p.z)) is None:
