@@ -176,10 +176,12 @@ def describe_priority(profile,state,current,selected):
     key=rank(selected)
     level,progress,distance,step=key[3:]
     band=locality_band(distance)
+    from wotlkbuddy.questing.quest_notes import compared
+    against=compared(level,getattr(getattr(state,'player',None),'level',None))
     locality=('nearby work','local work','regional work','distant / cross-zone work',
               'objective location unknown')[band]
     return (f'Quest priority: {selected.title!r} ({selected.quest_id}); '
-            f'{locality}, level {level if level!=inf else "unknown"}, '
+            f'{locality}, level {level if level!=inf else "unknown"}{f" ({against})" if against else ""}, '
             f'journal progress {-progress:.0%}, '
             f'objective distance {f"{distance:.1f}y" if distance!=inf else "unknown"}, '
             f'profile step {step}; finish nearby work before distant travel '

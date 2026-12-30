@@ -66,6 +66,20 @@ def test_the_start_of_a_run_says_only_what_he_does():
     ('Error: WoW lost foreground; continuous session stopped', 'Stopped: WoW was not in front'),
     ('Error: No verified session character', 'Stopped by an error: No verified session character'),
     ('Something nobody thought of, 12.5y away', None),
+    ("SELECTED: Quest priority: 'Grimtotem Spying' (5064); local work, level 28 (3 levels below him), journal progress 0%, "
+     'objective distance 296.9y, profile step 31', "Working on 'Grimtotem Spying' (level 28, 3 levels below him), 296 yards away"),
+    ("Ready to hand in: 'A New Ore Sample' (2 levels below him), 3301 yards away: after the work nearer by",
+     "Ready to hand in: 'A New Ore Sample' (2 levels below him), 3301 yards away: after the work nearer by"),
+    ('Hearthstone: casting (only 2 bag slots free, and a merchant is at the inn) at bag 0 slot 3; 633y would otherwise be walked',
+     'Using the Hearthstone: only 2 bag slots free, and a merchant is at the inn'),
+    ('Hearthstone: casting at bag 0 slot 3; 633y would otherwise be walked', 'Using the Hearthstone'),
+    ('Vials: Jandia sells them; going there (156y)', 'Going to Jandia for potion vials, 156 yards away'),
+    ('Flight travel: walk 829s; Freewind Post, Thousand Needles -> Camp Taurajo, The Barrens est. 763s, fare 430c; flying',
+     'Flying is quicker: 763 seconds, 829 on foot'),
+    ('Bags low (2 free); visiting merchant Innkeeper Abeqwa (11116), 1.2y from initial position; selected profile',
+     'Going to Innkeeper Abeqwa to sell, 2 bag slots free, 1 yard away'),
+    ('Session supervising interruption: No currently observed GameObject 190483 and no unvisited verified XML hotspots within 4000y',
+     'Trying again: he found none left'),
 ])
 def test_what_happens_is_said_in_ordinary_words(line, said):
     assert PlainLog().line(line) == said

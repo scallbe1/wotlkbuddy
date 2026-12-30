@@ -260,6 +260,7 @@ def quickest_way(initial,world,destination,*,spawns=None,capture,driver,nav,
         raise LiveControlError('Player state changed during strategic travel planning')
     if where.position.distance_to(world.position)>2.:
         return current,where
+    why='he was getting nowhere here' if stuck else f'{saving:.0f} seconds quicker than walking'
     current_name=(getattr(current.hearth,'bind_name','') or '').strip().casefold()
     if current_name!=memory.get('anchor_name'):
         return current,where
@@ -269,7 +270,7 @@ def quickest_way(initial,world,destination,*,spawns=None,capture,driver,nav,
     try:
         state=ride_hearthstone(dest=anchor,memory=memory,capture=capture,
             driver=driver,world_position=world_position,log=log,now=now,
-            sleep=sleep,blocked_route=True,planned_bind=current_name)
+            sleep=sleep,blocked_route=True,planned_bind=current_name,why=why)
     except HearthRideUnavailable as exc:
         log(f'Strategic travel: Hearthstone skipped: {exc}')
         state=capture()

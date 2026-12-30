@@ -79,7 +79,7 @@ class QuestSession:
         # across phases; a child-namespace dict would reset every cycle and
         # re-walk a giver that just declined.
         self.args._recovery_offer_memory = self.recovery_offer_memory
-        for counts in ('_errand_tries', '_scout_tries'):
+        for counts in ('_errand_tries', '_scout_tries', '_told_ready'):
             self.args.__dict__.setdefault(counts, {})
         child = argparse.Namespace(**vars(self.args))
         child.only = mode

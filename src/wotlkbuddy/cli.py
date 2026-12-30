@@ -272,7 +272,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     from pathlib import Path
     from wotlkbuddy.questing.gear import equip_mage_upgrades
     from wotlkbuddy.questing.return_turnin import return_and_turnin
-    from wotlkbuddy.questing.quest_batching import choose_ready_turnin, deliver_with_deferral
+    from wotlkbuddy.questing.quest_notes import choose_and_tell, deliver_with_deferral
     from wotlkbuddy.questing.quest_offers import accept_npc_offers
     from wotlkbuddy.questing.profile import load_questing_profile
     from wotlkbuddy.live.status_hud import GoalActionHUD
@@ -413,7 +413,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             delivered_ready_quest = bool(resumed_offer) or on_herb_trip
             if args.only in ('all', 'objectives', 'collect', 'objects', 'turnin') and not delivered_ready_quest:
                 state, current = location()
-                quest = choose_ready_turnin(args,quest_profile,state,current,log=log,db=db)
+                quest = choose_and_tell(args,quest_profile,state,current,log=log,db=db)
                 if quest is not None:
                     hud.set(goal=f'Turn in ready quest: {quest.title}',
                             action='Checking reward bag space')

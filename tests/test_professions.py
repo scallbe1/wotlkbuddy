@@ -491,3 +491,13 @@ def test_only_the_first_stack_of_a_herb_is_kept():
     extra = craft.extra_herbs(bags, row(alchemy=150))
     assert [id(i) in extra for i in bags] == [True, False, True, False, False]
     assert craft.extra_herbs(bags, None) == set()
+
+
+def test_vials_up_on_a_pillar_are_not_something_he_comes_past():
+    """Live 20261230-174404: 156 yards off and 130 up; he used his Hearthstone to buy them."""
+    here = NS(position=Vec3(0, 0, 0), map_id=1)
+    ways = {'round': [Vec3(0, 0, 0), Vec3(0, 300, 0), Vec3(150, 0, 0)], 'straight': [Vec3(0, 0, 0), Vec3(150, 0, 0)], 'none': []}
+    far = {name: craft.Town(cap=None, driver=driver(), location=lambda: (None, here), pid=1, db=None, log=None,
+                            nav=NS(find_path=lambda m, a, b, way=way: way)).too_far(Vec3(150, 0, 0), 200.)
+           for name, way in ways.items()}
+    assert far == {'round': True, 'straight': False, 'none': True}

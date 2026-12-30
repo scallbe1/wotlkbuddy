@@ -91,7 +91,7 @@ def start_over_from_the_inn(state, where, goal, *, driver, spawns, capture, posi
     try:
         ride_hearthstone(dest=anchor, memory=memory, capture=capture, driver=driver,
                          world_position=position, log=log, blocked_route=True,
-                         planned_bind=(hearth.bind_name or '').strip().casefold())
+                         planned_bind=(hearth.bind_name or '').strip().casefold(), why='he cannot get on from here')
     except HearthRideUnavailable as exc:
         log(f'Starting over from the inn: {exc}')
         return False

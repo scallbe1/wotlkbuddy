@@ -60,7 +60,8 @@ def vendor_hearth(*,state,where,options,catalog,spawns,driver,capture,world_posi
     log(f'Inventory priority: considering Hearthstone to verified home inn {entry}')
     try:
         ride_hearthstone(dest=point,memory=memory,capture=capture,driver=driver,
-                        world_position=world_position,log=log,blocked_route=True)
+                        world_position=world_position,log=log,blocked_route=True,
+                        why=f'only {state.resources.free_bag_slots} bag slots free, and a merchant is at the inn')
     except HearthRideUnavailable as exc:
         log(f'Vendor Hearthstone unavailable: {exc}')
         return False
