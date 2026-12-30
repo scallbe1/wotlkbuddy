@@ -32,15 +32,19 @@ def next_for(quest, args, state, chosen, *, risky, distance):
         return 'later, he could not get there'
     if distance == inf:
         return 'later, it is handed in somewhere else'
-    return f'after {chosen.title!r}' if chosen is not None else 'after the work nearer by'
+    if chosen is not None:
+        return f'after {chosen.title!r}'
+    return 'after the work at his own level' if (quest.level or 0) > state.player.level else 'after the work nearer by'
 
 
 def tell_ready(args, profile, state, current, chosen, log):
     """One line for each finished quest, and again when what happens to it changes."""
     from wotlkbuddy.questing.death_hazards import risky_receivers
+    from wotlkbuddy.questing.delivery_readiness import can_visit_receiver
     from wotlkbuddy.questing.quest_batching import receiver_distance
     told = args.__dict__.setdefault('_told_ready', {})
-    ready = [q for q in state.quests if q.complete]
+    # The game never calls a quest complete that only sends him to somebody (live 20261230-184258: two of them).
+    ready = [q for q in state.quests if can_visit_receiver(profile, q)]
     risky = risky_receivers(getattr(args, '_death_hazards', None), profile, state, current) if ready else ()
     for quest in sorted(ready, key=lambda q: (q.level or 0, q.quest_id)):
         distance = receiver_distance(profile, quest.quest_id, current.position)
