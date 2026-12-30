@@ -13,6 +13,7 @@ from typing import Callable
 from wotlkbuddy.questing.interaction import QuestInput
 from wotlkbuddy.questing.profile import QuestingProfile
 from wotlkbuddy.live.codec import ClientTelemetry, QuestRewardChoice
+from wotlkbuddy.live.chat_sync import say_again
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.faction_catalog import faction_of
 from wotlkbuddy.live.xp_log import XP
@@ -131,6 +132,17 @@ def wait_for_turnin_frame(pred, *, last, player, capture, guard, sleep, now,
     return None, last
 
 
+def typed_twice(driver, capture, npc_name, wait_for, guard, log, sleep):
+    """His name, and once more when that did not make him the target."""
+    command = '/targetexact ' + npc_name
+    driver.chat(command)
+    if wait_for(lambda s: s.player.target_name == npc_name) is not None:
+        return True
+    guard()
+    say_again(driver, capture, command, log, sleep=sleep)
+    return wait_for(lambda s: s.player.target_name == npc_name) is not None
+
+
 def turnin_profile_quest(
     profile: QuestingProfile, *, quest_id: int,
     capture: Callable[[], ClientTelemetry],
@@ -229,8 +241,7 @@ def turnin_profile_quest(
     guard()
     if state.player.target_name != npc_name:
         notify(f'Targeting {npc_name} ({npc_id})')
-        driver.chat('/targetexact ' + npc_name)
-        if wait_for(lambda s: s.player.target_name == npc_name) is None:
+        if not typed_twice(driver, capture, npc_name, wait_for, guard, notify, sleep):
             return report('npc_not_targeted', f'Cannot target {npc_name}; move closer')
 
     guard()
