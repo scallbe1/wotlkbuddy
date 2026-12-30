@@ -38,6 +38,7 @@ class Plan:
     stages: tuple
     skip: frozenset
     wait: tuple         # (quest, level)
+    wait_to_hand_in: frozenset = frozenset()
 
     def at(self, level):
         """The index of the stage for this level."""
@@ -52,7 +53,8 @@ def load(path):
             for z in s.findall('Zone'))) for s in root.findall('Stage'))
         plan = Plan(root.attrib['name'], root.attrib['race'], root.attrib['class'], stages,
                     frozenset(int(q.attrib['quest']) for q in root.findall('Skip')),
-                    tuple((int(q.attrib['quest']), int(q.attrib['until'])) for q in root.findall('Wait')))
+                    tuple((int(q.attrib['quest']), int(q.attrib['until'])) for q in root.findall('Wait')),
+                    frozenset(int(q.attrib['quest']) for q in root.findall('Wait') if q.get('hand_in') == 'yes'))
     except (ET.ParseError, KeyError, TypeError, ValueError) as exc:
         raise PlanError(f'{Path(path).name}: {exc!r}') from exc
     if not stages or stages[0].first != 1 or any(b.first != a.last+1 for a, b in zip(stages, stages[1:])):
@@ -116,6 +118,13 @@ def left_out(quest_id):
 
 def waits_until(quest_id):
     return 0 if _active[0] is None else dict(_active[0].wait).get(quest_id, 0)
+
+
+def hand_ins_waiting(state):
+    """Finished quests whose receiver stands where he is not yet strong enough to go."""
+    if _active[0] is None:
+        return frozenset()
+    return frozenset(q for q in _active[0].wait_to_hand_in if state.player.level < waits_until(q))
 
 
 def fits(quest_level, level, above=ABOVE):

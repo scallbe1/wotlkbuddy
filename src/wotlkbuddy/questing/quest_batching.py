@@ -472,7 +472,8 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
         log(f'Escort {escort.title!r} is under way; hand-ins wait until he gets there')
         return None
     from wotlkbuddy.questing.death_hazards import risky_receivers
-    risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)
+    from wotlkbuddy.questing.leveling_plan import hand_ins_waiting
+    risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)|hand_ins_waiting(state)
     here=next_door(args,profile,state,current,excluded=risky)
     if here is not None:
         log(f'Handing in {here.title!r} first: its receiver is next door, '
@@ -551,6 +552,12 @@ def postpone_completed_objective(args,profile,location,quest_id,report,log):
 
 
 def active_delivery_deferrals(args,state,*,now=monotonic):
+    """Hand-ins put off: those the leveling plan keeps for a higher level, and those whose way failed lately."""
+    from wotlkbuddy.questing.leveling_plan import hand_ins_waiting
+    return (*hand_ins_waiting(state),*failed_deliveries(args,state,now=now))
+
+
+def failed_deliveries(args,state,*,now=monotonic):
     memory=getattr(args,'_delivery_deferrals',None)
     if not isinstance(memory,dict):
         return ()
