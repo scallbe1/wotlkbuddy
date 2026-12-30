@@ -23,7 +23,7 @@ class QuestDecisionTrace:
         if self.local_batch:
             labels.append('eligible local objective before remote reward')
         base = ['this camp first (within 250 yards, not above his level); objective location known',
-                'quest level (lowest first)', 'objective location known', 'travel distance (nearer first)',
+                'above his level last', 'least walking (one level lower is worth 400 yards)', 'quest level (lowest first)',
                 'journal progress (more is better)', 'objective distance', 'XML order']
         if len(key) - len(labels) == len(base)+1:
             base[0] = 'this camp first; quests set aside last'

@@ -3,7 +3,7 @@ from copy import copy
 from math import inf
 from time import monotonic
 from wotlkbuddy.questing.merchant import next_ready_profile_turnin
-from wotlkbuddy.questing.quest_priority import quest_ranker, active_deferrals
+from wotlkbuddy.questing.quest_priority import active_deferrals, effort, quest_ranker
 
 SHORT_PAUSE=30.
 
@@ -249,7 +249,9 @@ def local_batch_plan(args,profile,state,current,*,ready=None,decision_log=None):
                      # (live 20261213: level 20 'Journey to Hillsbrad
                      # Foothills' took a level 19 Tras to Hillsbrad while
                      # level 14-18 Silverpine quests waited in his log).
-                     or distance>NEXT_DOOR_YARDS and level<levels.get(ready.quest_id,0)))
+                     or distance>NEXT_DOOR_YARDS and level<levels.get(ready.quest_id,0)
+                     and effort(objective_distance(profile,candidate,current,state),level)
+                         <effort(distance,levels[ready.quest_id])))
     def started(candidate):
         from wotlkbuddy.questing.quest_priority import quest_progress
         quest=next((q for q in state.quests if q.quest_id==candidate.quest_id),None)
@@ -367,15 +369,17 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     # One at his own level is not: live 20261221-010933, level 17, he left
     # Resting in Pieces and Rot Hide Origins (17, both done) for Beren's
     # Peril (21) and A Husband's Revenge (20); the operator: hand those in first.
-    region=receiver_distance(profile,ready.quest_id,current.position) if ceiling>player else -1.
+    journey=receiver_distance(profile,ready.quest_id,current.position)
+    region=journey if ceiling>player else -1.
     def qualifies(c):
         level=levels.get(c.quest_id,0)
-        return level>0 and (level<ceiling or objective_distance(profile,c,current,state)<region)
+        away=objective_distance(profile,c,current,state)
+        return level>0 and (level<ceiling and effort(away,level)<effort(journey,ceiling) or away<region)
     from wotlkbuddy.questing.quest_priority import active_deferrals
     deferred=active_deferrals(state,getattr(args,'_quest_deferrals',None))
     from wotlkbuddy.questing.session_objectives import select_objective
     base=quest_ranker(profile,state,current)
-    # Death-site backoff must not reorder this: lowest level wins outright.
+    # Death-site backoff must not reorder this.
     plain=copy(args)
     plain._death_hazards=None
     # Walk down the list: the first choice may not qualify (above the
@@ -384,7 +388,7 @@ def lower_level_work(args,profile,state,current,ready,*,db=None):
     # The Dead Fields (14) never got a look and he swam toward Tarren Mill.
     rejected=set()
     while True:
-        lowest=lambda c:(c.quest_id in rejected,c.quest_id in deferred,levels.get(c.quest_id,999),*base(c))
+        lowest=lambda c:(c.quest_id in rejected,c.quest_id in deferred,*base(c))
         candidate=select_objective(plain,profile,state,current,rank_override=lowest)[1]
         if candidate is None or candidate.quest_id in rejected:
             break

@@ -149,3 +149,40 @@ def test_the_bridge_at_darkcloud_pinnacle_and_the_step_behind_it():
         for a, b in ((ground, goal), (goal, ground)):
             path = mended(find, 1, a, b)
             assert path[0] == a and path[-1] == b and any(p.x == -4957.2 for p in path)
+
+
+def test_the_same_way_is_asked_for_once(monkeypatch):
+    """Live 20261229-221338: 'nothing has changed for 4 minutes', three times, and all of it was planning."""
+    proxy, asked = NavigationProxy.__new__(NavigationProxy), []
+    monkeypatch.setattr(proxy, '_mesh_path', lambda m, a, b, s: asked.append((a, b)) or [a, b])
+    for _ in range(3):
+        assert proxy.plain_path(1, BELOW, ABOVE) == [BELOW, ABOVE]
+    proxy.plain_path(1, BELOW, ABOVE).append('his own copy')
+    assert asked == [(BELOW, ABOVE)] and len(proxy.plain_path(1, BELOW, ABOVE)) == 2
+
+
+def test_from_freewind_post_down_the_lift_to_a_quest_giver(monkeypatch):
+    """Live 20261229-221338: 'no route' to anyone below."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing import quest_travel
+    here, sent, rode = [LONGHORN], [], []
+    nav = NS(find_path=lambda m, a, b: way(a, b) or mesh()(a, b))
+    state = NS(player=NS(guid='me', dead=False, in_combat=False), truncated=False, quests=())
+    driver = NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True, keyboard=None)
+
+    def visit(_waypoint=None, **kw):
+        sent.append(_waypoint)
+        if _waypoint is None:
+            return 'there'
+        here[0] = _waypoint
+
+    def ride(crossing, **kw):
+        rode.append(crossing.end.z)
+        here[0] = crossing.destination
+    giver = NS(name='Pozzik', entry=4630, position=BELOW, distance=700.)
+    where = lambda: (state, NS(map_id=1, position=here[0], z=here[0].z))
+    assert quest_travel.visit_remote_quest_giver(giver, location=where, driver=driver, nav=nav, visit=visit,
+                                                 ride=ride) == 'there'
+    assert len(rode) == 1 and rode[0] < 0 and sent[-1] is None
+    route = quest_travel.complete_quest_route(nav, NS(map_id=1, position=LONGHORN), BELOW)
+    assert route[-1] == BELOW

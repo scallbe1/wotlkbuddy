@@ -131,16 +131,27 @@ def locality_band(distance):
     return 4
 
 
+YARDS_PER_LEVEL=400.    # of walking that one level less is worth
+
+
+def effort(distance,level):
+    """Yards, a level counted in them: the lower quest first, but not at the other end of the world.
+
+    Live 20261229-221338: 'lowest level first' alone took him from three quests in Thousand Needles
+    to Ashenvale, Stonetalon and back up it, 45 minutes on foot, for quests one to three levels lower.
+    """
+    return distance+YARDS_PER_LEVEL*level
+
+
 def quest_ranker(profile,state,current):
-    """Finish the camp he is at, then lowest quest level first, in any zone.
+    """Finish the camp he is at, then the least walking, where a lower level is worth some.
 
     Work within 250 yards (locality band 0) comes first, lowest level first
     among it: one pass through a camp clears every quest there instead of
     leaving for an older quest and walking back later (the operator: gather
     and hand in quests efficiently while keeping the priorities). A nearby
     quest above his level does not jump the queue (Beren's Peril, level 21,
-    still waits behind A Recipe For Death, level 12). Beyond the camp, the
-    lowest level still wins wherever it is.
+    still waits behind A Recipe For Death, level 12): those above him come last.
     """
     if not hasattr(state,'quests'):
         return None
@@ -150,12 +161,11 @@ def quest_ranker(profile,state,current):
         distance=objective_travel_distance(profile,state,current,candidate)
         level,progress=keys.get(candidate.quest_id,(inf,0.))
         band=locality_band(distance)
-        # Nearby camp first; then old quests first, wherever they are; travel
-        # breaks ties within a level. Unknown objective locations go last.
-        camp=band==0 and level<=getattr(getattr(state,'player',None),'level',0)
-        # Within a level the nearer quest wins, by its measured distance.
-        return (0 if camp else 2 if band==4 else 1,level,0 if band<4 else 4,
-                distance if band<4 else 0.,progress,distance,candidate.profile_step)
+        # Nearby camp first. Unknown objective locations go last.
+        above=level>getattr(getattr(state,'player',None),'level',0)
+        camp=band==0 and not above
+        return (0 if camp else 2 if band==4 else 1,above,level if camp or band==4 else effort(distance,level),
+                level,progress,distance,candidate.profile_step)
     return rank
 
 
@@ -164,7 +174,7 @@ def describe_priority(profile,state,current,selected):
     if rank is None:
         return f'Quest priority: {selected.title}'
     key=rank(selected)
-    level,progress,distance,step=key[1],key[4],key[5],key[6]
+    level,progress,distance,step=key[3:]
     band=locality_band(distance)
     locality=('nearby work','local work','regional work','distant / cross-zone work',
               'objective location unknown')[band]
