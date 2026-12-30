@@ -34,6 +34,10 @@ def aggro_radius(detection, mob_level, player_level):
     return max(MIN_AGGRO, min(MAX_AGGRO, (detection or 20.0)-(player_level-mob_level)))
 
 
+WHERE_SECONDS, WHERE_CELL = 3., 30.     # to know where on its round a patrol spends its time
+SELDOM_SHARE = .1
+
+
 @dataclass(frozen=True)
 class Patrol:
     guid: int
@@ -60,6 +64,26 @@ class Patrol:
     def extent(self):
         c = self.centre
         return max(hypot(p.x-c.x, p.y-c.y) for p, _, _ in self.points)
+
+    @cached_property
+    def _whereabouts(self):
+        """Share of its time in each square of the map, from a place every few seconds of the round."""
+        steps, cells = max(1, int(self.period/WHERE_SECONDS)), {}
+        for i in range(steps):
+            p = self.position_at(i*self.period/steps)
+            cell = int(p.x//WHERE_CELL), int(p.y//WHERE_CELL)
+            cells[cell] = cells.get(cell, 0)+1/steps
+        return cells
+
+    def seldom_at(self, points):
+        """It is near none of these more than a tenth of its time: a danger when he sees it, not before.
+
+        Live 20261230-190338: Rok'Alim the Pounder walks 4,400 yards in 19 minutes past the only way up to
+        the Darkcloud Pinnacle, and is near it for half a minute of them. Three quests were given up there,
+        and he stood 25 minutes in front of an empty path.
+        """
+        return all(sum(self._whereabouts.get((int(p.x//WHERE_CELL)+i, int(p.y//WHERE_CELL)+j), 0.)
+                       for i in (-1, 0, 1) for j in (-1, 0, 1)) <= SELDOM_SHARE for p in points)
 
     def position_at(self, seconds):
         t = seconds % self.period

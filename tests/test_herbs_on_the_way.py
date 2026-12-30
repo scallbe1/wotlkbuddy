@@ -76,3 +76,18 @@ def test_the_log_says_why_no_potion_is_drunk():
     assert say() == 'none in the bags'
     assert say((118, 46, True)).startswith('46 in the bags, not needed')
     assert say((118, 46, False)) == '46 in the bags, cooling down'
+
+
+def test_a_trip_that_does_not_move_him_is_given_up():
+    """Live 20261230-190338: twelve looks from one spot, half a minute each."""
+    from types import SimpleNamespace as NS
+    import pytest
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import patrol_hold
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+    d, count = NS(), 0
+    for x in (0, 20, 40, 60, 80, 81, 82):       # he gets on, then stands
+        count = patrol_hold.replans(d, count, Vec3(x, 0, 0))
+    with pytest.raises(EncounterRouteUnavailable):
+        patrol_hold.replans(d, count, Vec3(81, 0, 0))
+    assert patrol_hold.replans(d, 0, Vec3(81, 0, 0)) == 1       # the next trip starts afresh

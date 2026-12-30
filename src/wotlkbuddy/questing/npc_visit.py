@@ -426,7 +426,7 @@ def visit_npc(
                     route=defend_and_replan()
                     continue
                 if encounter:
-                    encounter_replans=replans(driver,encounter_replans)
+                    encounter_replans=replans(driver,encounter_replans,measured.position)
                     if encounter_replans>12:
                         raise EncounterRouteUnavailable(f'NPC visit to {npc_name} exhausted encounter replan budget: {reason}')
                     log(f'Encounter displacement recovery {encounter_replans}/12; retaining NPC {npc_name}')

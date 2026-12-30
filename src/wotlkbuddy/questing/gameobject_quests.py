@@ -829,7 +829,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
             raise LiveControlError('GameObject navigation stopped: '+reason)
         s,world=sample(); guard(s)
         if blocked or retreating or encounter_route_failure(reason):
-            encounter_replans=replans(driver,encounter_replans)
+            encounter_replans=replans(driver,encounter_replans,world.position)
             if encounter_replans>12:
                 raise EncounterRouteUnavailable('GameObject encounter replan budget exhausted')
             log(f'GameObject encounter recovery {encounter_replans}/12; retaining objective destination')

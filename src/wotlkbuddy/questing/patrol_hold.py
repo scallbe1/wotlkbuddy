@@ -631,8 +631,23 @@ def herb_beside_the_way(driver, state):
         raise LiveControlError('Threat scan changed player position; fresh Detour replan is required')
 
 
-def replans(driver, count):
-    """One more replan of a trip, unless he only stepped aside for a herb."""
+SAME_SPOT_YARDS, SAME_SPOT_TRIES = 5., 3
+
+
+def replans(driver, count, where=None):
+    """One more replan of a trip, unless he only stepped aside for a herb.
+
+    Live 20261230-190338: twelve times half a minute from the same spot with the same answer, for a quest
+    giver; the operator: 'just standing around now'. The third that has not moved him ends the trip.
+    """
+    if where is not None:
+        spot, tries = getattr(driver, 'replanned_at', None) or (where, 0)
+        tries = tries+1 if count and spot.distance_to(where) <= SAME_SPOT_YARDS else 1
+        driver.replanned_at = (spot if tries > 1 else where), tries
+        if tries > SAME_SPOT_TRIES:
+            driver.replanned_at = None
+            from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+            raise EncounterRouteUnavailable(f'No way on from here after {SAME_SPOT_TRIES} looks; encounter on the only way')
     aside = getattr(driver, 'stepped_aside', False) is True
     if aside:
         driver.stepped_aside = False

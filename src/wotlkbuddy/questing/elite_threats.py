@@ -71,29 +71,36 @@ def hostile(threat, race):
 def static_zones(map_id, level, race):
     """Zones for every hostile gold elite in the realm data on this map."""
     from wotlkbuddy.navigation.patrol_model import Patrol, load_threats
-    from wotlkbuddy.navigation.roads import by_road
-    from wotlkbuddy.navigation.route_planner import SELDOM
     zones = []
     for threat in load_threats().get(map_id, ()):
         if not hostile(threat, race):
             continue
         radius = threat.radius(level)
         if isinstance(threat, Patrol):
-            long_round = threat.yards > SELDOM*radius
             points = [p for p, _, _ in threat.points]
             for a, b in zip(points, points[1:]+points[:1]):
                 steps = max(1, int(a.distance_to(b)//LOOP_STEP))
                 for k in range(steps):
                     f = k/steps
                     zone = Zone(a.x+(b.x-a.x)*f, a.y+(b.y-a.y)*f, a.z+(b.z-a.z)*f, radius, threat.name)
-                    # Where a long round crosses a known road he counts when he is seen.
-                    if not (long_round and by_road(map_id, zone, radius)):
+                    if not threat.seldom_at([zone]):    # then he counts when he is seen
                         zones.append(zone)
         else:
             p = threat.position
             zones.append(Zone(p.x, p.y, p.z, radius, threat.name,
                               map_id if getattr(threat,'wander',None)==0 else None))
     return tuple(zones)
+
+
+@lru_cache(maxsize=1)
+def _long_rounds():
+    from wotlkbuddy.navigation.patrol_model import Patrol, load_threats
+    return frozenset(t.entry for threats in load_threats().values() for t in threats
+                     if isinstance(t, Patrol) and t.seldom_at([p for p, _, _ in t.points]))
+
+
+def on_long_round(entry):
+    return entry in _long_rounds()
 
 
 def ordinary(entry):

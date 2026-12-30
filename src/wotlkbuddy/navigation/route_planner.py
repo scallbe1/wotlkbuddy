@@ -38,7 +38,6 @@ PATH_FOLLOW_YARDS = 2.0
 # Game rule: no elite notices anyone farther than its largest aggro range
 # plus its wander, so nothing past that can matter to a route.
 REACH = MAX_AGGRO+MAX_WANDER+MARGIN
-SELDOM = 20.                # a round this many times his range: at one place a tenth of the time at most
 
 
 @dataclass
@@ -178,17 +177,15 @@ def threats_on(map_id, points, player_level, race=''):
             if gap <= min(REACH, t.radius(player_level)) and hostile_threat(t, race)]
 
 
-def seldom_on_road(threat, points, player_level):
-    """An elite on a long round that only crosses a known road: a hazard when he is seen, not before.
+def seldom_there(threat, points):
+    """An elite on a long round that only crosses his way: a hazard when he is seen, not before.
 
     Live 20261227-013107: a Wandering Protector who needs 16 minutes for his
     round through Ashenvale crosses the way west once. Four trips were turned
     back there; he was nowhere near. When he does come he is seen from 80
     yards, and the way is planned again round where he is.
     """
-    from wotlkbuddy.navigation.roads import by_road
-    return (isinstance(threat, Patrol) and threat.yards > SELDOM*threat.radius(player_level)
-            and all(by_road(threat.map_id, p) for p in points))
+    return isinstance(threat, Patrol) and threat.seldom_at(points)
 
 
 def evaluate(path, threats, player_level, sightings, now, max_wait, slack=0.0):
@@ -207,7 +204,7 @@ def evaluate(path, threats, player_level, sightings, now, max_wait, slack=0.0):
             continue
         phase_list = phases(threat, sightings, now)
         if phase_list is None or isinstance(threat, Standing):
-            if phase_list is None and seldom_on_road(threat, (p for p, _ in points), player_level):
+            if phase_list is None and seldom_there(threat, [p for p, _ in points if threat.clearance(p) < radius]):
                 continue
             gap = closest_pass(threat, points, None, 0, radius)
             if gap < radius:
@@ -401,7 +398,8 @@ def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, lo
         points = [p for p, _ in samples(path)]
         hard = MARGIN-PATH_FOLLOW_YARDS
         for t in threats_on(map_id, points, player_level, race):
-            if min(t.clearance(p) for p in points) < t.radius(player_level)-hard:
+            close = [p for p in points if t.clearance(p) < t.radius(player_level)-hard]
+            if close and not seldom_there(t, close):
                 return t.name
         if crowd is not None and crowd.blocked(points):
             return 'camp'
