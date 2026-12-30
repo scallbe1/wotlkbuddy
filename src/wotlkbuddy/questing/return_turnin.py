@@ -53,8 +53,8 @@ def delivery_legs(path, *, limit=DELIVERY_LEG_YARDS):
 
 
 def encounter_route_failure(reason):
-    """Only known verified combat/loot displacement requests a route refresh."""
-    return str(reason) in (
+    """Only known verified combat/loot displacement or a step down requests a route refresh."""
+    return str(reason).startswith('Terrain drop during turn') or str(reason) in (
         'Threat scan changed player position; fresh Detour replan is required',
         'Defensive combat displaced Mage away from original navmesh path; fresh Detour route required',
     )

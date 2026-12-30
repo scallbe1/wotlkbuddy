@@ -12,6 +12,7 @@ from typing import Callable
 from wotlkbuddy.questing.interaction import navigate_with_status
 from wotlkbuddy.questing.height_recovery import HeightRecovery
 from wotlkbuddy.questing.worlddata import distance_world
+from wotlkbuddy.live.chat_sync import say_again
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.transport_route import TransportRequired
@@ -629,8 +630,8 @@ def _visit_arrival_tail(npc_name, npc_id, after, player, capture, driver,
 def target_npc(npc_name, npc_id, owner, capture, driver, sleep, now, log, *, timeout=7.):
     log(f'Targeting {npc_name} (entry {npc_id})')
     driver.chat('/targetexact ' + npc_name)
-    deadline = now() + timeout
-    while now() < deadline:
+    start, again = now(), False
+    while now() < start + timeout:
         sleep(.05)
         s = capture()
         if (s.truncated or s.player.guid != owner or s.player.dead or
@@ -641,4 +642,8 @@ def target_npc(npc_name, npc_id, owner, capture, driver, sleep, now, log, *, tim
                 creature_entry_from_guid(s.player.target_guid) == npc_id:
             log(f'Target confirmed: {npc_name}')
             return s
+        if not again and now() >= start + timeout/2:
+            again = True
+            say_again(driver, capture, '/targetexact ' + npc_name, log, sleep=sleep)
+            start = now()-timeout/2
     raise NpcTargetUnavailable(f'NPC {npc_name} entry {npc_id} not verified after targeting')

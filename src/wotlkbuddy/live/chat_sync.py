@@ -27,6 +27,16 @@ def _answered(driver, capture, sleep):
     return False
 
 
+def say_again(driver, capture, command, log=lambda _: None, *, sleep=real_sleep):
+    """A typed command nobody saw the effect of, once more, with the chat box in order first.
+
+    Live 20261230-022238: beside Keldran, a finished quest in hand, one '/targetexact' did
+    not get him as his target, and he left for a merchant with the quest still in his journal.
+    """
+    chat_back_in_step(driver, capture, log, sleep=sleep)
+    driver.chat(command)
+
+
 def chat_back_in_step(driver, capture, log=lambda _: None, *, unanswered=False, sleep=real_sleep):
     """True when typed commands had stopped working and one more Enter fixed it.
 

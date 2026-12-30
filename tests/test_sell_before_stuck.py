@@ -135,3 +135,33 @@ def test_an_attack_ends_the_pause(monkeypatch, state):
     game.quick_cycles, game.cycle_mark = 7, (0., (0, 0))
     game.pause_after_empty_cycles()
     assert clock.slept == 1
+
+
+def test_a_merchant_behind_a_shut_gate_is_not_tried_again_and_again(monkeypatch):
+    """Live 20261230-022238: 78 times to the same merchant in the Hall of Legends, 50 minutes."""
+    monkeypatch.setattr(merchant, 'STUCK_ON_THE_WAY', [])
+    hall = [NpcDestination(n, i, Vec3(x, 0, 0), x, 'catalog', 'merchant')
+            for i, (n, x) in enumerate([('Teena', 40), ('Next door', 60), ('Down the street', 180)], 1)]
+    tried = []
+
+    def visit(*, npc_name, **_):
+        tried.append(npc_name)
+        if npc_name != 'Down the street':
+            raise LiveControlError(f'NPC visit to {npc_name} stopped: no forward progress during continuous ghost movement')
+    state = bags(1)
+    monkeypatch.setattr(merchant, 'verified_live_position', lambda s, pid: (pid, NS(position=Vec3(0, 0, 0), map_id=1)))
+    monkeypatch.setattr(merchant, 'nearby_service_npcs', lambda **_: tuple(hall))
+    monkeypatch.setattr('wotlkbuddy.questing.vendor_egress.vendor_hearth', lambda **_: False)
+    monkeypatch.setattr(merchant, 'visit_npc', visit)
+    monkeypatch.setattr(merchant, 'sell_at_verified_merchant', lambda **k: k['npc_id'])
+    sell = lambda: merchant.free_bag_space(
+        profile=None, profiles_root='p', pid=1, capture=lambda: state, nav=None, spawns=NS(),
+        driver=NS(emergency_stop_requested=lambda: False, wow_is_foreground=lambda: True))
+    assert sell() == 3 and tried == ['Teena', 'Down the street']
+    assert sell() == 3 and tried[2:] == ['Down the street']
+
+
+def test_other_trouble_on_the_way_still_ends_the_trip(monkeypatch):
+    monkeypatch.setattr(merchant, 'STUCK_ON_THE_WAY', [])
+    assert merchant.got_stuck('NPC visit to X stopped: Backtracked but fresh Detour route unavailable: y')
+    assert not merchant.got_stuck('Aggro/combat detected')

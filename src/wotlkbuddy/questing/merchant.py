@@ -609,6 +609,30 @@ def patrols(spawns,target,map_id):
 
 FAR_MERCHANT_YARDS = 4000
 
+# Where merchants stood whom he got stuck on the way to, this run: (map, place). Live 20261230-022238:
+# the gate of the Hall of Legends is shut and the walking map does not know it; he tried the same
+# merchant behind it 78 times in 50 minutes, with nine others in the city.
+STUCK_ON_THE_WAY = []
+SAME_BUILDING_YARDS = 40.
+
+
+def got_stuck(error):
+    text=str(error).lower()
+    return 'no forward progress' in text or 'fresh detour route unavailable' in text
+
+
+def behind_the_same_gate(target,map_id):
+    return any(m==map_id and target.position.distance_to(p)<=SAME_BUILDING_YARDS for m,p in STUCK_ON_THE_WAY)
+
+
+def one_by_one(options,map_id):
+    """The nearest first; where he got stuck before, only when nobody else is left."""
+    left=list(options)
+    while left:
+        target=min(left,key=lambda t:behind_the_same_gate(t,map_id))
+        left.remove(target)
+        yield target
+
 
 def visit_far_merchant(*,radius,**where):
     """The ordinary town travel: safe legs, a flight or the Hearthstone when they are quicker."""
@@ -678,7 +702,7 @@ def _free_bag_space(
     log(f'{len(options)} verified merchant candidate(s) within {radius}y')
     # The catalog is bounded to the same map and 600y search radius.
     # A rejected path must not consume all viable merchant alternatives.
-    for target in options[:24]:
+    for target in one_by_one(options[:24],world.map_id):
         log(f'{reason}; visiting merchant {target.name} ({target.entry}), {target.distance:.1f}y from initial position; {target.source}')
         try:
             visit(npc_name=target.name,npc_id=target.entry,pid=pid,capture=capture,driver=driver,
@@ -686,7 +710,12 @@ def _free_bag_space(
             return sell_at_verified_merchant(npc_name=target.name,npc_id=target.entry,
                 profile=profile,capture=capture,driver=driver,min_free_slots=min_free_slots,
                 protect_mage_gear=True,log=log)
-        except (MerchantUnavailable, EncounterRouteUnavailable, NpcTargetUnavailable) as exc:
+        except LiveControlError as exc:
+            stuck=got_stuck(exc)
+            if not stuck and not isinstance(exc,(MerchantUnavailable,EncounterRouteUnavailable,NpcTargetUnavailable)):
+                raise
+            if stuck:
+                STUCK_ON_THE_WAY.append((world.map_id,target.position))
             last_error=exc
             s=capture()
             if (s.truncated or s.player.guid!=initial.player.guid or s.player.dead or s.player.in_combat or
@@ -700,6 +729,9 @@ def _free_bag_space(
             if local_only:
                 log('Optional local vendor unavailable; retaining loot for next town visit')
                 return None
+            if stuck:
+                log(f'No way through to {target.name}; trying the next merchant')
+                continue
             if isinstance(exc, NpcTargetUnavailable):
                 # The road was fine; the merchant was not there. Others in
                 # the same town are a short walk, the Hearthstone is not.
