@@ -347,7 +347,7 @@ def return_and_turnin(
             sample_pid, observed = world_position(state)
             if sample_pid != pid or observed.map_id!=world.map_id:
                 raise LiveControlError('WoW PID or map changed during return')
-            return passing_giver(state, observed, destination=destination, spawns=spawns, log=log)
+            return passing_giver(state, observed, destination=destination, spawns=spawns, log=log, driver=driver)
 
         def execute_delivery():
             nonlocal start_time

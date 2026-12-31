@@ -45,6 +45,11 @@ def test_the_start_of_a_run_says_only_what_he_does():
     ('Emergency health potion: observed resource 210->523', 'Drank a potion: 210 to 523 health'),
     ('Healer in the fight: sheeping Thistlefur Shaman 0xF130000F54002DAA; killing Thistlefur Pathfinder '
      '0xF130000F56002DB7 first', 'Sheeping the healer Thistlefur Shaman; killing Thistlefur Pathfinder first'),
+    ('Session supervising interruption: Return-to-NPC navigation stopped: Stopped for quest giver Gordo; resume completed quest next cycle', None),
+    ('Waiting here for Gordo to walk past on his route; will talk to him when he arrives (once round takes about 7 min)',
+     'Waiting for Gordo, who walks about and is not here now; his round takes about 7 min'),
+    ('Gordo has a quest for him ("Gordo\'s Task") and stands 59 yards from the way; stopping to pick it up',
+     'Gordo, close by, has a quest: "Gordo\'s Task"'),
     ('Session supervising interruption: Defense lost player identity, telemetry or input focus', None),
     ('Priority 1 Stay alive: Recover corpse safely (verified death; starting corpse recovery)',
      'He is dead; going back to his body'),

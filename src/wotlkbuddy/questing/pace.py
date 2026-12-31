@@ -4,15 +4,30 @@ The operator 20261230: 'we really should complete quests instead of taking on mo
 wait to do quests we KNOW we can do and put off harder quests until we are 4-5 levels above'. His own logs say
 the same: he died a third as often on quests four to five levels below him, and those still pay in full.
 
-STEPS is the whole rule, tried from the top; the first with something to do counts until the next cycle:
+steps() is the whole rule, tried from the top; the first with something to do counts until the next cycle:
 (levels a quest must be below him, where from). 'log': quests he has, here, or at least two of them on the other
-continent, any at all once it is down to two levels. 'here': one to take on this continent. 'stage': one to take over there, when the plan has him there at
-his level. 'any': wherever there is one. Only for a character with a leveling plan.
+continent, any at all once it is down to harder ones. 'here': one to take on this continent. 'stage': one to take
+over there, when the plan has him there at his level. 'any': wherever there is one. Only for a character with a
+leveling plan.
+
+Whoever has a quest and stands beside him is asked in every step (group_quests.takes): that costs no walk.
 """
 from types import SimpleNamespace as NS
 
-STEPS = ((3, 'log'), (4, 'here'), (3, 'here'), (3, 'stage'),
-         *((below, source) for below in (2, 1, 0, -1, -2) for source in ('log', 'here', 'stage')), (-2, 'any'))
+
+def well_below(level):
+    """Levels a new quest is below him at best: four at 31, one at 6, where a level is a much bigger step."""
+    return min(4, round(level/8))
+
+
+def steps(level):
+    best = well_below(level)
+    easy = max(best-1, 0)
+    return ((easy, 'log'), (best, 'here'), (easy, 'here'), (easy, 'stage'),
+            *((below, source) for below in range(easy-1, -3, -1) for source in ('log', 'here', 'stage')), (-2, 'any'))
+
+
+SOON = 2                    # levels: taken from somebody beside him, and worked on that much later
 BESIDE_YARDS = 80.          # while he has work a new quest is only taken from somebody this near
 _now = NS(below=None, levels={}, source=None, map_id=None, said=None, sent=frozenset(), misjudged=frozenset())
 
@@ -27,6 +42,15 @@ def level_for(quest_id):
     """The level he has to be for this quest at the present step, or 0."""
     level = _now.levels.get(quest_id, 0)
     return level+_now.below if _now.below is not None and level > 0 else 0
+
+
+def soon(quest_id, level):
+    quest_level = _now.levels.get(quest_id, 0)
+    return _now.below is not None and 0 < quest_level <= level+SOON-max(well_below(level)-1, 0)
+
+
+def step():
+    return _now.below, _now.source
 
 
 def finishing():
@@ -64,8 +88,8 @@ def doable_there(plan, state, map_id, waiting):
     return [(there, quests) for there, quests in found.items() if quests]
 
 
-def settle(plan, profile, state, db, map_id, *, waiting=(), log=lambda _: None):
-    """Choose the step for this cycle; the (stage, quests to take) that go with it.
+def settle(plan, profile, state, db, map_id, *, position=None, waiting=(), log=lambda _: None):
+    """Choose the step for this cycle; the [(stage, quests to take)] that go with it.
 
     profile: with every quest of his log that can be worked on here."""
     from wotlkbuddy.questing.leveling_plan import quests_now
@@ -77,26 +101,26 @@ def settle(plan, profile, state, db, map_id, *, waiting=(), log=lambda _: None):
         # He came for these: what cannot be done here after all is no reason to come again.
         _now.misjudged |= _now.sent-{q.quest_id for q in doable_here(profile, state, waiting)}
     _now.sent = frozenset()
-    chosen = None
-    for below, source in STEPS:
+    chosen = []
+    easy = max(well_below(state.player.level)-1, 0)
+    for below, source in steps(state.player.level):
         _now.below, _now.source, _now.map_id = below, source, map_id
         if source != 'log':
             stage, found = quests_now(plan, state, db, map_id, stay=source == 'here')
             if found and (source != 'stage' or stage is plan.stages[plan.at(state.player.level)]):
-                _now.map_id, chosen = stage.map_id, (stage, found)
+                _now.map_id, chosen = stage.map_id, [(stage, found)]
                 break
             continue
         if doable_here(profile, state, waiting):
-            chosen = quests_now(plan, state, db, map_id, stay=True)      # from whoever stands beside him
             break
-        there = [found for found in doable_there(plan, state, map_id, waiting) if len(found[1]) > 1 or below < 3]
+        there = [found for found in doable_there(plan, state, map_id, waiting) if len(found[1]) > 1 or below < easy]
         if there:
-            (_now.map_id, _now.sent), chosen = there[0], (None, frozenset())
+            _now.map_id, _now.sent = there[0]
             break
     else:
         _now.below, _now.source, _now.map_id = None, None, None
     say(state, map_id, waiting, log)
-    return chosen
+    return chosen+offered_beside(plan, state, db, map_id, position)
 
 
 def say(state, map_id, waiting, log):
@@ -114,13 +138,29 @@ def say(state, map_id, waiting, log):
         log(f'Quest plan: {words}')
 
 
+def stands_beside(step, db, map_id, position):
+    from wotlkbuddy.questing.npc_catalog import quest_giver_position
+    at = step.world_position if step.giver_type == 'object' or db is None else quest_giver_position(
+        db, step, map_id=map_id, origin=position, radius=BESIDE_YARDS)
+    return at is not None and at.distance_to(position) <= BESIDE_YARDS
+
+
+def offered_beside(plan, state, db, map_id, position):
+    """[(stage, quests)] of those who stand beside him, in whatever zone of the plan they belong to."""
+    from wotlkbuddy.questing.leveling_plan import open_quests
+    if position is None:
+        return []
+    found, seen = [], set()
+    for stage in plan.stages:
+        if stage.map_id == map_id:
+            new = open_quests(stage, state, db, SOON, beside=lambda s: stands_beside(s, db, map_id, position))-seen
+            seen |= new
+            found += [(stage, new)]*bool(new)
+    return found
+
+
 def beside(profile, state, db, map_id, position):
     """The profile without quests to be taken from anybody he would have to walk to."""
     from dataclasses import replace
-    from wotlkbuddy.questing.npc_catalog import quest_giver_position
-
-    def near(step):
-        at = step.world_position if step.giver_type == 'object' or db is None else quest_giver_position(
-            db, step, map_id=map_id, origin=position, radius=BESIDE_YARDS)
-        return at is not None and at.distance_to(position) <= BESIDE_YARDS
-    return replace(profile, steps=tuple(s for s in profile.steps if s.kind != 'pickup' or near(s)))
+    return replace(profile, steps=tuple(s for s in profile.steps
+                                        if s.kind != 'pickup' or stands_beside(s, db, map_id, position)))

@@ -7,7 +7,7 @@ from dataclasses import replace
 from functools import lru_cache
 from importlib import resources
 from wotlkbuddy.questing.escort import escort_definition
-from wotlkbuddy.questing.group_quests import is_group_quest, not_for_him
+from wotlkbuddy.questing.group_quests import is_group_quest, not_for_him, takes
 from wotlkbuddy.questing.profile import OrderStep, QuestSpec
 from wotlkbuddy.live.faction_catalog import character_team
 from wotlkbuddy.questing.quest_metadata import metadata_for
@@ -138,7 +138,7 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
             continue
         quest=active.get(qid)
         if quest is None and leveling_plan.active() and (not leveling_plan.fits(rule.level,state.player.level)
-                                                         or not_for_him(qid,state.player.level)):
+                                                         or not takes(qid,state.player.level)):
             continue
         if below is not None and (quest is not None or not 0<rule.level<below):
             continue
@@ -196,7 +196,6 @@ def eligible_giver_ids(profile,state,db,giver,map_id):
     """Recheck the same quest IDs immediately before walking and accepting."""
     from wotlkbuddy.questing.profile import condition_value
     from wotlkbuddy.questing.quest_metadata import character_tokens
-    from wotlkbuddy.questing.group_quests import not_for_him
     catalog=metadata_for(db)
     if not hasattr(catalog,'records'):
         return None
@@ -206,7 +205,7 @@ def eligible_giver_ids(profile,state,db,giver,map_id):
     kind='gameobject' if giver.role=='object' else 'creature'
     return frozenset(step.quest_id for step in profile.steps
         if step.kind=='pickup' and step.supported and step.entry==giver.entry
-        and not not_for_him(step.quest_id,state.player.level)
+        and takes(step.quest_id,state.player.level)
         and catalog.giver_matches(step.quest_id,kind,giver.entry)
         and catalog.discovery_eligible(catalog.get(step.quest_id),state,active,done)
         and all(condition_value(expr,level=state.player.level,race=race,class_name=cls,
@@ -298,7 +297,7 @@ def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=No
         from wotlkbuddy.questing.quest_priority import active_deferrals
         work=with_known_ways(augment_profile(profile,state,current,db),state,current,db,driver)
         aside=(*active_delivery_deferrals(args,state),*active_deferrals(state,getattr(args,'_quest_deferrals',None)))
-        chosen=pace.settle(plan,work,state,db,current.map_id,waiting=aside,log=log)
+        chosen=pace.settle(plan,work,state,db,current.map_id,position=current.position,waiting=aside,log=log)
     profile=leveling_plan.with_stage(profile,state,current.map_id,db,log,chosen)
     profile=classify_profile_receivers(profile,db,active_ids={q.quest_id for q in state.quests},log=log)
     profile=augment_profile(profile,state,current,db,log)

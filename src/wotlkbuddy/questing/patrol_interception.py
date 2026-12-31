@@ -78,6 +78,7 @@ def select_for_interaction(state,mob,npc_name,npc_id,owner,capture,driver,sleep,
     return selected if selected.player.target_guid.lower()==mob.guid.lower() else None
 
 
+WALK_YARDS = 2.5        # a second
 WAIT_STATUS_SECONDS = 30.
 WAIT_STALL_SECONDS = 120.
 
@@ -171,7 +172,9 @@ def intercept_patrol(*,points,npc_name,npc_id,owner,observe,capture,driver,sleep
             _,where=observe()
             continue
         break
-    log(f'Waiting here for {npc_name} to walk past on his route; will talk to him when he arrives')
+    round_yards=sum(a.distance_to(b) for a,b in zip(points,(*points[1:],points[0])))
+    log(f'Waiting here for {npc_name} to walk past on his route; will talk to him when he arrives '
+        f'(once round takes about {max(1,round(round_yards/WALK_YARDS/60))} min)')
     opened=wait_for_window(observe=observe,capture=capture,driver=driver,npc_name=npc_name,
         npc_id=npc_id,owner=owner,sleep=sleep,now=now,deadline=now()+patrol_sweep_budget(points),
         log=log,open_window=open_window)

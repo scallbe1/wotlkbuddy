@@ -205,3 +205,25 @@ def test_bears_he_can_beat_are_hunted_first(monkeypatch):
     lost_fights._LOST[('me', 24)] = {2356: 'Elder Gray Bear'}
     assert 2356 not in lost_fights.worth_hunting(him(24), tongues)
     assert lost_fights.worth_hunting(him(18), (2356,)) == (2356,), 'the only source is still tried'
+
+
+def test_a_giver_on_his_round_is_met_where_he_is_seen(db):
+    """Live 20261231-013525: Gordo was not where he starts, and two minutes went by waiting for him."""
+    start, seen_at = Vec3(2242, 599, 34), Vec3(2150, 900, 30)
+    gordo = NS(guid='0xF1300029AA000001', entry=10666, health=50, position=seen_at)
+    empty, there = (NS(awareness=NS(read=lambda *_, rows=rows: rows)) for rows in ((), (gordo,)))
+    state = mage()
+    assert way.met_now(10666, state, at(start), driver=empty, spawns=db, at=start) is None
+    assert way.met_now(10666, state, at(start), driver=there, spawns=db, at=start) == seen_at
+    assert way.met_now(1515, state, at(start), driver=empty, spawns=db, at=start) == start      # stands still
+    way._known.update(givers=((10666, 'Gordo', start, "Gordo's Task"),))
+    known = way.known_givers
+    try:
+        way.known_givers = lambda *_: way._known['givers']
+        passing = lambda place, driver: way.passing_giver(
+            state, at(place), destination=Vec3(2278, 296, 35), spawns=db, driver=driver, log=lambda _: None)
+        assert passing(start, empty)[0] is state
+        with pytest.raises(DeliverySliceExpired):
+            passing(Vec3(2155, 910, 30), there)
+    finally:
+        way.known_givers = known
