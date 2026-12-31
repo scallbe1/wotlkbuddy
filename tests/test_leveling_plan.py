@@ -160,3 +160,23 @@ def test_xp_from_quests_and_from_kills_is_told_apart():
     log.start()
     log.report(said.append, final=True)
     assert len(said) == 2
+
+
+def test_a_quest_that_no_longer_pays_in_full_is_not_taken(plan, monkeypatch):
+    """The operator 20261231, level 14, on two level 8 quests of Durotar: 'is that optimal for us?'"""
+    from wotlkbuddy.questing import givers_on_the_way as way, quest_metadata, realm_profile
+    assert not lp.fits(8, 14) and lp.fits(9, 14) and lp.fits(16, 14) and lp.fits(-1, 14)
+
+    class Catalog(dict):
+        records = {q: {'level': str(level), 'title': f'Q{q}'} for q, level in ((1, 8), (2, 9))}
+
+        def discovery_eligible(self, *a, **k):
+            return True
+    catalog = Catalog({q: NS(level=int(r['level'])) for q, r in Catalog.records.items()})
+    seen = []
+    monkeypatch.setattr(quest_metadata, 'metadata_for', lambda db: catalog)
+    monkeypatch.setattr(realm_profile, 'local_relation_step', lambda node, *a: seen.append(node['title']))
+    way._known.clear()
+    way.known_givers(mage(14), None, NS(map_id=1))
+    way._known.clear()
+    assert seen == ['Q2']

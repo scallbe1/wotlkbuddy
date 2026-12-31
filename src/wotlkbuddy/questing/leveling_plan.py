@@ -12,7 +12,8 @@ import xml.etree.ElementTree as ET
 from wotlkbuddy.game.types import Vec3
 
 PLANS = Path(__file__).resolve().parent.parent/'leveling_plans'
-WORTH_IT = 6            # a quest this many levels below him still pays most of its XP
+WORTH_IT = 5            # a quest this many levels below him still pays in full, one more a fifth less, and so on;
+                        # the operator 20261231, level 14, on level 8 ones: 'is that optimal for us?'
 CONTINENTS = {'Eastern Kingdoms': 0, 'Kalimdor': 1}
 ABOVE = 2               # and one this many above him is still better than none
 _active = [None]

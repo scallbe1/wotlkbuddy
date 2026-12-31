@@ -15,7 +15,7 @@ _met = set()            # (character, giver, quest) he stopped for or asked abou
 
 def known_givers(state, spawns, where):
     """(entry, name, position, quest) for every quest on this map he may take now."""
-    from wotlkbuddy.questing import pace
+    from wotlkbuddy.questing import leveling_plan, pace
     from wotlkbuddy.questing.group_quests import takes
     from wotlkbuddy.questing.quest_metadata import metadata_for
     from wotlkbuddy.questing.realm_object_spawns import object_search_points
@@ -29,6 +29,7 @@ def known_givers(state, spawns, where):
     for qid, rule in catalog.items() if hasattr(catalog, 'records') else ():
         node = catalog.records[qid]
         if (int(node.get('level', 0)) > state.player.level+PICKUP_LEVEL_MARGIN or not takes(qid, state.player.level)
+                or leveling_plan.active() and not leveling_plan.fits(rule.level, state.player.level)
                 or not catalog.discovery_eligible(rule, state, active, done)
                 or local_relation_step(node, 'turnin', spawns, where) is None):
             continue
