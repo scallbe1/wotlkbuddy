@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.combat import creature_entry_from_guid
-from wotlkbuddy.questing.group_quests import is_group_quest
+from wotlkbuddy.questing.group_quests import is_group_quest, not_for_him
 from wotlkbuddy.questing.profile import OrderStep, condition_value
 from wotlkbuddy.questing.quest_metadata import character_tokens
 from wotlkbuddy.questing.quest_offers import accept_npc_offers, remaining_profile_pickups
@@ -61,6 +61,7 @@ def accept_followup(profile, state, npc_id, name, completed, *, capture, driver,
     done = {qid for qid, flag in state.quest_completions if flag} | {completed}
     allowed = frozenset(s.quest_id for s in profile.steps
         if s.kind == 'pickup' and s.supported and s.giver_type != 'object'
+        and not not_for_him(s.quest_id, state.player.level)
         and s.entry == npc_id and s.npc_name in ('',name) and s.quest_id in pending
         and all(condition_value(expr, level=state.player.level, race=race, class_name=cls,
                                 active_quests=active, completed_quests=done) is True
