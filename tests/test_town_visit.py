@@ -135,3 +135,42 @@ def test_a_place_nearer_wins_and_one_far_off_is_still_found():
     assert nearest_reach(lambda r: [d for d in near+far if d <= r]) == near
     assert nearest_reach(lambda r: [d for d in far if d <= r]) == far
     assert nearest_reach(lambda r: []) is None
+
+
+CAMP, ANASTASIA = Vec3(1806., 691., 46.), Vec3(1813.7, 56.4, -47.3)
+
+
+def test_open_country_above_the_undercity_is_not_the_undercity():
+    """Live 20261231-071902: at the Scarlet camp he 'was in the city' and set out on 14 minutes of errands."""
+    assert tp.city_at(0, CAMP) is None and tp.city_at(0, ANASTASIA).trainer == 2492
+    assert tp.city_at(0, ANASTASIA, 'Undercity') and tp.city_at(0, ANASTASIA, 'Tirisfal Glades') is None
+    assert tp.city_at(1, STREET, 'Orgrimmar')
+
+
+def test_in_the_city_he_hands_in_before_he_shops(monkeypatch):
+    """The operator 20261231: 'we just went to undercity and upgraded armor but we didnt speak to anastasia'."""
+    from wotlkbuddy.questing import quest_batching as qb
+    from wotlkbuddy.questing.profile import OrderStep, QuestingProfile
+    speak = NS(quest_id=1881, title='Speak with Anastasia', level=10, complete=True, objectives=(), failed=False)
+    turnin = OrderStep('turnin', quest_id=1881, name='Speak with Anastasia', entry=4568, npc_name='Anastasia Hartwell',
+                       world_position=ANASTASIA, supported=True)
+    profile = QuestingProfile('Tirisfal', 'x', (), (), (turnin,), .2, 2, ())
+    st = NS(**{**vars(player()), 'quests': (speak,), 'quest_completions': {}})
+    monkeypatch.setattr(tv, 'city', lambda state, where: tp.city_at(where.map_id, where.position))
+    for place, there in ((Vec3(1700., 400., -60.), True), (Vec3(1700., 400., 50.), False)):
+        found = qb.next_door(NS(), profile, st, NS(map_id=0, position=place))
+        assert (found is speak) == there
+    asks = lambda **more: qb.hand_in_here(NS(_continuous_training_check=True, only='objectives', **more), profile, st,
+                                          NS(map_id=0, position=Vec3(1700., 400., -60.)))
+    assert asks() is speak and qb.hand_in_here(NS(only='train'), profile, st, NS(map_id=0, position=ANASTASIA)) is speak
+    monkeypatch.setattr('wotlkbuddy.questing.escort.running_escort', lambda args, state: speak)
+    assert asks() is None               # someone is walking with him: nothing is announced that he will not do
+
+
+def test_a_hand_in_nearer_than_the_lower_work_comes_first(monkeypatch):
+    from wotlkbuddy.questing import quest_batching as qb
+    monkeypatch.setattr(qb, 'receiver_distance', lambda *_: 250.)
+    monkeypatch.setattr(qb, 'objective_distance', lambda profile, lower, current, state: lower.yards)
+    asks = lambda level, yards: qb.on_the_doorstep(None, NS(quest_id=1, level=level), NS(profile_step=1, yards=yards),
+                                                   NS(position=None), NS(player=NS(level=10)))
+    assert asks(10, 589.) and not asks(10, 100.) and not asks(12, 589.)

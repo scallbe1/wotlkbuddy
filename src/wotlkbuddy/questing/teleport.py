@@ -58,10 +58,17 @@ def team_of(state):
     return faction_of(character_tokens(state)[0])
 
 
-def city_at(map_id, position):
-    """The capital this place belongs to, as its teleport's row, or None."""
-    return next((t for t in teleports() if t.map_id == map_id
-                 and t.landing.distance_to(position) <= IN_TOWN_YARDS), None)
+CITY_HEIGHT = 80.           # yards: the Undercity lies under open country
+
+
+def city_at(map_id, position, zone=None):
+    """The capital this place belongs to, as its teleport's row, or None. zone: the name the game shows him.
+
+    Live 20261231-071902: at the Scarlet camp, 640 yards from the landing and 95 above it, he 'was in the
+    Undercity', and set out on 14 minutes of errands.
+    """
+    return next((t for t in teleports() if t.map_id == map_id and t.landing.distance_to(position) <= IN_TOWN_YARDS
+                 and abs(t.landing.z-position.z) <= CITY_HEIGHT and (not zone or t.name.endswith(zone))), None)
 
 
 def runes(state):
