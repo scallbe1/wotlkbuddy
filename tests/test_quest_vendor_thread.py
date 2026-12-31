@@ -96,3 +96,36 @@ def test_vendor_objective_has_a_location_for_priority():
     d=objective_travel_distance(p,None,NS(position=Vec3(2246.,240.,34.)),
                                 NS(quest_id=375,profile_step=step,sources=()))
     assert d<50
+
+
+def test_the_thread_is_bought_and_not_hunted_for():
+    """Live 20261231-033905: five pelts in his bags, and eight more minutes of duskbats for a 10-copper thread."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import quest_vendor as qv
+    from wotlkbuddy.questing.hunt_objective_state import HuntObjectiveState
+    from wotlkbuddy.questing.profile import ObjectiveSpec, QuestingProfile, QuestSpec, Source
+
+    pelts = ObjectiveSpec('CollectItem', 2876, 5, (Source('mob', 1553, 'Greater Duskbat'),), ())
+    thread = ObjectiveSpec('CollectItem', 2320, 1, (Source('mob', 1553, 'Greater Duskbat'),), ())
+    profile = QuestingProfile('Tirisfal', 'x', (QuestSpec(375, 'The Chill of Death', (pelts, thread)),), (), (), .2, 2, ())
+    here = NS(map_id=0, position=Vec3(2140, 390, 50))
+    places = {2118: Vec3(2260, 276, 35), 3556: Vec3(500, 1600, 126)}
+    db = NS(find=lambda entry, map_id, limit: [NS(position=places[entry])] if entry in places else [])
+
+    def state(copper, have=375):
+        return NS(quests=(NS(quest_id=have, complete=False),),
+                  resources=NS(race_token='Scourge', class_token='MAGE', money_copper=copper))
+    out = qv.with_sellers(profile, state(50), here, db)
+    first, second = out.quests[0].objectives
+    assert first == pelts and [(s.kind, s.entry) for s in second.sources] == [('vendor', 2118)]
+    assert out.vendors[0].entry == 2118 and qv.bought(second) and not qv.bought(first)
+    assert qv.with_sellers(profile, state(5), here, db).quests == profile.quests            # not the money
+    assert qv.with_sellers(profile, state(50, have=1), here, db).quests == profile.quests   # not his quest
+    # The hunt for the pelts ends there.
+    import wotlkbuddy.questing.combat as combat
+    real, combat.next_collect_objective = combat.next_collect_objective, lambda *a, **k: (second, NS())
+    try:
+        assert HuntObjectiveState().current(out, state(50), 375, collect_items=True) is None
+    finally:
+        combat.next_collect_objective = real

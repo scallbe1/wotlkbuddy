@@ -4,7 +4,7 @@ from time import monotonic, sleep as real_sleep
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.professions.catalog import (BRIARTHORN, BRUISEWEED, EMPTY_VIAL, GREATER, HEALING, HERB_BY_ITEM,
-    LEADED_VIAL, LESSER, MINOR, PEACEBLOOM, POTIONS, REAGENTS, SILVERLEAF, TRAINERS, VIAL_SELLERS,
+    LEADED_VIAL, LESSER, MINOR, PEACEBLOOM, POTIONS, REAGENTS, RECIPES, SILVERLEAF, TRAINERS, VIAL_SELLERS,
     VIALS, craft_chance, held)
 
 STACK = 20                 # potions per bag slot, and one full supply
@@ -44,7 +44,9 @@ def minors_useful(row):
 
 
 def reagent_sale_allowed(item, row):
-    """None for an unrelated item; False for a herb, vial or potion his brewing uses."""
+    """None for an unrelated item; False for a herb, vial or potion his brewing uses, or a recipe to learn."""
+    if item.item_id in RECIPES and item.item_id not in KNOWN_RECIPES:
+        return False if row is not None and (row.alchemy > 0 or row.free_slots > 0) else None
     if item.item_id not in REAGENTS or row is None:
         return None
     if row.alchemy <= 0 and row.free_slots <= 0:
@@ -180,6 +182,45 @@ def buy_vials(packs, seller, *, capture, driver, log, sleep=real_sleep, now=mono
                                  npc_name=seller.name, log=log)
 
 
+KNOWN_RECIPES = set()      # tried, and it stayed in the bag: he knows it already, and it may be sold
+
+
+def learn_recipes(state, *, capture, driver, log, sleep=real_sleep):
+    """Read the recipes in his bags that his Alchemy is high enough for.
+
+    The operator 20261230, a Recipe: Elixir of Minor Agility (Alchemy 50): 'he should keep that and learn it when he can'.
+    """
+    row = getattr(state, 'professions', None)
+    if row is None or row.alchemy <= 0 or not getattr(state, 'inventory_sale_scan', False):
+        return state
+
+    def there(s, item):
+        return any(i.item_id == item for i in s.merchant_items)
+    for item in dict.fromkeys(i.item_id for i in state.merchant_items if i.item_id in RECIPES):
+        name, skill = RECIPES[item]
+        if item in KNOWN_RECIPES or skill > row.alchemy:
+            continue
+        sleep(1.6)                  # the global cooldown
+        state = capture()
+        at = next((i for i in state.merchant_items if i.item_id == item), None)
+        if at is None or not quiet(state, driver):
+            break
+        driver.chat(f'/use {at.bag} {at.slot}')
+        for _ in range(16):
+            sleep(.5)
+            state = capture()
+            if not quiet(state, driver) or state.inventory_sale_scan and not there(state, item):
+                break
+        if state.inventory_sale_scan and not there(state, item):
+            log(f'Alchemy: learned {name}')
+        elif not quiet(state, driver):
+            break
+        else:
+            KNOWN_RECIPES.add(item)
+            log(f'Alchemy: {name} taught him nothing; it may be sold')
+    return state
+
+
 def quiet(state, driver):
     """Standing still with nothing open: brewing cannot get in the way of anything."""
     return (not state.truncated and not state.player.dead and not state.player.in_combat
@@ -247,6 +288,7 @@ def brew_batch(state, potion, count, *, fresh, driver, log, now):
 
 def brew_at_safe_stop(state, *, capture, driver, log, look=False):
     try:
+        state = learn_recipes(state, capture=capture, driver=driver, log=log)
         return brew(state, capture=capture, driver=driver, log=log, look=look)
     except (ValueError, LiveControlError) as exc:
         log(f'Alchemy: put off: {exc}')

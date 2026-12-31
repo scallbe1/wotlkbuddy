@@ -501,3 +501,38 @@ def test_vials_up_on_a_pillar_are_not_something_he_comes_past():
                             nav=NS(find_path=lambda m, a, b, way=way: way)).too_far(Vec3(150, 0, 0), 200.)
            for name, way in ways.items()}
     assert far == {'round': True, 'straight': False, 'none': True}
+
+
+def recipe_scene(monkeypatch, *, alchemy, learns=True):
+    from types import SimpleNamespace as NS
+    monkeypatch.setattr(craft, 'KNOWN_RECIPES', set())
+    monkeypatch.setattr(craft, 'quiet', lambda state, driver: True)
+    bag, typed, said = [NS(item_id=2553, bag=1, slot=3)], [], []
+
+    def state():
+        return NS(merchant_items=tuple(bag), inventory_sale_scan=True, professions=NS(alchemy=alchemy, free_slots=0))
+
+    def chat(command):
+        typed.append(command)
+        if learns:
+            bag.clear()
+    craft.learn_recipes(state(), capture=state, driver=NS(chat=chat), log=said.append, sleep=lambda _: None)
+    return typed, said, craft.reagent_sale_allowed(NS(item_id=2553), NS(alchemy=alchemy, free_slots=0))
+
+
+def test_a_recipe_is_kept_until_he_can_learn_it(monkeypatch):
+    """The operator 20261230, Recipe: Elixir of Minor Agility (Alchemy 50): 'he should keep that and learn it when he can'."""
+    assert recipe_scene(monkeypatch, alchemy=5) == ([], [], False)
+    typed, said, _ = recipe_scene(monkeypatch, alchemy=50)
+    assert typed == ['/use 1 3'] and said == ['Alchemy: learned Recipe: Elixir of Minor Agility']
+
+
+def test_a_recipe_he_knows_already_may_be_sold(monkeypatch):
+    typed, said, kept = recipe_scene(monkeypatch, alchemy=60, learns=False)
+    assert typed == ['/use 1 3'] and 'may be sold' in said[0] and kept is None
+
+
+def test_without_alchemy_and_no_room_for_it_a_recipe_is_sold():
+    from types import SimpleNamespace as NS
+    assert craft.reagent_sale_allowed(NS(item_id=2553), NS(alchemy=0, free_slots=0)) is None
+    assert craft.reagent_sale_allowed(NS(item_id=2553), NS(alchemy=0, free_slots=2)) is False

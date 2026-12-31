@@ -1,0 +1,137 @@
+# Items that teach Alchemy (tools/extract_quest_goods.py).
+# item	name	skill
+2553	Recipe: Elixir of Minor Agility	50
+2554	Deprecated Recipe: Elixir of Fortitude	50
+2555	Recipe: Swiftness Potion	60
+2556	Recipe: Elixir of Tongues	70
+3393	Recipe: Minor Magic Resistance Potion	110
+3394	Recipe: Potion of Curing	120
+3395	Recipe: Limited Invulnerability Potion	250
+3396	Recipe: Elixir of Lesser Agility	140
+3830	Recipe: Elixir of Fortitude	175
+3831	Recipe: Major Troll's Blood Elixir	180
+3832	Recipe: Elixir of Detect Lesser Invisibility	195
+4597	Recipe: Discolored Healing Potion	50
+4624	Recipe: Lesser Stoneshield Potion	215
+5640	Recipe: Rage Potion	60
+5641	Recipe: Cowardly Flight Potion	125
+5642	Recipe: Free Action Potion	150
+5643	Recipe: Great Rage Potion	175
+6053	Recipe: Holy Protection Potion	100
+6054	Recipe: Shadow Protection Potion	135
+6055	Recipe: Fire Protection Potion	165
+6056	Recipe: Frost Protection Potion	190
+6057	Recipe: Nature Protection Potion	190
+6068	Recipe: Shadow Oil	165
+6211	Recipe: Elixir of Ogre's Strength	150
+6663	Recipe: Elixir of Giant Growth	90
+9293	Recipe: Magic Resistance Potion	210
+9294	Recipe: Wildvine Potion	225
+9295	Recipe: Invisibility Potion	235
+9296	Recipe: Gift of Arthas	240
+9297	Recipe: Elixir of Dream Vision	240
+9298	Recipe: Elixir of Giants	245
+9300	Recipe: Elixir of Demonslaying	250
+9301	Recipe: Elixir of Shadow Power	250
+9302	Recipe: Ghost Dye	245
+9303	Recipe: Philosopher's Stone	225
+9304	Recipe: Transmute Iron to Gold	225
+9305	Recipe: Transmute Mithril to Truesilver	225
+10644	Recipe: Goblin Rocket Fuel	210
+12958	Recipe: Transmute Arcanite	275
+13476	Recipe: Mighty Rage Potion	255
+13477	Recipe: Superior Mana Potion	260
+13478	Recipe: Elixir of Superior Defense	265
+13479	Recipe: Elixir of the Sages	270
+13480	Recipe: Major Healing Potion	275
+13481	Recipe: Elixir of Brute Force	275
+13482	Recipe: Transmute Air to Fire	275
+13483	Recipe: Transmute Fire to Earth	275
+13484	Recipe: Transmute Earth to Water	275
+13485	Recipe: Transmute Water to Air	275
+13486	Recipe: Transmute Undeath to Water	275
+13487	Recipe: Transmute Water to Undeath	275
+13488	Recipe: Transmute Life to Earth	275
+13489	Recipe: Transmute Earth to Life	275
+13490	Recipe: Greater Stoneshield Potion	280
+13491	Recipe: Elixir of the Mongoose	280
+13492	Recipe: Purification Potion	285
+13493	Recipe: Greater Arcane Elixir	285
+13494	Recipe: Greater Fire Protection Potion	290
+13495	Recipe: Greater Frost Protection Potion	290
+13496	Recipe: Greater Nature Protection Potion	290
+13497	Recipe: Greater Arcane Protection Potion	290
+13499	Recipe: Greater Shadow Protection Potion	290
+13500	Recipe: Greater Holy Protection Potion	290
+13501	Recipe: Major Mana Potion	295
+13517	Recipe: Alchemist's Stone	350
+13518	Recipe: Potion of Petrification	300
+13519	Recipe: Flask of the Titans	300
+13520	Recipe: Flask of Distilled Wisdom	300
+13521	Recipe: Flask of Supreme Power	300
+13522	Recipe: Flask of Chromatic Resistance	300
+14634	Recipe: Frost Oil	200
+17709	Recipe: Elixir of Frost Power	190
+18257	Recipe: Major Rejuvenation Potion	300
+20011	Recipe: Mageblood Elixir	275
+20012	Recipe: Greater Dreamless Sleep Potion	275
+20013	Recipe: Living Action Potion	285
+20014	Recipe: Mighty Troll's Blood Elixir	290
+20761	Recipe: Transmute Elemental Fire	300
+21547	Recipe: Elixir of Greater Firepower	250
+22900	Recipe: Elixir of Camouflage	305
+22901	Recipe: Sneaking Potion	315
+22902	Recipe: Elixir of Major Frost Power	320
+22903	Recipe: Insane Strength Potion	320
+22904	Recipe: Elixir of the Searching Eye	325
+22905	Recipe: Elixir of Major Agility	330
+22906	Recipe: Shrouding Potion	335
+22907	Recipe: Super Mana Potion	340
+22908	Recipe: Elixir of Major Firepower	345
+22909	Recipe: Elixir of Major Defense	345
+22910	Recipe: Elixir of Major Shadow Power	350
+22911	Recipe: Major Dreamless Sleep Potion	350
+22912	Recipe: Heroic Potion	350
+22913	Recipe: Haste Potion	350
+22914	Recipe: Destruction Potion	350
+22915	Recipe: Transmute Primal Air to Fire	350
+22916	Recipe: Transmute Primal Earth to Water	350
+22917	Recipe: Transmute Primal Fire to Earth	350
+22918	Recipe: Transmute Primal Water to Air	350
+22919	Recipe: Elixir of Major Mageblood	355
+22920	Recipe: Major Fire Protection Potion	360
+22921	Recipe: Major Frost Protection Potion	360
+22922	Recipe: Major Nature Protection Potion	360
+22923	Recipe: Major Arcane Protection Potion	360
+22924	Recipe: Major Shadow Protection Potion	360
+22925	Recipe: Major Holy Protection Potion	360
+22926	Recipe: Elixir of Empowerment	365
+22927	Recipe: Ironshield Potion	365
+23574	Recipe: Transmute Primal Might	350
+24001	Recipe: Elixir of Major Agility	330
+25869	Recipe: Transmute Earthstorm Diamond	350
+25870	Recipe: Transmute Skyfire Diamond	350
+29232	Recipe: Transmute Skyfire Diamond	350
+30443	Recipe: Transmute Primal Fire to Earth	350
+31354	Recipe: Flask of the Titans	300
+31355	Recipe: Flask of Supreme Power	300
+31356	Recipe: Flask of Distilled Wisdom	300
+31357	Recipe: Flask of Chromatic Resistance	300
+31680	Recipe: Fel Strength Elixir	335
+31681	Recipe: Fel Regeneration Potion	345
+31682	Recipe: Fel Mana Potion	360
+32070	Recipe: Earthen Elixir	320
+32071	Recipe: Elixir of Ironskin	330
+33209	Recipe: Flask of Chromatic Wonder	375
+35294	Recipe: Elixir of Empowerment	365
+35295	Recipe: Haste Potion	350
+35752	Recipe: Guardian's Alchemist Stone	375
+35753	Recipe: Sorcerer's Alchemist Stone	375
+35754	Recipe: Redeemer's Alchemist Stone	375
+35755	Recipe: Assassin's Alchemist Stone	375
+44564	Recipe: Mighty Arcane Protection Potion	400
+44565	Recipe: Mighty Fire Protection Potion	400
+44566	Recipe: Mighty Frost Protection Potion	400
+44567	Recipe: Mighty Nature Protection Potion	400
+44568	Recipe: Mighty Shadow Protection Potion	400
+47507	Recipe: Flask of the North	425

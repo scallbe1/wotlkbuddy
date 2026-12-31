@@ -149,7 +149,7 @@ def next_active_collect_quest(
             src.entry for src in spec.sources if
             src.kind == 'mob' and 0 < src.entry < 2**24))
         from_catalog = False
-        if not sources:
+        if not sources and not any(src.kind == 'vendor' for src in spec.sources):
             filler = (quest_loot.creature_sources_for_item
                       if loot_sources is None else loot_sources)
             catalog = tuple(filler(spec.entry))
