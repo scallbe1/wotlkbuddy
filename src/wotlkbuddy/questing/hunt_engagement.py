@@ -285,12 +285,13 @@ def gets_nearer(driver,guid,nav,where,target,blocked,log):
     Live 20261231-003455, the chapel at Deathknell: two Wretched Zombies, one up the stairs and one behind a
     wall. Every few steps the other one was nearer, and he turned round 13 times in two minutes.
     """
+    from wotlkbuddy.navigation.proxy import near_way
     from wotlkbuddy.navigation.route_planner import length
     from wotlkbuddy.questing.combat import creature_entry_from_guid
     from wotlkbuddy.questing.isolation import remember_choice
     remember_choice(driver,SimpleNamespace(guid=guid,entry=creature_entry_from_guid(guid)))
     try:
-        left=length(nav.find_path(where.map_id,where.position,target))
+        left=length(near_way(nav)(where.map_id,where.position,target))
     except (AttributeError,OSError,ValueError,RuntimeError,TimeoutError,TypeError):
         return True
     known=getattr(driver,'approached',None)

@@ -90,14 +90,18 @@ class Loners:
         """Yards on foot, or None when it does not get there or leads past one far too strong for him.
 
         Live 20261227-234220: from the ledge below the Sentinels to the Sister 73 yards
-        on, past them, over and over; others were a clear walk away.
+        on, past them, over and over; others were a clear walk away. Live 20261231-174856, Drygulch
+        Ravine: a harpy on a ledge 15 yards up counted as 16 yards off, and every few steps the search
+        for a lift or a jump up to another one took 25 seconds.
         """
+        from wotlkbuddy.navigation.proxy import near_way
         from wotlkbuddy.navigation.route_planner import length, samples
         at = where.position
         key = where.map_id, round(at.x/WAY_CELL), round(at.y/WAY_CELL), round(place.x), round(place.y), round(place.z)
         if key not in self.ways:
-            path = self.nav.find_path(where.map_id, at, place)
-            there = bool(path) and hypot(path[-1].x-place.x, path[-1].y-place.y) <= THERE_YARDS
+            path = near_way(self.nav)(where.map_id, at, place)
+            there = (bool(path) and hypot(path[-1].x-place.x, path[-1].y-place.y) <= THERE_YARDS
+                     and place.z-path[-1].z <= THERE_YARDS)       # not the foot of the cliff it stands on
             crowd = self.crowd(state, where.map_id)
             past = there and any(crowd.templates[s[0]].maxlevel > crowd.level+2
                                  for s in crowd.fights([p for p, _ in samples(path)]))
@@ -188,6 +192,8 @@ def loners_only(driver, state, where, targets, living, log):
     elif loners.nav is not None and len(loners.left(state, where)) > len(good):
         # From here only straight past an enemy far too strong: the planner takes him round to a place.
         clear = [m for m in good if loners.way(state, where, m.position) is not None]
+        if not clear and not loners.clear_sites(state, where):
+            return good             # nobody can be walked up to: harpies in the air, a camp on a ledge
         if not clear:
             log(f'{len(good)} of them here, none with a safe way straight to it; going round to one')
         return clear

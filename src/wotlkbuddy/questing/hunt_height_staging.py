@@ -2,6 +2,7 @@
 from math import atan2, cos, sin, pi, hypot
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.navigation.proxy import near_way
 from wotlkbuddy.questing.hunt_routes import path_avoids_pack, recoverable_hunt_failure
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_travel import validate_nav_path
@@ -45,7 +46,7 @@ def target_height_reachable(nav, where, target):
     if nav is None or origin.distance_to(target) > 45:
         return False
     try:
-        raw = nav.find_path(where.map_id, origin, target)
+        raw = near_way(nav)(where.map_id, origin, target)
         if (not raw or raw[0].distance_to(origin) > 2.5
                 or raw[-1].distance_to(target) > 2.5):
             return False
@@ -67,7 +68,7 @@ def lower_floor_approach_prefix(nav,where,target,*,include_indirect=False):
             (not include_indirect or not 6<distance<=45)):
         return None
     try:
-        raw=nav.find_path(where.map_id,origin,target)
+        raw=near_way(nav)(where.map_id,origin,target)
         if (not raw or raw[0].distance_to(origin)>2.5
                 or raw[-1].distance_to(target)>2.5):
             return None

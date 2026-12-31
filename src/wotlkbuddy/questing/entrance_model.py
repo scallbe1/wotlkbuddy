@@ -4,6 +4,7 @@ from math import atan2, cos, sin, pi
 from time import monotonic
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.navigation.proxy import near_way
 from wotlkbuddy.questing.hunt_routes import (
     EncounterRouteUnavailable, recoverable_hunt_failure, unsafe_route_encounter, encounter_displaced_route,
     path_avoids_pack)
@@ -66,7 +67,7 @@ class EntranceMemory:
 def verified_path(nav,map_id,start,end):
     """Require real start/end floor and a complete mesh connection."""
     try:
-        raw=nav.find_path(map_id,start,end)
+        raw=near_way(nav)(map_id,start,end)
         if (not raw or raw[0].distance_to(start)>2.5 or
                 abs(raw[0].z-start.z)>1.5 or raw[-1].distance_to(end)>2.5):
             return ()
