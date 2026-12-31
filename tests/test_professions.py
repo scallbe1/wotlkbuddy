@@ -63,12 +63,6 @@ def test_every_spot_is_a_known_herb_on_the_map():
     assert {s.zone for s in spots if s.map_id == 1} >= {'Ashenvale', 'Stonetalon', 'The Barrens', 'Thousand Needles'}
 
 
-def test_sixty_odd_minors_bring_alchemy_to_healing_potion():
-    assert 60 <= catalog.minors_to_brew(row()) <= 75
-    assert catalog.minors_to_brew(row(alchemy=110)) == 0
-    assert catalog.minors_to_brew(row(alchemy=68, minor=68)) < 8
-
-
 def test_best_potion_first_and_briarthorn_is_kept_for_it():
     s = state(None)
     assert craft.next_brew(row(silver=9, peace=7, empty=20), s) == (MINOR, 7)
@@ -250,43 +244,25 @@ class Field:
         counts[herb.item] = counts.get(herb.item, 0)+2
         self.row = self.row._replace(held=counts, herbalism=min(self.row.herbalism_cap, self.row.herbalism+1))
 
-    def trip(self, town=lambda: False, done=lambda s: None):
-        return gather.run_trip(self.g, NS(errands=town), state=self.cap(), rest=lambda s: s, done=done,
-                               now=lambda: self.clock)
+    def trip(self):
+        return gather.run_trip(self.g, state=self.cap(), rest=lambda s: s, now=lambda: self.clock)
 
 
-def test_trip_picks_what_the_potions_need_and_yields_each_ten_minutes(monkeypatch):
+def test_trip_picks_what_the_potions_need_and_then_quests(monkeypatch):
     f = Field(row(), monkeypatch)
-    assert f.trip() is True
-    assert 600 <= f.clock < 720 and {'Silverleaf', 'Peacebloom'} <= set(f.picked)
-    assert f.row.held[SILVERLEAF] >= 20
-
-
-def test_trip_ends_with_a_stack_of_briarthorn_and_is_remembered(monkeypatch, tmp_path):
-    # Potions he already had are not the ones Alchemy needs (live 20261225-043841).
-    f = Field(row(herb=72, herb_cap=150, alchemy=70, alchemy_cap=150, recipes=3, minor=66, lesser=30), monkeypatch)
-    f.position = Vec3(474, 1534, 132)
-    f.row.held[BRIARTHORN] = 19
     monkeypatch.setattr(gather, 'brew_at_safe_stop', lambda s, **k: s)
-    assert not gather.trip_done(f.cap(), tmp_path)
-    old = gather.trip_file(f.cap(), tmp_path)
-    old.write_text('{"trip_done": true}')      # the trip that ended without Briarthorn
-    assert not gather.trip_done(f.cap(), tmp_path)
-    assert f.trip(done=lambda s: gather.note_trip_done(s, tmp_path)) is False
-    assert f.row.held[BRIARTHORN] >= 20 and gather.trip_done(f.cap(), tmp_path)
+    cycles = 1
+    while f.trip():
+        cycles += 1
+    assert cycles < 5 and f.row.held[SILVERLEAF] >= 20 and f.row.held[PEACEBLOOM] >= 20
+    assert 'back to questing' in f.logs[-1]
 
 
-def test_enough_low_herbs_go_to_town_before_anything_else(monkeypatch):
-    f = Field(row(herb=54, silver=70, peace=70), monkeypatch)
-    calls = []
-
-    def town():
-        calls.append(1)
-        f.row = row(herb=54, herb_cap=150, alchemy=70, alchemy_cap=150, recipes=3, minor=70)
-        return True
-    f.trip(town)
-    assert len(calls) == 1 and 'Mageroyal' in {catalog.HERB_BY_ENTRY[s.entry].name for s in catalog.herb_spots()}
-    assert f.picked
+def test_a_trip_that_brings_next_to_nothing_ends_after_ten_minutes(monkeypatch):
+    """Live 20261231-075040: 7 hours for 60 herbs, with four quests in his log."""
+    f = Field(row(), monkeypatch, up=lambda i: i % 40 == 0)
+    assert f.trip() is False and f.clock < 720
+    assert 'ten minutes brought' in f.logs[-1] and 'of the 40 herbs' in f.logs[-1]
 
 
 def test_walled_in_he_stops_trying_after_five_herbs(monkeypatch):
@@ -360,7 +336,6 @@ def test_picking_waits_for_the_herb_to_reach_the_bags():
 def phase(monkeypatch, r, **args):
     logs, calls = [], []
     monkeypatch.setattr(gather, 'run_trip', lambda *a, **k: calls.append('trip') or True)
-    monkeypatch.setattr(gather, 'trip_done', lambda s: False)
     monkeypatch.setattr(gather.Town, 'errands', lambda self, reach=None: calls.append(('town', reach)))
     monkeypatch.setattr(gather.Gatherer, 'on_the_way', lambda self, s: calls.append('beside') or s)
     monkeypatch.setattr('wotlkbuddy.questing.quest_batching.ready_receivers', lambda *a: args.pop('ready', {}))
@@ -371,9 +346,12 @@ def phase(monkeypatch, r, **args):
     return out, calls, logs
 
 
-def test_the_phase_learns_first_then_goes_on_the_trip(monkeypatch):
-    out, calls, _ = phase(monkeypatch, row(herb=0, alchemy=0, free=2, recipes=-1))
-    assert out is True and calls == [('town', None), 'trip']
+def test_with_a_beginners_skill_he_quests_and_picks_what_he_passes(monkeypatch):
+    """The operator wants the levels from quests; there is no herb trip for its own sake."""
+    monkeypatch.setattr(gather.Gatherer, 'around_here', lambda self, s, rest: s)
+    monkeypatch.setattr('wotlkbuddy.questing.fight_verdict.healing_potions', lambda s: 0)
+    out, calls, _ = phase(monkeypatch, row(herb=19))
+    assert out is False and calls == [('town', 200.), 'beside']
 
 
 def test_the_phase_stands_aside_when_it_should(monkeypatch):
@@ -382,14 +360,14 @@ def test_the_phase_stands_aside_when_it_should(monkeypatch):
     assert out is False and not calls and 'no room' in logs[0]
     out, calls, logs = phase(monkeypatch, None)
     assert out is False and 'install-addon' in logs[0]
-    out, calls, logs = phase(monkeypatch, row(), ready={1: ('Souvenirs', Vec3(50, 0, 0))})
-    assert out is False and not calls and 'Souvenirs' in logs[0]
+    monkeypatch.setattr('wotlkbuddy.questing.fight_verdict.healing_potions', lambda s: 0)
+    out, calls, logs = phase(monkeypatch, row(herb=84, alchemy=98, recipes=3, minor=46), ready={1: ('Souvenirs', Vec3(50, 0, 0))})
+    assert out is False and 'trip' not in calls and 'Souvenirs' in logs[0]
 
 
 def test_after_the_trip_he_only_picks_what_is_beside_him(monkeypatch):
     s = state(row(herb=80, herb_cap=150))
     calls = []
-    monkeypatch.setattr(gather, 'trip_done', lambda st: True)
     monkeypatch.setattr(gather, 'brew_at_safe_stop', lambda st, **k: st)
     monkeypatch.setattr(gather.Town, 'errands', lambda self, reach=None: calls.append(reach))
     monkeypatch.setattr(gather.Gatherer, 'on_the_way', lambda self, st: calls.append('beside') or st)
@@ -444,11 +422,6 @@ def test_a_herb_is_picked_through_the_real_object_click(monkeypatch):
     reach.pick_object(node, catalog.HERB_BY_ENTRY[1617], profile=None, cap=cap, driver=d, nav=None, db=None,
                       pid=1, log=logs.append, observe=lambda s: (node, other))
     assert any('picked 3 Silverleaf; 3 in the bags; Herbalism 1->2' in line for line in logs)
-
-
-def test_he_gathers_even_before_he_finds_an_alchemy_trainer(monkeypatch):
-    f = Field(row(alchemy=0, alchemy_cap=0, free=1, recipes=-1), monkeypatch)
-    assert f.trip() is True and f.row.held[SILVERLEAF] >= 20
 
 
 def test_herbs_come_back_after_five_minutes_in_tirisfal_and_fifteen_elsewhere():
@@ -536,3 +509,10 @@ def test_without_alchemy_and_no_room_for_it_a_recipe_is_sold():
     from types import SimpleNamespace as NS
     assert craft.reagent_sale_allowed(NS(item_id=2553), NS(alchemy=0, free_slots=0)) is None
     assert craft.reagent_sale_allowed(NS(item_id=2553), NS(alchemy=0, free_slots=2)) is False
+
+
+def test_the_short_log_says_when_and_why_he_gathers():
+    from wotlkbuddy.live.plain_log import PlainLog
+    log = PlainLog()
+    assert log.words('Herb trip: still needs 20 more Briarthorn') == 'Gathering herbs for healing potions: 20 more Briarthorn'
+    assert '2 of the 20 herbs' in log.words('Herb trip: ten minutes brought 2 of the 20 herbs he needs')
