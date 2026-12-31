@@ -81,8 +81,10 @@ class WorldObjectMouse:
             raise LiveControlError('Cannot resolve WoW client screen origin')
         width=rect.right-rect.left
         height=rect.bottom-rect.top
-        if not 640 <= width <= 10000 or not 480 <= height <= 10000:
-            raise LiveControlError('WoW client rectangle dimensions invalid')
+        # Any size will do: every place in it is a fraction. Live 20261231-005712 a window
+        # under 640x480 was refused, and no quest object could be clicked.
+        if width <= 0 or height <= 0:
+            raise LiveControlError(f'The WoW window shows no picture ({width}x{height}); is it minimized?')
         return ClientRectangle(origin.x,origin.y,width,height)
 
     def move(self, x: float, y: float) -> None:

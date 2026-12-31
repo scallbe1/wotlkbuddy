@@ -17,6 +17,7 @@ SHORT_YARDS = 20.           # a walk not worth a line
 QUIET_SECONDS = 60.         # after this long without a line he reads what is still going on
 
 WHY = tuple((re.compile(find, re.I), words) for find, words in (
+    (r'is it minimized', 'the WoW window is minimized'),
     (r'nothing has changed for (\d+) minutes', r'no progress for \1 minutes'),
     (r'unexpected movement|terrain drop|did not rotate|disagrees|wall', 'he got stuck'),
     (r'elite patrol', 'an elite patrol is in the way'),
