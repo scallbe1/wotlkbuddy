@@ -48,6 +48,7 @@ def test_the_start_of_a_run_says_only_what_he_does():
     ('Session supervising interruption: Return-to-NPC navigation stopped: Stopped for quest giver Gordo; resume completed quest next cycle', None),
     ('Waiting here for Gordo to walk past on his route; will talk to him when he arrives (once round takes about 7 min)',
      'Waiting for Gordo, who walks about and is not here now; his round takes about 7 min'),
+    ('Route planner: a way round 38 yards of camp, 213 yards', 'Going round the enemies ahead, 213 yards'),
     ('Gordo has a quest for him ("Gordo\'s Task") and stands 59 yards from the way; stopping to pick it up',
      'Gordo, close by, has a quest: "Gordo\'s Task"'),
     ('Session supervising interruption: Defense lost player identity, telemetry or input focus', None),

@@ -64,6 +64,14 @@ class HuntRouteState:
     local_pull_attempts: dict[str, int] = field(default_factory=dict)
     encounter_refusals: dict[str, int] = field(default_factory=dict)
     straight_tries: dict = field(default_factory=dict)
+    refused_at: tuple = ()      # (where he stood, how many times in a row)
+
+    def same_answer(self, where):
+        """How often in a row he was refused on this very spot."""
+        from wotlkbuddy.questing.patrol_hold import SAME_SPOT_YARDS
+        spot, tries = self.refused_at or (where, 0)
+        self.refused_at = (spot, tries+1) if spot.distance_to(where) <= SAME_SPOT_YARDS else (where, 1)
+        return self.refused_at[1]
 
 
 def wait_for_patrol_refresh(driver,sleep):
@@ -197,8 +205,14 @@ def handle_spawn_failure(exc, *, routes, key, allowed_sources, capture,
     # Live 20261227-212924: 511 refusals at one Laughing Sister beside a level 40 Sentinel,
     # with twenty others standing free: after three it is another one's turn.
     refusals = routes.encounter_refusals.get(key,0)+unsafe_encounter
-    routes.recently_visited[key] = 0 if unsafe_encounter and len(allowed_sources)==1 and refusals<RECORDED_ROUTE_ASK_AT else 2
+    # The same spot gives the same answer, whichever spawn he is after. Live 20261231-041716: 50 times in
+    # three minutes in front of Maggot Eye, three for each spawn at the mills.
+    here = routes.same_answer(Vec3(current_world.x,current_world.y,current_world.z)) if unsafe_encounter else 0
+    routes.recently_visited[key] = 0 if unsafe_encounter and len(allowed_sources)==1 and refusals<RECORDED_ROUTE_ASK_AT and here<2 else 2
     if unsafe_encounter:
+        from wotlkbuddy.questing.patrol_hold import SAME_SPOT_TRIES
+        if here > SAME_SPOT_TRIES:
+            raise EncounterRouteUnavailable('No way on from here: a camp he cannot fight stands on it') from exc
         routes.route_replans+=1
         routes.force_spawn_search=True
         routes.encounter_refusals[key]=refusals

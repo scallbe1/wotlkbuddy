@@ -444,6 +444,29 @@ def long_plan(nav, map_id, origin, destination, *, player_level, race, crowd, lo
     return RoutePlan(path, 0.0, seconds, [], 'long route over safe ground')
 
 
+PAST_SAMPLES = (4, 14)          # that far beyond the camp, where the straight way is free again
+PAST_SECONDS = 5.
+
+
+def round_the_camp(nav, map_id, origin, direct, *, player_level, race, crowd, log):
+    """Past the camp on the straight way, by free ground, and from there straight on; [(name, path)].
+
+    Live 20261231-041716: Maggot Eye and two Mongrels stood on the way to the Agamand Mills. The search for
+    free ground all the way there took 15 seconds and found none; to just beyond the camp there is a way of
+    215 yards, found in a tenth of a second.
+    """
+    points = [p for p, _ in samples(direct)]
+    camp = [i for i, p in enumerate(points) if crowd.blocked([p])]
+    for beyond in PAST_SAMPLES if camp and camp[-1]+PAST_SAMPLES[0] < len(points) else ():
+        there = min(camp[-1]+beyond, len(points)-1)
+        plan = long_plan(nav, map_id, origin, points[there], player_level=player_level, race=race, crowd=crowd,
+                         log=lambda _: None, budget=PAST_SECONDS)
+        if plan is not None:
+            log(f'Route planner: a way round {len(camp)*SAMPLE_YARDS:.0f} yards of camp, {length(plan.path):.0f} yards')
+            return [('way round the camp', (*plan.path, *points[there+1:]))]
+    return []
+
+
 def leaving(path, spawn):
     """True when he already stands in this spawn's range and the way only leads out of it.
 
@@ -571,8 +594,11 @@ def plan_route(nav, map_id, origin, destination, *, player_level, sightings=(), 
     padded, best = pick(0.0), (pick(MARGIN-PATH_FOLLOW_YARDS) if threats or passing else None)
     if padded is not None and (best is None or padded.seconds <= best.seconds):
         best = padded
-    if best is None and not local_only and not _lookout and (threats or (crowd is not None and direct
-                                                       and crowd.blocked([p for p, _ in samples(direct)]))):
+    camp = not local_only and not _lookout and direct and crowd is not None and crowd.blocked([p for p, _ in samples(direct)])
+    if best is None and camp:
+        candidates = round_the_camp(nav, map_id, origin, direct, player_level=player_level, race=race, crowd=crowd, log=log)
+        best = pick(MARGIN-PATH_FOLLOW_YARDS)
+    if best is None and not local_only and not _lookout and (threats or camp):
         best = long_plan(nav, map_id, origin, destination, player_level=player_level, race=race,
                          crowd=crowd, log=log, budget=search_seconds)
     if best is None and not local_only and threats and not _lookout:

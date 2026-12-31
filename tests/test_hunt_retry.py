@@ -220,3 +220,21 @@ def test_remote_camp_bypass_uses_local_prefix_not_distant_goal(monkeypatch):
     assert detour.call_args.kwargs['max_distance']==float('inf')
     navigate.assert_called_once_with(state,point,approach_path=path)
     assert not routes.failed_navigation
+
+
+def test_the_same_spot_gives_the_same_answer_for_every_spawn():
+    """Live 20261231-041716: in front of Maggot Eye, three tries for each spawn at the mills, 50 in all."""
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
+    args = failure_context()
+    refuse = lambda key: handle_spawn_failure(LiveControlError('unsafe encounter: camp'), **{**args, 'key': key})
+    refuse((1, 2, 3))
+    assert args['routes'].recently_visited[(1, 2, 3)] == 0
+    refuse((1, 2, 3))
+    assert args['routes'].recently_visited[(1, 2, 3)] == 2      # another spawn, perhaps another way
+    refuse((4, 5, 6))
+    with pytest.raises(EncounterRouteUnavailable):
+        refuse((7, 8, 9))
+    moved = failure_context()
+    for n in range(6):                                          # he gets on between them: no end to it
+        moved['world'].x += 20
+        handle_spawn_failure(LiveControlError('unsafe encounter: camp'), **{**moved, 'key': (n, 0, 0)})

@@ -205,7 +205,7 @@ def crowd_route(nav, world, dest, legs, driver, capture, guard, log, *, now=mono
     # keep gate with a level 22 Bruiser and two casters between, 'no clear
     # local shortcut' about 70 times in 65 minutes; the way round is 600 yards.
     refused = [s for s in ahead if crowd.refused(s)]
-    local = segment_only or (not refused and hypot(world.position.x-dest.x, world.position.y-dest.y) <= 160.)
+    local = not refused and (segment_only or hypot(world.position.x-dest.x, world.position.y-dest.y) <= 160.)
     plan = plan_route(nav, world.map_id, world.position, dest, player_level=level,
                       sightings=sightings(driver, world.map_id), now=now(), crowd=crowd, race=race, local_only=local,
                       search_seconds=WAY_ROUND_SECONDS if refused else None,
