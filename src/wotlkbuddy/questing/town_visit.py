@@ -18,7 +18,7 @@ FLIGHT_YARDS = 600.
 def city(state, where):
     """The capital he is in, as its teleport row, or None."""
     from wotlkbuddy.questing.teleport import city_at, team_of
-    found = city_at(where.map_id, where.position)
+    found = city_at(where.map_id, where.position, getattr(state.player, 'zone_name', None))
     return found if found and state.resources is not None and found.team == team_of(state) else None
 
 
@@ -133,6 +133,11 @@ def town_visit(args, *, cap, driver, location, pid, nav, db, inventory, profile,
     if here is None:
         memo.clear()
         return False
+    from wotlkbuddy.questing.quest_batching import hand_in_here
+    ready = hand_in_here(args, profile, state, where)
+    if ready is not None:
+        log(f'In the city: handing in {ready.title!r} before the errands here')
+        return True
     if memo.get('city') != here.trainer:
         memo.clear()
         memo.update(city=here.trainer, done=set())

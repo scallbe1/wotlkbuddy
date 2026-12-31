@@ -443,15 +443,46 @@ def next_door(args,profile,state,current,*,excluded=()):
 
     Live 20261224-214306: Souvenirs of Death (25) was done and its receiver 65
     yards away, and he left Tarren Mill for The Rescue (22) 683 yards off:
-    'lowest level first' decides between journeys, not about this.
+    'lowest level first' decides between journeys, not about this. In a capital the whole city is
+    next door: live 20261231-071902 he bought boots there and left for the inn without a word to Anastasia.
     """
-    far=tuple(q.quest_id for q in state.quests
-              if receiver_distance(profile,q.quest_id,current.position)>NEXT_DOOR_YARDS)
+    from wotlkbuddy.questing.town_visit import city
+    from wotlkbuddy.questing.teleport import city_at
+    town=city(state,current) if getattr(state,'resources',None) is not None else None
+
+    def near(quest_id):
+        at=receiver_position(profile,quest_id)
+        return at is not None and (at.distance_to(current.position)<=NEXT_DOOR_YARDS
+                                   or town is not None and city_at(current.map_id,at)==town)
+    far=tuple(q.quest_id for q in state.quests if not near(q.quest_id))
     ready=next_ready_profile_turnin(profile,state,
                                     excluded=(*excluded,*far,*active_delivery_deferrals(args,state)))
-    if ready is None or local_batch_plan(args,profile,state,current,ready=ready) is not None:
+    if ready is None or town is None and local_batch_plan(args,profile,state,current,ready=ready) is not None:
         return None
     return ready
+
+
+def hand_in_here(args,profile,state,current):
+    """The hand-in next door that choose_ready_turnin will send him to, or None."""
+    from wotlkbuddy.questing.death_hazards import risky_receivers
+    from wotlkbuddy.questing.leveling_plan import hand_ins_waiting
+    from wotlkbuddy.questing.escort import running_escort
+    mode=getattr(args,'only',None)      # the look round town at the start of a run is 'train'; the next cycle hands in
+    if (not getattr(profile,'steps',()) or running_escort(args,state) is not None
+            or not (mode=='train' or mode=='objectives' and getattr(args,'_continuous_training_check',False))):
+        return None
+    return next_door(args,profile,state,current,excluded=risky_receivers(
+        getattr(args,'_death_hazards',None),profile,state,current)|hand_ins_waiting(state))
+
+
+def on_the_doorstep(profile,ready,lower,current,state):
+    """The hand-in is nearer than the lower-level work, and not above his level: it comes first.
+
+    Live 20261231-054609: 250 yards from Anastasia he set out for work 589 yards the other way.
+    """
+    if getattr(lower,'profile_step',None) is None or ready.level>state.player.level:
+        return False
+    return receiver_distance(profile,ready.quest_id,current.position)<=objective_distance(profile,lower,current,state)<inf
 
 
 def ready_receivers(args,profile,state):
@@ -489,7 +520,10 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
             log(f'{near.title!r} first: {near.npc_name} is here, and the hand-in of {first.title!r} is {journey:.0f}y away')
             return None
     lower=lower_level_work(args,profile,state,current,first,db=db) if first is not None else None
-    if lower is None and first is not None:
+    if lower is not None and on_the_doorstep(profile,first,lower,current,state):
+        log(f'Handing in {first.title!r} first: it is nearer than {lower.title!r}')
+        lower=None
+    elif lower is None and first is not None:
         explain_lower_quests(args,profile,state,current,first,log)
     if lower is not None:
         levels={q.quest_id:q.level for q in state.quests}
