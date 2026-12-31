@@ -146,13 +146,29 @@ def pair_needs_potion(state, player, group):
     need a potion or I'll die'. His three fights against two Rot Hides went to
     63 and 90 health, with a potion, and the third killed him.
     """
-    return needs_help(player, group) and healing_potions(state) == 0 and not sheep_first(state, group)
+    return (needs_help(player, group) and not quick_pair(player, group) and healing_potions(state) == 0
+            and not sheep_first(state, group))
 
 
 def needs_help(player, group):
     """Two or more that are not a walkover: he needs a potion in the bags, or one of the two asleep."""
     from wotlkbuddy.questing.encounter import gray_to
     return not (len(group) < 2 or strong_advantage(player, group) or all(gray_to(player, m) for m in group))
+
+
+QUICK = 2.                # times his own health: what two enemies have together and he still burns down in time
+
+
+def quick_pair(player, group):
+    """Two ordinary ones, neither above his level, that die before they hurt him much.
+
+    The operator 20261230, two level 3 spiders (142 health together, he had 87 at level 4): 'we could pull 2 and
+    win if we wanted'. The Rot Hides that nearly killed him had 2.4 times his health and more.
+    """
+    return len(group) == 2 and all(
+        isinstance(getattr(m, 'level', None), int) and 0 < m.level <= player.level
+        and getattr(m, 'classification', 'normal') in ('normal', 'unknown') and getattr(m, 'health', 0)
+        for m in group) and sum(m.health for m in group) <= QUICK*getattr(player, 'max_health', 0)
 
 
 def sheep_first(state, group):
@@ -317,7 +333,7 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
     single = one_at_a_time(driver, state, where, chosen.entry)
 
     def most(those):
-        return 1 if single and not strong_advantage(player, those) else limit_now(state, those)
+        return 1 if single and needs_help(player, those) and not quick_pair(player, those) else limit_now(state, those)
     limit = most(group)
     if not single and len(group) > limit and memory.get(key, 0) >= PATIENCE:
         settled = (f.chosen, *(m for m, why in zip(f.joiners, f.reasons) if 'patrol' not in why))

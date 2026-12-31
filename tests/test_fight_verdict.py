@@ -182,3 +182,22 @@ def test_camp_clearing_skips_a_guard_pair_without_a_potion(monkeypatch):
     assert potion_safe_guards(NS(player=me), [a, b, c], [a, b, c], logs.append) == [c]
     monkeypatch.setattr(fv, 'healing_potions', lambda state: 1)
     assert potion_safe_guards(NS(player=me), [a, b, c], [a, b, c], logs.append) == [a, b, c]
+
+
+def test_two_that_die_quickly_are_taken_without_a_potion(monkeypatch):
+    """The operator 20261230, at two level 3 spiders: 'we could pull 2 and win if we wanted'."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing import fight_verdict as fv, loners
+    monkeypatch.setattr(fv, 'healing_potions', lambda state: 0)
+    me = NS(level=4, max_health=87, health=87)
+
+    def spiders(*of):
+        return tuple(NS(level=level, health=health, classification='normal', entry=1505) for level, health in of)
+    assert fv.limit_now(NS(player=me), spiders((3, 71), (3, 71))) == 2
+    assert fv.limit_now(NS(player=me), spiders((5, 80), (3, 71))) == 1      # one above his level
+    assert fv.limit_now(NS(player=me), spiders((4, 100), (4, 100))) == 1    # too long a fight
+    assert not fv.fits(me, spiders((3, 71), (3, 71), (3, 71)))
+    pair = (foe('one', 3018., -540.), foe('two', 3021., -540.))
+    monkeypatch.setattr(loners, 'one_at_a_time', lambda *a: True)           # others of its kind stand apart
+    monkeypatch.setattr(fv, 'quick_pair', lambda player, group: True)
+    assert verdict(pair[0], pair).kind == 'take'
