@@ -163,3 +163,60 @@ def test_a_ramp_that_starts_at_his_feet_is_walked_up():
     nav=NS(find_path=lambda m,a,b:[a,Vec3(3.,0.,104.),Vec3(6.,0.,107.),target])
     prefix=lower_floor_approach_prefix(nav,where,target)
     assert prefix is not None and prefix[-1].z==108.
+
+
+def chapel(gets_there=True):
+    """Two of a kind; the way to each starts past the other. Whom he walked to, whom he gave up, and the end."""
+    from wotlkbuddy.questing import hunt_engagement, hunt_targeting
+    up, down = '0xF1300005DE007700', '0xF1300005DE007773'
+    rows = [NS(guid=up, entry=1502, position=Vec3(-9, 4, 88), health=42, level=1),
+            NS(guid=down, entry=1502, position=Vec3(9, -4, 80), health=42, level=1)]
+    me = NS(at=Vec3(-4, 0, 84), target='')
+
+    def frame(*_):
+        return NS(player=NS(in_combat=False, target_guid=me.target, level=1, guid='me'), combat_target=NS(
+            entry_id=1502, attackable=True, dead=False, fireball_in_range=True) if me.target else None)
+
+    def way(map_id, a, b):                      # to the foot of the stairs, then round to it
+        side, step = (1, 2) if b.z > 84 else (-1, -2)
+        legs = [Vec3(6*side, 0, 84), Vec3(6*side, 7*side, 84), Vec3(6*side, 14*side, 84+2*step),
+                Vec3(-9*side, 14*side, 84+2*step), b]
+        done = next((i+1 for i in reversed(range(4))            # on the leg from here on
+                     if legs[i].distance_to(a)+a.distance_to(legs[i+1]) < legs[i].distance_to(legs[i+1])+.5), 0)
+        return [a, *legs[done:]]
+
+    def acquire(state, guid, entry):
+        me.target = guid
+        return frame()
+
+    def navigate(state, point, approach_path=()):
+        me.at = point if gets_there else me.at
+        return frame()
+    driver = NS(awareness=NS(read=lambda *_: rows, acquire=acquire), chat=lambda _: setattr(me, 'target', ''))
+    nav, blocked, walked = NS(find_path=way), set(), []
+    where = lambda _: (42, NS(position=me.at, z=me.at.z, x=me.at.x, y=me.at.y, map_id=0))
+    for _ in range(12):
+        s = hunt_targeting.acquire_hunt_target(frame(), driver=driver, spec=NS(entry=1502), allowed_sources=(1502,),
+            unhittable_guids=blocked, force_spawn_search=False, world_position=where, fresh=frame,
+            log=lambda _: None, creature_entry_from_guid=lambda _: 1502, nav=nav)
+        if not me.target:
+            break
+        target = next(m.position for m in rows if m.guid == me.target)
+        if lower_floor_approach_prefix(nav, where(s)[1], target, include_indirect=True) is None:
+            return walked, blocked, 'there'
+        walked.append(me.target[-4:])
+        hunt_engagement.prepare_engagement(s, 1502, routes=NS(force_spawn_search=False), allowed_sources=(1502,),
+            unhittable_guids=blocked, unhittable_positions=[], target_xyz=lambda _: target, world_position=where,
+            driver=driver, navigate=navigate, capture=frame, guard=lambda _: None, clear_remaining_aggro=Mock(),
+            fresh=frame, now=lambda: 0, log=lambda _: None, nav=nav)
+    return walked, blocked, 'given up'
+
+
+def test_he_walks_on_to_the_one_he_chose():
+    walked, blocked, end = chapel()
+    assert end == 'there' and len(set(walked)) == 1 and not blocked
+
+
+def test_one_he_gets_no_nearer_to_is_left_for_another():
+    walked, blocked, end = chapel(gets_there=False)
+    assert end == 'given up' and len(blocked) == 2 and len(walked) <= 8

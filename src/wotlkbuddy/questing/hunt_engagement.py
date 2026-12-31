@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from wotlkbuddy.questing.hunt_routes import (
     recoverable_hunt_failure, remember_pack, transient_pull_interruption, EncounterRouteUnavailable)
@@ -275,6 +276,38 @@ def first_aid_gate(prepare):
     return ready
 
 
+NO_NEARER = 3           # steps toward one creature that brought him no nearer to it
+
+
+def gets_nearer(driver,guid,nav,where,target,blocked,log):
+    """Stay with the creature he walks to; False once the way to it no longer gets shorter.
+
+    Live 20261231-003455, the chapel at Deathknell: two Wretched Zombies, one up the stairs and one behind a
+    wall. Every few steps the other one was nearer, and he turned round 13 times in two minutes.
+    """
+    from wotlkbuddy.navigation.route_planner import length
+    from wotlkbuddy.questing.combat import creature_entry_from_guid
+    from wotlkbuddy.questing.isolation import remember_choice
+    remember_choice(driver,SimpleNamespace(guid=guid,entry=creature_entry_from_guid(guid)))
+    try:
+        left=length(nav.find_path(where.map_id,where.position,target))
+    except (AttributeError,OSError,ValueError,RuntimeError,TimeoutError,TypeError):
+        return True
+    known=getattr(driver,'approached',None)
+    if not isinstance(known,dict):
+        known=driver.approached={}
+    best,misses=known.get(guid,(float('inf'),0))
+    known[guid]=(left,0) if left<best-1. else (best,misses+1)
+    if known[guid][1]<NO_NEARER:
+        return True
+    del known[guid]
+    driver.isolation_choice=None
+    log('No nearer to that one after several tries; another one instead')
+    blocked.add(guid)
+    driver.chat('/cleartarget')
+    return False
+
+
 def advance_to_target_floor(s,where,target,*,nav,navigate,driver,world_position,
                             capture,guard,clear_remaining_aggro,fresh,log,prefix=None):
     """Make measured progress on connected geometry before combat assessment."""
@@ -347,6 +380,8 @@ def prepare_engagement(s, expected, *, routes, allowed_sources, unhittable_guids
             prefix=(lower_floor_approach_prefix(nav,where,corpse_xyz,include_indirect=len(allowed_sources)==1)
                     if not s.player.in_combat and not offered and not floats else None)
             if not s.player.in_combat and not floats and (abs(dz)>FLOOR_APPROACH_HEIGHT or prefix):
+                if not gets_nearer(driver,s.player.target_guid,nav,where,corpse_xyz,unhittable_guids,log):
+                    return fresh(s),expected,corpse_xyz,'search'
                 s,action=advance_to_target_floor(s,where,corpse_xyz,nav=nav,navigate=navigate,
                     driver=driver,world_position=world_position,capture=capture,guard=guard,
                     clear_remaining_aggro=clear_remaining_aggro,fresh=fresh,log=log,prefix=prefix)
