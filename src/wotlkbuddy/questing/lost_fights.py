@@ -58,13 +58,22 @@ def remember_pack(player_guid, player_level, together, log):
     joined = [p for p in packs if p & together]
     packs[:] = [p for p in packs if not p & together]+[together.union(*joined)]
     if not joined:
-        log(f'Lost to {len(together)} enemies together; from now on pulling one of them counts as pulling all')
+        log(f'Lost to {len(together)} enemies together; from now on they count as one pull while they stand together')
 
 
-def came_together(player, guid):
-    """The creatures that were on him together with this one when he died at this level."""
-    return next((p-{guid} for p in _PACKS.get((getattr(player, 'guid', None), getattr(player, 'level', None)), ())
-                 if guid in p), frozenset())
+PACK_YARDS = 20.         # the farthest one came along from was 18 yards (live 20261230-222222)
+
+
+def came_together(player, chosen, enemies):
+    """Those now near this one that were on him together with it when he died at this level.
+
+    Near: live 20261230-222222 two patrols counted with the three guards they had once passed, wherever they
+    walked. All five were 'one pull', and he stood in front of them for three minutes.
+    """
+    packs = _PACKS.get((getattr(player, 'guid', None), getattr(player, 'level', None)), ())
+    pack = next((p for p in packs if chosen.guid in p), frozenset())
+    return [m for m in enemies if m.guid in pack and m.guid != chosen.guid
+            and m.position.distance_to(chosen.position) <= PACK_YARDS]
 
 
 TOO_FAR_ABOVE = 3        # levels: red, not a fair fight (elite_avoidance.unwinnable_enemy)

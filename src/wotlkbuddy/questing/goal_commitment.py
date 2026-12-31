@@ -71,7 +71,9 @@ def current_goal(args, state):
         return None
     quest = next((q for q in state.quests if q.quest_id == goal['quest_id']), None)
     from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
-    blocked = goal['quest_id'] in (*active_deferrals(state, getattr(args, '_quest_deferrals', None)),
+    from wotlkbuddy.questing.group_quests import not_for_him
+    blocked = (quest is not None and not getattr(quest, 'complete', False) and goal['kind'] != 'hand-in'
+               and not_for_him(goal['quest_id'], state.player.level)) or goal['quest_id'] in (*active_deferrals(state, getattr(args, '_quest_deferrals', None)),
                                    *active_delivery_deferrals(args, state))
     if (state.player.level != goal['level'] and quest is not None and not blocked
             and close_to_objective(state.player.guid)):

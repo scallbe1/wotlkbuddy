@@ -83,7 +83,7 @@ def test_a_fighter_with_a_healing_ward_is_rooted_and_not_sheeped_when_hurt():
 def test_those_who_killed_him_together_count_as_one_pull(monkeypatch):
     monkeypatch.setattr(lost_fights, '_RECENT', [])
     monkeypatch.setattr(lost_fights, '_PACKS', {})
-    camp = [mob(g, STOMPER, x, False) for g, x in (('a', 25), ('b', 42), ('c', 60))]
+    camp = [mob(g, STOMPER, x, False) for g, x in (('a', 25), ('b', 42), ('c', 44))]
     player = NS(guid='me', level=31, health=688, max_health=688)
 
     def coming(level=31):
@@ -98,6 +98,8 @@ def test_those_who_killed_him_together_count_as_one_pull(monkeypatch):
     camp.pop()                                      # one of them is dead since
     assert {m.guid for m in coming()} == {'b'}
     assert not coming(32)                           # a new level, a new try
+    camp[1] = mob('b', STOMPER, 47, False)          # it walks on: now they are two pulls
+    assert not coming()
 
 
 def test_who_came_uncounted_is_written_down():

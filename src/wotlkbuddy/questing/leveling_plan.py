@@ -75,7 +75,11 @@ def plan_for(race, class_name):
 
 def use(race, class_name):
     """From now on this character's plan, or none, counts."""
-    _active[0] = plan_for(race, class_name)
+    found = plan_for(race, class_name)
+    if found is not _active[0]:
+        from wotlkbuddy.questing import pace
+        pace.reset()
+    _active[0] = found
     return _active[0]
 
 
@@ -121,10 +125,14 @@ def waits_until(quest_id):
 
 
 def hand_ins_waiting(state):
-    """Finished quests whose receiver stands where he is not yet strong enough to go."""
+    """Hand-ins whose receiver stands where he is not yet strong enough to go: the plan says so, or it is a
+    message to carry somewhere for a character of a higher level (Journey to the Marsh, 38, at 31)."""
     if _active[0] is None:
         return frozenset()
-    return frozenset(q for q in _active[0].wait_to_hand_in if state.player.level < waits_until(q))
+    level = state.player.level
+    return frozenset(q for q in _active[0].wait_to_hand_in if level < waits_until(q)) | {
+        q.quest_id for q in state.quests if not (getattr(q, 'complete', False) or getattr(q, 'objectives', ()))
+        and getattr(q, 'level', 0) > level+ABOVE}
 
 
 def fits(quest_level, level, above=ABOVE):
@@ -168,26 +176,32 @@ def open_quests(stage, state, db, above=0):
     return frozenset(found)
 
 
-def quests_now(plan, state, db, map_id):
+def quests_now(plan, state, db, map_id, *, stay=False):
     """(stage, its quests to take now), or (None, none).
 
     His level's stage comes first; then the quests up to two levels above him there, or in the nearest stage
     on this continent. The other continent is for his level's stage only, or when all of this is empty:
-    a crossing takes longer than a quest or two pay for.
+    a crossing takes longer than a quest or two pay for. stay: this continent only.
     """
     here = plan.at(state.player.level)
     by_distance = sorted(range(len(plan.stages)), key=lambda i: (abs(i-here), -i))
     ashore = [i for i in by_distance if plan.stages[i].map_id == map_id]
-    for i, above in [(here, 0), (here, ABOVE), *((i, 0) for i in ashore), *((i, ABOVE) for i in ashore)]:
+    own = [] if stay and here not in ashore else [(here, 0), (here, ABOVE)]
+    for i, above in [*own, *((i, 0) for i in ashore), *((i, ABOVE) for i in ashore)]:
         found = open_quests(plan.stages[i], state, db, above)
         if found:
             return plan.stages[i], found
+    if stay:
+        return None, frozenset()
     most = max(((i, open_quests(plan.stages[i], state, db)) for i in by_distance), key=lambda x: len(x[1]))
     return (plan.stages[most[0]], most[1]) if most[1] else (None, frozenset())
 
 
 def wanted_map(state, map_id, db):
     """The continent his next quests are on, or None: no plan, or nothing left in it."""
+    from wotlkbuddy.questing import pace
+    if _active[0] is not None and pace.next_map() is not None:
+        return pace.next_map()
     stage = None if _active[0] is None else quests_now(_active[0], state, db, map_id)[0]
     return None if stage is None else stage.map_id
 
@@ -201,12 +215,14 @@ def first_profile(plan, level, map_id):
     return max((p for p in at_level if first_level(p) <= level), key=first_level, default=at_level[0])
 
 
-def with_stage(profile, state, map_id, db, log):
-    """The profile with the quests to be taken in his stage of the plan, and no others to be taken."""
+def with_stage(profile, state, map_id, db, log, chosen=None):
+    """The profile with the quests to be taken in his stage of the plan, and no others to be taken.
+
+    chosen: (stage, quests) when that is settled already."""
     plan = _active[0]
     if plan is None or state.truncated:
         return profile
-    stage, wanted = quests_now(plan, state, db, map_id)
+    stage, wanted = chosen or quests_now(plan, state, db, map_id)
     journal = {q.quest_id for q in state.quests}
     # The hand-in of a quest he has not got would hold back every other quest of that giver.
     steps = tuple(s for s in profile.steps if s.kind != 'pickup' and (s.quest_id <= 0 or s.quest_id in journal))

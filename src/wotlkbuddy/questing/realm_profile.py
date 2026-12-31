@@ -137,7 +137,8 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
         if qid in existing or qid in done or is_group_quest(qid):
             continue
         quest=active.get(qid)
-        if quest is None and leveling_plan.active() and not leveling_plan.fits(rule.level,state.player.level):
+        if quest is None and leveling_plan.active() and (not leveling_plan.fits(rule.level,state.player.level)
+                                                         or not_for_him(qid,state.player.level)):
             continue
         if below is not None and (quest is not None or not 0<rule.level<below):
             continue
@@ -163,8 +164,9 @@ def augment_profile(profile,state,current,db,log=lambda _:None,*,pickup_radius=D
                 from wotlkbuddy.questing.quest_ways import plan_before_accepting
                 objectives=plan_before_accepting(node,db,current)
         if objectives is None:
-            if (quest is None and (giver.world_position.distance_to(current.position)<=DISCOVERY_RADIUS
-                                   or escort_definition(node) is not None) and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN):
+            if (quest is None and leveling_plan.active() is None and (
+                    giver.world_position.distance_to(current.position)<=DISCOVERY_RADIUS
+                    or escort_definition(node) is not None) and int(node.attrib.get('level',0))<=state.player.level+PICKUP_LEVEL_MARGIN):
                 # Accept what the giver offers even before its objectives can be
                 # planned: live, Anastasia Hartwell offered the Mage quest
                 # 'Investigate the Alchemist Shop' right after a turn-in and the
@@ -273,29 +275,43 @@ def on_this_continent(profile,map_id,log):
     return replace(profile,quests=(),vendors=(),steps=())
 
 
+def with_known_ways(profile,state,current,db,driver,log=lambda _:None):
+    """The profile with everything written down about how to do the quests he has."""
+    from wotlkbuddy.questing.capture_quests import with_capture_objectives
+    from wotlkbuddy.questing.drop_objectives import with_drop_objectives
+    from wotlkbuddy.questing.quest_ways import with_quest_ways
+    driver.followup_catalog=metadata_for(db)
+    profile=with_capture_objectives(profile,state,driver.followup_catalog)
+    profile=with_drop_objectives(profile,state,driver.followup_catalog,log)
+    return with_quest_ways(profile,state,current,db,log)
+
+
 def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=None,args=None):
     profile=on_this_continent(profile,current.map_id,log)
     if profiles_root is not None and not state.truncated:
         from wotlkbuddy.questing.journal_profiles import supplement_active_journal
         profile=supplement_active_journal(profile,state,current,db,profiles_root,log)
-    from wotlkbuddy.questing import leveling_plan
-    profile=leveling_plan.with_stage(profile,state,current.map_id,db,log)
+    from wotlkbuddy.questing import leveling_plan,pace
+    plan,chosen=leveling_plan.active(),None
+    if plan is not None and not state.truncated:
+        from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
+        from wotlkbuddy.questing.quest_priority import active_deferrals
+        work=with_known_ways(augment_profile(profile,state,current,db),state,current,db,driver)
+        aside=(*active_delivery_deferrals(args,state),*active_deferrals(state,getattr(args,'_quest_deferrals',None)))
+        chosen=pace.settle(plan,work,state,db,current.map_id,waiting=aside,log=log)
+    profile=leveling_plan.with_stage(profile,state,current.map_id,db,log,chosen)
     profile=classify_profile_receivers(profile,db,active_ids={q.quest_id for q in state.quests},log=log)
     profile=augment_profile(profile,state,current,db,log)
+    if plan is not None and pace.finishing():
+        profile=pace.beside(profile,state,db,current.map_id,current.position)
     from wotlkbuddy.questing.crossing import workable
     from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
     if leveling_plan.active() is None and not state.truncated and not workable(profile,state,active_delivery_deferrals(args,state)):
         # Nothing in the journal to work on now: look for quests further afield.
         profile=augment_profile(profile,state,current,db,pickup_radius=NEW_QUEST_YARDS)
-    elif not state.truncated:
+    elif not state.truncated and not (plan is not None and pace.finishing()):
         profile=lower_quests_on_the_way(profile,state,current,db)
-    from wotlkbuddy.questing.capture_quests import with_capture_objectives
-    driver.followup_catalog=metadata_for(db)
-    profile=with_capture_objectives(profile,state,driver.followup_catalog)
-    from wotlkbuddy.questing.drop_objectives import with_drop_objectives
-    profile=with_drop_objectives(profile,state,driver.followup_catalog,log)
-    from wotlkbuddy.questing.quest_ways import with_quest_ways
-    profile=with_quest_ways(profile,state,current,db,log)
+    profile=with_known_ways(profile,state,current,db,driver,log)
     driver.awareness.names.update({src.entry:src.name
         for quest in profile.quests for objective in quest.objectives
         for src in objective.sources if src.kind=='mob' and src.name})

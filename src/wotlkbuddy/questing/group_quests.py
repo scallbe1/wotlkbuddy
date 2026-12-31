@@ -34,7 +34,8 @@ def quest_levels():
 def waits_for_level(quest_id, level):
     """The level he has to reach before he works this quest, or None."""
     from wotlkbuddy.questing.leveling_plan import waits_until
-    needed = max(quest_levels().get(quest_id, 0), waits_until(quest_id))
+    from wotlkbuddy.questing.pace import level_for
+    needed = max(quest_levels().get(quest_id, 0), waits_until(quest_id), level_for(quest_id))
     return needed if needed and isinstance(level, int) and level < needed else None
 
 

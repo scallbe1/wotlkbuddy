@@ -59,5 +59,8 @@
   <Wait quest="1088" until="34" name="Ordanus" why="he and two of his casters share the top room of a tower of druids who heal; one death and 25 minutes at 30"/>
   <Wait quest="1432" until="32" hand_in="yes" name="Alliance Relations" why="Takata Steelblade stands in Desolace: 2 deaths and 40 minutes on the way at 30, among level 33 and 34 beasts"/>
   <Wait quest="5062" until="32" name="Sacred Fire" why="3 deaths at 30 for one of ten herbs; they stand among level 28 and 29 elementals"/>
+  <Wait quest="4904" until="34" name="Free at Last" why="four Grimtotem killed the one he escorted at 31"/>
+  <Wait quest="4966" until="33" name="Protect Kanati Greycloud" why="another one to be kept alive, against several at once"/>
+  <Wait quest="5064" until="33" name="Grimtotem Spying" why="three at a time in the camps round its chests at 31"/>
   <Wait quest="4841" until="29" name="Pacify the Centaur" why="6 deaths at 29"/>
 </LevelingPlan>
