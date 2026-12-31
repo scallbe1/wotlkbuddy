@@ -137,12 +137,14 @@ def objective_steps(quest_id, title, specs):
                            objective_type=o.kind) for o in specs)
 
 
-def lowest_droppers(profile):
+def lowest_droppers(profile, his_level=0):
     """The creatures of the quest's zone that drop an item, lowest levels first, not just those a profile names.
 
     Satyr Horns: the profile names six kinds of satyr up to level 30; the camp's
     level 25 Felsworn drop them too (live 20261227-002339). The operator: only in
-    the same zone, and the lowest level ones.
+    the same zone, and the lowest level ones. Those a profile names stay when they are not above his level:
+    live 20261231-054609, at 10, only the level 6 and 7 Warriors were left for the Scarlet Insignia Rings, a
+    thousand yards off, and not the level 8 and 9 ones at the camp he was going to anyway.
     """
     from wotlkbuddy.combat.mob_roles import realm_names
     from wotlkbuddy.navigation.crowd_model import load_crowd
@@ -155,7 +157,7 @@ def lowest_droppers(profile):
             named = [s for s in o.sources if s.kind == 'mob']
             if o.kind == 'CollectItem' and named and o.entry in ways:
                 found = [e for e, _ in ways[o.entry].sources]
-                top = max(map(level, found))
+                top = max(his_level, *map(level, found))
                 keep = [s for s in named if level(s.entry) <= top]
                 extra = [Source('mob', e, realm_names().get(e, '')) for e in found
                          if e not in {s.entry for s in named}]
@@ -173,7 +175,7 @@ def with_quest_ways(profile, state, current, db, log=lambda _: None):
         return profile
     active = {q.quest_id for q in state.quests if not q.complete}
     mine = replace(profile, quests=tuple(q for q in profile.quests if q.quest_id in active))
-    richer = {q.quest_id: q for q in lowest_droppers(mine).quests}
+    richer = {q.quest_id: q for q in lowest_droppers(mine, getattr(state.player, 'level', 0)).quests}
     profile = replace(profile, quests=tuple(richer.get(q.quest_id, q) for q in profile.quests))
     for quest in state.quests:
         if quest.complete or quest.quest_id not in quest_ways() or works(profile, state, quest, current.map_id):

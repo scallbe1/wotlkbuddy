@@ -88,3 +88,12 @@ def test_before_accepting_every_row_must_have_a_way(db):
     assert len(qw.plan_before_accepting(records[843], db, here)) == 3
     assert qw.plan_before_accepting(records[4966], db, here) is None       # protect Kanati Greycloud
     assert qw.plan_before_accepting(records[843], db, NS(map_id=0, position=BARRENS)) is None
+
+
+def test_those_a_profile_names_stay_up_to_his_level():
+    """Live 20261231-054609: at 10, the Zealots beside Captain Perrine drop the rings too."""
+    named = tuple(Source('mob', e) for e in (1535, 1536, 1537, 1538, 1539, 1540))
+    profile = replace(EMPTY, quests=(QuestSpec(374, 'Proof of Demise', (ObjectiveSpec('CollectItem', 2875, 10, named, ()),)),))
+    kinds = lambda level: [s.entry for s in qw.lowest_droppers(profile, level).quests[0].objectives[0].sources]
+    assert kinds(0) == [1535] and kinds(10) == [1535, 1536, 1537, 1538, 1539, 1540][:len(kinds(10))]
+    assert {1536, 1537} <= set(kinds(9)) and 1540 not in kinds(9)
