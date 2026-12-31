@@ -65,3 +65,18 @@ def test_a_ring_that_scores_below_nothing_is_read_and_replaced():
 def test_an_unreadable_item_defers_the_gear_and_does_not_end_the_run():
     state = parse_payload(HEAD + b'W\t11\t3235\t20\t5\tOdd Ring\tXYZ9\nZ\t1\n', 1)
     assert not state.gear_scan_complete and 'Odd Ring' in state.gear_problem
+
+
+def test_a_weapon_he_cannot_use_is_sold():
+    """The operator 20261230: 'Why didn't he sell the Simple Dagger?' One item level above his staff, it was kept
+    as an upgrade, and he has not learned daggers."""
+    def sold(usable, safe=True):
+        dagger = BagArmor(0, 1, 4565, 16, 6, 1, 0, usable, 'Simple Dagger')
+        state = snap(gear_scan_complete=True, weapon_swap_safe=safe, bag_armor=(dagger,),
+                     equipped_armor=(EquippedArmor(16, 6206, 5, 0),))
+        state = replace(state, merchant_items=(MerchantItem(0, 1, 4565, 1, 1, 38, 0, False, 'INVTYPE_WEAPON'),),
+                        merchant_scan_complete=True, inventory_sale_scan=True)
+        return [i.item_id for i in safe_sale_candidates(state, protected_item_ids=frozenset(), require_open=False,
+                                                        protect_upgrades=True)]
+    assert sold(usable=False) == [4565]
+    assert sold(usable=True) == [] and sold(usable=False, safe=False) == []

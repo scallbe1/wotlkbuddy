@@ -106,6 +106,8 @@ def safe_sale_candidates(
         worn={a.inventory_slot:a for a in state.equipped_armor}
         for a in state.bag_armor:
             current=worn.get(a.inventory_slot)
+            if not a.equippable and state.weapon_swap_safe is True:
+                continue        # a weapon he has not learned (Simple Dagger at 7): never an upgrade
             if (a.inventory_slot==16 and state.weapon_swap_safe is not True) or current is None or (a.score,a.item_level)>(current.score,current.item_level):
                 retain.add(a.item_id)
     from wotlkbuddy.combat.consumables import HEALING_POTIONS
