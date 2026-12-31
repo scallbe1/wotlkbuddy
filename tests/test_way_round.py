@@ -233,3 +233,42 @@ def test_no_way_to_one_goal_is_no_reason_to_leave_this_place(monkeypatch):
     # Three goals he cannot get to from here: then it is the place.
     left, rides, _ = stuck(monkeypatch, why=why, trips=3, ids=(461, 493, 495))
     assert len(rides) == 1
+
+
+def test_a_way_past_the_camp_is_looked_for_before_a_way_to_the_far_goal(monkeypatch):
+    """Live 20261231-041716: Maggot Eye on the way to the mills. No free ground all the way there, 215 yards round him."""
+    from wotlkbuddy.navigation import route_planner as planner
+    start, goal, side = Vec3(0, 0, 0), Vec3(400, 0, 0), Vec3(140, 60, 0)
+    in_camp = lambda p: 80 < p.x < 120 and abs(p.y) < 30
+    crowd = NS(blocked=lambda points: [p for p in points if in_camp(p)], fights=lambda points: [p for p in points if in_camp(p)],
+               unwinnable=lambda spawn: True, cost=lambda points: 0., closed=(1,))
+    asked = []
+
+    def long_plan(nav, map_id, origin, destination, **_):
+        asked.append(destination)
+        return (planner.RoutePlan((origin, side, destination), 0., 30.) if 120 <= destination.x < 200 else None)
+    monkeypatch.setattr(planner, 'long_plan', long_plan)
+    monkeypatch.setattr(planner, 'leaving', lambda *_: False)
+    monkeypatch.setattr(planner, 'threats_on', lambda *a, **k: [])
+    monkeypatch.setattr(planner, 'side_routes', lambda *a: [])
+    monkeypatch.setattr(planner, 'camp_side_routes', lambda *a: [])
+    nav = NS(find_path=lambda m, a, b: [a, b], nearest_point=lambda m, p: p)
+    ask = lambda **how: planner.plan_route(nav, 0, start, goal, player_level=9, crowd=crowd, race='Scourge', **how)
+    plan = ask()
+    assert plan.via == 'way round the camp' and plan.path[-1] == goal and side in plan.path
+    assert not crowd.blocked([p for p, _ in planner.samples(plan.path)]) and len(asked) == 1
+    assert ask(local_only=True) is None and len(asked) == 1
+
+
+def test_a_camp_that_refused_him_is_gone_round_on_a_long_trip_too(monkeypatch):
+    from wotlkbuddy.navigation import crowd_model, route_planner as planner
+    here, far = Vec3(0, 0, 0), Vec3(300, 0, 0)
+    seen = []
+    for refused in (True, False):
+        crowd = NS(cost=lambda points: float('inf'), blocked=lambda points: [(1, 100., 0., 0.)], refused=lambda s, r=refused: r)
+        monkeypatch.setattr(crowd_model, 'Crowd', lambda *a, c=crowd: c)
+        monkeypatch.setattr(planner, 'plan_route', lambda *a, **k: seen.append(k['local_only']))
+        planned_route.crowd_route(NS(find_path=lambda *a: []), NS(map_id=0, position=here), far, (here, far), NS(),
+                                  lambda: NS(player=NS(level=9), resources=NS(race_token='Scourge')), lambda s: None,
+                                  lambda _: None, segment_only=True)
+    assert seen == [False, True]

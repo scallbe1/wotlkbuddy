@@ -18,6 +18,7 @@ QUIET_SECONDS = 60.         # after this long without a line he reads what is st
 
 WHY = tuple((re.compile(find, re.I), words) for find, words in (
     (r'is it minimized', 'the WoW window is minimized'),
+    (r'a camp he cannot fight', 'enemies he cannot beat stand in the way'),
     (r'nothing has changed for (\d+) minutes', r'no progress for \1 minutes'),
     (r'unexpected movement|terrain drop|did not rotate|disagrees|wall', 'he got stuck'),
     (r'elite patrol', 'an elite patrol is in the way'),
@@ -89,6 +90,7 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r"SELECTED: Quest priority: (['\"].*?['\"]) \(\d+\).*? level (\d+)(?: \((.*?)\))?,.*?distance ([\d.]+)y",
      lambda m: f'Working on {m[1]} (level {m[2]}' + (f', {m[3]}' if m[3] else '') + f'), {m[4]} yards away'),
     (r'(Ready to hand in: .*)', r'\1'),
+    (r'Route planner: a way round \d+ yards of camp, (\d+) yards', r'Going round the enemies ahead, \1 yards'),
     (r'Waiting here for (.+) to walk past on his route.*about (\d+) min', r'Waiting for \1, who walks about and is not here now; his round takes about \2 min'),
     (r'Waiting here for (.+): he is (\d+) y away', r'Waiting for \1, \2 yards away'),
     (r'Quest plan: (.*)', r'\1'),
