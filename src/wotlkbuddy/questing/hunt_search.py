@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from wotlkbuddy.questing.worlddata import MAP_YARDS, Spawn
+from wotlkbuddy.questing.worlddata import MAP_YARDS, Spawn, nearest_objective_spawns as anywhere
 
 
 @dataclass
@@ -48,6 +48,16 @@ def search_spawn_candidates(*, spawns, world, spec, allowed_sources, expected,
             remote_camp=True
             nearest=min(p.position.distance_to(world.position) for p in nearby)
             log(f'Local scan empty; XML hotspot and same-map spawn DB identify distant quest camp {nearest:.1f}y away')
+    if not nearby and spawns is not None and not failed_navigation:
+        # Neither near him nor near a hotspot: wherever they stand on this map, the nearest first.
+        nearby=[p for source_entry in allowed_sources
+                for p in anywhere(spawns,entry=source_entry,map_id=world.map_id,origin=world.position,hotspots=(),
+                                  radius=MAP_YARDS,limit=40,strategic=True)
+                if all(p.position.distance_to(b)>5 for b in unhittable_positions)]
+        nearby=sorted(nearby,key=lambda p:p.position.distance_to(world.position))[:40]
+        if nearby:
+            remote_camp=True
+            log(f'None near him or the hotspots; the nearest stands {nearby[0].position.distance_to(world.position):.0f}y away')
     if not nearby and reference_search_points:
         # The public Classic reference is a *camp search waypoint*,
         # not a verified NPC spawn. Route there using Detour only when

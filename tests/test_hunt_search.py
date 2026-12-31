@@ -88,3 +88,27 @@ def test_local_search_does_not_require_mandatory_xml_camp():
     assert nearest.call_args.kwargs['hotspots']==()
     assert result.candidates==[Spawn(123,0,250,0,0)]
     assert not result.remote_camp
+
+
+def test_creatures_far_from_him_and_from_every_hotspot_are_still_found():
+    """Live 20261231-054609: 'No verified nearby creature spawns', with 35 Scarlet Warriors 1,070 yards away."""
+    from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase
+    from pathlib import Path
+    here = NS(map_id=0, position=Vec3(2307, 264, 38))
+    with CreatureSpawnDatabase(Path(__file__).parents[1]/'datadb'/'CreatureSpawns.db') as db:
+        found = search(spawns=db, world=here, allowed_sources=(1535,), collect_items=True,
+                       spec=NS(entry=2875, hotspots=(Vec3(1837, 605, 45),)))
+    assert found.remote_camp and not found.reference_only
+    assert 1000 < min(p.position.distance_to(here.position) for p in found.candidates) < 1200
+
+
+def test_he_does_not_go_through_the_undercity_to_a_ledge_beside_his_target():
+    """Live 20261231-054609: Captain Perrine, 734 yards from Brill, and the ledge short of him, 1,853 by way of the lift."""
+    from wotlkbuddy.questing.hunt_retry import on_the_way
+    brill, captain, ledge = Vec3(0, 0, 0), Vec3(700, 0, 0), Vec3(668, 5, 0)
+    road = [brill, *(Vec3(x, 0, 0) for x in range(20, 701, 20))]
+    nav = lambda to_ledge: NS(find_path=lambda m, a, b: list(road) if b == captain else to_ledge)
+    stop = on_the_way(nav([brill, Vec3(0, 900, -40), ledge]), 0, brill, ledge, captain, 32.)
+    assert stop in road and 32 <= stop.distance_to(captain) <= 60
+    assert on_the_way(nav([]), 0, brill, ledge, captain, 32.) == stop       # no way to it at all
+    assert on_the_way(nav([brill, ledge]), 0, brill, ledge, captain, 32.) == ledge

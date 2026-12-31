@@ -591,6 +591,30 @@ def in_the_open(nav,map_id,staging,spawn):
     return spawn if ground is not None and ground.distance_to(spawn)<=4 else staging
 
 
+ISLAND_YARDS = 100.
+
+
+def on_the_way(nav,map_id,origin,staging,spawn,stand_off):
+    """The stand-off point, or one on the way to the spawn when it is much farther to walk to than the spawn itself.
+
+    Live 20261231-054609: Captain Perrine is a plain walk of 734 yards from Brill. The point 32 yards short of
+    him is a ledge that hangs together only with the Undercity: 1,853 yards, and he took the lift down.
+    """
+    def walk(path):
+        return sum(a.distance_to(b) for a,b in zip(path,path[1:]))
+    try:
+        there=nav.find_path(map_id,origin,spawn)
+        if not there or there[-1].distance_to(spawn)>4:
+            return staging
+        short=nav.find_path(map_id,origin,staging)
+    except (AttributeError,OSError,RuntimeError,TimeoutError,TypeError,ValueError):
+        return staging
+    if short and short[-1].distance_to(staging)<=8 and walk(short)<=walk(there)+ISLAND_YARDS:
+        return staging
+    points=[p for p in there if p.distance_to(spawn)>=min(stand_off,origin.distance_to(spawn)/2)]
+    return points[-1] if points else spawn
+
+
 STRAIGHT_TRIES = 3
 
 
@@ -677,6 +701,8 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
     stand_off=min(32.,max(0.,d-12.)) if getattr(driver,'awareness',None) else min(10.,max(0.,d-12.))
     staging = (goal.position if reference_only and remote_camp else
                in_the_open(nav,world.map_id,Vec3(goal.x+dx/d*stand_off,goal.y+dy/d*stand_off,goal.z),goal.position))
+    if staging!=goal.position:
+        staging=on_the_way(nav,world.map_id,world.position,staging,goal.position,stand_off)
     if (not remote_camp and not hazards and meaningful_hunt_staging(world.position,staging,())
             and staging_needs_recovery(nav,world,staging)):
         log('Generated stand-off is not connected; checking actual mesh firing positions before contour planning')
