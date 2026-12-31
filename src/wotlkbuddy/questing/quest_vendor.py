@@ -1,4 +1,7 @@
 """Verified purchase of a quest item the profile says a merchant sells."""
+from dataclasses import replace
+from functools import lru_cache
+from pathlib import Path
 from time import monotonic, sleep as real_sleep
 
 from wotlkbuddy.questing.merchant import (
@@ -6,6 +9,58 @@ from wotlkbuddy.questing.merchant import (
 from wotlkbuddy.questing.npc_visit import visit_npc
 from wotlkbuddy.live.control import LiveControlError
 
+
+
+_SHOPS={}
+
+
+@lru_cache(maxsize=1)
+def goods():
+    """{item: (copper apiece, the entries of those who sell it)} (tools/extract_quest_goods.py)."""
+    text=Path(__file__).with_name('quest_goods.tsv').read_text(encoding='utf-8')
+    rows=(line.split('\t') for line in text.splitlines() if line and line[0]!='#')
+    return {int(item):(int(copper),frozenset(map(int,sellers.split(',')))) for item,_,copper,sellers in rows}
+
+
+def bought(objective):
+    """This item comes from a shop, and from no creature."""
+    kinds={s.kind for s in getattr(objective,'sources',())}
+    return 'vendor' in kinds and 'mob' not in kinds
+
+
+def with_sellers(profile,state,current,db,log=lambda _:None):
+    """What his quests ask for and somebody near sells is bought, when he has the money.
+
+    Live 20261231-033905: Coarse Thread is 10 copper in Brill. The realm lets duskbats drop it too,
+    now and then, and with all five pelts in his bags he hunted on for it for eight minutes.
+    """
+    journal={q.quest_id for q in state.quests if not q.complete}
+    money=getattr(getattr(state,'resources',None),'money_copper',None) or 0
+    vendors,quests=list(profile.vendors),[]
+    for quest in profile.quests:
+        objectives=[]
+        for o in quest.objectives:
+            copper,sellers=goods().get(o.entry,(0,())) if o.kind=='CollectItem' and quest.quest_id in journal else (0,())
+            shop=(nearest_shop(sellers,state,current,db)
+                  if copper and not any(s.kind=='vendor' for s in o.sources) and copper*o.count<=money else None)
+            if shop is not None:
+                from wotlkbuddy.questing.profile import Source
+                o=replace(o,sources=(Source('vendor',shop.entry,shop.name),),hotspots=(shop.world_position,))
+                vendors=[shop,*(v for v in vendors if v.entry!=shop.entry)]
+                log(f'{quest.name}: {shop.name} sells item {o.entry} for {copper} copper; buying it there')
+            objectives.append(o)
+        quests.append(replace(quest,objectives=tuple(objectives)))
+    return replace(profile,quests=tuple(quests),vendors=tuple(vendors))
+
+
+def nearest_shop(sellers,state,current,db):
+    from wotlkbuddy.questing.npc_catalog import realm_vendors
+    key=getattr(getattr(state,'resources',None),'race_token',''),current.map_id,sellers,id(db)
+    if key not in _SHOPS:
+        _SHOPS.clear()
+        _SHOPS[key]=[replace(v,world_position=spawn.position) for v in realm_vendors(key[0]) if v.entry in sellers
+                     for spawn in db.find(v.entry,current.map_id,100)]
+    return min(_SHOPS[key],key=lambda v:(v.world_position.distance_to(current.position),v.entry),default=None)
 
 
 def thread_vendor(profile, objective):

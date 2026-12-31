@@ -282,7 +282,8 @@ def with_known_ways(profile,state,current,db,driver,log=lambda _:None):
     driver.followup_catalog=metadata_for(db)
     profile=with_capture_objectives(profile,state,driver.followup_catalog)
     profile=with_drop_objectives(profile,state,driver.followup_catalog,log)
-    return with_quest_ways(profile,state,current,db,log)
+    from wotlkbuddy.questing.quest_vendor import with_sellers
+    return with_sellers(with_quest_ways(profile,state,current,db,log),state,current,db,log)
 
 
 def prepare_realm_profile(profile,state,current,db,driver,log,*,profiles_root=None,args=None):

@@ -46,8 +46,11 @@ class HuntObjectiveState:
 
     def current(self, profile, s, quest_id, *, collect_items):
         from wotlkbuddy.questing.combat import next_collect_objective, next_kill_objective
-        return (next_collect_objective(profile, s, quest_id, item_names=self.known_item_names)
-                if collect_items else next_kill_objective(profile, s, quest_id))
+        if not collect_items:
+            return next_kill_objective(profile, s, quest_id)
+        from wotlkbuddy.questing.quest_vendor import bought
+        found = next_collect_objective(profile, s, quest_id, item_names=self.known_item_names)
+        return None if found is not None and bought(found[0]) else found     # the rest is bought: this hunt is over
 
     def finalize(self, s, *, collect_items):
         """Verify final item inventory before reporting completion."""
