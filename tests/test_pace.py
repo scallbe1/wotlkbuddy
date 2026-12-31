@@ -30,7 +30,7 @@ def world(monkeypatch):
         (m, ids) for m, quests in table.there.items() if m != map_id
         and (ids := {q.quest_id for q in pace.unfinished(state, waiting)} & quests - pace._now.misjudged)])
 
-    def open_quests(stage, state, db, above=0):
+    def open_quests(stage, state, db, above=0, beside=None):
         levels = table.new.get(stage.first, {})
         return frozenset(q for q, level in levels.items() if lp.fits(level, state.player.level, above)
                          and level+pace._now.below <= state.player.level)
@@ -46,7 +46,7 @@ def here(*ids):
 
 def step(world, state, *ids, map_id=1, log=lambda _: None):
     chosen = pace.settle(world.plan, here(*ids), state, None, map_id, log=log)
-    return pace._now.below, pace._now.source, pace._now.map_id, set(chosen[1]) if chosen else None
+    return pace._now.below, pace._now.source, pace._now.map_id, {q for _, quests in chosen for q in quests} or None
 
 
 def test_his_own_quests_come_before_new_ones(world):
@@ -121,3 +121,21 @@ def test_without_a_plan_nothing_waits():
     pace._now.below, pace._now.levels = 4, {8: 30}
     lp.use('Troll', 'Mage')
     assert pace.level_for(8) == 0
+
+
+def test_a_level_is_a_bigger_step_for_a_beginner():
+    """Fish, level 6, walked past Deathguard Simmer (a level 7 quest) without a word (live 20261231-013525)."""
+    assert [pace.well_below(level) for level in (1, 6, 12, 20, 27, 31, 58)] == [0, 1, 2, 2, 3, 4, 4]
+    assert pace.steps(6)[:3] == ((0, 'log'), (1, 'here'), (0, 'here')) and pace.steps(31)[0] == (3, 'log')
+
+
+def test_from_somebody_beside_him_he_also_takes_what_he_will_do_soon(world):
+    lp_levels = {365: 7, 370: 9, 4904: 29}
+    step(world, mage(6, quest(8, 5)), 8)
+    pace._now.levels.update(lp_levels)
+    assert group_quests.not_for_him(365, 6) and group_quests.takes(365, 6)
+    assert not group_quests.takes(370, 6)
+    assert not group_quests.takes(4904, 31)                             # held until 34 by the plan
+    lp.use(None, None)
+    pace.reset()
+    assert group_quests.takes(365, 6)                                   # no plan: nothing waits

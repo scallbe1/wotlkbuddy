@@ -15,19 +15,20 @@ _met = set()            # (character, giver, quest) he stopped for or asked abou
 
 def known_givers(state, spawns, where):
     """(entry, name, position, quest) for every quest on this map he may take now."""
-    from wotlkbuddy.questing.group_quests import not_for_him
+    from wotlkbuddy.questing import pace
+    from wotlkbuddy.questing.group_quests import takes
     from wotlkbuddy.questing.quest_metadata import metadata_for
     from wotlkbuddy.questing.realm_object_spawns import object_search_points
     from wotlkbuddy.questing.realm_profile import PICKUP_LEVEL_MARGIN, local_relation_step
     active = frozenset(q.quest_id for q in state.quests)
     done = frozenset(qid for qid, flag in state.quest_completions if flag)
-    key = (state.player.guid, state.player.level, where.map_id, active, done)
+    key = (state.player.guid, state.player.level, where.map_id, active, done, pace.step())
     if _known.get('key') == key:
         return _known['givers']
     catalog, out = metadata_for(spawns), []
     for qid, rule in catalog.items() if hasattr(catalog, 'records') else ():
         node = catalog.records[qid]
-        if (int(node.get('level', 0)) > state.player.level+PICKUP_LEVEL_MARGIN or not_for_him(qid, state.player.level)
+        if (int(node.get('level', 0)) > state.player.level+PICKUP_LEVEL_MARGIN or not takes(qid, state.player.level)
                 or not catalog.discovery_eligible(rule, state, active, done)
                 or local_relation_step(node, 'turnin', spawns, where) is None):
             continue
@@ -49,16 +50,35 @@ def asked(state, spawns, where, entry):
                     for giver, _, _, title in known_givers(state, spawns, where) if giver == entry)
 
 
-def passing_giver(state, where, *, destination, spawns, log):
+def met_now(entry, state, where, *, driver, spawns, at=None):
+    """Where this giver is: `at`, or, when he walks a route, where he is seen; None while he is out of sight.
+
+    Live 20261231-013525: he stopped where Gordo starts his round and waited two minutes for him to come by.
+    """
+    route = getattr(spawns, 'patrol', None)
+    if not (callable(route) and route(entry, where.map_id, at or where.position)):
+        return at or where.position
+    if getattr(driver, 'awareness', None) is None:
+        return None
+    from wotlkbuddy.questing.npc_patrol import nearby_npc
+    seen = nearby_npc(state, where, driver, entry)
+    return None if seen is None else seen.position
+
+
+def passing_giver(state, where, *, destination, spawns, log, driver=None):
     """(state, where) unchanged, or end this part of the trip beside a new quest giver."""
     if (state.player.in_combat or state.player.dead or len(state.quests) >= 23
             or not hasattr(state, 'quest_completions') or not hasattr(spawns, 'find')):
         return state, where
     here = where.position
-    for entry, name, point, title in known_givers(state, spawns, where):
+    for entry, name, home, title in known_givers(state, spawns, where):
+        if (state.player.guid, entry, title) in _met:
+            continue
+        point = met_now(entry, state, where, driver=driver, spawns=spawns, at=home)
+        if point is None:
+            continue
         if (hypot(point.x-here.x, point.y-here.y) <= PASSING_YARDS and abs(point.z-here.z) <= 20
-                and point.distance_to(destination) > TOWN_YARDS
-                and (state.player.guid, entry, title) not in _met):
+                and point.distance_to(destination) > TOWN_YARDS):
             _met.add((state.player.guid, entry, title))
             from wotlkbuddy.questing.return_turnin import DeliverySliceExpired
             log(f'{name} has a quest for him ({title!r}) and stands '

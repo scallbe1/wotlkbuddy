@@ -31,16 +31,28 @@ def quest_levels():
             if line and not line.startswith('#')}
 
 
+def held_until(quest_id):
+    """The level written down for this quest, or 0."""
+    from wotlkbuddy.questing.leveling_plan import waits_until
+    return max(quest_levels().get(quest_id, 0), waits_until(quest_id))
+
+
 def waits_for_level(quest_id, level):
     """The level he has to reach before he works this quest, or None."""
-    from wotlkbuddy.questing.leveling_plan import waits_until
     from wotlkbuddy.questing.pace import level_for
-    needed = max(quest_levels().get(quest_id, 0), waits_until(quest_id), level_for(quest_id))
+    needed = max(held_until(quest_id), level_for(quest_id))
     return needed if needed and isinstance(level, int) and level < needed else None
 
 
 def not_for_him(quest_id, level):
     return is_group_quest(quest_id) or waits_for_level(quest_id, level) is not None
+
+
+def takes(quest_id, level):
+    """Whether he accepts it from somebody beside him: to work on now, or within a level or two."""
+    from wotlkbuddy.questing.pace import soon
+    return not not_for_him(quest_id, level) or (
+        not is_group_quest(quest_id) and held_until(quest_id) <= level and soon(quest_id, level))
 
 
 def solo_profile(profile, level=None):

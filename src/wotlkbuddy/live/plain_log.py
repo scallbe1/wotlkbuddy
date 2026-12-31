@@ -40,8 +40,8 @@ def why(reason):
 
 def ahead(found):
     guards, patrols = int(found[1]), int(found[2])
-    enemies = f'{guards} {"enemy" if guards == 1 else "enemies"}'
-    return f'Ahead: {enemies}' + (f' and {patrols} {"patrol" if patrols == 1 else "patrols"}' if patrols else '')
+    parts = [f'{n} {one if n == 1 else many}' for n, one, many in ((guards, 'enemy', 'enemies'), (patrols, 'patrol', 'patrols')) if n]
+    return 'Ahead: ' + ' and '.join(parts) if parts else None
 
 
 def on_him(found):
@@ -89,6 +89,8 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r"SELECTED: Quest priority: (['\"].*?['\"]) \(\d+\).*? level (\d+)(?: \((.*?)\))?,.*?distance ([\d.]+)y",
      lambda m: f'Working on {m[1]} (level {m[2]}' + (f', {m[3]}' if m[3] else '') + f'), {m[4]} yards away'),
     (r'(Ready to hand in: .*)', r'\1'),
+    (r'Waiting here for (.+) to walk past on his route.*about (\d+) min', r'Waiting for \1, who walks about and is not here now; his round takes about \2 min'),
+    (r'Waiting here for (.+): he is (\d+) y away', r'Waiting for \1, \2 yards away'),
     (r'Quest plan: (.*)', r'\1'),
     (r'No quest left here that he can do', 'Leaving for the other continent'),
     (r'KillMob entry \d+: live journal progress (\d+)/(\d+)', r'Killed \1 of \2'),
@@ -105,6 +107,8 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Quest \d+ \((.*?)\): \d+ failed attempts in a row.*?\(last: (.*)\);', lambda m: f'Leaving {m[1]} for later: {why(m[2])}'),
     (r"Scouting for (['\"].*?['\"]): all that is left", r'Going to the last place for \1'),
     (r'Session supervising interruption: (?:corpse|defend|Only a verified living|Character/telemetry|Defense lost|.*[Ee]scape pressed|.*lost fore)', None),
+    (r'Session supervising interruption: .*Stopped for quest giver', None),
+    (r'(.+) has a quest for him \((.+)\) and stands', r'\1, close by, has a quest: \2'),
     (r'Session supervising interruption: no_supported_objectives', 'Nothing left to do nearby; looking further'),
     (r'Session supervising interruption: (.*)', lambda m: f'Trying again: {why(m[1])}'),
     (r'(\d+) cycles in a row ended at once; looking again in (\d+)s', r'Nothing he tried worked; trying again in \2 seconds'),

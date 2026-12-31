@@ -153,9 +153,11 @@ def giver_stands(step, db, map_id):
         db, step, map_id=map_id, origin=step.world_position or Vec3(0, 0, 0), radius=inf) is not None
 
 
-def open_quests(stage, state, db, above=0):
-    """The quests of this stage he could go and take now; above: also those so many levels above him."""
-    from wotlkbuddy.questing.group_quests import not_for_him
+def open_quests(stage, state, db, above=0, *, beside=None):
+    """The quests of this stage he could go and take now; above: also those so many levels above him.
+
+    beside(step): only from those he need not walk to, and then also what he will work on soon."""
+    from wotlkbuddy.questing.group_quests import not_for_him, takes
     from wotlkbuddy.questing.quest_metadata import QuestCatalog, catalog_giver_matches, metadata_for
     metadata = metadata_for(db)
     level = state.player.level
@@ -168,10 +170,12 @@ def open_quests(stage, state, db, above=0):
             for step in loaded(path).steps:
                 rule = metadata.get(step.quest_id) if step.kind == 'pickup' and step.supported else None
                 if (rule is not None and step.quest_id not in active_ids | done
-                        and fits(rule.level, level, above) and not not_for_him(step.quest_id, level)
+                        and fits(rule.level, level, above)
+                        and (takes(step.quest_id, level) if beside else not not_for_him(step.quest_id, level))
                         and catalog.discovery_eligible(rule, state, active_ids, done)
                         and (rule.previous <= 0 or rule.previous in done)
-                        and catalog_giver_matches(metadata, step) and giver_stands(step, db, stage.map_id)):
+                        and catalog_giver_matches(metadata, step) and giver_stands(step, db, stage.map_id)
+                        and (beside is None or beside(step))):
                     found.add(step.quest_id)
     return frozenset(found)
 
@@ -218,22 +222,30 @@ def first_profile(plan, level, map_id):
 def with_stage(profile, state, map_id, db, log, chosen=None):
     """The profile with the quests to be taken in his stage of the plan, and no others to be taken.
 
-    chosen: (stage, quests) when that is settled already."""
+    chosen: [(stage, quests)] when that is settled already."""
     plan = _active[0]
     if plan is None or state.truncated:
         return profile
-    stage, wanted = chosen or quests_now(plan, state, db, map_id)
+    if chosen is None:
+        found = quests_now(plan, state, db, map_id)
+        chosen = [found] if found[1] else []
     journal = {q.quest_id for q in state.quests}
     # The hand-in of a quest he has not got would hold back every other quest of that giver.
     steps = tuple(s for s in profile.steps if s.kind != 'pickup' and (s.quest_id <= 0 or s.quest_id in journal))
-    if stage is None:
-        log(f'{plan.name}: no quest left to take')
-        return replace(profile, steps=steps)
-    names = ', '.join(name for name, _ in stage.zones)
-    log(f'{plan.name}: {len(wanted)} quests to take in {names}')
-    if stage.map_id != map_id:
-        return replace(profile, steps=steps)
+    if not chosen:
+        log(f'{plan.name}: no quest to take')
     quests = tuple(profile.quests)
+    for stage, wanted in chosen:
+        names = ', '.join(name for name, _ in stage.zones)
+        log(f'{plan.name}: {len(wanted)} quests to take in {names}')
+        if stage.map_id == map_id:
+            taken = {s.quest_id for s in steps if s.kind == 'pickup'}
+            quests, steps = with_quests(stage, wanted-taken, quests, steps)
+    return replace(profile, quests=quests, steps=steps)
+
+
+def with_quests(stage, wanted, quests, steps):
+    """quests and steps with those of the stage's profiles for `wanted`."""
     sources = [loaded(path) for name, _ in stage.zones for path in profiles(name)]
     # One quest comes whole from one profile, one that has its hand-in too if there is any:
     # two sets of steps for it name two receivers.
@@ -245,4 +257,4 @@ def with_stage(profile, state, map_id, db, log, chosen=None):
             quests = tuple(q for q in quests if q.quest_id not in new)+tuple(
                 q for q in source.quests if q.quest_id in new)
             steps += tuple(s for s in source.steps if s.quest_id in new)
-    return replace(profile, quests=quests, steps=steps)
+    return quests, steps
