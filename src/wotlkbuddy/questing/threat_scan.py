@@ -135,86 +135,6 @@ def distance_to_corridor(point: Vec3, start: Vec3,
     return best
 
 
-ALTERNATE_COMPANY_YARDS = 20.
-
-
-def alternate_company(guid, enemies):
-    """How many other observed hostiles stand close enough to join a pull of `guid`."""
-    me = next((e for e in enemies if e.guid == guid), None)
-    if me is None:
-        return 0
-    return sum(1 for e in enemies if e.guid != guid
-               and e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
-
-
-def refused_group_mobs(guid, enemies):
-    """The creatures a refused pull would have brought."""
-    me = next((e for e in enemies if e.guid == guid), None)
-    if me is None:
-        return ()
-    return tuple(e for e in enemies
-                 if e.guid == guid or
-                 e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
-
-
-def group_is_fightable(state, group):
-    """Two ordinary enemies at or below the Mage are a pull, not an obstacle.
-
-    A refused group is remembered so the Detour planner stops offering that
-    corridor. Right for a pack he cannot win; wrong for the pair of guards the operator
-    says he should simply take -- the memo routed him away from the fight the
-    encounter budget already allows, so the pull assessment never ran and the
-    run produced nine replans and no close (live 20261217-144900). Unknown
-    fields read as unfightable: this only decides whether to avoid.
-    """
-    player = getattr(state, 'player', None)
-    resources = getattr(state, 'resources', None)
-    if player is None or resources is None or len(group) > 2 or len(group) < 2:
-        return False
-    if getattr(player, 'in_combat', False) or getattr(player, 'dead', False):
-        return False
-    if not getattr(player, 'max_health', 0) or not getattr(resources, 'max_mana', 0):
-        return False
-    if player.health < .90 * player.max_health or resources.mana < .80 * resources.max_mana:
-        return False
-    if not all(getattr(mob, 'classification', '') == 'normal' for mob in group):
-        return False
-    if not all(mob.level is not None and 0 < mob.level <= player.level for mob in group):
-        return False
-    # Scanned enemies carry current health only (encounter.Enemy); a full-health
-    # guard reads the same. Live 20261217-225038 crashed on 'max_health'.
-    sizes = [getattr(mob, 'max_health', None) or getattr(mob, 'health', None) for mob in group]
-    if not all(size and size <= 1.15 * player.max_health for size in sizes):
-        return False
-    return sum(sizes) <= 2.0 * player.max_health
-
-def refused_group_positions(guid, enemies):
-    """Where a refused pull would have brought the whole group from."""
-    me = next((e for e in enemies if e.guid == guid), None)
-    if me is None:
-        return ()
-    return tuple(e.position for e in enemies
-                 if e.guid == guid or
-                 e.position.distance_to(me.position) <= ALTERNATE_COMPANY_YARDS)
-
-
-def assess_alternate_guard(state,driver,company,entry,log):
-    """Defer a single possible add to the full live pull assessment."""
-    if (company!=1 or getattr(driver,'forward_object_route',False) is not True
-            or not callable(getattr(driver,'assess_pull',None))
-            or not verified_ranged_target(state.combat_target,entry)):
-        return False
-    p,r=state.player,state.resources
-    if r is None or p.in_combat or p.dead:
-        return False
-    if p.health<.90*p.max_health or r.mana<.80*r.max_mana:
-        log(f'One possible add near {entry}. Recovering before another scan '
-            f'(HP {p.health}/{p.max_health}, mana {r.mana}/{r.max_mana})')
-        raise LiveControlError('Unsafe encounter: resource-gated corridor pack; recover and re-approach same objective')
-    log(f'One possible add near {entry}. Checking the selected guard and its neighbours')
-    return True
-
-
 def forget_miss(awareness,guid,here):
     """A miss from the bottom of the stairs says nothing about the top."""
     if awareness is None:
@@ -294,26 +214,8 @@ def acquire_corridor_target(state, chosen_guid, chosen_entry, *, awareness, cand
                         remember_pack(driver,pack_positions,monotonic())
                     raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')
                 distance,chosen_guid,chosen_entry=alternative
-                company=alternate_company(chosen_guid,enemies)
-                if company and not assess_alternate_guard(state,driver,company,chosen_entry,log):
-                    # Live: Tab fell on a bear standing with two apprentices
-                    # behind trees; pulling it "alone" brought all three.
-                    driver.chat('/cleartarget')
-                    # Record where that group stands. The Detour planners
-                    # already steer around these positions, and without the
-                    # memo the next plan brings him back to the same faces on
-                    # the same side. Live 20261217-041231 behind Captain
-                    # Vachon: a zealot with two friars that he neither needs
-                    # nor can pull alone, and the route kept offering it.
-                    group = refused_group_mobs(chosen_guid, enemies)
-                    fighting = group_is_fightable(state, group)
-                    if group and not fighting:
-                        remember_pack(driver, tuple(mob.position for mob in group), monotonic())
-                    log(f'Alternate corridor enemy {chosen_entry} {chosen_guid} is not alone '
-                        f'({company} others within {ALTERNATE_COMPANY_YARDS:.0f}y); not pulling it'
-                        + (f'; {len(group)} ordinary at his level, worth taking' if fighting
-                           else (f', and planning around {len(group)} of them' if group else '')))
-                    raise LiveControlError('Unsafe encounter: could not acquire exact discovered hostile GUID')
+                # Whoever comes with it is counted by the fight check that follows. A count of its own here
+                # said no to two level 3 spiders 71 times (live 20261231-010731).
                 log(f'Using alternate verified corridor enemy {chosen_entry} {chosen_guid}')
         else:
             for _ in range(max_targets+2):
