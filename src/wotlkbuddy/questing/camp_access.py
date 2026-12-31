@@ -7,6 +7,7 @@ never interpret a partial route as arrival at the requested spawn.
 from math import atan2,cos,sin,pi,hypot
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.navigation.proxy import near_way
 from wotlkbuddy.questing.hunt_routes import path_avoids_pack, recoverable_hunt_failure, RouteCombatInterrupted
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing.rejected_encounters import rejected_route_hazards
@@ -39,10 +40,11 @@ def staging_needs_recovery(nav,where,staging):
 def reachable_prefix(nav,map_id,origin,destination,*,guard):
     """Return only validated reachable geometry, with explicit endpoint."""
     best=()
+    way=near_way(nav) if local_floor_access(origin,destination) else nav.find_path
     for smooth in (True,False):
         guard()
         try:
-            raw=nav.find_path(map_id,origin,destination) if smooth else nav.find_path(
+            raw=way(map_id,origin,destination) if smooth else nav.find_path(
                 map_id,origin,destination,smooth=False)
         except (OSError,ValueError,RuntimeError,TimeoutError,TypeError,AttributeError):
             continue

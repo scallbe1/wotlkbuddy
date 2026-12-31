@@ -318,3 +318,19 @@ def test_already_selected_patrol_at_three_yards_interacts_without_extra_chase(mo
         walk=lambda *a:pytest.fail('must interact, not start another leg'),open_window=True)
     assert result.dialog.kind=='gossip'
     assert calls==['interact']
+
+
+def test_the_routes_are_read_once_and_again_when_the_file_changes(tmp_path, monkeypatch):
+    """Live 20261231-174856: 7.6 MB read for each of 53 quest givers at every look round, six seconds a time."""
+    from wotlkbuddy.questing import npc_patrol
+    file = tmp_path/'patrols.tsv'
+    file.write_text('1\t0\t5\t5\t1\t0\t0\t0\n1\t0\t5\t5\t2\t9\t0\t0\n')
+    reads, plain = [], npc_patrol.csv.reader
+    monkeypatch.setattr(npc_patrol.csv, 'reader', lambda *a, **k: reads.append(1) or plain(*a, **k))
+    for _ in range(3):
+        assert len(load_patrol(file, 1, 0, Vec3(0, 0, 0))) == 2 and load_patrol(file, 2, 0, Vec3(0, 0, 0)) == ()
+    assert len(reads) == 1
+    import os
+    file.write_text(file.read_text()+'1\t0\t5\t5\t3\t9\t9\t0\n')
+    os.utime(file, ns=(1, 1))
+    assert len(load_patrol(file, 1, 0, Vec3(0, 0, 0))) == 3

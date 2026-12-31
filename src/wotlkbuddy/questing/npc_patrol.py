@@ -2,32 +2,44 @@
 from __future__ import annotations
 
 import csv
+from functools import lru_cache
 from math import isfinite
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.combat import creature_entry_from_guid
 from wotlkbuddy.live.control import LiveControlError
 
 
-def load_patrol(path, entry, map_id, anchor):
-    """Read matching routes; require an unambiguous association with the spawn."""
-    if not path.is_file():
-        return ()
-    routes = {}
+@lru_cache(maxsize=4)
+def _rows(path, _changed):
+    """{(entry, map): its rows}, the file read once.
+
+    Live 20261231-174856: read anew for each of 53 quest givers in Durotar, 7.6 MB each time, at every look
+    round of a hand-in trip: he stood still six seconds before every few steps.
+    """
+    found = {}
     with path.open(encoding='utf-8-sig', newline='') as stream:
         for row in csv.reader(stream, delimiter='\t'):
             if len(row) != 8:
                 raise ValueError('Patrol TSV requires entry,map,guid,path,point,x,y,z')
-            eid, mid, guid, path_id, point = map(int, row[:5])
-            if (eid, mid) != (entry, map_id):
-                continue
-            xyz = Vec3(*map(float, row[5:]))
-            if (not 0 < guid or not 0 < path_id or not 0 < point
-                    or not all(isfinite(v) for v in (xyz.x, xyz.y, xyz.z))):
-                raise ValueError('Invalid server patrol waypoint')
-            route = routes.setdefault((guid, path_id), {})
-            if point in route:
-                raise ValueError('Duplicate server patrol waypoint')
-            route[point] = xyz
+            found.setdefault((int(row[0]), int(row[1])), []).append(tuple(row[2:]))
+    return found
+
+
+def load_patrol(path, entry, map_id, anchor):
+    """The matching routes; require an unambiguous association with the spawn."""
+    if not path.is_file():
+        return ()
+    routes = {}
+    for row in _rows(path, path.stat().st_mtime_ns).get((entry, map_id), ()):
+        guid, path_id, point = map(int, row[:3])
+        xyz = Vec3(*map(float, row[3:]))
+        if (not 0 < guid or not 0 < path_id or not 0 < point
+                or not all(isfinite(v) for v in (xyz.x, xyz.y, xyz.z))):
+            raise ValueError('Invalid server patrol waypoint')
+        route = routes.setdefault((guid, path_id), {})
+        if point in route:
+            raise ValueError('Duplicate server patrol waypoint')
+        route[point] = xyz
     candidates = []
     for route in routes.values():
         points = tuple(route[k] for k in sorted(route))

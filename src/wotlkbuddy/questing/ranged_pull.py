@@ -3,6 +3,7 @@ from math import atan2, ceil, hypot, isfinite
 from time import sleep as real_sleep
 
 from wotlkbuddy.game.types import Vec3
+from wotlkbuddy.navigation.proxy import near_way
 from wotlkbuddy.live.control import LiveControlError, _MOVEMENT_SCANCODES
 from wotlkbuddy.live.world_travel import _TURN_CALIBRATIONS, _angle
 
@@ -82,7 +83,7 @@ def ranged_approach_clear(nav, map_id, start, end):
         return False
     if distance <= 2.6:
         return nav.segment_clear(map_id, start, end)
-    path = nav.find_path(map_id, start, end)
+    path = near_way(nav)(map_id, start, end)
     if (len(path) < 2 or path[0].distance_to(start) > 3 or
             path[-1].distance_to(end) > 3):
         return False

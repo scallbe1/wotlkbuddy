@@ -160,3 +160,27 @@ def test_the_next_one_is_one_with_a_clear_way_and_not_the_nearest_past_the_senti
     assert order and all(not (s.y > -1690 and s.x < 2500) for s in order)
     loners.lone_sites(driver, state(), spawns, logs.append)
     assert Nav.asked == asked       # looked up once from one place
+
+
+def test_a_harpy_up_on_a_ledge_is_not_sixteen_yards_away(realm):
+    """Live 20261231-174856, Drygulch Ravine: 15 minutes below one that no way leads up to, eight others in
+    the ravine beside him, and 25 seconds of looking for a lift or a jump up to a ledge every few steps."""
+    witch, below = 3118, NS(map_id=1, position=Vec3(1087.2, -4720.3, 15.8))
+
+    class Nav:
+        def find_path(self, map_id, a, b):
+            raise AssertionError('no lifts and ledges for a place round the corner')
+
+        def plain_path(self, map_id, a, b):
+            return [a, Vec3(b.x, b.y, min(b.z, 28.))]       # the ravine's floor
+    driver, logs = NS(guard_routes=realm[1]), []
+    loners.hunt_loners(driver, realm[0], (witch,), NS(recently_visited={}, failed_navigation={}), Nav())
+    up, down = mob(witch, 1100.9, -4713.3, 31.5+4, level=11), mob(witch, 1104., -4698., 17., level=11)
+    him = state()
+    him.player.level = 14
+    assert loners.loners_only(driver, him, below, [up, down], [up, down], logs.append) == [down]
+    places = loners.lone_sites(driver, him, realm[0].find(witch, 1, 60), logs.append)
+    assert places and all(s.z < 34. for s in places)
+    # None that can be walked up to: he takes what he can shoot at.
+    driver.loners.clear_sites = lambda *_: {}
+    assert loners.loners_only(driver, him, below, [up], [up], logs.append) == [up]
