@@ -119,23 +119,6 @@ def held(row, item):
     return row.held.get(item, 0)
 
 
-def minors_to_brew(row):
-    """Minor Healing Potions still to brew before Alchemy can reach Healing Potion (110).
-
-    Minors raise the skill past 55; then each Lesser uses one Minor and a
-    Briarthorn. The answer is the expected number, counting the ones he has.
-    """
-    for brewed in range(200):
-        skill = float(max(1, row.alchemy))
-        for _ in range(brewed):
-            skill += craft_chance(MINOR, skill)
-        for _ in range(held(row, MINOR.item)+brewed if skill >= LESSER.skill else 0):
-            skill += craft_chance(LESSER, skill)
-        if skill >= HEALING.skill:
-            return brewed
-    return 200
-
-
 def potion_herbs(row):
     """The herbs his next better potions wait for: Briarthorn turns a Minor into a Lesser one."""
     return frozenset((BRIARTHORN, BRUISEWEED)) if row.alchemy > 0 else frozenset()

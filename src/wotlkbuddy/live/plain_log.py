@@ -159,6 +159,9 @@ SAY = tuple((re.compile(start), words) for start, words in (
     # herbs, potions, bandages, food
     (r'Herb trip: going to (.*?), ([\d.]+)y away', r'Going to pick herbs in \1, \2 yards away'),
     (r'Herbs: picked (\d+) (.*?);', r'Picked \1 \2'),
+    (r'Herb trip: still needs (.*)', r'Gathering herbs for healing potions: \1'),
+    (r'Herb trip: ten minutes brought (.*)', r'Enough herb picking: ten minutes brought \1'),
+    (r'Potions: none left that heals enough; (.*)', r'No good healing potions left; \1'),
     (r'Alchemy: learned (.*)', r'Learned \1'),
     (r'.+: (.+) sells item \d+ for (\d+) copper; buying it there', r'Buying what the quest needs from \1 (\2 copper)'),
     (r'Alchemy: brewed (\d+) of \d+ (.*?); (\d+) in the bags', r'Brewed \1 \2; \3 in the bags'),

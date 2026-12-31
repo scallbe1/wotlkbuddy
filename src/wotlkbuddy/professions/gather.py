@@ -1,24 +1,16 @@
-"""Herbalism: pick herbs on the way, and one trip that brings Alchemy up to healing potions."""
-import json
-import os
-import re
-from pathlib import Path
+"""Herbalism: pick herbs on the way, and go for them when his good potions are gone."""
 from time import monotonic
 from types import SimpleNamespace
 
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.lookout import LOOKOUT
-from wotlkbuddy.professions.catalog import (BRIARTHORN, HERB_BY_ENTRY, HERB_BY_ITEM, HERBS, LESSER,
-    PEACEBLOOM, REAGENTS, SILVERLEAF, held, herb_spots, minors_to_brew, pickable, potion_herbs, potions_short,
-    stack_herbs, wasted_skill)
+from wotlkbuddy.professions.catalog import (HERB_BY_ENTRY, HERB_BY_ITEM, LESSER, REAGENTS, held, herb_spots, pickable,
+    potion_herbs, potions_short, stack_herbs, wasted_skill)
 from wotlkbuddy.live.world_position import WorldPositionError
-from wotlkbuddy.professions.craft import STACK, Town, brew_at_safe_stop, lessons, room_for_both, settle_fight
+from wotlkbuddy.professions.craft import STACK, Town, brew_at_safe_stop, room_for_both, settle_fight
 from wotlkbuddy.questing.bag_pressure import MIN_PULL_FREE_SLOTS
 from wotlkbuddy.questing.hunt_routes import turn_feedback_failed
 
-# 2: live 20261225-043841 ended without Briarthorn, because potions he already had were counted.
-TRIP_VERSION = 2
-TRIP_LEVEL = 12            # the level that can drink a Healing Potion
 SEEN_YARDS = 70.           # the client has every herb this near loaded
 FOE_YARDS = 60.
 SPOT_SECONDS = 20.
@@ -30,72 +22,19 @@ ASK_AGAIN = .6
 LOOK_EVERY_YARDS = 20.     # while he walks
 AROUND_SECONDS = 900.      # when what he picked has grown back
 AROUND_YARDS = 200.        # known spots this near where he quests, while good potions are short
-TRIP_SIDE_YARDS = 60.      # herbs that only raise the skill, during the trip
-SLICE_SECONDS = 600.       # then a cycle boundary: bags, repairs, the run's time limit
+SLICE_SECONDS = 600.       # then a cycle boundary, and a look at what it brought
+WORTH_IT = 4               # a slice that brings less than one part in this many is not worth another
 CLUSTER_YARDS = 400.
-WORTH_BREWING = 20
-BRIAR_ALCHEMY = 90         # brewing the first stack of Lesser Healing Potions lifts him past it
 STUCK_MISSES = 5
 
 
-class Trip:
-    """What the trip still needs, from the row alone."""
-
-    def __init__(self, row):
-        minors = minors_to_brew(row)
-        self.short = {i: n for i in (SILVERLEAF, PEACEBLOOM) if (n := minors-held(row, i)) > 0}
-        if row.alchemy >= LESSER.skill and max(self.short.values(), default=0) < STACK:
-            self.short = {}   # a few short after brewing is not worth another trip to Tirisfal
-        self.skill = row.herbalism < HERB_BY_ITEM[BRIARTHORN].skill
-        self.briar = max(0, STACK-held(row, BRIARTHORN)) if row.alchemy < BRIAR_ALCHEMY else 0
-
-    def items(self, row):
-        """Herbs worth walking to now: the brewing herbs, then skill, then Briarthorn."""
-        if self.short:
-            return frozenset(self.short)
-        if self.skill:
-            return frozenset(h.item for h in HERBS if pickable(h, row) and not wasted_skill(h, row))
-        return frozenset((BRIARTHORN,)) if self.briar else frozenset()
-
-    def text(self):
-        parts = [f'{n} more {HERB_BY_ITEM[i].name}' for i, n in self.short.items()]
-        if self.skill:
-            parts.append(f'Herbalism {HERB_BY_ITEM[BRIARTHORN].skill} for Briarthorn')
-        if self.briar:
-            parts.append(f'{self.briar} more Briarthorn')
-        return ', '.join(parts)
+def herbs_short(row):
+    """{herb: how many more} for the next stack of good potions."""
+    return {i: n-held(row, i) for i, n in stack_herbs(row).items() if n > held(row, i)}
 
 
-class PotionTrip(Trip):
-    """No good potion left: the herbs for the next stack of them.
-
-    The operator 20261227: 'if he is out of good potions I would expect him to travel to
-    gather herbs to make the potions he needs'.
-    """
-
-    def __init__(self, row):
-        self.skill, self.briar = False, 0
-        self.short = {i: n-held(row, i) for i, n in stack_herbs(row).items() if n > held(row, i)}
-
-
-def trip_file(state, root=None):
-    token = re.sub(r'[^A-Za-z0-9_-]', '_', f'{state.player.guid}_{state.player.name}')[:120]
-    return (Path(root) if root is not None else Path.home()/'.wotlkbuddy'/'herbs')/(token+'.json')
-
-
-def trip_done(state, root=None):
-    try:
-        return json.loads(trip_file(state, root).read_text(encoding='utf-8')).get('trip_done') == TRIP_VERSION
-    except (OSError, ValueError, AttributeError):
-        return False
-
-
-def note_trip_done(state, root=None):
-    path = trip_file(state, root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps({'trip_done': TRIP_VERSION}), encoding='utf-8')
-    os.replace(temporary, path)
+def in_words(short):
+    return ', '.join(f'{n} more {HERB_BY_ITEM[i].name}' for i, n in short.items())
 
 
 class Gatherer:
@@ -350,38 +289,32 @@ class Gatherer:
         return f'{len(foes)} enemies stand there' if len(foes) > 1 else None
 
 
-def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic, trip=Trip):
-    """Pick until the trip has what it needs. True while it has more to do."""
-    log, started, last, misses = gatherer.log, now(), None, 0
+def run_trip(gatherer, *, state, rest, now=monotonic):
+    """Ten minutes of picking for the next potions. True when he should go on with it next cycle.
+
+    Live 20261231-075040: a trip that only asked what was still missing kept a level 12 at it for
+    7 hours, a herb every ten minutes, with four quests in his log.
+    """
+    log, started, misses = gatherer.log, now(), 0
+    wanted = sum(herbs_short(state.professions).values())
+    if wanted:
+        log(f'Herb trip: still needs {in_words(herbs_short(state.professions))}')
     while now()-started < SLICE_SECONDS:
         row = state.professions
-        if row is None or row.herbalism <= 0:
-            log('Herb trip: put off, he could not learn Herbalism yet; questing meanwhile')
-            return False
         if state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
             log('Herbs: the bags are nearly full; selling before picking more')
             state = gatherer.driver.service_bag_pressure(state)
             if state.resources.free_bag_slots < MIN_PULL_FREE_SLOTS:
                 return False
             continue
-        need = trip(row)
-        if town_first(row, need, state) and town.errands():
-            state = gatherer.cap()
-            continue
-        items = need.items(state.professions)
+        items = frozenset(herbs_short(row))
         if not items:
-            done(state)
             brew_at_safe_stop(state, capture=gatherer.cap, driver=gatherer.driver, log=log)
-            log(f'Herbs: the trip is done (Herbalism {row.herbalism}, Alchemy {row.alchemy}). '
-                'From now on he picks herbs he passes')
+            log('Herbs: he has what his potions need; back to questing')
             return False
-        stage = tuple(need.short), need.skill, need.briar > 0
-        if stage != last:
-            last = stage
-            log(f'Herb trip: still needs {need.text()}')
         state = rest(state)
         _, world = gatherer.location()
-        nodes = gatherer.in_sight(state, world, items, TRIP_SIDE_YARDS)
+        nodes = gatherer.in_sight(state, world, items, ON_THE_WAY_YARDS)
         gatherer.note_empty(world, [n for _, n in nodes])
         reached = True
         if nodes:
@@ -401,16 +334,11 @@ def run_trip(gatherer, town, *, state, rest, done=note_trip_done, now=monotonic,
             log(f'Herb trip: {misses} herbs in a row could not be reached; doing something else first')
             return False
         state = gatherer.cap()
+    found = wanted-sum(herbs_short(state.professions).values())
+    if found*WORTH_IT < wanted:
+        log(f'Herb trip: ten minutes brought {found} of the {wanted} herbs he needs; questing, and picking what he passes')
+        return False
     return True
-
-
-def town_first(row, need, state):
-    """Worth going to town in mid-trip: a skill at its cap, or herbs to brew or a recipe to learn."""
-    return not need.short and (
-        row.herbalism >= row.herbalism_cap or row.alchemy >= row.alchemy_cap
-        or min(held(row, SILVERLEAF), held(row, PEACEBLOOM)) >= WORTH_BREWING
-        or any(what.endswith('Potion') for _, what, _ in lessons(row, state.player.level,
-                                                                 state.resources.money_copper)))
 
 
 def profession_memory(args, state):
@@ -444,27 +372,18 @@ def profession_phase(args, *, profile, cap, driver, location, pid, nav, db, log)
         return False
     where = dict(cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db, log=log, memory=memory)
     gatherer, town = Gatherer(profile=profile, **where), Town(**where)
-    if state.player.level < TRIP_LEVEL or trip_done(state):
-        town.errands(reach=200.)
-        state = gatherer.on_the_way(brew_at_safe_stop(cap(), capture=cap, driver=driver, log=log))
-        driver.pick_herbs = gatherer.on_the_way   # and after each fight (session_inventory.drain_and_equip)
-        driver.look_for_herbs = gatherer.while_walking      # and on every walk (patrol_hold.before_advance)
-        if trip_done(state) and potions_short(state.professions):
-            if out_of_potions(state, memory):
-                return potion_trip(gatherer, town, args, profile, state=state, memory=memory)
-            before = state.professions
-            state = gatherer.around_here(state, lambda s: rested(s, cap=cap, driver=driver, log=log))
-            if state.professions != before:
-                brew_at_safe_stop(state, capture=cap, driver=driver, log=log)
-        return False
-    if hand_in_first(args, profile, state, location, log):
-        return False
-    if row.herbalism <= 0 or row.alchemy <= 0:
-        town.errands()
-        state = cap()
-    from wotlkbuddy.questing.activity_priority_hud import activity_priority
-    with activity_priority(driver, 'herbs'):
-        return run_trip(gatherer, town, state=state, rest=lambda s: rested(s, cap=cap, driver=driver, log=log))
+    town.errands(reach=200.)
+    state = gatherer.on_the_way(brew_at_safe_stop(cap(), capture=cap, driver=driver, log=log))
+    driver.pick_herbs = gatherer.on_the_way   # and after each fight (session_inventory.drain_and_equip)
+    driver.look_for_herbs = gatherer.while_walking      # and on every walk (patrol_hold.before_advance)
+    if potions_short(state.professions):
+        if out_of_potions(state, memory):
+            return potion_trip(gatherer, town, args, profile, state=state, memory=memory)
+        before = state.professions
+        state = gatherer.around_here(state, lambda s: rested(s, cap=cap, driver=driver, log=log))
+        if state.professions != before:
+            brew_at_safe_stop(state, capture=cap, driver=driver, log=log)
+    return False
 
 
 def hand_in_first(args, profile, state, location, log):
@@ -478,7 +397,9 @@ def hand_in_first(args, profile, state, location, log):
 
 
 def out_of_potions(state, memory):
-    """None left that heals enough; or the trip for them has begun and is not over."""
+    """None left that heals enough, and he can brew such; or the trip for them has begun and is not over."""
+    if state.professions.alchemy < LESSER.skill:
+        return False            # what he can brew now he buys for a silver
     from wotlkbuddy.questing.fight_verdict import healing_potions
     return monotonic() >= memory.get('potion_trip_after', 0.) and (
         memory.get('potion_trip') is True or healing_potions(state) == 0)
@@ -488,7 +409,7 @@ def potion_trip(gatherer, town, args, profile, *, state, memory):
     """True while he is gathering for the next stack of good potions."""
     from wotlkbuddy.questing.activity_priority_hud import activity_priority
     log, cap, driver = gatherer.log, gatherer.cap, gatherer.driver
-    herbs = PotionTrip(state.professions).short
+    herbs = herbs_short(state.professions)
     if any(not pickable(HERB_BY_ITEM[i], state.professions) for i in herbs):
         return False
     if hand_in_first(args, profile, state, gatherer.location, log):
@@ -501,8 +422,7 @@ def potion_trip(gatherer, town, args, profile, *, state, memory):
         if not herbs:
             town.errands()      # everything but the vials, or a recipe
             state = cap()
-        if run_trip(gatherer, town, state=state, trip=PotionTrip, done=lambda s: None,
-                    rest=lambda s: rested(s, cap=cap, driver=driver, log=log)):
+        if run_trip(gatherer, state=state, rest=lambda s: rested(s, cap=cap, driver=driver, log=log)):
             return True
     memory['potion_trip'] = False
     if out_of_potions(cap(), memory):
