@@ -50,19 +50,18 @@ def asked(state, spawns, where, entry):
                     for giver, _, _, title in known_givers(state, spawns, where) if giver == entry)
 
 
-def met_now(entry, state, where, *, driver, spawns, at=None):
-    """Where this giver is: `at`, or, when he walks a route, where he is seen; None while he is out of sight.
+def met_now(entry, state, where, *, driver, spawns, at):
+    """Where to meet this giver: where he is seen when he walks a route, else where he starts it.
 
-    Live 20261231-013525: he stopped where Gordo starts his round and waited two minutes for him to come by.
+    Out of sight he is still worth stopping for: the visit waits on his route until he comes by. The operator
+    20261230: taken only when in sight, 'there is a risk you will never get that quest'.
     """
     route = getattr(spawns, 'patrol', None)
-    if not (callable(route) and route(entry, where.map_id, at or where.position)):
-        return at or where.position
-    if getattr(driver, 'awareness', None) is None:
-        return None
+    if getattr(driver, 'awareness', None) is None or not (callable(route) and route(entry, where.map_id, at)):
+        return at
     from wotlkbuddy.questing.npc_patrol import nearby_npc
     seen = nearby_npc(state, where, driver, entry)
-    return None if seen is None else seen.position
+    return at if seen is None else seen.position
 
 
 def passing_giver(state, where, *, destination, spawns, log, driver=None):
@@ -75,8 +74,6 @@ def passing_giver(state, where, *, destination, spawns, log, driver=None):
         if (state.player.guid, entry, title) in _met:
             continue
         point = met_now(entry, state, where, driver=driver, spawns=spawns, at=home)
-        if point is None:
-            continue
         if (hypot(point.x-here.x, point.y-here.y) <= PASSING_YARDS and abs(point.z-here.z) <= 20
                 and point.distance_to(destination) > TOWN_YARDS):
             _met.add((state.player.guid, entry, title))

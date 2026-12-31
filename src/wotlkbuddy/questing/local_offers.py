@@ -117,13 +117,6 @@ def worth_the_walk(candidates,state,radius,profile,committed=False):
                  or (lowest and c.level_rank<lowest and c.giver.distance<=YARDS_PER_LEVEL*(lowest-c.level_rank)))
 
 
-def here_now(giver,state,where,driver,db,local):
-    """One who walks about is met when he comes by, not waited for, while there is a quest to work on."""
-    from wotlkbuddy.questing.givers_on_the_way import met_now
-    return (not local or not state.quests
-            or met_now(giver.entry,state,where,driver=driver,spawns=db,at=giver.position) is not None)
-
-
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
                            hud, set_native_status, log, memory=None, now=monotonic,
                            recovery_memory=None,on_accepted=None,waiting=(),committed=False):
@@ -151,7 +144,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     if local:
         givers=sorted(givers,key=lambda g:g.distance)
     if memo is not None:
-        givers=[g for g in givers if offer_retry_due(memo,state.player,g.entry,now()) and here_now(g,state,current,driver,db,local)]
+        givers=[g for g in givers if offer_retry_due(memo,state.player,g.entry,now())]
         near_objects=[g for g in near_objects if offer_retry_due(memo,state.player,g.entry,now())]
     recovery=None
     from wotlkbuddy.questing.missed_quests import recovery_offers
