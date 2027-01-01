@@ -277,6 +277,11 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         # failed tries), never by an errand.
         report['accepted_quests']={}
         return
+    from wotlkbuddy.questing.flightpath_discovery import load_flight_memo
+    if db is not None:
+        # Every trip from here on may fly. Live 20270101-182339: loaded after the walk to the givers, so he
+        # walked 3,000 yards from Thunder Bluff and 2,000 from Camp Taurajo with both flights known.
+        load_flight_memo(args,cap(),driver=driver,db=db,log=log)
     from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
     offers=collect_profile_offers(profile=profile,location=location,cap=cap,
         driver=driver,nav=nav,db=db,pid=pid,hud=hud,
@@ -290,9 +295,6 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         from wotlkbuddy.questing.hearth import move_hearth_to_quests
         move_hearth_to_quests(profile=profile,cap=cap,driver=driver,nav=nav,spawns=db,
                               location=location,pid=pid,log=log)
-    from wotlkbuddy.questing.flightpath_discovery import load_flight_memo
-    if db is not None:      # every trip from here on may fly, the one to the zeppelin too
-        load_flight_memo(args,cap(),driver=driver,db=db,log=log)
     if local and not errand_waits(args,cap(),'Flight path discovery',log):
         from wotlkbuddy.questing.flightpath_discovery import (discover_local_flightpath,
             discover_zone_flightpath)

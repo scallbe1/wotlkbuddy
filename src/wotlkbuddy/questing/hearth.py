@@ -257,6 +257,8 @@ def _expected_bind_name(inn_entry: int) -> str | None:
 # A hearth is a way back to the quests. A town far below the character (Brill,
 # level 5, for a level 17 mage questing in Silverpine) is not that.
 LOW_TOWN_LEVEL_GAP = 8
+# Nor is a capital far from any quest of his, unless the stone is not set at all.
+FAR_CITIES = ('thunder bluff', 'silvermoon city')
 
 
 def inn_too_low(inn_entry: int, player_level: int) -> int | None:
@@ -325,6 +327,8 @@ def ensure_hearth_bound(*, cap, driver, nav, spawns, location, pid, log,
                          radius=radius)
     bind_name = (hearth.bind_name or '').strip()
     expected = _expected_bind_name(inn['entry']) if inn else None
+    if inn is not None and bind_name and (expected or '') in FAR_CITIES:
+        inn = None      # live 20270101-181833: moved from Ratchet to Thunder Bluff because he started beside its inn
     low = inn_too_low(inn['entry'], state.player.level) if inn else None
     if low is not None:
         log(f'Hearthstone: {inn["name"]}\'s town is level {low}, too far below level '

@@ -56,9 +56,6 @@ def lift_seconds(crossing):
     return crossing.elevator.period_ms/1000*RIDE_TRIES*2+20
 
 
-FAR_CITIES=('Thunder Bluff','Silvermoon City')      # capitals without a row in teleports.tsv
-
-
 def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                       destination_hint,visit,log,now=monotonic,sleep=real_sleep,
                       world_position=None,transit=navigate_hunt,service=None,ride=ride_elevator,
@@ -157,8 +154,9 @@ def after_town_service(state,*,memory,map_id,spawns,capture,driver,
     try:
         _actual,here=world_position(state)
         from wotlkbuddy.questing.teleport import city_at
+        from wotlkbuddy.questing.hearth import FAR_CITIES
         if getattr(state.hearth,'bind_name','') and (
-                city_at(here.map_id,here.position) or getattr(state.player,'zone_name',None) in FAR_CITIES):
+                city_at(here.map_id,here.position) or (getattr(state.player,'zone_name',None) or '').lower() in FAR_CITIES):
             return state        # the stone stays beside his quests; for the capitals a mage has teleports
         inn=town_innkeeper(spawns,origin=here.position,map_id=map_id,
                            radius=BIND_PROXIMITY_RADIUS)
