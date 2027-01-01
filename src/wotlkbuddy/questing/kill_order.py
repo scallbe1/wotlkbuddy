@@ -7,6 +7,7 @@ Farmer Ray (232), and he turned down every real Farmhand beside him. 52 of the
 217 Horde quests with several kills are listed in another order.
 """
 from dataclasses import replace
+from functools import lru_cache
 from time import monotonic
 
 KILL_ROWS = ('monster', 'killmob', 'kill', '')
@@ -19,11 +20,12 @@ def _row_name(row):
 
 
 def rows_in_profile_order(spec, journal):
-    """The journal entry with its kill rows in the profile's order, matched by creature name.
+    """The journal entry with its kill and item rows in the profile's order.
 
-    Rows whose name the realm does not confirm keep their order among themselves.
+    Kills by creature name: rows whose name the realm does not confirm keep their order among themselves.
     """
     from wotlkbuddy.combat.mob_roles import realm_names
+    journal = items_in_profile_order(spec, journal)
     rows = tuple(journal.objectives)
     if len(rows) != len(spec.objectives):
         return journal
@@ -42,6 +44,38 @@ def rows_in_profile_order(spec, journal):
     left = iter(kills)
     ordered = tuple((placed[i] if i in placed else next(left)) if i in wanted else next(others)
                     for i in range(len(rows)))
+    return journal if ordered == rows else replace(journal, objectives=ordered)
+
+
+@lru_cache(maxsize=None)
+def item_slots(quest_id):
+    """The items a quest asks for, in the order of the quest log."""
+    from wotlkbuddy.questing.quest_requirements import load_quest_requirements
+    try:
+        realm = load_quest_requirements().get(quest_id)
+    except (OSError, ValueError):
+        return ()
+    return tuple(o.entry for o in realm.objectives if o.kind == 'item') if realm is not None else ()
+
+
+def items_in_profile_order(spec, journal):
+    """Its item rows in the profile's order: the log lists them in the order of the realm's item slots.
+
+    Live 20270101-065618, Stolen Booty: the profile lists the lens first and the log the boots. With the boots in
+    his bags the lens counted as found, and for 83 minutes he went for the boots he had.
+    """
+    rows = tuple(journal.objectives)
+    if len(rows) != len(spec.objectives):
+        return journal
+    wanted = [o.entry for o in spec.objectives if o.kind == 'CollectItem']
+    found = [r for r in rows if r.kind.lower() == 'item']
+    if len(wanted) < 2 or len(found) != len(wanted):
+        return journal
+    slots = item_slots(journal.quest_id)
+    if sorted(slots) != sorted(wanted) or len(set(slots)) != len(slots):
+        return journal
+    others = iter([r for r in rows if r.kind.lower() != 'item'])
+    ordered = tuple(found[slots.index(o.entry)] if o.kind == 'CollectItem' else next(others) for o in spec.objectives)
     return journal if ordered == rows else replace(journal, objectives=ordered)
 
 

@@ -23,6 +23,7 @@ WHY = tuple((re.compile(find, re.I), words) for find, words in (
     (r'unexpected movement|terrain drop|did not rotate|disagrees|wall', 'he got stuck'),
     (r'elite patrol', 'an elite patrol is in the way'),
     (r'time ran out', 'its time ran out'),
+    (r'nothing new in the quest log', 'he gets no further with it'),
     (r'elevator|vertical transport', 'he missed the lift'),
     (r'resource-gated|pack|encounter|patrol|aggro|corridor', 'too many enemies in the way'),
     (r'search incomplete|sites exhausted|no currently observed', 'he found none left'),

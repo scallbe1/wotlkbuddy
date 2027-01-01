@@ -89,3 +89,17 @@ def test_of_two_set_aside_the_one_that_waited_longest_goes_first():
             with strikes_for(state, 422, memory, now=lambda: start + 120):
                 raise BOOK
     assert min(both, key=rank_with_deferrals(base, state, memory)).quest_id == 447
+
+
+def test_an_attempt_that_ends_well_with_nothing_new_is_a_strike_too():
+    """Live 20270101-065618: 'stage complete' 80 times in a row with the quest at 50%."""
+    memory, logs = {}, []
+    for _ in range(STRIKES):
+        with strikes_for(arlan(), 422, memory, capture=arlan, log=logs.append):
+            pass
+    assert 422 in active_deferrals(arlan(), memory, now=lambda: 0.) and 'nothing new in the quest log' in logs[-1]
+    memory = {}
+    for _ in range(STRIKES):
+        with strikes_for(arlan(), 422, memory, capture=lambda: arlan(done=1)):
+            pass
+    assert not memory
