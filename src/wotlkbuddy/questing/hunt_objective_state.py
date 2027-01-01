@@ -92,14 +92,12 @@ class HuntObjectiveState:
         if collect_items and allowed_sources:
             from wotlkbuddy.questing.lost_fights import worth_hunting
             allowed_sources = worth_hunting(s.player, allowed_sources, log)
-        from wotlkbuddy.questing.death_summons import summoners_of, with_summoners
+        from wotlkbuddy.questing.death_summons import summoners_of, tell, with_summoners
         summoned = [e for e in allowed_sources if summoners_of(e)]
         allowed_sources = with_summoners(allowed_sources)
         if summoned:
             from wotlkbuddy.combat.mob_roles import realm_names
-            name = lambda entries: ' and '.join(dict.fromkeys(realm_names().get(e, str(e)) for e in entries))
-            log(f'{name(summoned)} only comes when another dies; killing '
-                f'{name(e for e in allowed_sources if e not in summoned)} until then')
+            tell(s, summoned, realm_names(), log)
         driver.active_quest_entries = allowed_sources
         if not allowed_sources:
             raise LiveControlError(

@@ -130,9 +130,10 @@ SAY = table(
     (r'Waiting here for (.+): he is (\d+) y away', r'Waiting for \1, \2 yards away', AS_BEFORE),
     (r'Quest plan: (.*)', r'\1'),
     (r'No quest left here that he can do', 'Leaving for the other continent'),
-    (r'(.+) only comes when another dies; killing (.*) until then', r'\1 only comes when another dies: killing \2 until then'),
+    (r'(.+ comes when one of these dies, about \d+ times in 100: .*)', r'\1'),
+    (r'(\d+) killed so far for (.*)', r'Killed \1 so far for \2, who has not come yet'),
     (r'KillMob entry \d+ \((.*?)\): live journal progress (\d+)/(\d+)', r'Killed \1: \2 of \3'),
-    (r'CollectItem \d+ \((.*?)\) inventory=\d+, journal=(\d+)/(\d+)', r'Collected \1: \2 of \3'),
+    (r'CollectItem \d+ \((.*?)\) inventory=\d+, journal=([1-9]\d*)/(\d+)', r'Collected \1: \2 of \3'),
     (r'(.*?): journal progress \d+->(\d+)/(\d+)', r'\1: \2 of \3'),
     (r'Quest decision: pickup from (.*?) \(\d+\), ([\d.]+)y away(?:; .*?; (.+))?',
      lambda m: f'Going to {m[1]} for ' + (m[3] or 'a quest') + f', {m[2]} yards away'),
@@ -268,6 +269,7 @@ SAY = table(
 WALKING = re.compile(r'Action: navigating waypoint \S+ XYZ \((.*?)\).*?; ([\d.]+)y away')
 BOUND = re.compile(r'(?:On the way to (.*): XYZ|Visiting (.*?) \(\d+\) via \d+ Detour legs to XYZ|Ghost verified; approaching .*:) \((.*?)\)$')
 TASK = re.compile(r'Going |He is dead')     # what the lines after it belong to as well
+COUNTED = re.compile(r'Collected .*: \d+ of|Killed |.* comes when one of these dies')
 TITLE = re.compile(r"(?:Resuming already-complete quest |SELECTED: Quest priority: )(.*?) \((?:quest )?(\d+)\)")
 PAID = re.compile(r'Quest (\d+) completion verified')
 SAME_THING = re.compile(r'Working on|Going |Waiting|Handing in [\'"]|Ahead|Resting|Walking back|Leaving')
@@ -336,6 +338,9 @@ class PlainLog:
             words = find.sub(put, words)
         if (paid := PAID.match(text)) and paid[1] in self.titles:
             words = words.replace('Handed in', f'Handed in {self.titles[paid[1]]}', 1)
+        if COUNTED.match(words):
+            if self.said.get(words):
+                return None         # no more of them than when he read it last
         same = bool(SAME_THING.match(words))
         key = re.sub(r'\d+', '', words) if same else words
         if (stamp-self.said.get(key, -1e9) < (SAME_THING_SECONDS if same else REPEAT_SECONDS)

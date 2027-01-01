@@ -13,6 +13,8 @@ from math import hypot
 from time import monotonic
 from types import SimpleNamespace
 
+from wotlkbuddy.questing.death_summons import out_of_sight
+
 HELPER_YARDS = 20.      # its own kind: they answer the call, or wander up to it
 STRANGER_YARDS = 15.    # anyone else hostile: notices him, but does not come for its sake
 STRONG_YARDS = 45.      # an enemy too strong for him, and room to back off in
@@ -23,6 +25,7 @@ SEEN_YARDS = 35.        # this near he sees whether anyone stands there
 REACH_YARDS = 360.      # the hunt's own search radius
 TOO_STRONG = 10         # one of those counts as a crowd: no spot beside it while another is left
 INDOORS = 2             # others that standing in a house or a mine counts for, when some stand outside
+OUT_OF_SIGHT = 2        # and standing where he would not see whom its death brings
 FEW = 1                 # neighbours within those reaches that he times his pull around
 APART_YARDS = 40.       # walked for each neighbour less
 LOOK_AT = 12            # places whose way he looks up at a time
@@ -78,6 +81,8 @@ class Loners:
         if key not in self.known:
             self.known[key] = company(self.crowd(state, map_id), entry, place,
                                       legs=getattr(self.driver, 'guard_routes', None)) + self.indoors(map_id, place)
+            # Live 20270101-211802: 20 Kolkars for Verog the Dervish, all of them out of sight of his tent.
+            self.known[key] += OUT_OF_SIGHT if out_of_sight(self.entries, place) else 0
         return self.known[key]
 
     def indoors(self, map_id, place):

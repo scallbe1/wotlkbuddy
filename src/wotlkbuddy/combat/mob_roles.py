@@ -51,6 +51,8 @@ def realm_names() -> dict[int, str]:
         fields=line.split('\t')
         if len(fields)>=4 and fields[0].isdigit() and fields[1]:
             names[int(fields[0])]=fields[1]
+    from wotlkbuddy.questing.death_summons import names_of_summoned
+    names.update(names_of_summoned())
     return names
 
 
