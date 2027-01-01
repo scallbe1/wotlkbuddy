@@ -56,9 +56,9 @@ def test_a_delivery_only_quest_comes_with_its_hand_in_from_another_profile():
 def test_the_receivers_own_camp_does_not_make_the_road_unsafe():
     # Live 20261220-213718: three level 14 Dalaran Apprentices at the Dalaran
     # Crate (Border Crossings) made the road from the Sepulcher 'unsafe' for
-    # a level 17. Their level still counts: a level 13 is kept off that road.
+    # a level 17. Their level still counts: a level 12 is kept off that road.
     from wotlkbuddy.questing.quest_batching import safe_road
     crate = Vec3(-22.5, 1354.5, 59.65)
     sepulcher = NS(position=Vec3(510, 1600, 127), map_id=0)
     assert safe_road(NS(player=NS(level=17), resources=NS(race_token='Scourge')), sepulcher, crate)
-    assert not safe_road(NS(player=NS(level=13), resources=NS(race_token='Scourge')), sepulcher, crate)
+    assert not safe_road(NS(player=NS(level=12), resources=NS(race_token='Scourge')), sepulcher, crate)

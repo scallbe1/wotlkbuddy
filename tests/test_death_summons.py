@@ -36,3 +36,15 @@ def test_the_range_check_takes_a_log_and_the_first_aid_gate_wraps_prepare_engage
     state = NS(combat_target=None)
     assert he.in_fireball_range(state, 1983, logs.append) is False and logs
     assert he.prepare_engagement.__wrapped__.__name__ == 'prepare_engagement'
+
+
+def test_verog_is_hunted_where_his_kolkars_stand():
+    """Live 20270101-202856: 'missing_definition' all day; he has no spawn, a dying Kolkar calls him (3 in 100)."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import quest_ways
+    camp, far = Vec3(-1250, -2700, 95), Vec3(-1000, -2200, 95)
+    db = NS(find=lambda entry, map_id, limit: [NS(position=p) for p in (camp, far)] if entry == 3275 else [])
+    quest = NS(quest_id=851, objectives=(NS(index=1, done=False, kind='item', description="Verog's Head: 0/1"),))
+    (spec,) = quest_ways.plan(quest, db, NS(map_id=1, position=Vec3(-2027, -3258, 92)))
+    assert spec.hotspots == (camp,) and [s.entry for s in spec.sources] == [3395]

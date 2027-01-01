@@ -63,13 +63,15 @@ def spec_for(way, db, current):
 
 def _spec_for(way, db, current, radius):
     from wotlkbuddy.combat.mob_roles import realm_names
+    from wotlkbuddy.questing.death_summons import summoner_points
     from wotlkbuddy.questing.realm_execution import creature_points
     from wotlkbuddy.questing.realm_object_spawns import object_search_points
     kind = 'gameobject' if way.way in ('pick', 'click') else 'mob'
     sources, points = [], []
     for entry, name in way.sources:
         found = (object_search_points(db, entry, current, radius=radius) if kind == 'gameobject'
-                 else creature_points(db, entry, current, radius))
+                 else creature_points(db, entry, current, radius)
+                 or summoner_points(entry, current, radius, lambda *at: creature_points(db, *at)))
         if found:
             sources.append(Source(kind, entry, name or realm_names().get(entry, '')))
             points.extend(found)

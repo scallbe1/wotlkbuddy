@@ -14,26 +14,33 @@ import sys
 
 import extract_elite_patrols as dump
 
-DEATH_EVENT, SUMMON_CREATURE = 6, 12
+DEATH_EVENT, LINKED_EVENT, SUMMON_CREATURE = 6, 61, 12
 POSITION_TARGET = 8
+
+
+def summons(first, scripts, spawned):
+    """What one 'on death' row summons, itself or through the rows linked to it (a Kolkar cries 'Summon Verog!' first)."""
+    summoner, seen, r = int(first['entryorguid']), set(), first
+    while r is not None and int(r['id']) not in seen:
+        seen.add(int(r['id']))
+        summoned = int(r['action_param1'])
+        if int(r['action_type']) == SUMMON_CREATURE and 0 < summoned != summoner > 0 and summoned not in spawned:
+            where = (('%.2f' % float(r['target_x']), '%.2f' % float(r['target_y']), '%.2f' % float(r['target_z']))
+                     if int(r['target_type']) == POSITION_TARGET else ('', '', ''))
+            yield (summoned, summoner, int(first['event_chance'] or 100), *where)
+        following = scripts.get((summoner, int(r['link'])))
+        r = following if following is not None and int(following['event_type']) == LINKED_EVENT else None
 
 
 def main(source, target):
     dump.TABLES = {'smart_scripts', 'creature'}
     tables = dump.tables(source)
     spawned = {int(r['id']) for r in tables['creature']}
+    scripts = {(int(r['entryorguid']), int(r['id'])): r for r in tables['smart_scripts'] if str(r['source_type']) == '0'}
     rows = set()
-    for r in tables['smart_scripts']:
-        summoner = int(r['entryorguid'])
-        if (str(r['source_type']) != '0' or summoner <= 0 or int(r['event_type']) != DEATH_EVENT
-                or int(r['action_type']) != SUMMON_CREATURE):
-            continue
-        summoned = int(r['action_param1'])
-        if summoned <= 0 or summoned == summoner or summoned in spawned:
-            continue
-        where = (('%.2f' % float(r['target_x']), '%.2f' % float(r['target_y']), '%.2f' % float(r['target_z']))
-                 if int(r['target_type']) == POSITION_TARGET else ('', '', ''))
-        rows.add((summoned, summoner, int(r['event_chance'] or 100), *where))
+    for first in scripts.values():
+        if int(first['event_type']) == DEATH_EVENT:
+            rows |= set(summons(first, scripts, spawned))
     with open(target, 'w', encoding='utf-8', newline='\n') as out:
         out.write('# Creatures summoned only by another creature dying (tools/extract_death_summons.py)\n')
         out.write('# summoned\tsummoner\tchance_pct\tx\ty\tz\n')

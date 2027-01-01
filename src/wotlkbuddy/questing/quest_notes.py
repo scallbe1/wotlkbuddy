@@ -5,6 +5,7 @@ The operator 20261230: 'He hearthed and no explanation was given. I would love t
 """
 from math import inf
 
+from wotlkbuddy.questing import trips
 from wotlkbuddy.questing.quest_batching import deliver_with_deferral  # noqa: F401 - goes with choose_and_tell
 
 
@@ -66,14 +67,19 @@ def tell_ready(args, profile, state, current, chosen, log):
     """One line for each finished quest, and again when what happens to it changes."""
     from wotlkbuddy.questing.death_hazards import risky_receivers
     from wotlkbuddy.questing.delivery_readiness import can_visit_receiver
-    from wotlkbuddy.questing.quest_batching import receiver_distance
+    from wotlkbuddy.questing.quest_batching import active_delivery_deferrals, receiver_distance, receiver_position
     told = args.__dict__.setdefault('_told_ready', {})
     # The game never calls a quest complete that only sends him to somebody (live 20261230-184258: two of them).
     ready = [q for q in state.quests if can_visit_receiver(profile, q)]
+    waiting = active_delivery_deferrals(args, state)
+    able = sum(q.quest_id not in waiting and receiver_position(profile, q.quest_id) is not None for q in ready)
     risky = risky_receivers(getattr(args, '_death_hazards', None), profile, state, current) if ready else ()
     for quest in sorted(ready, key=lambda q: (q.level or 0, q.quest_id)):
-        distance = receiver_distance(profile, quest.quest_id, current.position)
+        with trips.on_foot():
+            distance = receiver_distance(profile, quest.quest_id, current.position)
         plan = next_for(quest, args, state, chosen, risky=risky, distance=distance)
+        if able > 1 and plan == 'handing it in now':
+            plan += f', the quickest way round the {able} of them'
         if told.get(quest.quest_id) == plan:
             continue
         told[quest.quest_id] = plan

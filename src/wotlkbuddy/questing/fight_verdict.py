@@ -28,7 +28,7 @@ The verdict is logged once, in one line, with its reason.
 from dataclasses import dataclass
 
 from wotlkbuddy.questing.isolation import (MAX_ENGAGED, WEAK_ENGAGED, forecast, isolated_choice,
-                                           is_patrol, note_positions, outclassed, remember_choice)
+                                           is_patrol, may_come, note_positions, outclassed, remember_choice)
 
 PREFIX = 'fight check: '
 FULL_KIT_LEVEL = 26       # Counterspell, Frost Nova, Blizzard and Cone of Cold
@@ -68,14 +68,14 @@ def with_gray_helpers(f, enemies, player):
     pulled one 'at a time' and all four came, casting; fourteen deaths.
     """
     from math import hypot
-    from wotlkbuddy.navigation.assist import helps
-    from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.navigation.assist import call_yards, helps
+    from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.isolation import Forecast
     have = {f.chosen.guid, *(m.guid for m in f.joiners)}
     c = f.chosen.position
     extra = [m for m in enemies if m.guid not in have and gray_to(player, m) and helps(m.entry, f.chosen.entry)
              and abs(m.position.z - c.z) <= 4
-             and hypot(m.position.x - c.x, m.position.y - c.y) <= ASSIST_YARDS]
+             and hypot(m.position.x - c.x, m.position.y - c.y) <= call_yards(m.entry, f.chosen.entry)]
     if not extra:
         return f
     return Forecast(f.chosen, (*f.joiners, *extra),
@@ -343,13 +343,14 @@ def decide(state, chosen, enemies, where, driver, *, unknown=(), log=lambda _: N
                 'it no longer counts')
     if len(group) <= limit and not too_much_health(player, group):
         memory.pop(key, None)
-        hp_need, mana_need = bars(state, group)
+        maybe = may_come(f, enemies, player=player, driver=driver, map_id=map_id)
+        hp_need, mana_need = bars(state, (*group, *maybe))
         hp = player.health / max(1, player.max_health)
         mana = resources.mana / max(1, resources.max_mana) if resources is not None else 0.
         who = ', '.join(map(label, group))
         if hp < hp_need or mana < mana_need:
             driver.pull_rest_goal = hp_need, mana_need     # hunt_telemetry.rest goes this far
-            return Verdict('rest', group, f'{who}: needs {hp_need:.0%} health and {mana_need:.0%} '
+            return Verdict('rest', group, f'{who}{f" and maybe {len(maybe)} more" if maybe else ""}: needs {hp_need:.0%} health and {mana_need:.0%} '
                            f'mana, has {hp:.0%} and {mana:.0%}')
         return Verdict('take', group, f'{who} ({len(group)} of at most {limit}) at {hp:.0%} health, '
                        f'{mana:.0%} mana')

@@ -130,6 +130,7 @@ SAY = table(
     (r'Waiting here for (.+): he is (\d+) y away', r'Waiting for \1, \2 yards away', AS_BEFORE),
     (r'Quest plan: (.*)', r'\1'),
     (r'No quest left here that he can do', 'Leaving for the other continent'),
+    (r'(.+) only comes when another dies; killing (.*) until then', r'\1 only comes when another dies: killing \2 until then'),
     (r'KillMob entry \d+ \((.*?)\): live journal progress (\d+)/(\d+)', r'Killed \1: \2 of \3'),
     (r'CollectItem \d+ \((.*?)\) inventory=\d+, journal=(\d+)/(\d+)', r'Collected \1: \2 of \3'),
     (r'(.*?): journal progress \d+->(\d+)/(\d+)', r'\1: \2 of \3'),

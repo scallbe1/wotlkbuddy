@@ -330,8 +330,8 @@ def walks_in(m, enemies, spot, *, player, driver, map_id, company):
     Whatever its level and whichever floor it is on now. Those standing where
     it first sees him answer its call and are added to `company`.
     """
-    from wotlkbuddy.navigation.assist import helps
-    from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.navigation.assist import call_yards, helps
+    from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.patrol_walk import RISE, coming, fight_window
     from wotlkbuddy.questing.sight import walled
     soon = coming(driver, map_id, m, spot, notice_yards(player, m) + 1., within=fight_window(driver))
@@ -340,19 +340,16 @@ def walks_in(m, enemies, spot, *, player, driver, map_id, company):
     seconds, place = soon
     company.extend((o, 'stands where that patrol sees him') for o in enemies
                    if o.guid != m.guid and not gray_to(player, o) and helps(o.entry, m.entry) and abs(o.position.z - place.z) <= RISE
-                   and o.position.distance_to(place) <= ASSIST_YARDS and not walled(map_id, o.position, place))
+                   and o.position.distance_to(place) <= call_yards(o.entry, m.entry) and not walled(map_id, o.position, place))
     return f'patrol, walks past {place.distance_to(spot):.0f}y away in {seconds:.0f}s'
 
 
 def forecast(chosen, enemies, spot, *, player, driver, map_id):
     """Who fights if he pulls `chosen` while standing at `spot`."""
-    from wotlkbuddy.navigation.assist import helps
-    from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.navigation.assist import call_yards, helps
+    from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.patrol_walk import on_its_loop
     from wotlkbuddy.questing.sight import visible_gap, walled
-    # Social aggro at the pull, not the flee-for-help radius: that call goes
-    # out at low health, and Fire Blast finishes him before he runs.
-    reach = ASSIST_YARDS
     joiners, reasons, company = [], [], []
     target = by_the_time_it_lands(driver, map_id, chosen)
     for m in enemies:
@@ -365,7 +362,9 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
         why = None
         # A wall or floor between them: it neither sees him nor hears the call
         # (the operator's Fenris Keep climb, demo 20261221-182902; see sight.py).
-        if same_floor and flat <= reach and helps(m.entry, chosen.entry) and not walled(map_id, m.position, chosen.position):
+        # Social aggro at the pull, not the flee-for-help radius: that call goes
+        # out at low health, and Fire Blast finishes him before he runs.
+        if same_floor and flat <= call_yards(m.entry, chosen.entry) and helps(m.entry, chosen.entry) and not walled(map_id, m.position, chosen.position):
             why = f'{flat:.0f}y from it'
         elif (floor_distance(m.position, spot) <= notice_yards(player, m) + closer(driver, map_id, m, spot)
               and not walled(map_id, m.position, spot)):
@@ -396,6 +395,26 @@ def forecast(chosen, enemies, spot, *, player, driver, map_id):
             joiners.append(m)
             reasons.append(f'{getattr(m, "name", None) or m.entry} ({why})')
     return Forecast(chosen, tuple(joiners), tuple(reasons))
+
+
+STROLL_YARDS = 3.       # how much nearer a neighbour who walks about may be when the bolt lands
+
+
+def may_come(fight, enemies, *, player, driver, map_id):
+    """Those just out of earshot of the one he pulls, when one of the two walks about: he is ready for them as well.
+
+    Live 20270101-194754: one Scytheclaw 'alone', two more 14 and 16 yards from it. He pulled at 76% mana, both
+    came, and he died.
+    """
+    from wotlkbuddy.navigation.assist import call_yards, helps
+    from wotlkbuddy.questing.encounter import gray_to
+    from wotlkbuddy.questing.sight import walled
+    one, counted = fight.chosen, {fight.chosen.guid, *(j.guid for j in fight.joiners)}
+    return tuple(m for m in enemies if m.guid not in counted and not gray_to(player, m) and helps(m.entry, one.entry)
+                 and abs(m.position.z - one.position.z) <= 4
+                 and hypot(m.position.x - one.position.x, m.position.y - one.position.y)
+                 <= call_yards(m.entry, one.entry) + STROLL_YARDS
+                 and on_the_move(driver, map_id, (one, m)) and not walled(map_id, m.position, one.position))
 
 
 def arrival(enemies, spot, *, player, driver, map_id):

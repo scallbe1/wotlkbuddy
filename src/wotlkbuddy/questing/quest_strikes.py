@@ -96,6 +96,12 @@ def strikes_for(state, quest_id, memory, *, capture=None, log=lambda _: None, no
             clear_strikes(state, quest_id, memory)
 
 
+def earned(before, after):
+    """He killed something that paid: the head, or the one who carries it, comes with one of many (Verog: 3 in 100)."""
+    xp = lambda s: (s.player.level, getattr(s, 'player_xp', None) or 0)
+    return xp(after) > xp(before)
+
+
 def ended_with_nothing(state, quest_id, capture, memory, log, now):
     """An attempt that ends well and leaves the quest log as it was is no progress either.
 
@@ -110,7 +116,7 @@ def ended_with_nothing(state, quest_id, capture, memory, log, now):
     row = lambda s: next((q for q in s.quests if q.quest_id == quest_id and not q.complete), None)
     before, after = row(state), row(latest)
     if (latest.truncated or latest.player.guid != state.player.guid or before is None or after is None
-            or quest_progress(after) > quest_progress(before)):
+            or quest_progress(after) > quest_progress(before) or earned(state, latest)):
         return False
     record_strike(latest, quest_id, memory, LiveControlError('it ended with nothing new in the quest log'), log=log, now=now)
     return True

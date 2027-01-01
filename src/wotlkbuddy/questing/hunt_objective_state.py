@@ -96,8 +96,10 @@ class HuntObjectiveState:
         summoned = [e for e in allowed_sources if summoners_of(e)]
         allowed_sources = with_summoners(allowed_sources)
         if summoned:
-            log(f'Creature(s) {summoned} appear only when another dies (realm SmartAI); '
-                f'hunting {allowed_sources} until they come')
+            from wotlkbuddy.combat.mob_roles import realm_names
+            name = lambda entries: ' and '.join(dict.fromkeys(realm_names().get(e, str(e)) for e in entries))
+            log(f'{name(summoned)} only comes when another dies; killing '
+                f'{name(e for e in allowed_sources if e not in summoned)} until then')
         driver.active_quest_entries = allowed_sources
         if not allowed_sources:
             raise LiveControlError(

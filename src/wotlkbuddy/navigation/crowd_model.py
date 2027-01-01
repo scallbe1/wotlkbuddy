@@ -125,15 +125,15 @@ class Crowd:
     def camp(self, spawn):
         """Every creature that joins when this one is pulled.
 
-        Friends at its side (ASSIST_YARDS) always come; a creature that flees
+        Friends at its side (call_yards) always come; a creature that flees
         or calls for help (realm SmartAI, navigation.assist) brings every
         friend within its assistance radius. Grays only notice from close up.
         """
-        from wotlkbuddy.navigation.assist import assist_radius, helps
-        from wotlkbuddy.questing.encounter import ASSIST_YARDS
-        reach = max(ASSIST_YARDS, assist_radius(spawn[0]))
+        from wotlkbuddy.navigation.assist import assist_radius, call_yards, helps
+        runs = assist_radius(spawn[0])
         out = []
-        for other in self.near(Vec3(spawn[1], spawn[2], spawn[3]), reach):
+        for other in self.near(Vec3(spawn[1], spawn[2], spawn[3]), max(runs, 20.)):
+            reach = max(runs, call_yards(other[0], spawn[0]))
             template = self.templates.get(other[0])
             if (template is None or self.radius(template) is None or not helps(other[0], spawn[0])
                     or abs(other[3]-spawn[3]) > 12

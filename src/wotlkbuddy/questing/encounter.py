@@ -67,12 +67,6 @@ def trivial_pack(player,pack):
         and sum(m.health for m in pack)<=2.5*player.max_health)
 
 
-# AzerothCore CreatureFamilyAssistanceRadius is 10y, measured with the two
-# bodies' combat reach. 13y counted a fourth Moonrage at Grimson the Pale's
-# cave as linked and the pull was abandoned.
-ASSIST_YARDS=11.5
-
-
 def gray_level(level):
     """Highest mob level that is gray (no XP, no proximity aggro) in 3.3.5."""
     if level<=5:
@@ -92,7 +86,7 @@ def gray_to(player,mob):
 
 def assess_encounter(player, resources, position, chosen, enemies, quest_entries=()):
     """Estimate proximity-linked adds; do not claim exact server aggro rules."""
-    from wotlkbuddy.navigation.assist import assist_radius, helps
+    from wotlkbuddy.navigation.assist import assist_radius, call_yards, helps
     # Mobs answer a call for help from the creature being attacked, not from
     # every helper: count those near the target or near the mage, without
     # chaining. Chaining turned Ivar the Foul plus the two Ravenclaw Slaves at
@@ -110,7 +104,7 @@ def assess_encounter(player, resources, position, chosen, enemies, quest_entries
                          and not gray_to(player,mob))
         # A creature that flees for help (realm SmartAI) brings every friend
         # within its assistance radius, not only those at its side.
-        reach=max(ASSIST_YARDS,assist_radius(chosen.entry)) if not gray_to(player,mob) else ASSIST_YARDS
+        reach=max(call_yards(mob.entry,chosen.entry),0 if gray_to(player,mob) else assist_radius(chosen.entry))
         close_to_target=(helps(mob.entry,chosen.entry) and abs(mob.position.z-chosen.position.z)<=4 and
             hypot(mob.position.x-chosen.position.x,mob.position.y-chosen.position.y)<=reach)
         if close_to_player or close_to_target:

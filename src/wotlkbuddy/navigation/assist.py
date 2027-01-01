@@ -36,6 +36,26 @@ def runs_at(entry):
         return 0.
 
 
+CALL_YARDS = 10.        # AzerothCore CreatureFamilyAssistanceRadius, from the edge of one body to that of the other
+
+
+@lru_cache(maxsize=1)
+def _bodies():
+    text = resources.files('wotlkbuddy.combat').joinpath('combat_reach.tsv').read_text('utf-8')
+    return {int(entry): float(yards) for entry, yards in
+            (line.split('\t') for line in text.splitlines() if line and not line.startswith('#'))}
+
+
+def call_yards(friend, caller):
+    """How far apart these two (entries) may stand for the one to come when the other is attacked.
+
+    Live 20270101-194754: 11.5 yards were counted for all of them, and Sunscale Scytheclaws came from 14 and 16.
+    Of 37 that had come uncounted until then 23 stood within three yards of this, Grimtotem from up to 18.
+    """
+    bodies = _bodies()
+    return CALL_YARDS+bodies.get(friend, 1.5)+bodies.get(caller, 1.5)
+
+
 def helps(friend, caller):
     """Whether creature `friend` comes when `caller` (entries) is attacked beside it.
 
