@@ -557,6 +557,12 @@ class BindLocationName(unittest.TestCase):
         self.assertIn('Hearthstone is bound to "Brill"; walking', ' '.join(log))
         self.assertEqual([v['npc_id'] for v in visited[:1]], [5688])
 
+    def test_a_set_stone_is_not_moved_to_thunder_bluff(self):
+        # Live 20270101-181833: set to Ratchet beside his quests, and he started the run beside Innkeeper Pala.
+        walked, memory, log, visited = self._ensure(state(1, hearth=HearthState(None, 0, 'Ratchet')), entry=6746)
+        self.assertFalse(walked)
+        self.assertEqual(visited, [])
+
     def test_spawn_bind_is_reset_to_the_quest_town(self):
         frame = state(1, hearth=HearthState(None, 0, 'The Undercity'))
         walked, memory, log, visited = self._ensure(frame)

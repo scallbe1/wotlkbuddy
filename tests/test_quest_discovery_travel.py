@@ -194,3 +194,28 @@ def test_the_end_of_a_leg_on_a_slope_counts_whatever_height_the_mesh_gives_it():
         return state
     assert visit_remote_quest_giver(offer(1400).giver, location=lambda: (state, world), driver=driver,
         nav=NS(find_path=lambda m, a, b: [a, b]), visit=visit, now=lambda: 0) is state
+
+
+def test_the_last_givers_window_is_closed_before_a_flight_is_looked_for(monkeypatch):
+    """Live 20270101-182339: Nara Wildmane's window was still open, so no flight from Thunder Bluff was considered."""
+    from wotlkbuddy.questing import dialog_cleanup, hearth_travel, quest_travel
+    open_, closed, seen = NS(dialog=NS(kind='detail'), player=NS(guid='p')), NS(dialog=NS(kind='none')), []
+    monkeypatch.setattr(dialog_cleanup, 'dismiss_quest_dialog', lambda **k: closed)
+    monkeypatch.setattr(hearth_travel, 'fastest_start', lambda state, *a, **k: seen.append(state))
+    for state in (open_, closed):
+        quest_travel.quickest_start(state, NS(position=Vec3(0, 0, 0)), Vec3(3000, 0, 0), location=None, driver=None, nav=None,
+                                    now=None, capture=lambda: closed)
+    assert seen == [closed, closed]
+
+
+def test_flights_are_known_before_he_sets_out_for_a_giver(monkeypatch):
+    """Live 20270101-182339: 3,000 yards on foot from Thunder Bluff; the flight paths were loaded after the walk."""
+    from wotlkbuddy.questing import flightpath_discovery, goal_commitment, local_offers
+    order, state = [], NS(quests=(), player=NS(guid='p', level=18))
+    monkeypatch.setattr(goal_commitment, 'errand_waits', lambda *a: False)
+    monkeypatch.setattr(goal_commitment, 'current_goal', lambda *a: None)
+    monkeypatch.setattr(flightpath_discovery, 'load_flight_memo', lambda *a, **k: order.append('flights'))
+    monkeypatch.setattr(local_offers, 'collect_profile_offers', lambda **k: order.append('givers') or {'x': (1,)})
+    local_offers.run_offer_phase(NS(only='quests'), profile=None, location=None, cap=lambda: state, driver=None, nav=None,
+                                 db=object(), pid=1, hud=None, set_native_status=None, report={}, log=print)
+    assert order == ['flights', 'givers']

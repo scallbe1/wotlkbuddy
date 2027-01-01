@@ -112,6 +112,10 @@ def quickest_start(state, world, destination, *, location, driver, nav, now, cap
         return
     from wotlkbuddy.questing.hearth_travel import fastest_start
     from wotlkbuddy.live.world_position import verified_live_position
+    if getattr(state, 'dialog', None) is not None and state.dialog.kind != 'none':
+        # Live 20270101-182339: with the last quest giver's window still open no flight is booked.
+        from wotlkbuddy.questing.dialog_cleanup import dismiss_quest_dialog
+        state = dismiss_quest_dialog(capture=capture, driver=driver, expected_guid=state.player.guid, log=log)
     fastest_start(state, world, destination, driver=driver, log=log, spawns=spawns, capture=capture, nav=nav,
                   world_position=lambda s: verified_live_position(s, pid=pid), pid=pid, now=now)
 
