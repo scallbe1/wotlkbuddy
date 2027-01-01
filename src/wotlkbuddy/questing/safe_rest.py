@@ -13,12 +13,13 @@ a validated route away from them) to the nearest spot clear of all of them and
 of remembered patrol paths, and rests there.
 """
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.questing.elite_avoidance import far_above
+from wotlkbuddy.questing.elite_avoidance import far_above, unwinnable_enemy
 
 REST_SCAN = 60.
 REST_CLEARANCE = 32.   # detection (about 18y) plus a patrol's stride
 FAR_ENOUGH = 45.       # live 20261223-060120: 88 yards out of the keep to eat, and three more fights
 STRONG_MARGIN = 14.    # one far above him: gone well before it could notice him (patrol_hold.STEP_AWAY)
+FAR_BELOW = 5          # levels: an elite this far under him is a fight like others
 REACH_MARGIN = 4.      # yards beyond a weaker enemy's own aggro radius
 
 
@@ -39,7 +40,6 @@ def aggro_radius(player, mob):
 
 def weaker(player, mob):
     """An enemy he fights whenever it comes: ordinary, not above his level."""
-    from wotlkbuddy.questing.elite_avoidance import unwinnable_enemy
     level = getattr(mob, 'level', None)
     return (isinstance(level, int) and 0 < level <= player.level
             and getattr(mob, 'classification', 'normal') in ('normal', 'unknown')
@@ -132,6 +132,26 @@ def away_from(strong, state, where, *, location, driver, nav, log):
     return location()[0]
 
 
+def elite_rounds(driver, where, player):
+    """Where an elite he has met walks past this place, as if it stood there.
+
+    Live 20270101-023137: Rocklance (a rare elite, 1158 health to his 302) goes round the Stagnant Oasis. He
+    sat down to eat on its round, out of sight of it, and it killed him there twice in fifteen minutes.
+    """
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.navigation.crowd_model import load_crowd
+    from wotlkbuddy.questing.isolation import route_legs
+    found = []
+    for guid, entry in (getattr(driver, 'elite_entries', None) or {}).items():
+        kind = load_crowd()[0].get(entry)
+        if kind is None or kind.rank == 0 or kind.minlevel < player.level-FAR_BELOW:
+            continue
+        points = [p for leg in route_legs(driver, getattr(where, 'map_id', None), entry) or () for p in leg]
+        found += [NS(guid=guid, entry=entry, name='', position=p, level=kind.maxlevel, classification='elite', health=None)
+                  for p in points if p.distance_to(where.position) <= REST_SCAN]
+    return tuple(found)
+
+
 def withdraw_to_rest(state, *, location, driver, nav, log):
     """Walk out of reach of every live hostile before sitting down."""
     if state.player.in_combat or state.player.dead or nav is None:
@@ -147,11 +167,12 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
         state, where = location()
         if state.player.in_combat or state.player.dead:
             return state
-    threats = live_threats(state, where, driver)
+    rounds = elite_rounds(driver, where, state.player)
+    threats = (*live_threats(state, where, driver), *rounds)
     near = [m for m in threats
             if (floor_distance(m.position, where.position) < clearance(state.player, m)
                 and not walled(getattr(where, 'map_id', None), where.position, m.position))
-            or patrol_due(driver, where, m, state.player)]
+            or m not in rounds and patrol_due(driver, where, m, state.player)]
     if not near:
         weak = [m for m in threats if floor_distance(m.position, where.position) < REST_CLEARANCE]
         if weak:
@@ -163,7 +184,7 @@ def withdraw_to_rest(state, *, location, driver, nav, log):
                 'resting here, defense armed')
         return state
     names = ', '.join(f'{m.entry} at {m.position.distance_to(where.position):.0f}y' for m in near)
-    strong = [m for m in near if far_above(state.player, m)]
+    strong = [m for m in near if m not in rounds and (far_above(state.player, m) or unwinnable_enemy(state.player, m))]
     if strong:
         return away_from(strong, state, where, location=location, driver=driver, nav=nav, log=log)
     from wotlkbuddy.questing.isolation import quiet_trail

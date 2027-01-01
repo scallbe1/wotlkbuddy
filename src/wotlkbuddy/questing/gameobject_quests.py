@@ -6,11 +6,12 @@ arbitrary Lua or guessed screen coordinates can authorize a right-click.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from math import hypot, atan2, cos, sin, pi, isfinite
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
+from wotlkbuddy.questing import object_reach
 from wotlkbuddy.questing.patrol_hold import replans
 from wotlkbuddy.questing.worlddata import MAP_YARDS
 from wotlkbuddy.game.types import Vec3
@@ -985,11 +986,13 @@ def object_probe_range(obj,world):
     return obj.position.distance_to(world.position)<=5 and abs(obj.position.z-world.z)<=3
 
 
-def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture,guard,log):
+def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture,guard,log,driver=None,fresh=None):
     from wotlkbuddy.questing.object_view import staging_points
     distance=obj.position.distance_to(world.position)
     log(f'Approaching {obj.entry} GUID 0x{obj.guid:016X}: {distance:.1f}y away')
-    for side,staging in enumerate(staging_points(obj.position,world.position)):
+    surface=object_reach.water_over(world.map_id,obj.position)
+    target=obj.position if surface is None else replace(obj.position,z=surface)
+    for side,staging in enumerate(staging_points(target,world.position)):
         try:
             state=navigate(state,staging)
             break
@@ -1005,6 +1008,9 @@ def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture
     who,at=world_position(state)
     if who!=pid or at.map_id!=world.map_id:
         raise LiveControlError('Object approach changed PID/map')
+    if driver is not None:
+        state=object_reach.dive(state,obj,driver=driver,world_position=world_position,fresh=fresh,log=log)
+        at=world_position(state)[1]
     if object_probe_range(obj,at):
         return state,True
     log(f'Object approach ended outside probe range ({obj.position.distance_to(at.position):.1f}y, '
@@ -1084,6 +1090,7 @@ def collect_object_loot(state,*,driver,fresh):
     return state
 
 
+@object_reach.comes_up_again
 def execute_gameobject_quest(
     *, goal: ActiveGameObjectQuest, pid: int,
     capture: Callable[[], ClientTelemetry], driver, nav,
@@ -1119,7 +1126,7 @@ def execute_gameobject_quest(
     # selected for at most two shorter, measured local approaches before
     # abandoning that instance. Do not walk to another box immediately.
     local_approaches: dict[int,int] = {}
-    stepped_back: set[int] = set()
+    stepped_back: set[int] = set(); stood: dict = {}
     preferred_guid: int | None = None
     no_progress=0
 
@@ -1304,10 +1311,7 @@ def execute_gameobject_quest(
         # proves the item ID; accept an uncached name only if the real
         # journal has exactly one objective with this XML count.
         if state.tracked_item_name:
-            if (state.tracked_item_name.casefold() not in
-                    journal(state)[1].description.casefold()):
-                raise LiveControlError('GameObject item name does not match '
-                                       'the live journal objective')
+            goal=object_reach.the_row_of(goal,state)
         elif len(journal(state)[0].objectives)!=1:
             raise LiveControlError(
                 'Item name uncached and multiple journal objectives; '
@@ -1368,7 +1372,7 @@ def execute_gameobject_quest(
         obj=options[0]
         if not object_probe_range(obj,world):
             state,ready=approach_loaded_object(state,obj,world,navigate=navigate,
-                world_position=world_position,pid=pid,capture=capture,guard=guard,log=log)
+                world_position=world_position,pid=pid,capture=capture,guard=guard,log=log,driver=driver,fresh=fresh)
             if not ready:
                 visited_guids.add(obj.guid)
                 preferred_guid=None
@@ -1395,6 +1399,9 @@ def execute_gameobject_quest(
                 continue
         if not verified_hover:
             state,moved=local_approach(state,obj)
+            if not moved:
+                state,moved=object_reach.other_side(state,obj,stood,navigate=navigate,
+                    world_position=world_position,reachable=object_probe_range,log=log)
             if moved:
                 preferred_guid=obj.guid
                 log('Retrying hover confirmation on the same GO after '

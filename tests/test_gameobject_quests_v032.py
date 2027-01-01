@@ -84,6 +84,7 @@ def test_no_search_with_the_mouse_for_an_object_that_is_gone():
 
 class FakeNav:
     def ping(self): return True
+    def find_path(self,*_): return []
 
 
 class Game:

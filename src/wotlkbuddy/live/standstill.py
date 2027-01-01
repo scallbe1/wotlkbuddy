@@ -11,8 +11,16 @@ from wotlkbuddy.live.control import LiveControlError
 NOTHING_CHANGED = 240.      # seconds; no wait of his that comes to something is as long
 
 
+_expected = [0.]            # until then he is waiting for somebody whose round takes longer
+
+
 class Standstill(LiveControlError):
     pass
+
+
+def expect(seconds, *, now=monotonic):
+    """He stands and waits on purpose for up to this long; 0 ends it."""
+    _expected[0] = now()+seconds if seconds else 0.
 
 
 def signs(state):
@@ -32,7 +40,7 @@ def watched(capture, *, now=monotonic):
         current = signs(state)
         if current != seen or state.player.dead:
             seen, since = current, now()
-        elif now()-since >= NOTHING_CHANGED:
+        elif now()-since >= NOTHING_CHANGED and now() >= _expected[0]:
             seen = None         # the next activity starts afresh
             raise Standstill(f'nothing has changed for {NOTHING_CHANGED/60:.0f} minutes')
         return state

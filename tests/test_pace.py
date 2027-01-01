@@ -125,7 +125,7 @@ def test_without_a_plan_nothing_waits():
 
 def test_a_level_is_a_bigger_step_for_a_beginner():
     """Fish, level 6, walked past Deathguard Simmer (a level 7 quest) without a word (live 20261231-013525)."""
-    assert [pace.well_below(level) for level in (1, 6, 12, 20, 27, 31, 58)] == [0, 1, 2, 2, 3, 4, 4]
+    assert [pace.well_below(level) for level in (1, 6, 12, 20, 27, 31, 58)] == [0, 1, 2, 3, 4, 4, 4]
     assert pace.steps(6)[:3] == ((0, 'log'), (1, 'here'), (0, 'here')) and pace.steps(31)[0] == (3, 'log')
 
 

@@ -79,15 +79,16 @@ def test_clear_nearby_pulls_and_counts_only_xp_kills(monkeypatch):
 
 
 def test_a_potion_errand_never_crosses_a_recent_death_site():
+    from time import monotonic
     from wotlkbuddy.questing.death_hazards import DeathHazards, errand_crosses_death
-    memory = DeathHazards()
-    memory.record('g', 0, Vec3(11.6, 1324.5, 61.5), now=lambda: 0.)
+    memory, died = DeathHazards(), monotonic()      # not 0: a machine up for long enough has forgotten it
+    memory.record('g', 0, Vec3(11.6, 1324.5, 61.5), now=lambda: died)
     origin, wallace = Vec3(400, 1250, 70), Vec3(-755, 1497, 17)
     assert errand_crosses_death(memory, 'g', 0, origin, wallace, ) is not None
     # 27 minutes later the camp is still remembered for errands...
-    assert memory.sites('g', 0, now=lambda: 27 * 60.)
+    assert memory.sites('g', 0, now=lambda: died + 27 * 60.)
     # ...but objectives keep their own, shorter, two-death rule.
-    assert not memory.risky('g', 0, Vec3(11.6, 1324.5, 61.5), now=lambda: 27 * 60.)
+    assert not memory.risky('g', 0, Vec3(11.6, 1324.5, 61.5), now=lambda: died + 27 * 60.)
     # A supplier the other way is fine.
     assert errand_crosses_death(memory, 'g', 0, origin, Vec3(549, 1603, 128)) is None
 

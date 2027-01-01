@@ -16,8 +16,12 @@ from types import SimpleNamespace as NS
 
 
 def well_below(level):
-    """Levels a new quest is below him at best: four at 31, one at 6, where a level is a much bigger step."""
-    return min(4, round(level/8))
+    """Levels a new quest is below him at best: four from 21, three at 17, one at 6, where a level is a much bigger step.
+
+    Live 20270101-023137, level 17: two levels were 'well below', so he went for Baron Longshore (16) while
+    Apothecary Zamah (15) was still to be had.
+    """
+    return min(4, round(level/6))
 
 
 def steps(level):
