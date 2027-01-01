@@ -502,6 +502,11 @@ def choose_ready_turnin(args,profile,state,current,*,log,db=None):
         # cycle went to hand in Rot Hide Origins, leaving Erland on his own.
         log(f'Escort {escort.title!r} is under way; hand-ins wait until he gets there')
         return None
+    from wotlkbuddy.questing.timed_quests import next_step
+    hurry,ready=next_step(args,profile,state,current)
+    if hurry is not None:
+        log(f'{hurry.title!r} has a time limit: it comes before everything else')
+        return ready
     from wotlkbuddy.questing.death_hazards import risky_receivers
     from wotlkbuddy.questing.leveling_plan import hand_ins_waiting
     risky=risky_receivers(getattr(args,'_death_hazards',None),profile,state,current)|hand_ins_waiting(state)

@@ -134,10 +134,13 @@ def town_visit(args, *, cap, driver, location, pid, nav, db, inventory, profile,
         memo.clear()
         return False
     from wotlkbuddy.questing.quest_batching import hand_in_here
+    from wotlkbuddy.questing.timed_quests import in_hand
     ready = hand_in_here(args, profile, state, where)
     if ready is not None:
         log(f'In the city: handing in {ready.title!r} before the errands here')
         return True
+    if in_hand(args, state) is not None:
+        return True             # a quest against the clock: the errands wait
     if memo.get('city') != here.trainer:
         memo.clear()
         memo.update(city=here.trainer, done=set())
