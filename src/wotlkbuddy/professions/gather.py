@@ -368,7 +368,8 @@ def profession_phase(args, *, profile, cap, driver, location, pid, nav, db, log)
                 'not learning them')
         return False
     from wotlkbuddy.questing.escort import running_escort
-    if running_escort(args, state) is not None:
+    from wotlkbuddy.questing.timed_quests import in_hand
+    if running_escort(args, state) is not None or in_hand(args, state) is not None:
         return False
     where = dict(cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db, log=log, memory=memory)
     gatherer, town = Gatherer(profile=profile, **where), Town(**where)

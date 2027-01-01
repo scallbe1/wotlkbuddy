@@ -51,8 +51,9 @@ def not_for_him(quest_id, level):
 def takes(quest_id, level):
     """Whether he accepts it from somebody beside him: to work on now, or within a level or two."""
     from wotlkbuddy.questing.pace import soon
-    return not not_for_him(quest_id, level) or (
-        not is_group_quest(quest_id) and held_until(quest_id) <= level and soon(quest_id, level))
+    from wotlkbuddy.questing.timed_quests import must_wait
+    return not must_wait(quest_id) and (not not_for_him(quest_id, level) or (
+        not is_group_quest(quest_id) and held_until(quest_id) <= level and soon(quest_id, level)))
 
 
 def solo_profile(profile, level=None):

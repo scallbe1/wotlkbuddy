@@ -15,6 +15,7 @@ blocked. Survival, combat, resting, repairs and bag space are never held back.
 from time import monotonic
 
 from wotlkbuddy.questing.quest_priority import active_deferrals
+from wotlkbuddy.questing.timed_quests import in_hand
 
 # Standing at the objective, a level gained on the way in does not send him
 # back to town first. Live 20261217-223612: he walked the tower circuit to 27
@@ -66,6 +67,9 @@ def current_goal(args, state):
     memory = goal_memory(args)
     if memory is None:
         return None
+    hurry = in_hand(args, state)
+    if hurry is not None and memory.get(state.player.guid, {}).get('quest_id') != hurry.quest_id:
+        remember_goal(args, state, hurry.quest_id, 'time limit')
     goal = memory.get(state.player.guid)
     if goal is None:
         return None

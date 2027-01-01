@@ -29,6 +29,7 @@ def prefer_lower_first(args,state,rank,rank_override):
 
 def select_objective(args, quest_profile, state, current, *, rank_override=None, decision_log=None):
     """Rank every eligible objective by observed quest level, progress and proximity."""
+    from wotlkbuddy.questing import timed_quests
     from wotlkbuddy.questing.group_quests import solo_profile
     from wotlkbuddy.questing.quest_priority import quest_ranker, rank_with_deferrals
     quest_profile=solo_profile(quest_profile,getattr(getattr(state,'player',None),'level',None))
@@ -39,7 +40,7 @@ def select_objective(args, quest_profile, state, current, *, rank_override=None,
     if memory is not None and rank is not None:
         base_rank=rank
         rank=lambda candidate:(objective_risky(memory,quest_profile,state,current,candidate),*base_rank(candidate))
-    rank=prefer_lower_first(args,state,rank,rank_override)
+    rank=timed_quests.first(args,state,prefer_lower_first(args,state,rank,rank_override))
     trace = None
     if decision_log is not None and rank is not None:
         from wotlkbuddy.questing.quest_decision_trace import QuestDecisionTrace

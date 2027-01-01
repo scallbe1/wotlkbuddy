@@ -70,6 +70,9 @@ def passing_giver(state, where, *, destination, spawns, log, driver=None):
     if (state.player.in_combat or state.player.dead or len(state.quests) >= 23
             or not hasattr(state, 'quest_completions') or not hasattr(spawns, 'find')):
         return state, where
+    from wotlkbuddy.questing.timed_quests import running
+    if running(state) is not None:
+        return state, where
     here = where.position
     for entry, name, home, title in known_givers(state, spawns, where):
         if (state.player.guid, entry, title) in _met:
