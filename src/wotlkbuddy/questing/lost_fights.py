@@ -13,15 +13,27 @@ from time import monotonic
 
 RECENT_SECONDS = 45.     # attackers verified this long before the death count
 _RECENT = []             # (time, player guid, entry, level, creature guid) of verified attackers
+_BEGAN = {}              # (player guid, entry) -> (last seen, his share of health when it began)
 _PACKS = {}              # (player guid, player level) -> [creature guids that were on him together when he died]
 _LOST = {}               # (player guid, player level) -> {entry: name}
 
 
-def note_attacker(player_guid, entry, level, now=monotonic, guid=None):
+FRESH_HEALTH = .7        # below this share of his health at the start, a lost fight says nothing about the enemy
+
+
+def note_attacker(player_guid, entry, level, now=monotonic, guid=None, health=1.):
     """Called for every verified attacker (attacker_diagnostics) and every enemy seen on him."""
     t = now()
     _RECENT[:] = [r for r in _RECENT if t - r[0] <= RECENT_SECONDS]
     _RECENT.append((t, player_guid, entry, level, guid))
+    seen, began = _BEGAN.get((player_guid, entry), (None, health))
+    _BEGAN[player_guid, entry] = (t, began if seen is not None and t - seen <= RECENT_SECONDS else health)
+
+
+def share(player):
+    """His health as a share of the most he can have."""
+    health, most = getattr(player, 'health', None), getattr(player, 'max_health', None)
+    return health / most if isinstance(health, (int, float)) and isinstance(most, (int, float)) and most > 0 else 1.
 
 
 def record_death(player_guid, player_level, log=lambda _: None, now=monotonic, names=None):
@@ -40,6 +52,12 @@ def record_death(player_guid, player_level, log=lambda _: None, now=monotonic, n
     if len(entries) != 1 or any(isinstance(r[3], int) and r[3] < player_level for r in recent):
         return None
     entry = entries.pop()
+    # Live 20270101-045611: a Thunderhawk Hatchling joined when he had 71 of 302 health left from the fight
+    # before. Called too strong, it then stopped a timed delivery three times and the quest was put off.
+    if _BEGAN.get((player_guid, entry), (t, 1.))[1] < FRESH_HEALTH:
+        log(f'Lost a fight to {(names or {}).get(entry, entry)}, but he was already hurt when it began; '
+            'rested, he fights it again')
+        return None
     lost = _LOST.setdefault((player_guid, player_level), {})
     if entry not in lost:
         lost[entry] = (names or {}).get(entry, str(entry))
