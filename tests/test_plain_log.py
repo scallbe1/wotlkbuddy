@@ -66,7 +66,16 @@ def test_the_start_of_a_run_says_only_what_he_does():
     ('Quest 1431 completion verified by server_history; reward taken: 1,610 XP; gold and experience only (no reward panel)',
      'Handed in: 1,610 XP'),
     ('Session supervising interruption: NPC visit to Shan\'ti stopped: Terrain drop during turn (42.87 -> 40.81); '
-     'fresh Detour replan required', 'Trying again: he got stuck'),
+     'fresh Detour replan required', 'Broke off and starting again: he got stuck'),
+    ('Session supervising interruption: Encounter displacement retry budget exhausted; refresh objective next cycle',
+     'Broke off and starting again: it took too long'),
+    ('Quest decision: pickup from Control Console (4141), 3069.2y away; ranked reachable catch-up from profile quest '
+     "discovery with server spawn verification; 'Samophlange' (level 14, 4 levels below him)",
+     "Going to Control Console for 'Samophlange' (level 14, 4 levels below him), 3069 yards away"),
+    ('CollectItem 5065 (Harpy Lieutenant Ring) inventory=3, journal=3/6', 'Collected Harpy Lieutenant Ring: 3 of 6'),
+    ("SELECTED: Quest priority: 'Harpy Lieutenants' (875); nearby work, level 16 (2 levels below him), journal progress 50%, "
+     'objective distance 27.2y, profile step 5; finish nearby work before distant travel (x); to do: Harpy Lieutenant Ring: 3/6',
+     "Working on 'Harpy Lieutenants' (level 16, 2 levels below him): Harpy Lieutenant Ring: 3/6, 27 yards away"),
     ('Quest 5147 (Wanted - Arnak Grimtotem): 5 failed attempts in a row with no progress (last: nothing has changed for '
      '4 minutes); all his other work goes first until he levels', 'Leaving Wanted - Arnak Grimtotem for later: no progress for 4 minutes'),
     ('Error: WoW lost foreground; continuous session stopped', 'Stopped: WoW was not in front'),
@@ -85,7 +94,7 @@ def test_the_start_of_a_run_says_only_what_he_does():
     ('Bags low (2 free); visiting merchant Innkeeper Abeqwa (11116), 1.2y from initial position; selected profile',
      'Going to Innkeeper Abeqwa to sell, 2 bag slots free, 1 yard away'),
     ('Session supervising interruption: No currently observed GameObject 190483 and no unvisited verified XML hotspots within 4000y',
-     'Trying again: he found none left'),
+     'Broke off and starting again: he found none left'),
 ])
 def test_what_happens_is_said_in_ordinary_words(line, said):
     assert PlainLog().line(line) == said
@@ -145,3 +154,54 @@ def test_not_every_stop_on_a_way_with_a_lift_is_a_missed_lift():
     said = [PlainLog().line(line + why) for why in ('Unsafe encounter: rare/elite or stronger patrol near route; detour or defer',
                                                     'Elevator segment endpoint not confirmed')]
     assert 'lift' not in said[0] and 'he missed the lift' in said[1]
+
+
+def test_a_walk_names_where_he_is_going_and_how_far_that_is():
+    """Live 20270101-182339: 'Walking, 430 yards to go' seven times in a row was the next leg each time, of 3,000 yards."""
+    clock = [0.]
+    log = PlainLog(now=lambda: clock[0])
+    leg = 'Action: navigating waypoint 3/38 XYZ ({},0.0,90.0) toward goal (400.0,0.0,90.0); 380.0y away'
+    assert log.line('On the way to Control Console: XYZ (3000.0, 0.0, 90.0)') is None
+    assert log.line(leg.format('20.0')) == 'Walking to Control Console, 2980 yards to go'
+    clock[0] = 31.
+    assert log.line(leg.format('200.0')) == 'Walking to Control Console, 2800 yards to go'
+    log.line('Continuous quest cycle 5: refreshing journal and objectives')
+    clock[0] = 62.
+    assert log.line(leg.format('20.0')) == 'Walking, 380 yards to go'
+
+
+def test_a_hand_in_names_the_quest():
+    log = PlainLog()
+    log.line("Resuming already-complete quest 'Samophlange' (quest 900); no additional combat")
+    assert log.line('Quest 900 completion verified by server_history; reward taken: 625 XP; gold and experience only') == (
+        "Handed in 'Samophlange': 625 XP")
+
+
+def test_every_line_says_which_priority_it_belongs_to():
+    """The operator 20270101: 'some expression in the powershell console to know what is being worked on and why'."""
+    clock = [0.]
+    log = PlainLog(now=lambda: clock[0])
+    def said(text, seconds=40.):
+        clock[0] += seconds
+        return ' '.join((log.tagged(text) or '').split())
+    walk = 'Action: navigating waypoint 3/38 XYZ (1.0,2.0,3.0) toward goal (4.0,5.0,6.0); 372.0y away'
+    assert said('Version 73c4c47') == 'Bot started (version 73c4c47)'
+    assert said("SELECTED: Quest priority: 'Harpy Lieutenants' (875); nearby work, level 16 (3 levels below him), journal progress 50%, "
+                'objective distance 27.2y, profile step 5; finish nearby work (x); to do: retrieve Harpy Lieutenant Ring: 3/6; '
+                'why: lowest level and nearest') == (
+        "5 Quest Working on 'Harpy Lieutenants' (level 16, 3 levels below him): retrieve Harpy Lieutenant Ring: 3/6, "
+        '27 yards away. Why this one: lowest level and nearest')
+    assert said(walk) == '5 Quest Walking, 372 yards to go'
+    assert said('Herbs: picked 2 Mageroyal; 7 in the bags') == '6 On the way Picked 2 Mageroyal'
+    assert said('Defensive Fireball via verified action key 2') == '2 Combat Casting Fireball'
+    assert said('Using verified conjured water item 2288 from bag 0 slot 2; HP 176/362, mana 641/1038') == '3 Must do Drinking: 641/1038 mana'
+    assert said(walk) == '5 Quest Walking, 372 yards to go'
+    assert said('Priority 4 Housekeeping: Learn flight path (Thunder Bluff, Mulgore) | start ~275 yd') == (
+        '4 Housekeeping Going to learn the flight path of Thunder Bluff')
+    assert said(walk) == '4 Housekeeping Walking, 372 yards to go'
+    said('Continuous quest cycle 5: refreshing journal and objectives')
+    assert said(walk) == '5 Quest Walking, 372 yards to go'
+    assert said('Priority 1 Stay alive: Recover corpse safely (verified death)') == '1 Stay alive He is dead; going back to his body'
+    assert said(walk) == '1 Stay alive Walking, 372 yards to go'
+    said('Resurrecting 33.5y from corpse with 0 nearby potential attackers')
+    assert said(walk) == '5 Quest Walking, 372 yards to go'

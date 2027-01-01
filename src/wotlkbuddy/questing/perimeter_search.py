@@ -26,7 +26,7 @@ class PerimeterSearch:
     exhausted_origin: Vec3 | None = None
     static_attempt_origin: Vec3 | None = None
     static_attempt_target: Vec3 | None = None
-    doorway_tried: bool = False
+    doorway_from: object = None     # where he stood when he last looked for the way in
 
     def route(self, nav, map_id, origin, target, *, check):
         if self.exhausted_origin is not None and origin.distance_to(self.exhausted_origin)<2.:
@@ -83,6 +83,12 @@ def walk_points(path, step=DOORWAY_STEP):
     return out
 
 
+def open_line(nav, map_id, spot, goal):
+    """A spell from here gets there: the realm's walls say so, or the ground runs straight and unbroken."""
+    from wotlkbuddy.questing.sight import no_shot, sight
+    return not no_shot(map_id, spot, goal) and (sight(map_id, spot, goal) is True or short_path_clear(nav, map_id, [spot, goal]))
+
+
 def doorway_route(nav, map_id, origin, target, *, avoid=()):
     """The walk in toward a target behind walls, up to the first spot that sees it.
 
@@ -109,7 +115,7 @@ def doorway_route(nav, map_id, origin, target, *, avoid=()):
             if (point.distance_to(origin) < 3. or point.distance_to(goal) > DOORWAY_RANGE
                     or any(point.distance_to(p) < 3. for p in avoid)):
                 continue
-            if short_path_clear(nav, map_id, [point, goal]):
+            if open_line(nav, map_id, point, goal):
                 return walked[:i+1] if i else None
     except (OSError, ValueError, RuntimeError, TimeoutError, TypeError, AttributeError, LiveControlError):
         return None
@@ -194,8 +200,8 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
         if observed.player.in_combat:
             raise LiveControlError('Combat began during perimeter planning')
     path,static_route,doorway=None,False,False
-    if not search.doorway_tried:
-        search.doorway_tried=True
+    if search.doorway_from is None or search.doorway_from.distance_to(where.position)>5.:
+        search.doorway_from=where.position      # again after a fight on the way: from there it is another walk
         path=doorway_route(nav,where.map_id,where.position,target,avoid=(*search.visited[1:],*search.blocked))
         doorway=path is not None
     if not path:
@@ -219,10 +225,15 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
         f'target {guid}; next XYZ ({point.x:.2f},{point.y:.2f},{point.z:.2f}); '
         f'current range {where.position.distance_to(target):.1f}y; clearing corridor guards')
     from wotlkbuddy.questing.hunt_routes import recoverable_hunt_failure
+    from wotlkbuddy.questing.threat_scan import FIRING_STEP_YARDS
     named=getattr(driver,'named_objective',None)
-    if isinstance(named,tuple) and len(named)==2 and named[0]==entry:
+    way=(where.position,*path)
+    if (isinstance(named,tuple) and len(named)==2 and named[0]==entry
+            and sum(a.distance_to(b) for a,b in zip(way,way[1:]))<=FIRING_STEP_YARDS):
         # Stepping a few yards for line of sight on the named creature: its
         # own guards are the fight he came for, not a reason to stand still.
+        # On a longer way in they are pulled one by one (live 20270101-190757,
+        # Tinkerer Sniggles: 29 yards past three of them, and four killed him).
         driver.firing_step_objective=(guid,target)
     try:
         result=(navigate(state,point,approach_path=path,preserve_approach=True)
@@ -268,3 +279,31 @@ def perimeter_reposition(state,guid,entry,attempt,*,driver,nav,navigate,
     if static_route and reached:
         reached=static_visibility_hint(actual.map_id,actual.position,target_xyz(result)) is True
     return result,reached and t.fireball_in_range is True
+
+
+def into_view(state,entry,world_position,target_xyz,settle,log,reposition):
+    """Before the first cast at a target behind a wall: to where he can see it.
+
+    Live 20270101-191358: Tinkerer Sniggles stands in a building. Two Fireballs went into its wall from
+    outside before he looked for the door, though the realm's walls were known all along. From the new
+    place the fight is judged afresh: who stands near it there is not who stood near it outside.
+    """
+    from wotlkbuddy.questing.hunt_attack import TargetReassessment
+    from wotlkbuddy.questing.sight import no_shot
+    guid,moved=state.player.target_guid,False
+    for attempt in range(MAX_PERIMETER_STEPS):
+        where=world_position(state)[1]
+        if state.player.in_combat or not no_shot(where.map_id,where.position,target_xyz(state)):
+            break
+        if not attempt:
+            log('A wall stands between him and the target; walking in to where he can see it')
+        state,went=reposition(state,guid,entry,attempt)
+        if state.player.in_combat:
+            settle(state)
+            raise TargetReassessment('fought on the way in')
+        moved=moved or went
+        if not went:
+            break
+    if moved:
+        raise TargetReassessment('in view now; judging the fight from here')
+    return state

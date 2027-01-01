@@ -251,6 +251,8 @@ def verify_delivery_travel(*,world,destination,driver,nav,spawns,step,quest_id,l
     """Check the receiver route against bounded, authoritative travel evidence."""
     direct_distance=distance_world(world.position,destination)
     show_activity_priority(driver, 'delivery', direct_distance)
+    from wotlkbuddy.questing.quest_notes import on_the_way
+    on_the_way(log,step.npc_name,destination)
     log(f'Quest {quest_id} delivery destination: {step.npc_name} ({step.entry}), map {world.map_id}, '
         f'XYZ ({destination.x:.2f},{destination.y:.2f},{destination.z:.2f}), {direct_distance:.1f}y from current position')
     if direct_distance>MAX_DELIVERY_RADIUS:

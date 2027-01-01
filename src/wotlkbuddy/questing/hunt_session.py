@@ -1,6 +1,7 @@
 """Session-local hunt service wiring and progress accounting."""
 from __future__ import annotations
 
+from functools import partial
 from dataclasses import dataclass
 from typing import Callable
 
@@ -124,9 +125,11 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
         world_position=world_position,travel=travel)
 
     from wotlkbuddy.questing.hunt_firing import recover_firing_position
-    from wotlkbuddy.questing.perimeter_search import perimeter_reposition, MAX_PERIMETER_STEPS
-    perimeter_searches=routes.terrain.perimeter_searches
+    from wotlkbuddy.questing.perimeter_search import into_view, perimeter_reposition, MAX_PERIMETER_STEPS
     perimeter_enabled=getattr(driver,'awareness',None) is not None
+
+    reposition = partial(perimeter_reposition,driver=driver,nav=nav,navigate=navigate,world_position=world_position,
+        target_xyz=target_xyz,capture=capture,guard=guard,searches=routes.terrain.perimeter_searches,log=log)
 
     def approach_unhittable_target(
         s: ClientTelemetry, target_guid: str, entry: int, attempt: int, *, prefer_close=False,
@@ -141,9 +144,7 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
             if moved or s.player.in_combat:
                 return s, moved
         if not prefer_close and perimeter_enabled:
-            return perimeter_reposition(s,target_guid,entry,attempt,driver=driver,
-                nav=nav,navigate=navigate,world_position=world_position,target_xyz=target_xyz,
-                capture=capture,guard=guard,searches=perimeter_searches,log=log)
+            return reposition(s,target_guid,entry,attempt)
         return recover_firing_position(
             s, target_guid, entry, attempt, nav=nav, driver=driver, capture=capture,
             world_position=world_position, target_xyz=target_xyz, pid=pid,
@@ -172,6 +173,8 @@ def wire_hunt_services(*, capture, driver, guid, quest_id, started, max_seconds,
 
     def attack(s: ClientTelemetry, expected: int, objective_index: int,
                previous_credit: tuple[int, int] | None) -> ClientTelemetry:
+        if perimeter_enabled:
+            s = into_view(s, expected, world_position, target_xyz, clear_remaining_aggro, log, reposition)
         return attack_target(
             s, expected, objective_index, previous_credit, driver=driver,
             guard=guard, fresh=fresh, qlog=qlog,

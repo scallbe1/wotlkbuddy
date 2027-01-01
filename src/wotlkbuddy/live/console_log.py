@@ -69,6 +69,9 @@ def category_color(line: str) -> str:
     return ''
 
 
+# dead or in danger red, a fight yellow, food and repairs blue, errands magenta, quests cyan, in passing green
+TIER_COLORS = {1: '91', 2: '93', 3: '94', 4: '95', 5: '96', 6: '92'}
+
 _run_log = None  # active mirror target, set by start_run_log()
 
 
@@ -179,9 +182,10 @@ def log_console(line: str, *, stream=None) -> None:
     color=category_color(line)
     if _run_log is not None:
         write_details(''.join(elapsed_prefix()+part+'\n' for part in line.split('\n')))
-        line='\n'.join(filter(None,map(_run_log['plain'].line,line.split('\n'))))
+        line='\n'.join(filter(None,map(_run_log['plain'].tagged,line.split('\n'))))
         if not line:
             return
+        color=TIER_COLORS.get(_run_log['plain'].tier,'')
     enabled=bool(color and 'NO_COLOR' not in os.environ and stream.isatty())
     if enabled and os.name=='nt':
         try:
@@ -219,7 +223,7 @@ class _MirroredStream:
             *lines, self._pending = self._pending.split('\n')
             for line in lines:
                 write_details(elapsed_prefix()+line+'\n')
-                line = _run_log['plain'].line(line)
+                line = _run_log['plain'].tagged(line)
                 if not line:
                     continue
                 if self._stream.isatty():

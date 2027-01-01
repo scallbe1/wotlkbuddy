@@ -81,6 +81,8 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                          anchor=destination_hint,radius=TRAINER_RADIUS)
     if dest is None:
         raise EncounterRouteUnavailable(f'No verified service spawn of {npc_name} ({npc_id}) within {TRAINER_RADIUS} yards')
+    from wotlkbuddy.questing.quest_notes import on_the_way
+    on_the_way(log,npc_name,dest)
     fresh=partial(fresh_defense,guard=guard,sleep=sleep,capture=capture,driver=driver)
     memory=getattr(driver,'hearth_memory',None)
     from wotlkbuddy.questing.hearth_travel import consider_hearth

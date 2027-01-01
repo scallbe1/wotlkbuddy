@@ -1,19 +1,25 @@
-"""What the bot is doing and why, for the run log.
+"""His priorities, and what he is busy with, for the logs.
 
-Every activity belongs to one of five priority tiers. A higher tier always
-pre-empts a lower one:
+A higher one comes before a lower one. 1 and 2 break off whatever he is at. 3 and 4 are looked at between two
+tasks, not in the middle of a walk, and a quest against the clock goes before both. 6 happens on the walks of
+the others.
 
-1 Stay alive  -- dead: recover the corpse safely
-2 Combat      -- in a fight: defend, win it, loot it
-3 Recover     -- health, mana and buffs before doing anything else
-4 Get ready   -- readiness services before questing
-5 Quest       -- accept, work and turn in quests
+1 Stay alive    dead: back to the body and up at a safe place; in danger: freeze, back away, potion, bandage
+2 Combat        whoever attacks him; then the loot
+3 Must do       eat and drink, buffs, food and water to conjure, repairs (a piece at 20%), full bags
+4 Housekeeping  spells at the trainer, talents, flight paths, selling, better armor, wand and bags, First Aid and
+                bandages, potions to buy or brew, the Hearthstone beside his quests
+5 Quests        against the clock; to hand in next door; to hand in of a lower level; those in his log that are
+                easy for him; easier new ones; the harder ones in his log. Among equals the nearest, where a
+                level less is worth 400 yards
+6 On the way    herbs he comes past, quests from whoever stands beside the way, flight masters and merchants
+                he passes, more loot
 
 Nothing here changes movement, targeting or combat.
 """
 from math import isfinite
 
-TIERS = {1: 'Stay alive', 2: 'Combat', 3: 'Recover', 4: 'Get ready', 5: 'Quest'}
+TIERS = {1: 'Stay alive', 2: 'Combat', 3: 'Must do', 4: 'Housekeeping', 5: 'Quest', 6: 'On the way'}
 
 # kind -> (tier, what the bot is doing).
 ACTIVITIES = {
@@ -24,8 +30,8 @@ ACTIVITIES = {
     'firstaid': (4, 'Learn First Aid'),
     'bandages': (4, 'Craft bandages'),
     'gear': (4, 'Equip upgrades'),
-    'repair': (4, 'Repair equipment'),
-    'vendor': (4, 'Free bag space'),
+    'repair': (3, 'Repair equipment'),
+    'vendor': (3, 'Free bag space'),
     'potions': (4, 'Buy potions'),
     'herbs': (4, 'Gather herbs'),
     'brewing': (4, 'Brew potions'),
