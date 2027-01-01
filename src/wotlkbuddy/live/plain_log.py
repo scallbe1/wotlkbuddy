@@ -125,8 +125,9 @@ SAY = table(
     (r'(.* has a time limit: it comes before everything else)', r'\1'),
     (r'(Time ran out on .*)', r'\1'),
     (r'Route planner: a way round \d+ yards of camp, (\d+) yards', r'Going round the enemies ahead, \1 yards'),
-    (r'Waiting here for (.+) to walk past on his route.*about (\d+) min', r'Waiting for \1, who walks about and is not here now; his round takes about \2 min'),
-    (r'Waiting here for (.+): he is (\d+) y away', r'Waiting for \1, \2 yards away'),
+    (r'Waiting here for (.+) to walk past on his route.*about (\d+) min', r'Waiting for \1, who walks about and is not here now; his round takes about \2 min', AS_BEFORE),
+    (r'(.+) has stopped (\d+) y away; walking up to him', r'\1 has stopped \2 yards away; walking up to him', AS_BEFORE),
+    (r'Waiting here for (.+): he is (\d+) y away', r'Waiting for \1, \2 yards away', AS_BEFORE),
     (r'Quest plan: (.*)', r'\1'),
     (r'No quest left here that he can do', 'Leaving for the other continent'),
     (r'KillMob entry \d+ \((.*?)\): live journal progress (\d+)/(\d+)', r'Killed \1: \2 of \3'),
@@ -180,6 +181,7 @@ SAY = table(
     (r'Bags low \((\d+) free\); visiting merchant (.*?) \(\d+\), ([\d.]+)y', r'Going to \2 to sell, \1 bag slots free, \3 yards away', 3),
     (r'(?:Bags low|Explicit vendor sale).*?; visiting merchant (.*?) \(\d+\), ([\d.]+)y', r'Going to \1 to sell, \2 yards away', 3),
     (r'Vendor bag-space recovery complete: \d+ -> (\d+) free slots; (\d+) stacks sold', r'Sold \2 stacks; \1 bag slots free'),
+    (r'Priority 4 \w+: Buy potions \((.*?)\)', lambda m: f'Going to buy {" and ".join(m[1].split(", "))} potions'),
     (r'Potion supply trip: (.*?) at ', r'Going to \1 for potions'),
     (r'Priority 4 \w+: Learn flight path \((.*?)(?:,.*)?\)', r'Going to learn the flight path of \1'),
     (r'Flightpath verified: (.*?)(?:,.*)?;', r'Learned the flight path of \1'),
@@ -265,10 +267,11 @@ SAY = table(
 WALKING = re.compile(r'Action: navigating waypoint \S+ XYZ \((.*?)\).*?; ([\d.]+)y away')
 BOUND = re.compile(r'(?:On the way to (.*): XYZ|Visiting (.*?) \(\d+\) via \d+ Detour legs to XYZ|Ghost verified; approaching .*:) \((.*?)\)$')
 TASK = re.compile(r'Going |He is dead')     # what the lines after it belong to as well
-TITLE = re.compile(r"Resuming already-complete quest (.*?) \(quest (\d+)\)")
+TITLE = re.compile(r"(?:Resuming already-complete quest |SELECTED: Quest priority: )(.*?) \((?:quest )?(\d+)\)")
 PAID = re.compile(r'Quest (\d+) completion verified')
 SAME_THING = re.compile(r'Working on|Going |Waiting|Handing in [\'"]|Ahead|Resting|Walking back|Leaving')
-DOING = re.compile(r'(?:Working on|Going to|Handing in|Flying to|Working out|Escorting|Looking for)(?:(?!, [\d.]+ yards| \(level).)*')
+DOING = re.compile(r'(?:Working on|Going to|Handing in|Flying to|Working out|Escorting|Looking for|Waiting for)(?:(?!, [\d.]+ yards|, who| \(level).)*')
+DONE = re.compile(r'Landed at|Handed in')        # that was it; nothing of it goes on
 TIDY = tuple((re.compile(find), put) for find, put in (
     (r',? ?0x[0-9A-Fa-f]{8,}', ''), (r'\bL(\d\d?)\b', r'level \1'),
     (r'(\d+)\.\d+ yards', r'\1 yards'), (r'\b1 yards', '1 yard'), (r'\b(\S+), reward$', r'\1'),
@@ -297,7 +300,7 @@ class PlainLog:
         words = self.words(text)
         if words:
             doing = DOING.match(words)
-            self.doing = doing[0] if doing else self.doing
+            self.doing = doing[0] if doing else None if DONE.match(words) else self.doing
         elif self.doing and self.now()-self.spoke >= QUIET_SECONDS:
             words, self.tier = f'Still {self.doing[0].lower()}{self.doing[1:]}', self.task
         if words:

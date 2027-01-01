@@ -82,10 +82,11 @@ def select_for_interaction(state,mob,npc_name,npc_id,owner,capture,driver,sleep,
 WALK_YARDS = 2.5        # a second
 WAIT_STATUS_SECONDS = 30.
 WAIT_STALL_SECONDS = 120.
+STANDS_SECONDS = 1.5    # on one spot this long, he has stopped there
 
 
 def wait_for_window(*,observe,capture,driver,npc_name,npc_id,owner,sleep,now,deadline,log,open_window,
-                    stall_seconds=WAIT_STALL_SECONDS):
+                    stall_seconds=WAIT_STALL_SECONDS,walk_up=None):
     # No travel, no repeated route initialization, no chat if already selected.
     # The sweep budget is a whole loop -- 930 s for Hamlin Atkins' 66-point
     # route -- and a stationary wait used to spend all of it in silence while
@@ -97,6 +98,7 @@ def wait_for_window(*,observe,capture,driver,npc_name,npc_id,owner,sleep,now,dea
     closest=inf
     closest_at=started
     reported=0.
+    stands=since=tried=None      # where he was last seen, since when; where walking up to him failed
     for _ in range(6000):
         if now()>=deadline:
             break
@@ -106,6 +108,16 @@ def wait_for_window(*,observe,capture,driver,npc_name,npc_id,owner,sleep,now,dea
             distance=mob.position.distance_to(where.position)
             if distance < closest - 0.5:
                 closest, closest_at = distance, now()
+            if stands is None or stands.distance_to(mob.position) > .3:
+                stands, since = mob.position, now()
+            if (walk_up is not None and INTERACTION_YARDS < distance <= PRESELECT_YARDS
+                    and now()-since >= STANDS_SECONDS and stands != tried):
+                # Live 20270101-194754: Lizzarik had stopped four yards off and he waited two minutes for him
+                # to come the last step.
+                log(f'{npc_name} has stopped {distance:.0f} y away; walking up to him')
+                tried=stands
+                walk_up(stands)
+                continue
         if mob is not None and INTERACTION_YARDS < distance <= PRESELECT_YARDS:
             waited=now()-started
             if waited-reported >= WAIT_STATUS_SECONDS:
@@ -136,6 +148,7 @@ def wait_for_window(*,observe,capture,driver,npc_name,npc_id,owner,sleep,now,dea
 
 def intercept_patrol(*,points,npc_name,npc_id,owner,observe,capture,driver,sleep,now,log,
                      walk,route_length,open_window):
+    from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
     state,where=observe()
     mob=nearby_npc(state,where,driver,npc_id)
@@ -173,14 +186,22 @@ def intercept_patrol(*,points,npc_name,npc_id,owner,observe,capture,driver,sleep
             _,where=observe()
             continue
         break
+    def walk_up(point):
+        try:
+            walk_patrol_leg(point,walk=walk,observe=observe,deadline=now()+60.,now=now,log=log,npc_name=npc_name)
+        except PatrolSighting:
+            pass        # near enough to talk to him
+        except EncounterRouteUnavailable as exc:
+            log(f'{npc_name}: no way to where he stands: {exc}')
     round_yards=sum(a.distance_to(b) for a,b in zip(points,(*points[1:],points[0])))
-    log(f'Waiting here for {npc_name} to walk past on his route; will talk to him when he arrives '
-        f'(once round takes about {max(1,round(round_yards/WALK_YARDS/60))} min)')
+    if nearby_npc(*observe(),driver,npc_id) is None:
+        log(f'Waiting here for {npc_name} to walk past on his route; will talk to him when he arrives '
+            f'(once round takes about {max(1,round(round_yards/WALK_YARDS/60))} min)')
     budget=patrol_sweep_budget(points)
     standstill.expect(budget)
     try:
         opened=wait_for_window(observe=observe,capture=capture,driver=driver,npc_name=npc_name,
-            npc_id=npc_id,owner=owner,sleep=sleep,now=now,deadline=now()+budget,log=log,open_window=open_window)
+            npc_id=npc_id,owner=owner,sleep=sleep,now=now,deadline=now()+budget,log=log,open_window=open_window,walk_up=walk_up)
     finally:
         standstill.expect(0)
     if opened is not None:

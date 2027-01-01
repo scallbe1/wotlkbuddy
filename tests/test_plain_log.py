@@ -205,3 +205,21 @@ def test_every_line_says_which_priority_it_belongs_to():
     assert said(walk) == '1 Stay alive Walking, 372 yards to go'
     said('Resurrecting 33.5y from corpse with 0 nearby potential attackers')
     assert said(walk) == '5 Quest Walking, 372 yards to go'
+
+
+def test_what_is_over_is_not_still_going_on():
+    """Live 20270101-194754: 'Still flying to Ratchet' two minutes after he landed there, waiting for a merchant."""
+    clock = [0.]
+    log = PlainLog(now=lambda: clock[0])
+    def said(text, seconds=70.):
+        clock[0] += seconds
+        return ' '.join((log.tagged(text) or '').split())
+    said("SELECTED: Quest priority: 'The Angry Scytheclaws' (905); nearby work, level 17, journal progress 0%, objective distance 9.0y")
+    assert said('Quest 905 completion verified by server_history; reward taken: 1,250 XP; gold and experience only (x)') == (
+        "5 Quest Handed in 'The Angry Scytheclaws': 1,250 XP")
+    assert said('Priority 4 Housekeeping: Buy potions (mana) | start ~74 yd') == '4 Housekeeping Going to buy mana potions'
+    assert said('Lizzarik has stopped 4 y away; walking up to him') == '4 Housekeeping Lizzarik has stopped 4 yards away; walking up to him'
+    said('Waiting here for Lizzarik to walk past on his route; will talk to him when he arrives (once round takes about 17 min)')
+    assert said('nothing he needs to read') == '4 Housekeeping Still waiting for Lizzarik'
+    said('Taxi landing verified at Ratchet, The Barrens')
+    assert not said('nothing he needs to read')

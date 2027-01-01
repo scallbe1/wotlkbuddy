@@ -117,3 +117,26 @@ def test_a_closing_patrol_is_not_called_a_stall(monkeypatch):
                                  owner=None, sleep=sleep, now=lambda: clock[0], deadline=1e6, log=logs.append,
                                  open_window=True, stall_seconds=120.)
     assert outcome is not None and not any('stopped closing' in line for line in logs)
+
+
+def test_he_walks_up_to_one_who_has_stopped_near_him(monkeypatch):
+    """Live 20270101-194754: Lizzarik stood four yards off, selected, and he waited two minutes and left."""
+    import wotlkbuddy.questing.patrol_interception as pi
+    clock, pos, logs, walked = [0.], [Vec3(40, 0, 0)], [], []
+    points = (Vec3(0, 0, 0), Vec3(40, 0, 0), Vec3(80, 0, 0), Vec3(80, 40, 0), Vec3(0, 40, 0))
+    seller = NS(guid='seller', position=Vec3(40, 4.2, 0))
+    monkeypatch.setattr(pi, 'nearby_npc', lambda state, where, driver, npc_id: seller)
+    monkeypatch.setattr(pi, 'open_patrol_window', lambda state, **k: NS(dialog=NS(kind='merchant')))
+
+    def walk(goal, budget):
+        walked.append(goal)
+        pos[0] = Vec3(40, 2, 0)
+
+    opened = intercept_patrol(points=points, npc_name='Lizzarik', npc_id=3658, owner='owner',
+        observe=lambda: (NS(player=NS(guid='owner', target_guid='seller'), sequence=1), NS(position=pos[0])),
+        capture=lambda: None, driver=NS(), sleep=lambda s: clock.__setitem__(0, clock[0]+s), now=lambda: clock[0],
+        log=logs.append, walk=walk, route_length=lambda a, b: a.distance_to(b), open_window=True)
+    assert opened.dialog.kind == 'merchant'
+    assert walked == [seller.position]
+    assert clock[0] < 5.
+    assert not any('walk past' in line for line in logs), 'he is right there'
