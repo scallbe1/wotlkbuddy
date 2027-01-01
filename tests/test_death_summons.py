@@ -48,3 +48,27 @@ def test_verog_is_hunted_where_his_kolkars_stand():
     quest = NS(quest_id=851, objectives=(NS(index=1, done=False, kind='item', description="Verog's Head: 0/1"),))
     (spec,) = quest_ways.plan(quest, db, NS(map_id=1, position=Vec3(-2027, -3258, 92)))
     assert spec.hotspots == (camp,) and [s.entry for s in spec.sources] == [3395]
+
+
+def test_those_by_his_tent_first_and_how_many_he_has_killed():
+    """The operator 20270101: 'He keeps saying collected verog's head 0 of 1 and 3395 only comes when another dies'."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.combat.mob_roles import realm_names
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.live.plain_log import PlainLog
+    from wotlkbuddy.questing import death_summons as ds
+    assert ds.out_of_sight((3395, 3274, 3275, 3397), Vec3(-1210, -2400, 95))
+    assert not ds.out_of_sight((3395, 3274, 3275, 3397), Vec3(-1250, -2700, 95))
+    assert not ds.out_of_sight((3275,), Vec3(-1210, -2400, 95))                     # a hunt for the Kolkars themselves
+    plain, said = PlainLog(now=lambda: 0.), []
+    say = lambda line: said.append(plain.line(line))
+    kill = lambda n: (n, f'0xF130000CCB00000{n}', 'Kolkar Marauder')                # 0xCCB = 3275
+    me = NS(player=NS(guid='test'), recent_kills=(kill(1),))
+    ds.tell(me, [3395], realm_names(), say)
+    me.recent_kills = (kill(1), kill(2))
+    ds.tell(me, [3395], realm_names(), say)
+    ds.tell(me, [3395], realm_names(), say)
+    assert [s for s in said if s] == [
+        'Verog the Dervish comes when one of these dies, about 3 times in 100: Kolkar Pack Runner, Kolkar Marauder, Kolkar Bloodcharger',
+        'Killed 1 so far for Verog the Dervish, who has not come yet', 'Killed 2 so far for Verog the Dervish, who has not come yet']
+    assert plain.line("CollectItem 5023 (Verog's Head) inventory=0, journal=0/1") is None

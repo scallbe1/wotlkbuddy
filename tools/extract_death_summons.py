@@ -7,7 +7,7 @@ summons her at the Dead Fields when it dies (SMART_EVENT_DEATH ->
 SMART_ACTION_SUMMON_CREATURE, 20% chance). To get her Essence, kill Mystics
 until she comes.
 
-Rows: summoned  summoner  chance_pct  x  y  z   (x y z empty: at the summoner)
+Rows: summoned  summoner  chance_pct  x  y  z  name   (x y z empty: at the summoner)
 Only creatures with no static spawn are listed.
 """
 import sys
@@ -33,9 +33,10 @@ def summons(first, scripts, spawned):
 
 
 def main(source, target):
-    dump.TABLES = {'smart_scripts', 'creature'}
+    dump.TABLES = {'smart_scripts', 'creature', 'creature_template'}
     tables = dump.tables(source)
     spawned = {int(r['id']) for r in tables['creature']}
+    names = {int(r['entry']): r['name'].replace("\\'", "'").strip() for r in tables['creature_template']}
     scripts = {(int(r['entryorguid']), int(r['id'])): r for r in tables['smart_scripts'] if str(r['source_type']) == '0'}
     rows = set()
     for first in scripts.values():
@@ -43,9 +44,9 @@ def main(source, target):
             rows |= set(summons(first, scripts, spawned))
     with open(target, 'w', encoding='utf-8', newline='\n') as out:
         out.write('# Creatures summoned only by another creature dying (tools/extract_death_summons.py)\n')
-        out.write('# summoned\tsummoner\tchance_pct\tx\ty\tz\n')
+        out.write('# summoned\tsummoner\tchance_pct\tx\ty\tz\tname\n')
         for row in sorted(rows):
-            out.write('\t'.join(map(str, row))+'\n')
+            out.write('\t'.join(map(str, (*row, names.get(row[0], ''))))+'\n')
     print(f'{len(rows)} death summons')
 
 
