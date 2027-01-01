@@ -36,11 +36,11 @@ def test_a_patrol_counts_where_it_will_walk_while_he_eats(monkeypatch):
 
 def test_with_no_empty_place_he_takes_the_quietest_moment(monkeypatch):
     monkeypatch.setattr(sight, 'wall_atlas', lambda: None)
-    clock, here = [0.], Vec3(30., 0., 0.)
+    clock, here, rank = [0.], Vec3(30., 0., 0.), 'elite'
 
     def hazards(state, corpse):     # one always there, a second most of the time
         stands = [hide(38.)] + ([hide(24., guid='h')] if int(clock[0]) % 20 > 3 else [])
-        return rs.hazards_of(PLAYER, 0, stands)
+        return rs.hazards_of(PLAYER, 0, [NS(**{**vars(m), 'classification': rank}) for m in stands])
 
     def sleep(seconds):
         clock[0] += seconds
@@ -51,6 +51,10 @@ def test_with_no_empty_place_he_takes_the_quietest_moment(monkeypatch):
     assert spot == here and 30. <= clock[0] <= 45. and int(clock[0]) % 20 <= 3
     assert rs.reclaim_window_ok(NAV, 0, here, hazards(None, None), fallback=rs.LAST_RESORT)
     assert not rs.reclaim_window_ok(NAV, 0, here, hazards(None, None))
+    clock[0], rank = 0., 'normal'       # those he beats one at a time: not half a minute
+    assert quietest_moment(observe=lambda: (state, NS(position=here, map_id=0)), walk=None, corpse=Vec3(0., 0., 0.),
+                           corpse_map=0, nav=NAV, read_hazards=hazards, places=(here,), wet=lambda p: False,
+                           sleep=sleep, log=lambda m: None) == here and clock[0] <= 25.
 
 
 def test_dead_on_a_recorded_route_he_gets_up_on_the_part_he_had_cleared(monkeypatch):
@@ -131,3 +135,24 @@ def test_dead_in_the_middle_of_a_pool_he_gets_up_in_the_water(monkeypatch):
     typed = []
     death_recovery.retrieve_on_land(state, NS(position=spot), 1, NS(chat=typed.append), lambda: None, dry=False)
     assert typed == ['/run RetrieveCorpse()']
+
+
+def test_one_ordinary_enemy_does_not_keep_him_a_ghost(monkeypatch):
+    """The operator 20261231: 'he takes way too long to find a safe place to resurrect'. Live 20270101-043841: 40
+    seconds beside his body for a single weak enemy 20 yards away."""
+    monkeypatch.setattr(sight, 'wall_atlas', lambda: None)
+    here, corpse = Vec3(30., 0., 0.), Vec3(0., 0., 0.)
+    state = NS(player=PLAYER, death_state=NS(ghost=True, retrieve_ready=True))
+
+    def watch(*stands):
+        clock = [0.]
+        found = rs.watch_reclaim_window(sample=lambda: (state, NS(position=here, map_id=0)), corpse=corpse, nav=NAV, map_id=0,
+                                        read_hazards=lambda *_: rs.hazards_of(PLAYER, 0, stands), now=lambda: clock[0],
+                                        sleep=lambda s: clock.__setitem__(0, clock[0]+s))
+        return found, clock[0]
+    found, seconds = watch(hide(38.))
+    assert found == here and rs.LONE_SECONDS <= seconds <= 6.
+    assert watch(hide(70.)) == (here, .5)
+    for stands in ((hide(38.), hide(24., guid='h')), (NS(**{**vars(hide(38.)), 'classification': 'elite'}),)):
+        found, seconds = watch(*stands)
+        assert found is None and seconds <= 11.

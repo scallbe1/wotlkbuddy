@@ -80,7 +80,7 @@ def test_patrol_window_waits_at_current_position_until_no_enemy_remains():
         read_hazards=hazards,corpse=corpse,nav=nav,map_id=0,
         sleep=sleep,now=lambda:t[0])
     assert result==site
-    assert t[0]>=10
+    assert 8.5<=t[0]<10
 
 
 def test_two_stationary_enemies_never_authorize_reclaim():

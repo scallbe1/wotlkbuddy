@@ -17,7 +17,8 @@ MAX_RECLAIM_THREATS = 0
 FALLBACK_CLEARANCE = 18.0
 APPROACH_DISTANCE = 42.0
 MEAL_SECONDS = 35.
-WANDER = 5.0                    # they shift about a little while he gets up and eats
+WANDER = 2.0                    # they shift about a little while he gets up and eats
+LONE_SECONDS = 4.               # that long he waits for a single one he beats to move off
 LAST_RESORT = 'last resort'     # the quietest place there is, whoever stands there
 
 
@@ -32,18 +33,19 @@ class Hazard(Vec3):
     reach: float = MIN_CLEARANCE
     map_id: int | None = None
     mob: str = ''
+    weak: bool = False      # an ordinary one, not above his level
 
 
 def hazards_of(player, map_id, mobs, driver=None):
     """Where each stands now, and where a patrol will walk while he gets up and eats."""
     from wotlkbuddy.questing.patrol_walk import walk_ahead
-    from wotlkbuddy.questing.safe_rest import aggro_radius
+    from wotlkbuddy.questing.safe_rest import aggro_radius, weaker
     found = []
     for m in mobs:
         reach = min(MIN_CLEARANCE, aggro_radius(player, m) + WANDER)
         places = [m.position, *(p for way in walk_ahead(driver, map_id, m, MEAL_SECONDS)
                                 for i, (_, p) in enumerate(way) if i and i % 6 == 0)]
-        found += [Hazard(p.x, p.y, p.z, reach, map_id, getattr(m, 'guid', '')) for p in places]
+        found += [Hazard(p.x, p.y, p.z, reach, map_id, getattr(m, 'guid', ''), weaker(player, m)) for p in places]
     return tuple(found)
 
 
@@ -74,6 +76,14 @@ def nearby_threats(point, hazards):
     # A patrol stands in the list once for every place it will walk past: that is one enemy.
     seen = {getattr(h, 'mob', '') or h: h for h in reversed(near)}
     return tuple(h for h in near if seen.get(getattr(h, 'mob', '') or h) is h)
+
+
+def one_he_beats(local):
+    """A single ordinary enemy not above his level: no reason to stay a ghost.
+
+    Live 20270101-043841: 40 seconds beside his body for one weak enemy 20 yards away.
+    """
+    return len(local) == 1 and getattr(local[0], 'weak', False)
 
 
 def in_reclaim_ring(point, corpse):
@@ -111,12 +121,12 @@ def local_reclaim_threats(nav, map_id, point, hazards):
 
 def acceptable_site(point, corpse, hazards):
     return (in_reclaim_ring(point,corpse) and
-            len(nearby_threats(point,hazards)) <= MAX_RECLAIM_THREATS)
+            (len(near := nearby_threats(point,hazards)) <= MAX_RECLAIM_THREATS or one_he_beats(near)))
 
 
 def reclaim_window_ok(nav,map_id,point,hazards,*,fallback=False):
     local=local_reclaim_threats(nav,map_id,point,hazards)
-    if not local or fallback == LAST_RESORT:
+    if not local or fallback == LAST_RESORT or one_he_beats(local):
         return True
     return (fallback and len(local)==1 and clearance(point,local)>=FALLBACK_CLEARANCE)
 
@@ -137,18 +147,19 @@ def reclaim_escape_path(nav,map_id,point,hazards,*,route_hints=()):
 
 def watch_reclaim_window(*, sample, read_hazards, corpse, nav, map_id,
                          sleep, now, log=lambda _:None,
-                         patrol_seconds=24, reclaim_seconds=180, fallback=False):
+                         patrol_seconds=10, reclaim_seconds=60, fallback=False):
     """Wait for a stable zero-attacker opening without moving the ghost.
 
     Do not abandon a usable spot merely because a patrol passes once.
-    Require five consecutive safe observations (eight for a fallback).
+    Require two safe observations in a row (four for a fallback).
     """
     state, pos = sample()
     if not in_reclaim_ring(pos.position,corpse):
         return None
     wet = water_check(map_id)
     origin = pos.position
-    deadline = now()+reclaim_seconds
+    began = now()
+    deadline = began+reclaim_seconds
     crowded = stable = 0
     previous_count = None
     for _ in range(int(reclaim_seconds/.5)+1):
@@ -167,10 +178,10 @@ def watch_reclaim_window(*, sample, read_hazards, corpse, nav, map_id,
             log(f'Reclaim watch: {count} nearby potential attackers'
                 + (f' ({distances})' if distances else ''))
             previous_count = count
-        eligible=count==0 or (fallback and count==1 and clearance(pos.position,local)>=FALLBACK_CLEARANCE)
+        eligible=count==0 or now()-began>=LONE_SECONDS and one_he_beats(local) or (fallback and count==1 and clearance(pos.position,local)>=FALLBACK_CLEARANCE)
         if eligible and state.death_state.retrieve_ready:
             stable += 1
-            if stable >= (8 if fallback else 5):
+            if stable >= (4 if fallback else 2):
                 return pos.position
         else:
             stable = 0
@@ -393,8 +404,9 @@ def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints
     # Use them to rank sites, never as a veto on the ghost's travel.
     points.sort(key=lambda p: reclaim_site_rank(p,origin,corpse,hazards,spawn_hints=spawn_hints))
     ahead(nav,map_id,ways=[(origin,p) for p in points[:24]])
-    for way in dict.fromkeys((near_way(nav),nav.find_path)):    # the second knows how to get off a ledge
-        sites = reachable_sites(way,map_id,origin,corpse,points[:24],wet,12 if scout else 6)
+    near = near_way(nav)
+    for way,some in ((near,24),(nav.find_path,6))[:1 if near == nav.find_path else 2]:  # the second gets off a ledge, slowly
+        sites = reachable_sites(way,map_id,origin,corpse,points[:some],wet,12 if scout else 6)
         if sites:
             break
     return sites

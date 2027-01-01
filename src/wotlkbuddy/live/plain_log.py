@@ -218,6 +218,8 @@ SAY = tuple((re.compile(start), words) for start, words in (
     # death
     (r'Priority 1 Stay alive: Recover corpse', 'He is dead; going back to his body'),
     (r'Resurrection search 1/', 'Looking for a safe place to get up'),
+    (r'Reclaim watch: ([1-9]\d*) nearby', r'Waiting beside his body: \1 near enough to attack him'),
+    (r'Resurrecting at the quietest place, with (\d+)', r'Getting up at the quietest place there is, \1 near enough to attack him'),
     (r'Resurrecting [\d.]+y from corpse', 'Getting up'),
     (r'No safe resurrection yet', 'Enemies all around his body; waiting'),
 ))
