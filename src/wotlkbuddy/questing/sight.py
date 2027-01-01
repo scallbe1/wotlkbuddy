@@ -99,6 +99,20 @@ def walled(map_id, a, b):
     return sight(map_id, a, b) is False
 
 
+ROOF_YARDS = 60.
+
+
+@lru_cache(maxsize=8192)
+def _roofed(map_id, x, y, z):
+    p = Vec3(x, y, z)
+    return wall_atlas().clear(map_id, _raised(p, CAST_HEIGHT), _raised(p, ROOF_YARDS)) is False
+
+
+def roofed(map_id, p):
+    """In a house or a mine: something is known to be overhead."""
+    return type(map_id) is int and wall_atlas() is not None and _roofed(map_id, round(p.x), round(p.y), round(p.z))
+
+
 def visible_gap(map_id, position, points, reach=float('inf')):
     """Distance to the nearest of `points` it could be seen from; infinity if none.
 

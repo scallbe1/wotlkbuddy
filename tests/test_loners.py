@@ -184,3 +184,23 @@ def test_a_harpy_up_on_a_ledge_is_not_sixteen_yards_away(realm):
     # None that can be walked up to: he takes what he can shoot at.
     driver.loners.clear_sites = lambda *_: {}
     assert loners.loners_only(driver, him, below, [up], [up], logs.append) == [up]
+
+
+def test_those_outside_before_those_in_the_mine(realm, monkeypatch):
+    """Live 20270101-202856, Miner's Fortune: killed by three in a house, with 19 of them standing outside."""
+    from wotlkbuddy.questing import sight
+    ENFORCER, OVERSEER = 3283, 3286
+    me = state()
+    me.player.level = 19
+    at = NS(map_id=1, position=Vec3(1343., -3560., 93.))
+    monkeypatch.setattr(sight, 'roofed', lambda map_id, p: p.y > -3545)
+    driver = hunt(realm, ENFORCER, OVERSEER)
+    loners.loners_only(driver, me, at, [], [], print)
+    everywhere = [s for e in (ENFORCER, OVERSEER) for s in realm[0].find(e, 1, 100)]
+    assert all(s.y <= -3545 for s in loners.lone_sites(driver, me, everywhere, lambda _: None))
+    for s in everywhere:                            # nobody is left outside: now into the mine
+        if s.y <= -3545:
+            driver.loners.empty[loners._key(s)] = driver.loners.now()
+    assert all(s.y > -3545 for s in loners.lone_sites(driver, me, everywhere, lambda _: None))
+    monkeypatch.setattr(sight, 'roofed', lambda map_id, p: True)
+    assert driver.loners.indoors(1, at.position) == 0                   # all of them are inside: as ever
