@@ -29,7 +29,7 @@ def test_approach_without_progress_does_not_repeat_forever():
         world_position=lambda s:(77,world),pid=77,capture=lambda:state,
         guard=lambda s:None,log=notes.append)
     assert result is state and not ready
-    navigate.assert_called_once()
+    assert navigate.call_count==8     # every side once
     assert any('outside probe range' in line for line in notes)
     assert not object_probe_range(obj,world)
 

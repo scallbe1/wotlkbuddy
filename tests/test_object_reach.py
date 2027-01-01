@@ -115,3 +115,26 @@ def test_a_wait_he_chose_is_not_cut_short():
             look()
     finally:
         standstill.expect(0)
+
+
+def test_the_place_beside_an_object_is_not_the_object():
+    """Live 20270101-045611, the Regulator Valve: 4.1 yards from the place to stand, 6.6 from the valve, 'within
+    reach' of it, and no other side tried."""
+    from wotlkbuddy.questing.gameobject_quests import approach_loaded_object, within_reach_of
+    from wotlkbuddy.questing.object_view import staging_points
+    valve, at = NS(guid=9, entry=61935, position=Vec3(841.2, -2676.4, 92.6)), [Vec3(844.3, -2682.2, 91.8)]
+    world = lambda: NS(map_id=1, position=at[0], x=at[0].x, y=at[0].y, z=at[0].z)
+    blocked = EncounterRouteUnavailable('Short GameObject route blocked by navmesh geometry')
+    place = next(staging_points(valve.position, at[0]))
+    assert not within_reach_of(place, world(), blocked)
+    assert within_reach_of(Vec3(place.x, place.y, place.z), world(), blocked)       # a boat on the bank, say
+    tried = []
+
+    def navigate(state, spot):
+        tried.append(spot)
+        if len(tried) == 2:
+            at[0] = spot            # the first side ends where he stands
+        return state
+    state, ready = approach_loaded_object('s', valve, world(), navigate=navigate, world_position=lambda _: (1, world()), pid=1,
+                                          capture=lambda: 's', guard=lambda _: None, log=lambda _: None)
+    assert ready and len(tried) == 2

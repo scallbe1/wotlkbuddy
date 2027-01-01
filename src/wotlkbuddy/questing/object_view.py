@@ -11,6 +11,7 @@ of the object, step back until it is in view again (still within reach).
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from math import atan2, cos, hypot, sin, radians
 
 from wotlkbuddy.game.types import Vec3
@@ -22,12 +23,17 @@ BACKPEDAL_SPEED = 4.5
 ANGLES = (0, 45, -45, 90, -90, 135, -135, 180)
 
 
+@dataclass(frozen=True, slots=True)
+class Beside(Vec3):
+    """A place to stand at an object, not the object itself."""
+
+
 def staging_points(target, origin, radius=STAGING_YARDS):
     """Points ``radius`` from the object, the side facing him first."""
     base = atan2(origin.y - target.y, origin.x - target.x)
     for degrees in ANGLES:
         a = base + radians(degrees)
-        yield Vec3(target.x + cos(a) * radius, target.y + sin(a) * radius, target.z)
+        yield Beside(target.x + cos(a) * radius, target.y + sin(a) * radius, target.z)
 
 
 def too_close_to_see(target, where):

@@ -975,9 +975,13 @@ def within_reach_of(destination,world,exc):
     Live 20261220-122215: 4.8 yards from the Corpse Laden Boat, on the bank,
     the one-leg route onto it was blocked by the boat itself, and 'Short
     GameObject route blocked' repeated every four seconds until the run ended.
+    Live 20270101-045611: 4.1 yards from the place to stand at the Regulator Valve, 6.6 from the valve,
+    he was 'within reach' of it and stayed there, five times over.
     """
+    from wotlkbuddy.questing.object_view import STAGING_YARDS, Beside
+    reach=5-STAGING_YARDS if isinstance(destination,Beside) else 5
     return ('Short GameObject route blocked' in str(exc)
-            and world.position.distance_to(destination)<=5 and abs(world.z-destination.z)<=3)
+            and world.position.distance_to(destination)<=reach and abs(world.z-destination.z)<=3)
 
 
 def object_probe_range(obj,world):
@@ -995,13 +999,17 @@ def approach_loaded_object(state,obj,world,*,navigate,world_position,pid,capture
     for side,staging in enumerate(staging_points(target,world.position)):
         try:
             state=navigate(state,staging)
-            break
+            if surface is not None or object_probe_range(obj,world_position(state)[1]):
+                break
+            log(f'Object approach side {side+1}/8 ended outside probe range')
         except EncounterRouteUnavailable as exc:
             # A small object on a table: the near side may be inside the
             # furniture; try the other sides before giving it up.
             log(f'Object approach side {side+1}/8 blocked: {exc}')
             state=capture()
             guard(state)
+            if object_probe_range(obj,world_position(state)[1]):
+                break       # he can use it from here
     else:
         log('Object approach blocked from every side; selecting another verified object')
         return state,False
