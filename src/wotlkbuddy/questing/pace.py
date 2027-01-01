@@ -32,6 +32,7 @@ def steps(level):
 
 
 SOON = 2                    # levels: taken from somebody beside him, and worked on that much later
+MOST_NAMES = 5              # of the quests he goes for, in the log
 BESIDE_YARDS = 80.          # while he has work a new quest is only taken from somebody this near
 _now = NS(below=None, levels={}, source=None, map_id=None, said=None, sent=frozenset(), misjudged=frozenset())
 
@@ -46,6 +47,11 @@ def level_for(quest_id):
     """The level he has to be for this quest at the present step, or 0."""
     level = _now.levels.get(quest_id, 0)
     return level+_now.below if _now.below is not None and level > 0 else 0
+
+
+def is_group_quest(quest_id):
+    from wotlkbuddy.questing import group_quests
+    return group_quests.is_group_quest(quest_id)
 
 
 def soon(quest_id, level):
@@ -123,16 +129,23 @@ def settle(plan, profile, state, db, map_id, *, position=None, waiting=(), log=l
             break
     else:
         _now.below, _now.source, _now.map_id = None, None, None
-    say(state, map_id, waiting, log)
+    say(state, map_id, waiting, log, catalog, {q for _, quests in chosen for q in quests})
     return chosen+offered_beside(plan, state, db, map_id, position)
 
 
-def say(state, map_id, waiting, log):
+def say(state, map_id, waiting, log, catalog, new):
+    from wotlkbuddy.questing.quest_notes import name_of
+    held = sorted((q for q in state.quests if not q.complete and q.quest_id not in waiting and getattr(q, 'level', 0)
+                   and not is_group_quest(q.quest_id)), key=lambda q: q.level)
     if _now.below is None:
         words = 'No quest left that he can do'
     elif _now.source != 'log':
-        words = ('The quests he has are done or still too hard; taking new ones '
-                 + (f'at least {_now.below} levels below him' if _now.below > 0 else 'of about his level'))
+        names = [name_of(q, catalog) for q in sorted(new, key=lambda q: (_now.levels.get(q, 0), q))]
+        words = ((f'Easier quests first, level {state.player.level-_now.below} or lower' if held and _now.below > 0 else 'New quests')
+                 + ('' if _now.map_id == map_id else ', on the other continent') + ': ' + ', '.join(names[:MOST_NAMES])
+                 + (f' and {len(names)-MOST_NAMES} more' if len(names) > MOST_NAMES else ''))
+        if held:
+            words += f'. In his log and waiting: {len(held)} of level ' + ' and '.join(map(str, sorted({q.level for q in held})))
     else:
         names = ', '.join(f'{q.title!r}' for q in unfinished(state, waiting) if not _now.sent or q.quest_id in _now.sent)
         words = f'Finishing the quests he has first: {names}' if _now.map_id == map_id else (

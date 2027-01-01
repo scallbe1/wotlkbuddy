@@ -332,7 +332,7 @@ def visit_npc(
         path = verified_npc_route(nav.find_path(world.map_id, world.position, dest),
                                   world.position, dest, map_id=world.map_id)
         path = path if _waypoint is not None or _patrol_watch else planned_npc_path(path, world, dest, driver, nav, capture, log)
-        log(f'Visiting {npc_name} ({npc_id}) via {len(path)-1} Detour legs')
+        log(f'Visiting {npc_name} ({npc_id}) via {len(path)-1} Detour legs'+('' if _waypoint is not None else f' to XYZ ({dest.x:.1f}, {dest.y:.1f}, {dest.z:.1f})'))
         def sample():
             state = capture()
             if state.truncated or state.player.guid != player.guid:

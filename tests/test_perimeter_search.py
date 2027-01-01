@@ -1,6 +1,8 @@
 from math import atan2
 from types import SimpleNamespace as NS
 
+import pytest
+
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.perimeter_search import PerimeterSearch, perimeter_reposition
 
@@ -182,3 +184,37 @@ def test_no_walk_in_when_already_clear_or_out_of_range():
     from wotlkbuddy.questing.perimeter_search import doorway_route
     nav = DoorHouse()
     assert doorway_route(nav, 0, Vec3(12., 0., 0.), Vec3(0., 0., 0.)) is None   # already sees it
+
+
+def test_he_goes_to_where_he_sees_it_before_he_casts(monkeypatch):
+    """Live 20270101-191358: two Fireballs into the wall of Tinkerer Sniggles' building before he looked for the door."""
+    from wotlkbuddy.questing import sight
+    from wotlkbuddy.questing.hunt_attack import TargetReassessment
+    from wotlkbuddy.questing.perimeter_search import into_view
+    place = [Vec3(0., 30., 0.)]
+    monkeypatch.setattr(sight, 'no_shot', lambda m, a, b: a.y > 15.)
+    state = NS(player=NS(target_guid='sniggles', in_combat=False))
+    settled = []
+
+    def go(reposition, log=lambda _: None):
+        return into_view(state, 3471, lambda s: (1, NS(map_id=1, position=place[0])), lambda s: Vec3(0., 0., 0.),
+                         settled.append, log, reposition)
+
+    def walk(s, guid, entry, attempt):
+        place[0] = Vec3(0., 13., 0.)
+        return s, True
+    said = []
+    with pytest.raises(TargetReassessment, match='judging the fight from here'):
+        go(walk, said.append)
+    assert said == ['A wall stands between him and the target; walking in to where he can see it']
+    assert go(lambda *a: pytest.fail('he sees it')) is state
+
+    def attacked(s, guid, entry, attempt):
+        s.player.in_combat = True
+        return s, False
+    place[0] = Vec3(0., 30., 0.)
+    with pytest.raises(TargetReassessment, match='fought'):
+        go(attacked)
+    assert settled == [state]
+    state.player.in_combat = False
+    assert go(lambda s, *a: (s, False)) is state            # no way in: cast and see

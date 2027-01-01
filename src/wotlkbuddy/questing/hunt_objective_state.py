@@ -163,6 +163,7 @@ class HuntObjectiveState:
                 raise LiveControlError(
                     'Active kill objective has no valid unfinished live '
                     f'journal count: {observed.description!r}')
+            said = observed.description.rpartition(':')[0].strip().removesuffix(' slain')
             if spec.entry not in self.logged_live_kill_totals:
                 self.logged_live_kill_totals.add(spec.entry)
                 if spec.count != live_credit[1]:
@@ -170,7 +171,7 @@ class HuntObjectiveState:
                         f'{live_credit[1]} kills, while XML requests '
                         f'{spec.count}; honoring live quest journal')
                 else:
-                    log(f'KillMob entry {spec.entry}: live journal progress '
+                    log(f'KillMob entry {spec.entry} ({said}): live journal progress '
                         f'{live_credit[0]}/{live_credit[1]}')
         seed_objective_names(driver,spec,observed,allowed_sources,collect_items=collect_items,log=log)
         return s, spec, observed, allowed_sources
@@ -195,7 +196,7 @@ class HuntObjectiveState:
                     'confirm live quest journal progress')
             self.collected_results[spec.entry] = (
                 s.tracked_item_count, spec.count)
-            log(f'CollectItem {spec.entry} inventory='
+            log(f'CollectItem {spec.entry} ({updated.description.rpartition(":")[0].strip()}) inventory='
                 f'{s.tracked_item_count}, journal={count[0]}/{count[1]}')
         after_text = tuple(o.description for o in latest.objectives)
         if latest.complete or after_text != before_text:

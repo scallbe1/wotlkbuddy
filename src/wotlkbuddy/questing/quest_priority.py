@@ -169,6 +169,18 @@ def quest_ranker(profile,state,current):
     return rank
 
 
+DO={'monster':'kill ','item':'retrieve ','object':'use ','event':'go to the place: '}
+
+
+def left_to_do(state,quest_id):
+    """'; to do: retrieve Harpy Lieutenant Ring: 0/6', the first thing of the quest that is not done."""
+    quest=next((q for q in getattr(state,'quests',()) if q.quest_id==quest_id),None)
+    row=next((r for r in getattr(quest,'objectives',()) if not r.done and r.description.strip()),None)
+    if row is None:
+        return ''
+    return f'; to do: {DO.get(row.kind.lower(),"")}{row.description.replace(" slain","")}'
+
+
 def describe_priority(profile,state,current,selected):
     rank=quest_ranker(profile,state,current)
     if rank is None:
@@ -185,7 +197,7 @@ def describe_priority(profile,state,current,selected):
             f'journal progress {-progress:.0%}, '
             f'objective distance {f"{distance:.1f}y" if distance!=inf else "unknown"}, '
             f'profile step {step}; finish nearby work before distant travel '
-            '(finish the zone based on current location, not loaded profile)')
+            '(finish the zone based on current location, not loaded profile)'+left_to_do(state,selected.quest_id))
  
 
 def combat_resources_ready(state):

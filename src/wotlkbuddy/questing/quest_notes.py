@@ -18,6 +18,31 @@ def compared(level, his):
     return f'{abs(gap)} level{"s" if abs(gap) > 1 else ""} {"above" if gap > 0 else "below"} him'
 
 
+def name_of(quest_id, catalog, his=None):
+    """'Samophlange' (level 14, 4 levels below him), from the realm's catalogue."""
+    node = getattr(catalog, 'records', {}).get(quest_id)
+    rule = catalog.get(quest_id) if hasattr(catalog, 'get') else None
+    title = repr(node.get('title')) if node is not None else f'quest {quest_id}'
+    level = getattr(rule, 'level', 0)
+    against = compared(level, his)
+    return title + (f' (level {level}{f", {against}" if against else ""})' if level and level > 0 else '')
+
+
+def names_of(quest_ids, db, his):
+    from wotlkbuddy.questing.quest_metadata import metadata_for
+    return ', '.join(name_of(q, metadata_for(db), his) for q in sorted(quest_ids or ()))
+
+
+def on_the_way(log, name, point):
+    """For the operator's log: where he is headed, whatever the length of the next leg."""
+    log(f'On the way to {name}: XYZ ({point.x:.1f}, {point.y:.1f}, {point.z:.1f})')
+
+
+def to_the_creature(log, goal):
+    from wotlkbuddy.combat.mob_roles import realm_names
+    on_the_way(log, realm_names().get(goal.entry) or 'what the quest needs', goal.position)
+
+
 def next_for(quest, args, state, chosen, *, risky, distance):
     """What happens to this finished quest."""
     from wotlkbuddy.questing.leveling_plan import hand_ins_waiting, waits_until

@@ -636,7 +636,9 @@ def clear_before_patrol(state,world,destination,driver,log):
     return bool(set(after.recent_kills)-set(state.recent_kills))
 
 
-def object_start(s,destination,pid,world_position,capture,driver,nav,guard,log,now,sleep):
+def object_start(s,destination,pid,world_position,capture,driver,nav,guard,log,now,sleep,name=''):
+    from wotlkbuddy.questing.quest_notes import on_the_way
+    on_the_way(log,name or 'what the quest needs',destination)
     guard(s)
     who,world=world_position(s)
     if who!=pid:
@@ -758,7 +760,7 @@ def navigate_object_destination(s,destination,*,pid,world_position,capture,guard
     """Retain the object destination after verified combat/loot displacement."""
     from wotlkbuddy.questing.return_turnin import encounter_route_failure,height_route_failure
     from wotlkbuddy.questing.height_recovery import HeightRecovery
-    s,world=object_start(s,destination,pid,world_position,capture,driver,nav,guard,log,now,sleep)
+    s,world=object_start(s,destination,pid,world_position,capture,driver,nav,guard,log,now,sleep,getattr(goal,'object_name',''))
     guard(s)
     map_id=world.map_id
     owner=s.player.guid

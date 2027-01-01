@@ -8,15 +8,25 @@ SAY: (how the logged line starts, what he reads); the first that matches wins. T
 for the match, or a function of it. None keeps a line quiet that a later row would have shown.
 """
 import re
+from math import dist
 from time import monotonic
+
+from wotlkbuddy.questing.activity_priority import TIERS
 
 REPEAT_SECONDS = 60.        # the same words again within this say nothing new
 SAME_THING_SECONDS = 300.   # nor does the same errand with another number of yards
-WALK_SECONDS = 15.          # between two 'yards to go'
+WALK_SECONDS = 30.          # between two 'yards to go'
 SHORT_YARDS = 20.           # a walk not worth a line
 QUIET_SECONDS = 60.         # after this long without a line he reads what is still going on
 
 WHY = tuple((re.compile(find, re.I), words) for find, words in (
+    (r'no further verified ramp', 'he cannot find a way in'),
+    (r'turned back three times', 'enemies on the way turned him back three times'),
+    (r'budget exhausted|time exhausted|time limit|remaining time', 'it took too long'),
+    (r'click at the object walked him', 'the click missed it'),
+    (r'state after quest giver visit', 'something came up beside the quest giver'),
+    (r'did not give the quest', 'he was not given the quest'),
+    (r'target changed|refusing further', 'he lost his target'),
     (r'is it minimized', 'the WoW window is minimized'),
     (r'a camp he cannot fight', 'enemies he cannot beat stand in the way'),
     (r'nothing has changed for (\d+) minutes', r'no progress for \1 minutes'),
@@ -37,9 +47,12 @@ WHY = tuple((re.compile(find, re.I), words) for find, words in (
 ))
 
 
+UNKNOWN = 'the reason is in the details log'
+
+
 def why(reason):
     reason = reason.rpartition('Elevator delivery walk interrupted: ')[2]      # of the whole walk, seldom of the lift
-    return next((found.expand(words) for find, words in WHY if (found := find.search(reason))), 'that did not work')
+    return next((found.expand(words) for find, words in WHY if (found := find.search(reason))), UNKNOWN)
 
 
 def ahead(found):
@@ -66,8 +79,23 @@ def stopped(found):
     return 'Stopped: Escape was pressed' if 'escape' in text.lower() else f'Stopped by an error: {text}'
 
 
-SAY = tuple((re.compile(start), words) for start, words in (
-    # the run
+TAG_WIDTH = 3+max(map(len, TIERS.values()))
+RUN, AS_BEFORE = 0, None        # lines that belong to no priority; to whatever he is at
+
+
+def table(*rows):
+    """(pattern, words, priority): a row's own, or that of its section."""
+    section, out = RUN, []
+    for row in rows:
+        if isinstance(row, tuple):
+            out.append((re.compile(row[0]), row[1], row[2] if len(row) > 2 else section))
+        else:
+            section = row
+    return tuple(out)
+
+
+SAY = table(
+    RUN,  # the run
     (r'Version ([0-9a-f]{7})$', r'Bot started (version \1)'),
     (r'Version of this folder', 'Bot started'),
     (r'Switch to WoW now', 'Switch to WoW now'),
@@ -89,9 +117,10 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'(WoW does not answer typed commands\..*|Windows did not let the bot.*)', r'\1'),
     (r'  \[FAIL\] (.*)', r'Missing: \1'),
     (r'Level gained in combat: \d+ -> (\d+)', r'Level \1!'),
-    # quests
-    (r"SELECTED: Quest priority: (['\"].*?['\"]) \(\d+\).*? level (\d+)(?: \((.*?)\))?,.*?distance ([\d.]+)y",
-     lambda m: f'Working on {m[1]} (level {m[2]}' + (f', {m[3]}' if m[3] else '') + f'), {m[4]} yards away'),
+    5,  # quests
+    (r"SELECTED: Quest priority: (['\"].*?['\"]) \(\d+\).*? level (\d+)(?: \((.*?)\))?,.*?distance ([\d.]+)y(?:(?!; to do: |; why: ).)*(?:; to do: (.*?))?(?:; why: (.*))?$",
+     lambda m: f'Working on {m[1]} (level {m[2]}' + (f', {m[3]}' if m[3] else '') + ')' + (f': {m[5]}' if m[5] else '')
+     + f', {m[4]} yards away' + (f'. Why this one: {m[6]}' if m[6] else '')),
     (r'(Ready to hand in: .*)', r'\1'),
     (r'(.* has a time limit: it comes before everything else)', r'\1'),
     (r'(Time ran out on .*)', r'\1'),
@@ -100,10 +129,11 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Waiting here for (.+): he is (\d+) y away', r'Waiting for \1, \2 yards away'),
     (r'Quest plan: (.*)', r'\1'),
     (r'No quest left here that he can do', 'Leaving for the other continent'),
-    (r'KillMob entry \d+: live journal progress (\d+)/(\d+)', r'Killed \1 of \2'),
-    (r'CollectItem \d+ inventory=\d+, journal=(\d+)/(\d+)', r'Collected \1 of \2'),
+    (r'KillMob entry \d+ \((.*?)\): live journal progress (\d+)/(\d+)', r'Killed \1: \2 of \3'),
+    (r'CollectItem \d+ \((.*?)\) inventory=\d+, journal=(\d+)/(\d+)', r'Collected \1: \2 of \3'),
     (r'(.*?): journal progress \d+->(\d+)/(\d+)', r'\1: \2 of \3'),
-    (r'Quest decision: pickup from (.*?) \(\d+\), ([\d.]+)y away', r'Going to \1 for a quest, \2 yards away'),
+    (r'Quest decision: pickup from (.*?) \(\d+\), ([\d.]+)y away(?:; .*?; (.+))?',
+     lambda m: f'Going to {m[1]} for ' + (m[3] or 'a quest') + f', {m[2]} yards away'),
     (r"(.*?): verified direct/chained profile quest (.*?) \(quest \d+\); accepting", r'Accepting \2 from \1'),
     (r'(.*?): selecting observed quest (.*?): /click', r'Accepting \2 from \1'),
     (r"Handing in (['\"].*?['\"]) first: its receiver", r'Handing in \1'),
@@ -115,11 +145,11 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r"Scouting for (['\"].*?['\"]): all that is left", r'Going to the last place for \1'),
     (r'Session supervising interruption: (?:corpse|defend|Only a verified living|Character/telemetry|Defense lost|.*[Ee]scape pressed|.*lost fore)', None),
     (r'Session supervising interruption: .*Stopped for quest giver', None),
-    (r'(.+) has a quest for him \((.+)\) and stands', r'\1, close by, has a quest: \2'),
-    (r'Session supervising interruption: no_supported_objectives', 'Nothing left to do nearby; looking further'),
-    (r'Session supervising interruption: (.*)', lambda m: f'Trying again: {why(m[1])}'),
+    (r'(.+) has a quest for him \((.+)\) and stands', r'\1, close by, has a quest: \2', 6),
+    (r'Session supervising interruption: no_supported_objectives', 'None of his quests can be worked on from here; looking for the next one'),
+    (r'Session supervising interruption: (.*)', lambda m: f'Broke off and starting again: {why(m[1])}'),
     (r'(\d+) cycles in a row ended at once; looking again in (\d+)s', r'Nothing he tried worked; trying again in \2 seconds'),
-    # escorts
+    5,  # escorts
     (r'Escort .*?: accepted at (.*?), who starts', r'Escorting \1'),
     (r'Escort .*?: accepted; following (.*)', r'Escorting \1'),
     (r'Escort .*?: (.*?) is already on his way', r'Joining \1, who is already walking'),
@@ -127,7 +157,7 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Escort .*?: complete; (.*?) made it', r'\1 made it'),
     (r'Escort .*?: lost sight of (.*?);', r'Lost \1; starting the escort again'),
     (r'Escort .*? failed', 'The escort failed; starting it again'),
-    # on the way
+    AS_BEFORE,  # on the way
     (r'Flight travel: walk (\d+)s; (.*?)(?:,.*?)? -> (.*?)(?:, .*?)? est\. (\d+)s, .*; flying', r'Flying is quicker: \4 seconds, \1 on foot'),
     (r'Flight travel: walking [\d.]+y to .*? at (.*?)(?:,|$)', r'Going to the flight master at \1'),
     (r'Taxi booking: .*? to ([^,]*)', r'Flying to \1'),
@@ -144,13 +174,16 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Long route: searching', 'Working out the way'),
     (r'Wall/collision recovery', 'Stuck; getting free'),
     (r'Not moved at all', 'Still stuck; trying every direction'),
-    # town
-    (r'Equipment durability \d+%: visiting repair vendor (.*?) \(', r'Going to \1 to repair his gear'),
-    (r'Equipment repair confirmed', 'Gear repaired'),
-    (r'Bags low \((\d+) free\); visiting merchant (.*?) \(\d+\), ([\d.]+)y', r'Going to \2 to sell, \1 bag slots free, \3 yards away'),
-    (r'(?:Bags low|Explicit vendor sale).*?; visiting merchant (.*?) \(\d+\), ([\d.]+)y', r'Going to \1 to sell, \2 yards away'),
+    4,  # town
+    (r'Equipment durability \d+%: visiting repair vendor (.*?) \(', r'Going to \1 to repair his gear', 3),
+    (r'Equipment repair confirmed', 'Gear repaired', 3),
+    (r'Bags low \((\d+) free\); visiting merchant (.*?) \(\d+\), ([\d.]+)y', r'Going to \2 to sell, \1 bag slots free, \3 yards away', 3),
+    (r'(?:Bags low|Explicit vendor sale).*?; visiting merchant (.*?) \(\d+\), ([\d.]+)y', r'Going to \1 to sell, \2 yards away', 3),
     (r'Vendor bag-space recovery complete: \d+ -> (\d+) free slots; (\d+) stacks sold', r'Sold \2 stacks; \1 bag slots free'),
     (r'Potion supply trip: (.*?) at ', r'Going to \1 for potions'),
+    (r'Priority 4 \w+: Learn flight path \((.*?)(?:,.*)?\)', r'Going to learn the flight path of \1'),
+    (r'Flightpath verified: (.*?)(?:,.*)?;', r'Learned the flight path of \1'),
+    (r'Priority 4 \w+: Set hearthstone \((.*?)\)', r'Going to \1 to set the Hearthstone'),
     (r'Profile-selected Mage trainer: (.*?) \(', r'Going to the mage trainer, \1'),
     (r'Vials: (.*?) sells them; going there \((\d+)y', r'Going to \1 for potion vials, \2 yards away'),
     (r'\w+: (.*?) teaches (.*?); going there \((\d+)y', r'Going to \1 to learn \2, \3 yards away'),
@@ -161,9 +194,9 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Found (?:\w+ )?(.*?) \(item level.*?equipping', r'Putting on \1'),
     (r'.*?: hearthstone now bound to map \d+ \((.*?)\)', r'Hearthstone set to \1'),
     (r'(.*?): sells Runes of Teleportation; buying (\d+)', r'Buying \2 Runes of Teleportation'),
-    # herbs, potions, bandages, food
+    4,  # herbs, potions, bandages, food
     (r'Herb trip: going to (.*?), ([\d.]+)y away', r'Going to pick herbs in \1, \2 yards away'),
-    (r'Herbs: picked (\d+) (.*?);', r'Picked \1 \2'),
+    (r'Herbs: picked (\d+) (.*?);', r'Picked \1 \2', 6),
     (r'Herb trip: still needs (.*)', r'Gathering herbs for healing potions: \1'),
     (r'Herb trip: ten minutes brought (.*)', r'Enough herb picking: ten minutes brought \1'),
     (r'Potions: none left that heals enough; (.*)', r'No good healing potions left; \1'),
@@ -171,27 +204,28 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'.+: (.+) sells item \d+ for (\d+) copper; buying it there', r'Buying what the quest needs from \1 (\2 copper)'),
     (r'Alchemy: brewed (\d+) of \d+ (.*?); (\d+) in the bags', r'Brewed \1 \2; \3 in the bags'),
     (r'First Aid: (.*?) stock \d+->(\d+)', r'Made \1; \2 in the bags'),
-    (r'Conjured (water|food): \d+->(\d+)', r'Made \1; \2 in the bags'),
+    (r'Conjured (water|food): \d+->(\d+)', r'Made \1; \2 in the bags', 3),
     (r'Made a mana gem', 'Made a mana gem'),
-    (r'Using verified conjured water.*?mana (\d+/\d+)', r'Drinking: \1 mana'),
-    (r'Using verified conjured food.*?HP (\d+/\d+)', r'Eating: \1 health'),
-    (r'Finished (?:water|food) regeneration observation: HP (\S+), mana (\S+)', r'Rested: \1 health, \2 mana'),
-    (r'(?:Controlled|Rooted) First Aid: self.*?at HP (\S+)', r'Bandaging at \1 health'),
+    (r'Using verified conjured water.*?mana (\d+/\d+)', r'Drinking: \1 mana', 3),
+    (r'Using verified conjured food.*?HP (\d+/\d+)', r'Eating: \1 health', 3),
+    (r'Finished (?:water|food) regeneration observation: HP (\S+), mana (\S+)', r'Rested: \1 health, \2 mana', 3),
+    (r'(?:Controlled|Rooted) First Aid: self.*?at HP (\S+)', r'Bandaging at \1 health', 3),
     (r'Controlled First Aid: observed HP (\d+)->(\d+)|Controlled recovery interrupted: .*health (\d+)->(\d+)',
      lambda m: (f'Bandaged: {m[1] or m[3]} to {m[2] or m[4]} health' if (m[1] or m[3]) != (m[2] or m[4])
-                else 'The bandage was interrupted')),
-    # fights
+                else 'The bandage was interrupted'), 3),
+    2,  # fights
     (r'Camp plan: (\d+) standing guard\(s\) \[.*?\], (\d+) patrol', ahead),
     (r'Patrol ahead: (.*?) (?:0x\S+ )?([\d.]+)y away', r'Waiting for \1 to walk by'),
     (r'Fight check for (.*?): TAKE', r'Pulling \1'),
     (r'Fight check for (.*?): (?:AVOID|WAIT): (.*)', not_pulling),
     (r'Fight check for (.*?): CLEAR FIRST: .*; clear (.*?) first', r'Killing \2 first, then \1'),
     (r'Fight check for (.*?): REST', r'Resting before \1'),
-    (r'\d+ live hostile\(s\) within [\d.]+y; resting to|Camp ahead: .*resting out of reach', 'Resting before the next fight'),
-    (r'Rest: \d+ live hostile\(s\).*walking ([\d.]+)y', r'Walking back \1 yards to rest'),
+    (r'\d+ live hostile\(s\) within [\d.]+y; resting to|Camp ahead: .*resting out of reach', 'Resting before the next fight', 3),
+    (r'Rest: \d+ live hostile\(s\).*walking ([\d.]+)y', r'Walking back \1 yards to rest', 3),
     (r'Attacker verified: (.*?) \(entry.*?level=(\S+), HP=([^,]+)(?:.*player level=\d+, HP=(\S+), mana=(\S+))?',
      lambda m: f'Fighting {m[1]}, level {m[2]}, {m[3]} health' + (f'; he has {m[4].strip(",")} health, {m[5].strip(",")} mana' if m[4] else '')),
     (r'On him now: (.*)', on_him),
+    (r'A wall stands between him and the target', 'There is a wall in between; going in to where he can see it'),
     (r'(\D.*?) is hitting him from', r'\1 attacks him'),
     (r'Healer in the fight: sheeping (.*?) 0x\w+; killing (.*?) 0x\w+ first', r'Sheeping the healer \1; killing \2 first'),
     (r'(?:Casting|Defensive|Preemptive) (\w+(?: \w+)?) (?:\(\d+\) with|via) verified action key', r'Casting \1'),
@@ -212,7 +246,7 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Pack control expired', 'The sheep woke up; sheeping it again'),
     (r'(Evocation|Mana gem): mana (\d+) to (\d+)', r'\1: \2 to \3 mana'),
     (r'Emergency (health|mana) potion: observed resource (\d+)->(\d+)', r'Drank a potion: \2 to \3 \1'),
-    (r'Priority 1 Stay alive: Escape critical danger \(health (\d+%)', r'In danger at \1 health'),
+    (r'Priority 1 Stay alive: Escape critical danger \(health (\d+%)', r'In danger at \1 health', 1),
     (r'\d+ is moving away', 'It is running; following it'),
     (r'Encounter loot: (.*?) 0x', r'Looting \1'),
     (r'Loot deferred: (.*?) [\d.]+y away; living hostile', r'Leaving the loot of \1: other enemies are too close'),
@@ -220,15 +254,19 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Lost a fight to (.*), but he was already hurt when it began; ',
      r'Lost to \1, but he was already hurt when it began; rested, he fights it again'),
     (r'Lost a fight to (.*?) \(.*(at level \d+)', r'Lost to \1; not fighting it again \2'),
-    # death
+    1,  # death
     (r'Priority 1 Stay alive: Recover corpse', 'He is dead; going back to his body'),
     (r'Resurrection search 1/', 'Looking for a safe place to get up'),
     (r'Reclaim watch: ([1-9]\d*) nearby', r'Waiting beside his body: \1 near enough to attack him'),
     (r'Resurrecting at the quietest place, with (\d+)', r'Getting up at the quietest place there is, \1 near enough to attack him'),
     (r'Resurrecting [\d.]+y from corpse', 'Getting up'),
     (r'No safe resurrection yet', 'Enemies all around his body; waiting'),
-))
-WALKING = re.compile(r'Action: navigating waypoint .*?; ([\d.]+)y away')
+)
+WALKING = re.compile(r'Action: navigating waypoint \S+ XYZ \((.*?)\).*?; ([\d.]+)y away')
+BOUND = re.compile(r'(?:On the way to (.*): XYZ|Visiting (.*?) \(\d+\) via \d+ Detour legs to XYZ|Ghost verified; approaching .*:) \((.*?)\)$')
+TASK = re.compile(r'Going |He is dead')     # what the lines after it belong to as well
+TITLE = re.compile(r"Resuming already-complete quest (.*?) \(quest (\d+)\)")
+PAID = re.compile(r'Quest (\d+) completion verified')
 SAME_THING = re.compile(r'Working on|Going |Waiting|Handing in [\'"]|Ahead|Resting|Walking back|Leaving')
 DOING = re.compile(r'(?:Working on|Going to|Handing in|Flying to|Working out|Escorting|Looking for)(?:(?!, [\d.]+ yards| \(level).)*')
 TIDY = tuple((re.compile(find), put) for find, put in (
@@ -237,12 +275,22 @@ TIDY = tuple((re.compile(find), put) for find, put in (
 ))
 
 
+def place(text):
+    return tuple(map(float, text.split(',')))
+
+
 class PlainLog:
     """One run's readable lines."""
 
     def __init__(self, now=monotonic):
         self.now, self.said, self.walked = now, {}, None
-        self.doing, self.spoke = None, now()
+        self.doing, self.spoke, self.bound, self.titles = None, now(), None, {}
+        self.task = self.tier = RUN         # the priority of what he is at, and of the last line
+
+    def tagged(self, text):
+        """line(), with what it belongs to in front: '2 Combat       Casting Fireball'."""
+        words = self.line(text)
+        return words and (f'{self.tier} {TIERS[self.tier]}' if self.tier else '').ljust(TAG_WIDTH)+words
 
     def line(self, text):
         """The words for the operator, or None when this one is for the details only."""
@@ -251,29 +299,48 @@ class PlainLog:
             doing = DOING.match(words)
             self.doing = doing[0] if doing else self.doing
         elif self.doing and self.now()-self.spoke >= QUIET_SECONDS:
-            words = f'Still {self.doing[0].lower()}{self.doing[1:]}'
+            words, self.tier = f'Still {self.doing[0].lower()}{self.doing[1:]}', self.task
         if words:
             self.spoke = self.now()
         return words
+
+    def walk(self, near, leg):
+        """How far to where he is going; the next turn of the way is close enough to where he is."""
+        name, goal = self.bound or (None, None)
+        left = dist(near, goal) if goal else 0.
+        return f'Walking to {name}, {left:.0f} yards to go' if left >= SHORT_YARDS else f'Walking, {leg:.0f} yards to go'
 
     def words(self, text):
         stamp = self.now()
         walking = WALKING.match(text)
         if walking:
-            if float(walking[1]) < SHORT_YARDS or self.walked is not None and stamp-self.walked < WALK_SECONDS:
+            if float(walking[2]) < SHORT_YARDS or self.walked is not None and stamp-self.walked < WALK_SECONDS:
                 return None
-            self.walked = stamp
-            return f'Walking, {float(walking[1]):.0f} yards to go'
-        words = next((words and (words(found) if callable(words) else found.expand(words))
-                      for start, words in SAY if (found := start.match(text))), None)
+            self.walked, self.tier = stamp, self.task
+            return self.walk(place(walking[1]), float(walking[2]))
+        if bound := BOUND.match(text):
+            self.bound = bound[1] or bound[2] or 'his body', place(bound[3])
+        elif text.startswith('Continuous quest cycle'):
+            self.bound, self.task = None, 5
+        elif title := TITLE.match(text):
+            self.titles[title[2]] = title[1]
+        words, tier = next(((words and (words(found) if callable(words) else found.expand(words)), tier)
+                            for start, words, tier in SAY if (found := start.match(text))), (None, None))
         if not words:
             return None
         for find, put in TIDY:
             words = find.sub(put, words)
+        if (paid := PAID.match(text)) and paid[1] in self.titles:
+            words = words.replace('Handed in', f'Handed in {self.titles[paid[1]]}', 1)
         same = bool(SAME_THING.match(words))
         key = re.sub(r'\d+', '', words) if same else words
         if (stamp-self.said.get(key, -1e9) < (SAME_THING_SECONDS if same else REPEAT_SECONDS)
                 and not words.startswith('Casting ')):
             return None
         self.said[key] = stamp
+        self.tier = self.task if tier is AS_BEFORE else tier
+        if self.tier == 5 or self.tier and TASK.match(words):
+            self.task = self.tier
+        elif words == 'Getting up':
+            self.task = 5
         return words[:1].upper()+words[1:]

@@ -2,6 +2,7 @@
 from math import inf
 from time import monotonic
 from wotlkbuddy.questing.activity_priority import show_activity_priority
+from wotlkbuddy.questing.quest_notes import names_of
 from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers, profile_object_givers
 from wotlkbuddy.questing.escort_session import visit_rested as visit_npc     # rests first beside an escort
 from wotlkbuddy.questing import leveling_plan
@@ -188,7 +189,7 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         log(f'Quest decision: pickup from {giver.name} ({giver.entry}), '
             f'{where.position.distance_to(giver.position):.1f}y away; '
             f'{"ranked reachable catch-up" if recovery else "eligible profile-backed sweep"} '
-            f'from {giver.source}')
+            f'from {giver.source}; '+names_of(recovery.quest_ids if recovery else allowed,db,before.player.level))
         log(f'Profile quest giver: {giver.name} ({giver.entry}) from {giver.source}')
         driver.last_offer_panel_checked=False
         try:

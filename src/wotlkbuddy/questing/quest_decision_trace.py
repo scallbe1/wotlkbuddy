@@ -2,6 +2,13 @@
 from wotlkbuddy.questing.quest_priority import describe_priority
 
 
+WHY = (('this camp first', 'he is right beside it'), ('above his level', 'the others are above his level'),
+       ('quest level', 'lowest level first'), ('journal progress', 'it is further along'), ('objective distance', 'the nearest'),
+       ('set aside', 'the others were set aside before it'), ('geographic death', 'he died near the others'),
+       ('lower-level quest', 'lower level than the quest he could hand in'),
+       ('eligible local', 'close by, before the long way to a hand-in'))
+
+
 class QuestDecisionTrace:
     def __init__(self, rank, *, local_batch=False, hazard=False, lower_first=False):
         self.rank = rank
@@ -30,6 +37,19 @@ class QuestDecisionTrace:
             base[1:1] = ['set aside longest ago']
         return labels + base
 
+    def why(self, selected, winner, labels):
+        """For the operator: what set it before the next best quest of his."""
+        others = sorted(((c, k) for c, k in self.evaluated.values() if c.quest_id != selected.quest_id), key=lambda x: x[1])
+        if not others:
+            return 'the only one he can work on now'
+        other, key = others[0]
+        label = next((labels[i] for i, (a, b) in enumerate(zip(winner, key)) if a != b), '')
+        if label.startswith('least walking'):
+            lower, nearer = winner[-4] < key[-4], winner[-2] < key[-2]
+            return ('lowest level and nearest' if lower and nearer else 'a lower level is worth the longer walk' if lower
+                    else 'much nearer than a lower one' if winner[-4] > key[-4] else 'the nearest')
+        return next((words for start, words in WHY if label.startswith(start)), 'it comes first in the plan')
+
     def emit(self, profile, state, current, selected, log):
         if selected is None:
             log('Quest decision: no safe executable objective selected')
@@ -39,7 +59,7 @@ class QuestDecisionTrace:
         labels = self.labels(winner)
         log('Quest decision: '+('local batching override; ' if self.local_batch else '')+
             'compare in order: '+ ' > '.join(labels))
-        log('SELECTED: '+describe_priority(profile,state,current,selected))
+        log('SELECTED: '+describe_priority(profile,state,current,selected)+'; why: '+self.why(selected,winner,labels))
         for candidate, key in sorted(self.evaluated.values(), key=lambda pair: pair[1]):
             if candidate is selected:
                 continue

@@ -23,11 +23,11 @@ def test_he_logs_that_he_restores_himself_only_when_he_has_to(monkeypatch):
     assert not lines
     state.player.health = 20
     aph.show_resource_priority(NS(), state, .70, .45, False, 4)
-    assert lines == ['Priority 3 Recover: Restore health, mana and buffs']
+    assert lines == ['Priority 3 Must do: Restore health, mana and buffs']
 
 
 def test_every_tier_is_named_and_activities_use_known_tiers():
-    assert sorted(aph.TIERS) == [1, 2, 3, 4, 5]
+    assert sorted(aph.TIERS) == [1, 2, 3, 4, 5, 6]
     for tier, label in {**aph.ACTIVITIES, **aph.CLIENT_ACTIVITIES}.values():
         assert tier in aph.TIERS and label
 
@@ -39,5 +39,5 @@ def test_priority_changes_are_logged_once_with_detail_and_distance(monkeypatch):
     aph.show_activity_priority(driver, 'repair', 120.4, detail='Oliver Dwor')
     aph.show_activity_priority(driver, 'repair', 80, detail='Oliver Dwor')
     aph.show_activity_priority(driver, 'potions', None, detail='health')
-    assert lines == ['Priority 4 Get ready: Repair equipment (Oliver Dwor) | start ~120 yd',
-                     'Priority 4 Get ready: Buy potions (health)']
+    assert lines == ['Priority 3 Must do: Repair equipment (Oliver Dwor) | start ~120 yd',
+                     'Priority 4 Housekeeping: Buy potions (health)']

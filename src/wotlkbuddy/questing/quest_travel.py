@@ -134,6 +134,8 @@ def visit_remote_quest_giver(giver, *, location, driver, nav, visit, now=monoton
     """Follow bounded local legs; only the final normal visit may target an NPC."""
     state, world = location()
     owner, map_id = state.player.guid, world.map_id
+    from wotlkbuddy.questing.quest_notes import on_the_way
+    on_the_way(kwargs.get('log', lambda _: None), giver.name, giver.position)
     quickest_start(state, world, giver.position, location=location, driver=driver, nav=nav, now=now, **kwargs)
     from wotlkbuddy.questing.elevator_ride import MAX_RIDES, ride_elevator
     left, rides = inf, 0

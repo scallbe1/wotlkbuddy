@@ -629,6 +629,8 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
     """Attempt one bounded spawn approach, then return for a fresh hunt iteration."""
     from wotlkbuddy.questing.hearth_travel import consider_hearth
     before=world.position
+    from wotlkbuddy.questing.quest_notes import to_the_creature
+    to_the_creature(log,goal)
     s,world=consider_hearth(s,world,goal.position,spawns=spawns,capture=capture,
         driver=driver,nav=nav,world_position=world_position,pid=pid,log=log,now=now)
     if world.position.distance_to(before)>2.:

@@ -139,3 +139,11 @@ def test_from_somebody_beside_him_he_also_takes_what_he_will_do_soon(world):
     lp.use(None, None)
     pace.reset()
     assert group_quests.takes(365, 6)                                   # no plan: nothing waits
+
+
+def test_he_says_which_easier_ones_he_goes_for_and_what_waits(world):
+    """The operator 20270101: 'Why is our Goal currently to "pick up quests"? We have 6 quests to do in our log'."""
+    world.new = {16: {1: 14}}
+    said = []
+    step(world, mage(18, quest(8, 17), quest(9, 18)), 8, 9, log=said.append)
+    assert said == ['Quest plan: Easier quests first, level 15 or lower: quest 1. In his log and waiting: 2 of level 17 and 18']
