@@ -130,11 +130,14 @@ def test_a_level_is_a_bigger_step_for_a_beginner():
 
 
 def test_from_somebody_beside_him_he_also_takes_what_he_will_do_soon(world):
-    lp_levels = {365: 7, 370: 9, 4904: 29}
+    lp_levels = {365: 7, 370: 9, 371: 12, 4904: 29}
     step(world, mage(6, quest(8, 5)), 8)
     pace._now.levels.update(lp_levels)
     assert group_quests.not_for_him(365, 6) and group_quests.takes(365, 6)
-    assert not group_quests.takes(370, 6)
+    assert group_quests.takes(370, 6) and not group_quests.takes(371, 6)
+    pace._now.room = False                                              # his log is filling up
+    assert group_quests.takes(365, 6) and not group_quests.takes(370, 6)
+    pace._now.room = True
     assert not group_quests.takes(4904, 31)                             # held until 34 by the plan
     lp.use(None, None)
     pace.reset()

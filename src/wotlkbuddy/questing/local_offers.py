@@ -281,6 +281,8 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         # Every trip from here on may fly. Live 20270101-182339: loaded after the walk to the givers, so he
         # walked 3,000 yards from Thunder Bluff and 2,000 from Camp Taurajo with both flights known.
         load_flight_memo(args,cap(),driver=driver,db=db,log=log)
+        from wotlkbuddy.questing import trips
+        trips.learn(*location(),driver=driver,spawns=db)
     from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
     offers=collect_profile_offers(profile=profile,location=location,cap=cap,
         driver=driver,nav=nav,db=db,pid=pid,

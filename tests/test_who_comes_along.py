@@ -88,7 +88,7 @@ def test_he_waits_for_a_wandering_guard_to_step_away_and_then_pulls(monkeypatch)
     friend = lambda y: Enemy('wilkes', WILKES, 'Citizen Wilkes', Vec3(28, y, 0), 25, 'normal', 713)
     state = NS(player=player, resources=resources, action_spells=(), combat_target=NS(
         entry_id=GETZ, attackable=True, dead=False, health=665, reaction=2, level=24, classification='normal'))
-    walk = iter([4., 6., 9., 13., 13.])
+    walk = iter([4., 6., 9., 15., 15.])
     clock = iter(range(99))
     here = NS(position=Vec3(0, 0, 0), map_id=0)
     awareness = NS(_fresh=lambda s: s, survey=lambda s, where, probe=False: (s, (getz, friend(next(walk))), ()))
@@ -110,3 +110,18 @@ def test_a_farmhand_does_not_close_the_window_on_getz():
     getz, farmhand, wilkes = mob(GETZ, 28), mob(FARMHAND, 28, 3), mob(WILKES, 28, 5)
     margins = guard_margins(HERE.position, getz, (getz, farmhand, wilkes))
     assert margins[farmhand.guid][1] > 0 > margins[wilkes.guid][1]
+
+
+def test_he_is_rested_for_those_who_may_come_as_well():
+    """Live 20270101-194754, the raptors by the Stolen Silver: pulled at 90% health and 76% mana as 'one in that fight'."""
+    from wotlkbuddy.questing.fight_verdict import decide
+    claw = lambda guid, x, y=0., level=16: Enemy(guid, 3256, 'Sunscale Scytheclaw', Vec3(x, y, 0), level, 'normal', 356)
+    camp = (claw('a', 20), claw('b', 31, 9), claw('c', 31, -11, 18))
+    player = NS(guid='me', level=19, health=325, max_health=362, target_guid='a', in_combat=False, dead=False)
+    state = NS(player=player, resources=NS(mana=780, max_mana=1038), action_spells=(), quests=())
+    here = NS(position=Vec3(0, 0, 0), map_id=None)
+    driver = NS(camp_sightings={'a': (monotonic()-20, Vec3(18, 0, 0), True, 2.)})
+    assert decide(state, camp[0], camp, here, driver).kind == 'rest'
+    player.health, state.resources.mana = 362, 1030
+    assert decide(state, camp[0], camp, here, driver).kind == 'take'
+    assert decide(state, camp[0], camp, here, NS()).reason.count('more') == 0

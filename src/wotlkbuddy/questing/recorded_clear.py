@@ -249,10 +249,11 @@ class Clear:
 
     def unanswered(self, state, where, mob, enemies, seconds=5.):
         """No patrol is beside this one, or will be, by the time the shot lands."""
-        from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+        from wotlkbuddy.questing.encounter import gray_to
+        from wotlkbuddy.navigation.assist import call_yards
         from wotlkbuddy.questing.patrol_walk import coming
         return all(m.guid == mob.guid or m.health <= 0 or gray_to(state.player, m)
-                   or coming(self.driver, where.map_id, m, mob.position, ASSIST_YARDS + 2., within=seconds) is None
+                   or coming(self.driver, where.map_id, m, mob.position, call_yards(m.entry, mob.entry), within=seconds) is None
                    for m in enemies)
 
     def walks(self, where, m):

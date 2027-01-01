@@ -345,8 +345,8 @@ def camp_plan(driver, state, enemies, origin, map_id):
 
 def blockers(driver, state, enemies, origin, spots, map_id=None):
     """Live enemies that walking the next stretch would pull, outside the target group."""
-    from wotlkbuddy.navigation.assist import helps
-    from wotlkbuddy.questing.encounter import ASSIST_YARDS, gray_to
+    from wotlkbuddy.navigation.assist import call_yards, helps
+    from wotlkbuddy.questing.encounter import gray_to
     from wotlkbuddy.questing.sight import visible_gap
     quest = set(getattr(driver, 'active_quest_entries', ()) or ())
     targets = [e for e in enemies if e.entry in quest]
@@ -354,7 +354,7 @@ def blockers(driver, state, enemies, origin, spots, map_id=None):
     for m in enemies:
         if gray_to(state.player, m) or m.entry in quest:
             continue
-        if any(helps(m.entry, t.entry) and t.position.distance_to(m.position) <= ASSIST_YARDS for t in targets):
+        if any(helps(m.entry, t.entry) and t.position.distance_to(m.position) <= call_yards(m.entry, t.entry) for t in targets):
             continue   # the objective's own guard: its pull plan (with a sheep) handles it
         # Behind a wall or under the floor of this stretch: not in the way.
         if visible_gap(map_id, m.position, (origin, *spots)) < SAFE_GAP:
@@ -457,7 +457,7 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
     or in a pair from here and the scan pulls it; patrols are waited for; only
     a weak group (four or more levels below him) is walked past as before.
     """
-    from wotlkbuddy.questing.isolation import (isolated_choice, note_positions, floor_distance,
+    from wotlkbuddy.questing.isolation import (isolated_choice, may_come, note_positions, floor_distance,
                                                on_the_move, remember_choice)
     from wotlkbuddy.questing.fight_verdict import bars, limit_now, want_potions
     from wotlkbuddy.questing.patrol_walk import second_look
@@ -505,7 +505,8 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
         res = state.resources
         # Rest for the fight he is about to take, not for everyone in the crypt.
         fight = (pick.chosen, *pick.joiners) if pick is not None else blocking
-        need_hp, need_mana = bars(state, fight)
+        maybe = may_come(pick, enemies, player=state.player, driver=driver, map_id=map_id) if pick is not None else ()
+        need_hp, need_mana = bars(state, (*fight, *maybe))
         most = limit_now(state, fight)
         if (res is None or state.player.health < need_hp * state.player.max_health
                 or res.mana < need_mana * res.max_mana):
@@ -515,8 +516,8 @@ def camp_boundary(state, *, driver, player_position, path_ahead, fresh, log, now
             driver.pull_rest_goal = need_hp, need_mana
             raise LiveControlError('Unsafe encounter: resource-gated corridor pack; '
                                    'recover and re-approach same objective')
-        if (pick is not None and 1 < pick.count <= most and now() < alone_by
-                and on_the_move(driver, map_id, (pick.chosen, *pick.joiners))):
+        if (pick is not None and 1 < pick.count+len(maybe) and pick.count <= most and now() < alone_by
+                and on_the_move(driver, map_id, (*fight, *maybe))):
             state = fresh(state, .5)        # they stand together now; in a moment one stands alone
             if state.player.in_combat:
                 return state

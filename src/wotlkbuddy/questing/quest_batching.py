@@ -3,7 +3,8 @@ from copy import copy
 from math import inf
 from time import monotonic
 from wotlkbuddy.questing.merchant import next_ready_profile_turnin
-from wotlkbuddy.questing.quest_priority import active_deferrals, effort, quest_ranker
+from wotlkbuddy.questing import trips
+from wotlkbuddy.questing.quest_priority import YARDS_PER_LEVEL, active_deferrals, effort, quest_ranker
 
 SHORT_PAUSE=30.
 
@@ -13,7 +14,7 @@ def receiver_distance(profile,quest_id,origin):
            and s.quest_id==quest_id and s.entry>0 and s.npc_name]
     if len(steps)!=1 or steps[0].world_position is None:
         return inf
-    return origin.distance_to(steps[0].world_position)
+    return trips.yards(origin,steps[0].world_position)
 
 
 def receiver_position(profile,quest_id):
@@ -36,24 +37,25 @@ def safe_road(state,current,destination):
     Tarren Mill, and that walk once left the road into creatures he could not
     beat. Every hostile spawn whose aggro range the straight line passes
     through (realm creature templates, faction-checked; elites are the elite
-    planner's) must be at or below his level, and no camp on it beyond his
-    budget. A line, not the walked path, so it is a test of the country.
+    planner's) must be no more than one level above him, and no camp on it
+    beyond his budget. A line, not the walked path, so it is a test of the
+    country; where he would fly, only the walks to and from the flight.
     """
     from wotlkbuddy.navigation.crowd_model import Crowd
     from wotlkbuddy.live.world_position import observed_race_token
     from wotlkbuddy.game.types import Vec3
     if destination is None or current is None:
         return False
-    a,b=current.position,destination
-    steps=max(1,int(a.distance_to(b)//ROAD_STEP))
-    points=[Vec3(a.x+(b.x-a.x)*i/steps,a.y+(b.y-a.y)*i/steps,a.z+(b.z-a.z)*i/steps)
-            for i in range(steps+1)]
+    b=destination
+    def line(a,b):
+        steps=max(1,int(a.distance_to(b)//ROAD_STEP))
+        return [Vec3(a.x+(b.x-a.x)*i/steps,a.y+(b.y-a.y)*i/steps,a.z+(b.z-a.z)*i/steps) for i in range(steps+1)]
     from math import hypot
     def at_receiver(spawn):
         return hypot(spawn[1]-b.x,spawn[2]-b.y)<=RECEIVER_CAMP_YARDS
     try:
         crowd=Crowd(current.map_id,state.player.level,observed_race_token(state))
-        fights=crowd.fights(points)
+        fights=[s for leg in trips.way(current.position,b)[1] for s in crowd.fights(line(*leg))]
         # The receiver's own camp is the destination, cleared one pull at a
         # time on arrival like any objective camp; only its level counts.
         # Live 20261220-213718: three level 14 Dalaran Apprentices standing
@@ -64,7 +66,7 @@ def safe_road(state,current,destination):
         # room. A creature at the receiver on another floor is not the road.
         from wotlkbuddy.questing.isolation import apart
         fights=[s for s in fights if not (at_receiver(s) and apart(Vec3(*s[1:4]),b))]
-        return not any(crowd.templates[s[0]].maxlevel>state.player.level
+        return not any(crowd.templates[s[0]].maxlevel>state.player.level+1
                        or (crowd.unwinnable(s) and not at_receiver(s)) for s in fights)
     except (OSError,ValueError,KeyError):
         return False
@@ -73,11 +75,11 @@ def safe_road(state,current,destination):
 def nearest_ready(profile,state,current,*,excluded=()):
     """The ready hand-in to make first.
 
-    Lowest quest level first when the road there is safe for him (the operator,
-    20261219: lower-level hand-ins lead back to zones he has been through; live
-    20261219-192412, Ride to the Undercity (10) and A Recipe For Death (12)
-    waited all run while the nearest receiver was chosen). A hand-in whose road
-    crosses stronger country ranks after those, nearest first, as before.
+    Of those with a safe road the one that makes the way round all of them shortest,
+    flights and the Hearthstone counted in; one a level lower may make it
+    YARDS_PER_LEVEL longer (the operator, 20261219: lower-level hand-ins lead back
+    to zones he has been through; 20270101: no very long walks). A hand-in whose road
+    crosses stronger country ranks after those, nearest first.
     Unknown receiver locations preserve legacy XML precedence instead of
     assuming the NPC is distant or safe to skip.
     """
@@ -90,9 +92,16 @@ def nearest_ready(profile,state,current,*,excluded=()):
         if safe_road(state,current,receiver_position(profile,q.quest_id)):
             return (1,levels.get(q.quest_id,player),distance)
         return (2,0,distance)
-    first=next_ready_profile_turnin(profile,state,excluded=excluded,rank=rank)
+    found={}
+    def noted(q):
+        found[q.quest_id]=(q,rank(q))
+        return found[q.quest_id][1]
+    first=next_ready_profile_turnin(profile,state,excluded=excluded,rank=noted)
     if first is None:
         return None
+    if found[first.quest_id][1][0]==1:
+        safe={i:(receiver_position(profile,i),key[1]) for i,(_,key) in found.items() if key[0]==1}
+        return found[trips.first_stop(current.position,safe,YARDS_PER_LEVEL)][0]
     # One close by before a journey: live 20261228-055726 he finished the spiders 700 yards from
     # Ziz Fizziks (21), crossed the continent for Mebok (20), and would have had to come back.
     journey=receiver_distance(profile,first.quest_id,current.position)
@@ -140,7 +149,7 @@ def vendor_objective_distance(profile,candidate,origin):
             if v.entry in sellers and v.world_position is not None]
     if not places:
         return None
-    return min(origin.distance_to(p) for p in places)
+    return min(trips.yards(origin,p) for p in places)
 
 
 def objective_distance(profile,candidate,current,state):
@@ -191,7 +200,7 @@ def objective_distance(profile,candidate,current,state):
     points=[p for spec in definition.objectives
             if spec.kind==step.objective_type and spec.entry in entries
             for p in spec.hotspots]
-    return min((current.position.distance_to(p) for p in points),default=inf)
+    return min((trips.yards(current.position,p) for p in points),default=inf)
 
 
 def nearest_objective(args,profile,state,current):

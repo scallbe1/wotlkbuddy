@@ -48,12 +48,16 @@ def not_for_him(quest_id, level):
     return is_group_quest(quest_id) or waits_for_level(quest_id, level) is not None
 
 
-def takes(quest_id, level):
-    """Whether he accepts it from somebody beside him: to work on now, or within a level or two."""
+def takes(quest_id, level, record=None):
+    """Whether he accepts it from somebody beside him: to work on now, or some levels later.
+
+    record: the quest's row of the realm catalog. An escort begins when it is accepted, so that one not early."""
+    from wotlkbuddy.questing.escort import escort_definition
     from wotlkbuddy.questing.pace import soon
     from wotlkbuddy.questing.timed_quests import must_wait
     return not must_wait(quest_id) and (not not_for_him(quest_id, level) or (
-        not is_group_quest(quest_id) and held_until(quest_id) <= level and soon(quest_id, level)))
+        not is_group_quest(quest_id) and held_until(quest_id) <= level and soon(quest_id, level)
+        and (record is None or escort_definition(record) is None)))
 
 
 def solo_profile(profile, level=None):

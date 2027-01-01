@@ -3,6 +3,7 @@ from math import inf
 from contextlib import contextmanager
 from statistics import median
 from time import monotonic
+from wotlkbuddy.questing import trips
 from wotlkbuddy.questing.combat import objective_progress
 
 
@@ -111,11 +112,11 @@ def objective_travel_distance(profile,state,current,candidate):
                 for spec in q.objectives
                 if spec.kind==step.objective_type and spec.entry==step.entry
                 for p in spec.hotspots]
-        return min((origin.distance_to(p) for p in points),default=inf)
+        return min((trips.yards(origin,p) for p in points),default=inf)
     # Lightweight diagnostic candidates may omit a concrete objective step.
     points=[p for q in getattr(profile,'quests',()) if q.quest_id==candidate.quest_id
             for spec in q.objectives for p in getattr(spec,'hotspots',())]
-    return min((origin.distance_to(p) for p in points),default=inf)
+    return min((trips.yards(origin,p) for p in points),default=inf)
 
 
 def locality_band(distance):
@@ -185,7 +186,8 @@ def describe_priority(profile,state,current,selected):
     rank=quest_ranker(profile,state,current)
     if rank is None:
         return f'Quest priority: {selected.title}'
-    key=rank(selected)
+    with trips.on_foot():
+        key=rank(selected)
     level,progress,distance,step=key[3:]
     band=locality_band(distance)
     from wotlkbuddy.questing.quest_notes import compared

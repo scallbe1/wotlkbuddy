@@ -23,6 +23,7 @@ of these the lowest levels that together stand there often enough for the count
 (the operator: 'only kill them in the same zone and the lowest level ones').
 """
 from collections import defaultdict
+from pathlib import Path
 import struct
 import sys
 import tarfile
@@ -131,6 +132,9 @@ def main(source, dbc, target, places=None):
                 (num(c['map']), float(c['position_x']), float(c['position_y'])))
     mobs_here = {num(c.get('id1') or c['id']) for c in rows['creature'] if num(c['map']) in WORLD
                  and num(c['guid']) not in visiting and num(c.get('phasemask') or 1) & 1}
+    # Those who come when another dies (extract_death_summons.py): Verog the Dervish.
+    table = Path(__file__).resolve().parent.parent/'src/wotlkbuddy/questing/death_summons.tsv'
+    mobs_here |= {int(row.split('\t')[0]) for row in table.read_text('utf-8').splitlines() if row[:1].isdigit()}
     objects_here = {num(g['id']) for g in rows['gameobject'] if num(g['map']) in WORLD}
     creatures = {num(t['entry']): t for t in rows['creature_template']}
     objects = {num(t['entry']): t for t in rows['gameobject_template']}

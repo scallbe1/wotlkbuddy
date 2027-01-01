@@ -172,7 +172,7 @@ def open_quests(stage, state, db, above=0, *, beside=None):
                 rule = metadata.get(step.quest_id) if step.kind == 'pickup' and step.supported else None
                 if (rule is not None and step.quest_id not in active_ids | done
                         and fits(rule.level, level, above)
-                        and (takes(step.quest_id, level) if beside else not not_for_him(step.quest_id, level))
+                        and (takes(step.quest_id, level, getattr(catalog, 'records', {}).get(step.quest_id)) if beside else not not_for_him(step.quest_id, level))
                         and catalog.discovery_eligible(rule, state, active_ids, done)
                         and (rule.previous <= 0 or rule.previous in done)
                         and catalog_giver_matches(metadata, step) and giver_stands(step, db, stage.map_id)

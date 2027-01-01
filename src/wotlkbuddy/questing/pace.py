@@ -31,10 +31,14 @@ def steps(level):
             *((below, source) for below in range(easy-1, -3, -1) for source in ('log', 'here', 'stage')), (-2, 'any'))
 
 
-SOON = 2                    # levels: taken from somebody beside him, and worked on that much later
+SOON = 5                    # levels above him: taken from somebody beside him, and worked on when it is its turn.
+                            # The operator 20270101: 'pick up quests we will do in the future opportunistically while
+                            # we are handing in quests or doing personal maintenance'
+SOONEST = 2                 # when his log fills up: only what he can do a level or two later
+ROOM = 17                   # quests in his log; the last of its 25 places are for those he can do now
 MOST_NAMES = 5              # of the quests he goes for, in the log
-BESIDE_YARDS = 80.          # while he has work a new quest is only taken from somebody this near
-_now = NS(below=None, levels={}, source=None, map_id=None, said=None, sent=frozenset(), misjudged=frozenset())
+BESIDE_YARDS = 150.         # while he has work a new quest is only taken from somebody this near: the same town
+_now = NS(room=True, below=None, levels={}, source=None, map_id=None, said=None, sent=frozenset(), misjudged=frozenset())
 
 
 def reset():
@@ -56,7 +60,7 @@ def is_group_quest(quest_id):
 
 def soon(quest_id, level):
     quest_level = _now.levels.get(quest_id, 0)
-    return _now.below is not None and 0 < quest_level <= level+SOON-max(well_below(level)-1, 0)
+    return _now.below is not None and 0 < quest_level <= level+(SOON if _now.room else SOONEST-max(well_below(level)-1, 0))
 
 
 def step():
@@ -110,7 +114,7 @@ def settle(plan, profile, state, db, map_id, *, position=None, waiting=(), log=l
     if _now.map_id == map_id and _now.sent:
         # He came for these: what cannot be done here after all is no reason to come again.
         _now.misjudged |= _now.sent-{q.quest_id for q in doable_here(profile, state, waiting)}
-    _now.sent = frozenset()
+    _now.sent, _now.room = frozenset(), len(state.quests) < ROOM
     chosen = []
     easy = max(well_below(state.player.level)-1, 0)
     for below, source in steps(state.player.level):
@@ -170,7 +174,7 @@ def offered_beside(plan, state, db, map_id, position):
     found, seen = [], set()
     for stage in plan.stages:
         if stage.map_id == map_id:
-            new = open_quests(stage, state, db, SOON, beside=lambda s: stands_beside(s, db, map_id, position))-seen
+            new = open_quests(stage, state, db, SOON if _now.room else SOONEST, beside=lambda s: stands_beside(s, db, map_id, position))-seen
             seen |= new
             found += [(stage, new)]*bool(new)
     return found

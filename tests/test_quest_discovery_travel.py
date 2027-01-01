@@ -216,6 +216,6 @@ def test_flights_are_known_before_he_sets_out_for_a_giver(monkeypatch):
     monkeypatch.setattr(goal_commitment, 'current_goal', lambda *a: None)
     monkeypatch.setattr(flightpath_discovery, 'load_flight_memo', lambda *a, **k: order.append('flights'))
     monkeypatch.setattr(local_offers, 'collect_profile_offers', lambda **k: order.append('givers') or {'x': (1,)})
-    local_offers.run_offer_phase(NS(only='quests'), profile=None, location=None, cap=lambda: state, driver=None, nav=None,
-                                 db=object(), pid=1, report={}, log=print)
+    local_offers.run_offer_phase(NS(only='quests'), profile=None, location=lambda: (state, NS(map_id=1)), cap=lambda: state,
+                                 driver=None, nav=None, db=object(), pid=1, report={}, log=print)
     assert order == ['flights', 'givers']

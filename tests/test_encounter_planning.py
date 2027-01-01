@@ -259,14 +259,14 @@ def test_close_objective_preserves_existing_manageable_trio_budget():
     assert not weaker_corridor(state,enemies,(object(),),positions,driver)
 
 
-def test_assist_range_follows_the_realm_ten_yard_radius():
-    """Live 20261212-051451: a fourth Moonrage 12y from the target, counted
-    at the old 13y radius, turned Grimson the Pale's guards into 'four'."""
+def test_assist_range_is_the_realms_ten_yards_between_their_bodies():
+    from wotlkbuddy.navigation.assist import call_yards
+    assert call_yards(3256,3256)==13. and call_yards(10759,10760)==18.
     p=SimpleNamespace(level=18,health=362,max_health=362)
     r=SimpleNamespace(mana=966,max_mana=966)
     target=Enemy('t',1782,'Moonrage Darksoul',Vec3(0,0,0),13,'normal',273)
     beside=Enemy('b',1779,'Moonrage Glutton',Vec3(9,0,0),13,'normal',273)
-    apart=Enemy('a',1782,'Moonrage Darksoul',Vec3(0,12.5,0),13,'normal',273)
+    apart=Enemy('a',1782,'Moonrage Darksoul',Vec3(0,14.5,0),13,'normal',273)
     plan=assess_encounter(p,r,Vec3(-30,0,0),target,(target,beside,apart),(1972,))
     assert {e.guid for e in plan.enemies}=={'t','b'}
 

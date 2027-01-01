@@ -160,7 +160,7 @@ def test_the_trip_to_the_zeppelin_may_fly(monkeypatch):
     monkeypatch.setattr(cr, 'change_continent', lambda *, driver, **k: seen.append(driver.flight_memo) or True)
     state, driver = journal(*HELD), NS()
     local_offers.run_offer_phase(
-        NS(only='quests', _local_offer_memory={}, _goal_memory={}), profile=NS(quests=(), steps=()), location=None,
+        NS(only='quests', _local_offer_memory={}, _goal_memory={}), profile=NS(quests=(), steps=()), location=lambda: (state, NS(map_id=0)),
         cap=lambda: state, driver=driver, nav=None, db=object(), pid=1, report={},
         log=lambda _: None, profiles_root='x')
     assert seen == [{}]

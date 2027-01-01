@@ -26,10 +26,11 @@ def known_givers(state, spawns, where):
     if _known.get('key') == key:
         return _known['givers']
     catalog, out = metadata_for(spawns), []
+    above = pace.SOON if leveling_plan.active() else PICKUP_LEVEL_MARGIN
     for qid, rule in catalog.items() if hasattr(catalog, 'records') else ():
         node = catalog.records[qid]
-        if (int(node.get('level', 0)) > state.player.level+PICKUP_LEVEL_MARGIN or not takes(qid, state.player.level)
-                or leveling_plan.active() and not leveling_plan.fits(rule.level, state.player.level)
+        if (int(node.get('level', 0)) > state.player.level+above or not takes(qid, state.player.level, node)
+                or leveling_plan.active() and not leveling_plan.fits(rule.level, state.player.level, above)
                 or not catalog.discovery_eligible(rule, state, active, done)
                 or local_relation_step(node, 'turnin', spawns, where) is None):
             continue
