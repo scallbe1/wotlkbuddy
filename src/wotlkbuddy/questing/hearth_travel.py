@@ -6,6 +6,7 @@ from wotlkbuddy.questing.hearth import (
     HearthRideUnavailable, bind_matches_inn, ride_hearthstone,
     stone_slot, verified_innkeepers)
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.navigation.deep_water import SWIM_YARDS, swum
 from wotlkbuddy.live.world_travel import validate_nav_path
 
 RUN_YARDS_PER_SECOND=7.
@@ -106,7 +107,8 @@ def walking_cost(nav,map_id,start,destination,danger=None,rides=0):
                 or hypot(raw[-1].x-destination.x,raw[-1].y-destination.y)>3):
             return None
         path=validate_nav_path(raw,start,destination,max_step=18.)
-        return sum(a.distance_to(b) for a,b in zip(path,path[1:]))+(danger(path) if danger else 0.)
+        slow=swum(map_id,path)*(RUN_YARDS_PER_SECOND/SWIM_YARDS-1.)
+        return sum(a.distance_to(b) for a,b in zip(path,path[1:]))+slow+(danger(path) if danger else 0.)
     except (LiveControlError,OSError,ValueError,RuntimeError,TimeoutError,AttributeError):
         return None
 

@@ -22,6 +22,7 @@ from wotlkbuddy.navigation.ledges import CUT_OFF, Ledges, stands
 from wotlkbuddy.navigation.lift_links import by_lift, lifts_on, off_the_edge, shorter_by_lift
 from wotlkbuddy.navigation.realm_terrain import default_atlas
 from wotlkbuddy.navigation.roads import along_road
+from wotlkbuddy.navigation.deep_water import kept_out
 from wotlkbuddy.navigation.seams import arrives, mended
 
 
@@ -214,11 +215,13 @@ class NavigationProxy:
             return self._ledges.off(mesh, near,
                                     (lambda x, y: atlas.height(map_id, x, y)) if atlas else lambda x, y: None,
                                     a, b, path)
-        return off_the_edge(near, along_road(map_id, start, end, whole) or whole(start, end), lifts_on(map_id))
+        found = off_the_edge(near, along_road(map_id, start, end, whole) or whole(start, end), lifts_on(map_id))
+        return kept_out(lambda a, b: mended(mesh, map_id, a, b), near, map_id, start, end, found)
 
     def plain_path(self, map_id: int, start: Vec3, end: Vec3) -> list[Vec3]:
         """The mesh's way or none; no search for a jump off a ledge (some 200 questions, 48 seconds)."""
-        return mended(lambda a, b: self._known_path(map_id, a, b, True), map_id, start, end)
+        mesh = lambda a, b: mended(lambda p, q: self._known_path(map_id, p, q, True), map_id, a, b)
+        return kept_out(mesh, Ground(self, map_id), map_id, start, end, mesh(start, end))
 
     def _known_path(self, map_id, start, end, smooth):
         """The mesh never changes: one way is asked for once.
