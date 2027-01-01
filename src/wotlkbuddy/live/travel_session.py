@@ -26,7 +26,8 @@ class TravelServices:
     right_sign: int
     turn_rate: float
     ghost_route_burst: Callable | None = None
-    blink_failed: bool = False
+    now: Callable | None = None
+    in_stride: bool = False      # Blink while he runs
 
 
 def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_id,
@@ -84,10 +85,14 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
 
     def ghost_burst(index):
         from wotlkbuddy.live.travel_forward import ghost_route_burst
+        leap=None
+        if services.in_stride and getattr(keyboard,'blink',None) and not state.cautious and not getattr(state.current,'swimming',None):
+            from wotlkbuddy.live.travel_blink import InStride
+            leap=InStride(keyboard,state.current,observe=fast_observe,now=now,sleep=sleep,notify=notify)
         return ghost_route_burst(state.world,state.waypoints,index,state.current,
             guard=guard,fast_observe=fast_observe,expected_map_id=expected_map_id,
             guid=guid,now=now,travel_input=travel_input,arrival_yards=arrival_yards,
-            right_sign=right_sign,turn_rate=turn_rate,sleep=sleep,living=not first.player.dead)
+            right_sign=right_sign,turn_rate=turn_rate,sleep=sleep,living=not first.player.dead,leap=leap)
 
     state.current, state.world, state.turns, right_sign, turn_rate = calibrate_turn(
         cache=calibration_cache, keyboard=keyboard, guid=guid,
@@ -136,9 +141,10 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
                     raise
                 notify('Wall route search unsuccessful; trying another measured escape direction')
         return False
-    return TravelServices(state, destination, breadcrumbs, guard, checked, pulse,
-                          smooth_forward, recover_collision, recover_around_wall,
-                          right_sign, turn_rate, ghost_route_burst=ghost_burst)
+    services = TravelServices(state, destination, breadcrumbs, guard, checked, pulse,
+                              smooth_forward, recover_collision, recover_around_wall,
+                              right_sign, turn_rate, ghost_route_burst=ghost_burst, now=now)
+    return services
 
 
 def run_route(services, *, on_threat,
