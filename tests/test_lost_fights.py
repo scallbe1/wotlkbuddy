@@ -43,3 +43,16 @@ def test_a_death_to_a_weaker_creature_is_not_held_against_it():
     lost_fights._RECENT.clear()
     lost_fights.note_attacker('me', 1765, 11, now=lambda: 0.)
     assert lost_fights.record_death('me', 18, now=lambda: 5.) is None
+
+
+def test_a_fight_that_began_with_him_hurt_is_not_held_against_the_enemy():
+    """Live 20270101-045611: 71 of 302 health when the Hatchling joined; it lasted 48 seconds more."""
+    for began, blamed in ((71/302, None), (1., 3247)):
+        for memory in (lost_fights._LOST, lost_fights._RECENT, lost_fights._BEGAN):
+            memory.clear()
+        logs = []
+        for second, health in ((0., began), (20., .4), (40., .2)):
+            lost_fights.note_attacker('me', 3247, 18, now=lambda: second, guid='h', health=health)
+        assert lost_fights.record_death('me', 17, logs.append, now=lambda: 48.) == blamed
+        assert ('already hurt' in logs[0]) is (blamed is None)
+    assert lost_fights.share(NS(health=151, max_health=302)) == .5 and lost_fights.share(NS()) == 1.

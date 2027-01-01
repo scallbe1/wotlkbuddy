@@ -214,6 +214,8 @@ SAY = tuple((re.compile(start), words) for start, words in (
     (r'Encounter loot: (.*?) 0x', r'Looting \1'),
     (r'Loot deferred: (.*?) [\d.]+y away; living hostile', r'Leaving the loot of \1: other enemies are too close'),
     (r'Loot deferred: no free bag', 'Not looting: his bags are full'),
+    (r'Lost a fight to (.*), but he was already hurt when it began; ',
+     r'Lost to \1, but he was already hurt when it began; rested, he fights it again'),
     (r'Lost a fight to (.*?) \(.*(at level \d+)', r'Lost to \1; not fighting it again \2'),
     # death
     (r'Priority 1 Stay alive: Recover corpse', 'He is dead; going back to his body'),
