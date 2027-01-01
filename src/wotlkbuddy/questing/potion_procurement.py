@@ -421,10 +421,30 @@ def onward_supplier_close(target,*,cap,pid,policy,log,start=False):
     return True
 
 
+def at_their_stalls(options,*,cap,driver,db,pid,log):
+    """Without the sellers who walk about, unless one is in sight.
+
+    Live 20270101-023137: 38 minutes on Lizzarik's round, which goes from Ratchet to the Crossroads and back,
+    for a few mana potions.
+    """
+    from wotlkbuddy.live.world_position import verified_live_position
+    from wotlkbuddy.questing.npc_patrol import nearby_npc
+    route=getattr(db,'patrol',None)
+    walks=[t for t in options if callable(route) and route(t[0].entry,t[0].map_id,t[0].position)]
+    if not walks:
+        return options
+    state=cap()
+    _,where=verified_live_position(state,pid=pid)
+    away=[t for t in walks if nearby_npc(state,where,driver,t[0].entry) is None]
+    if away:
+        log('Potions: not waiting for '+', '.join(t[1] for t in away)+', who walks about and is not in sight')
+    return [t for t in options if t not in away]
+
+
 def _visit_suppliers(options,spent,budget,*,cap,driver,nav,db,pid,log,kinds,policy,profile,start=False):
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable
-    for index,target in enumerate(options[:3]):
+    for index,target in enumerate(at_their_stalls(options,cap=cap,driver=driver,db=db,pid=pid,log=log)[:3]):
         if spent>=budget:
             break
         if index and not onward_supplier_close(target,cap=cap,pid=pid,policy=policy,log=log,start=start):
