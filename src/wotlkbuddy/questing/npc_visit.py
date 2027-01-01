@@ -9,7 +9,6 @@ from math import hypot
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
-from wotlkbuddy.questing.interaction import navigate_with_status
 from wotlkbuddy.questing.height_recovery import HeightRecovery
 from wotlkbuddy.questing.worlddata import distance_world
 from wotlkbuddy.live.chat_sync import say_again
@@ -222,13 +221,13 @@ def visit_known_patrol(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
         except EncounterRouteUnavailable:
             return None
         return sum(a.distance_to(b) for a,b in zip(path,path[1:]))
-    return run_patrol_with_status(driver,npc_name,lambda:visit_patrolling_npc(points=points,npc_name=npc_name,npc_id=npc_id,
+    return visit_patrolling_npc(points=points,npc_name=npc_name,npc_id=npc_id,
         pid=pid,owner=owner,map_id=world.map_id,capture=capture,
         world_position=world_position,driver=driver,sleep=sleep,now=now,log=log,
         walk=walk,walk_search=lambda point,budget:walk(point,budget,True),
         walk_chase=lambda point,budget:walk(point,budget,'chase_open' if open_window else 'chase'),
         open_window=open_window,walk_intercept=lambda point,budget:walk(point,budget,'intercept'),
-        route_length=route_length))
+        route_length=route_length)
 
 
 def time_for_the_walk(now,budget):
@@ -247,12 +246,6 @@ def time_for_the_walk(now,budget):
         began[0]=leg(where.position,began[0])
         return began[0]+budget
     return until
-
-
-def run_patrol_with_status(driver,npc_name,acquire):
-    # One label for the whole pursuit, not three chat commands per replan.
-    # Clear only after the interaction window is confirmed or pursuit fails.
-    return navigate_with_status(driver,'npc',acquire,target=npc_name)
 
 
 def walk_npc_path(path,budget,*,travel,sample,driver,nav,map_id,log,npc_id,patrol_watch,patrol_leg=False):
@@ -276,20 +269,12 @@ def walk_npc_path(path,budget,*,travel,sample,driver,nav,map_id,log,npc_id,patro
         expected_quest_id=None,expected_map_id=map_id,
         can_traverse=lambda a,b:nav.segment_clear(map_id,a,b),
         replan_path=lambda a,b:nav.find_path(map_id,a,b),
-        destination_status=None if patrol_leg or patrol_watch else getattr(driver,'set_navigation_destination',None),
-        distance_status=None if patrol_leg or patrol_watch else getattr(driver,'set_navigation_distance',None),
         progress=log,on_aggro=getattr(driver,'on_aggro',None),
         on_threat=patrol_scan if patrol_watch else scan,
         waypoint_spacing=18.,continuous_forward=True,
         arrival_yards=1.0 if patrol_watch in ('chase_open','intercept') else 1.8,
         fast_observe=getattr(driver,'fast_travel_observe',None),threat_check_yards=3. if patrol_watch in ('chase','chase_open','intercept') else 6.,
         passive_route_scan=not (patrol_leg or patrol_watch))
-
-
-def run_npc_leg(driver,npc_name,execute_visit,*,patrol_leg):
-    if patrol_leg:
-        return execute_visit()
-    return navigate_with_status(driver,'npc',execute_visit,target=npc_name)
 
 
 def prepare_npc_visit_dialog(first,world,*,capture,driver,pid,world_position,sleep,now,log):
@@ -470,7 +455,7 @@ def visit_npc(
                 if not raw or abs(raw[0].z-measured.z)>2.5:
                     raise EncounterRouteUnavailable('NPC replan does not start on measured floor')
                 route=verified_npc_route(raw,measured.position,dest,map_id=world.map_id)
-        run_npc_leg(driver,npc_name,execute_visit,patrol_leg=_waypoint is not None)
+        execute_visit()
 
     after = capture()
     after_pid, at = world_position(after)

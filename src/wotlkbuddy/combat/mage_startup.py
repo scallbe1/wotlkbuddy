@@ -36,7 +36,7 @@ def prepare_travel_resources(*,cap,driver,log):
 def prepare_character(*,cap,driver,log):
     from wotlkbuddy.combat.character import progress_dps_talents
     from wotlkbuddy.combat.mage_hotbar import reconcile_mage_hotbar
-    from wotlkbuddy.questing.activity_priority_hud import activity_priority
+    from wotlkbuddy.questing.activity_priority import show_activity_priority
     points=getattr(getattr(cap(),'resources',None),'unspent_talent_points',0)
     unspent=points if type(points) is int and points>0 else 0
     # One point per startup left a level 20 mage nine runs deep and still
@@ -45,9 +45,9 @@ def prepare_character(*,cap,driver,log):
     # verify, so this budget bounds startup time, never build correctness.
     budget=unspent if unspent else 1
     if unspent:
-        with activity_priority(driver,'talents',detail=f'{unspent} unspent'):
-            progress_dps_talents(capture=cap,driver=driver,log=log,
-                                 max_points=budget)
+        show_activity_priority(driver,'talents',detail=f'{unspent} unspent')
+        progress_dps_talents(capture=cap,driver=driver,log=log,
+                             max_points=budget)
     else:
         progress_dps_talents(capture=cap,driver=driver,log=log,
                              max_points=budget)

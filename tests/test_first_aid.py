@@ -36,7 +36,6 @@ def _phase(monkeypatch, tmp_path, logs=None, db=None, cap_state=None,
         object(), cap=lambda: _scene(level)[0], driver=object(),
         location=lambda: _scene(level), pid=1, nav=object(),
         db=db if db is not None else Spawns({5759: [Vec3(2246.0, 240.0, 34.0)]}),
-        hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
         report=report, log=(logs if logs is not None else []).append,
         memory_root=tmp_path)
     return visits, purchases, report
@@ -140,7 +139,6 @@ def test_phase_skips_below_level_five(monkeypatch, tmp_path):
     first_aid.first_aid_phase(
         object(), cap=lambda: scene()[0], driver=object(), location=scene,
         pid=1, nav=object(), db=Spawns({5759: [Vec3(2246.0, 240.0, 34.0)]}),
-        hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
         report={}, log=lambda message: None, memory_root=tmp_path)
 
 
@@ -152,7 +150,6 @@ def test_phase_defers_failures_without_raising(monkeypatch, tmp_path):
     first_aid.first_aid_phase(
         object(), cap=lambda: _scene()[0], driver=object(), location=_scene,
         pid=1, nav=object(), db=Spawns({5759: [Vec3(2246.0, 240.0, 34.0)]}),
-        hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
         report={}, log=logs.append, memory_root=tmp_path)
     assert any('First Aid visit deferred' in line for line in logs)
 
@@ -227,7 +224,6 @@ def test_continuous_first_aid_defers_remote_trainer(monkeypatch, tmp_path):
         NS(_hunt_memory={}), cap=lambda: _scene()[0], driver=object(),
         location=_scene, pid=1, nav=object(),
         db=Spawns({5759: [Vec3(3200., 200., 30.)]}),
-        hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
         report=report, log=logs.append, memory_root=tmp_path)
     assert report['first_aid_deferred']['distance_yards'] == 1000
     assert 'deferred until nearby quest travel reaches town' in logs[-1]
@@ -340,8 +336,7 @@ def test_legacy_boolean_audit_migrates_without_revisiting_trainer(monkeypatch,tm
         lambda **_: (_ for _ in ()).throw(AssertionError('unnecessary trainer visit')))
     first_aid.first_aid_phase(NS(),cap=lambda:state,driver=object(),
         location=lambda:(state,where),pid=1,nav=object(),
-        db=Spawns({5759:[where.position]}),hud=NS(set=lambda **_:None),
-        set_native_status=lambda _:None,report={},log=lambda _:None,
+        db=Spawns({5759:[where.position]}),report={},log=lambda _:None,
         memory_root=tmp_path)
     memory=first_aid.load_memory('GUID-1','Aarr',tmp_path)
     assert memory.skill==73 and memory.skill_observed
@@ -354,8 +349,7 @@ def test_completed_audit_persists_numeric_skill_not_purchase_boolean(monkeypatch
     monkeypatch.setattr(first_aid,'train_available_mage_spells',lambda **_:())
     first_aid.first_aid_phase(NS(),cap=lambda:state,driver=object(),
         location=lambda:(state,where),pid=1,nav=object(),
-        db=Spawns({5759:[where.position]}),hud=NS(set=lambda **_:None),
-        set_native_status=lambda _:None,report={},log=lambda _:None,
+        db=Spawns({5759:[where.position]}),report={},log=lambda _:None,
         memory_root=tmp_path)
     memory=first_aid.load_memory('GUID-1','Aarr',tmp_path)
     assert memory.skill==73 and memory.skill_observed
@@ -391,7 +385,6 @@ def test_new_trainer_rank_overrides_the_distance_deferral(monkeypatch, tmp_path)
             NS(_hunt_memory={}), cap=lambda: scene()[0], driver=object(),
             location=scene, pid=1, nav=object(),
             db=Spawns({5759: [Vec3(3200., 200., 30.)]}),
-            hud=NS(set=lambda **kw: None), set_native_status=lambda kind: None,
             report={}, log=logs.append, memory_root=tmp_path, clock=lambda: 10**6)
     except Exception:
         pass

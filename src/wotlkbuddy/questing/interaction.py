@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from time import monotonic, sleep as real_sleep
-from typing import Callable, Protocol
+from typing import Protocol
 
 from wotlkbuddy.questing.instant_quests import COMPLETE_IF_READY
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -19,12 +19,6 @@ from wotlkbuddy.live.control import LiveControlError, WindowsKeyboard
 # '!' is legal because game-object quest givers are named things like
 # "Wanted!"; it has no special meaning inside a slash command argument.
 _NPC_NAME = re.compile(r"[A-Za-z][A-Za-z '\-!]{0,79}\Z")
-# Every HUD priority kind the bot can report, generated from the one table so
-# a new activity can never be rejected by the chat allowlist.
-from wotlkbuddy.questing.activity_priority_hud import ACTIVITIES as _PRIORITY_KINDS
-_PRIORITY_COMMAND = re.compile(
-    r'/wbtpriority (?:' + '|'.join(sorted(map(re.escape, (*_PRIORITY_KINDS, 'clear'))))
-    + r') (?:unknown|[0-9]{1,6})')
 
 # Set-1 keyboard scan codes (US QWERTY). Commands are ASCII and fixed/validated.
 _LETTERS = dict(zip('qwertyuiopasdfghjklzxcvbnm',
@@ -64,34 +58,6 @@ class QuestInput(Protocol):
     def sweep_turn_and_interact(self) -> None: ...
 
 
-def navigate_with_status(
-    driver: QuestInput, kind: str, travel: Callable[[], object],
-    *, target: str | None = None,
-) -> object:
-    """Display a sourced destination for the exact span of Detour movement.
-
-    Simulated/test drivers without a native HUD method are unaffected.
-    This display update cannot alter a verified path or permit new inputs.
-    Always clear on arrival/failure while input focus remains available.
-    """
-    update = getattr(driver, 'set_navigation_status', None)
-    if kind=='enemies':
-        tactical_kind=getattr(driver,'hunt_travel_kind',None)
-        if tactical_kind in ('detour','retreat'):
-            kind=tactical_kind
-    if callable(update):
-        update(kind, target)
-    try:
-        return travel()
-    finally:
-        if (callable(update) and driver.wow_is_foreground() and
-                not driver.emergency_stop_requested()):
-            activity=getattr(driver,'set_activity_status',None)
-            if callable(activity):
-                activity('clear')
-            update('clear')
-
-
 def verified_potion_command(command):
     """Only the addon's fixed one-unit potion purchase protocol."""
     match = re.fullmatch(
@@ -119,7 +85,6 @@ class KeyboardQuestInput:
             raise ValueError('Interact key must be f or g')
         self.keyboard = WindowsKeyboard()
         self.interact_key = interact_key
-        self.native_hud_enabled = True
         self.linked_combat_memory = {}
         # Exact names from profile data are an acquisition hint, not authorization.
         self.defeated_corpses = {}
@@ -250,19 +215,9 @@ class KeyboardQuestInput:
         if command == '/targetenemy':
             self.target_nearest_enemy()
             return
-        allowed_work = re.fullmatch(
-            r'/wbtwork (?:routes|patrol|reclaim|reclaimwait|ghostroute|clear) (?:0|[1-9][0-9]{0,3}) (?:0|[1-9][0-9]{0,3})', command) is not None or _PRIORITY_COMMAND.fullmatch(command) is not None
         allowed_combat = command in (
             '/targetenemy', '/targetlasttarget', '/targetlastenemy', '/cleartarget',
-            '/wbthud show', '/wbthud hide',
             "/run SetTrainerServiceTypeFilter('available',1)", "/run ExpandTrainerSkillLine(0)",
-            '/wbtphase idle', '/wbtphase hunt', '/wbtphase turnin',
-            '/wbtphase quests', '/wbtphase train', '/wbtphase gear',
-            '/wbtphase vendor',
-            '/wbttravel clear', '/wbttravel enemies',
-            '/wbttravel corpse', '/wbttravel firing', '/wbttravel deathrun',
-            '/wbttravel planning', '/wbttravel retreat', '/wbttravel detour',
-            '/wbttravel activityclear', '/wbttravel assess', '/wbttravel range',
             '/run RepopMe()', '/run RetrieveCorpse()', '/reload',
             '/cast Arcane Intellect', '/cast [target=player] Arcane Intellect',
             '/cast Frost Armor', '/cast Fireball', '/cast Frostbolt', '/cast Shoot', '/startattack', '/stopattack', '/cast Polymorph',
@@ -271,12 +226,6 @@ class KeyboardQuestInput:
             '/cast Slow Fall', '/cast Teleport: Orgrimmar', '/cast Teleport: Undercity',
             '/cast Conjure Food', '/cast Conjure Water', '/stopcasting', '/stopspelltarget', '/cast Blizzard', '/cast Cone of Cold', '/cast Arcane Explosion', '/changeactionbar 1',
         ) or re.fullmatch(r'/run LootSlot\(([1-9]|1[0-6])\)', command) is not None
-        allowed_npc_travel = (
-            command.startswith('/wbttravel npc ') and
-            len(command) <= len('/wbttravel npc ') + 64 and
-            _NPC_NAME.fullmatch(command[len('/wbttravel npc '):]) is not None)
-        allowed_goal = re.fullmatch(
-            r'/(?:wbtgoal|wbtstatus (?:idle|hunt|turnin|quests|train|gear|vendor)) (0|[1-9][0-9]{0,5})', command) is not None
         allowed_consumable = re.fullmatch(
             r'/use (?:\[target=player\] )?[0-4] ([1-9]|[12][0-9]|3[0-6])', command) is not None
         # Explicit native First Aid commands; no arbitrary Lua or spell names.
@@ -291,8 +240,7 @@ class KeyboardQuestInput:
         # quest ID matches exactly, nothing else.
         allowed_item_track = allowed_item_track or re.fullmatch(
             r'/wbtabandon [1-9][0-9]{0,5}', command) is not None
-        if (not allowed_work and not allowed_combat and not allowed_goal and
-                not allowed_npc_travel and not allowed_item_track and
+        if (not allowed_combat and not allowed_item_track and
                 not allowed_consumable and not allowed_bandage and
                 not verified_potion_command(command) and
                 command not in ('/run AcceptQuest()', '/run CompleteQuest()', COMPLETE_IF_READY, '/click QuestFrameCloseButton', '/click ClassTrainerFrameCloseButton', '/click MerchantFrameCloseButton', '/run CloseGossip()', '/run CloseTaxiMap()', '/run CloseLoot()') and
@@ -311,7 +259,6 @@ class KeyboardQuestInput:
                      re.fullmatch(r'[A-Za-z :]{1,48}',
                                   command[len('/wbttalent '):])) and
                 not re.fullmatch(r'/run LearnTalent\(([1-3]),([1-9]|[1-3][0-9]|4[0-5])\)', command) and
-                not re.fullmatch(r'/wbtcoords (?:-?[0-9]{1,6} ){2}-?[0-9]{1,6}(?: [0-9]{1,6})?',command) and
                 not re.fullmatch(r'/wbtbag [0-4] (?:[1-9]|[12][0-9]|3[0-6]) [1-9][0-9]{0,7} [1-4] (?:0|[1-9][0-9]{0,7})',command) and
                 command != '/wbtbar inspect' and
                 not re.fullmatch(r'/wbtbar upgrade (?:[1-9]|10) [1-9][0-9]{0,9} [1-9][0-9]{0,9}',command) and
@@ -345,109 +292,6 @@ class KeyboardQuestInput:
             self._tap(code, shifted=shifted, typing=True)
             previous=code
         self._tap(_ENTER)
-
-    def set_phase_status(self, phase: str, quest_id: int = 0) -> None:
-        if phase not in ('idle','hunt','turnin','quests','train','gear','vendor'):
-            raise ValueError('Invalid native HUD phase')
-        if type(quest_id) is not int or not 0<=quest_id<=999999:
-            raise ValueError('Invalid native HUD quest ID')
-        if not getattr(self,'native_hud_enabled',True):
-            return
-        self.chat(f'/wbtstatus {phase} {quest_id}')
-        self._hud_distance=None
-        self._hud_priority=None
-
-    def set_navigation_status(self, kind: str,
-                              target: str | None = None) -> None:
-        """Update the addon HUD from a sourced travel destination.
-
-        This is presentation-only. Never changes targeting, key bindings,
-        Detour geometry, combat, or RGB telemetry.
-        """
-        if not getattr(self, 'native_hud_enabled', True):
-            return
-        if kind in ('clear', 'enemies', 'corpse', 'firing', 'deathrun', 'planning', 'retreat', 'detour'):
-            if target is not None:
-                raise ValueError('Fixed navigation status takes no target')
-            self.chat('/wbttravel ' + kind)
-            if kind=='clear':
-                self._hud_distance=None
-        elif kind == 'npc':
-            if (not isinstance(target, str) or len(target) > 64
-                    or _NPC_NAME.fullmatch(target) is None):
-                raise ValueError('Invalid sourced NPC display name')
-            self.chat('/wbttravel npc ' + target)
-        else:
-            raise ValueError('Unrecognized navigation HUD context')
-
-    def set_activity_status(self, kind: str) -> None:
-        if kind not in ('clear','assess','range'):
-            raise ValueError('Invalid tactical HUD activity')
-        if not getattr(self,'native_hud_enabled',True):
-            return
-        if getattr(self,'_tactical_activity','clear')==kind:
-            return
-        if self.wow_is_foreground() and not self.emergency_stop_requested():
-            self.chat('/wbttravel '+('activityclear' if kind=='clear' else kind))
-            self._tactical_activity=kind
-
-    def set_priority_status(self, kind: str, yards: int | None = None) -> None:
-        """A bounded priority reason and initial distance, never a movement order."""
-        from wotlkbuddy.questing.activity_priority_hud import ACTIVITIES
-        if kind != 'clear' and kind not in ACTIVITIES:
-            raise ValueError('Invalid HUD priority kind')
-        if yards is not None and (type(yards) is not int or not 0 <= yards <= 999999):
-            raise ValueError('Invalid HUD priority distance')
-        if not getattr(self, 'native_hud_enabled', True):
-            return
-        if self.wow_is_foreground() and not self.emergency_stop_requested():
-            value=(kind,yards)
-            if getattr(self,'_hud_priority',None)!=value:
-                self.chat(f'/wbtpriority {kind} {yards if yards is not None else "unknown"}')
-                self._hud_priority=value
-
-    def set_work_status(self, kind: str, done: int = 0, total: int = 0) -> None:
-        """Throttled stationary-work update; never send input from a timer thread."""
-        if (kind not in ('routes','patrol','reclaim','reclaimwait','ghostroute','clear')
-                or type(done) is not int or type(total) is not int
-                or not 0 <= done <= 9999 or not 0 <= total <= 9999):
-            raise ValueError('Invalid stationary work status')
-        if not getattr(self,'native_hud_enabled',True):
-            return
-        now = monotonic()
-        previous = getattr(self,'_work_status_kind',None)
-        if previous == kind and (kind == 'clear' or
-                now-getattr(self,'_work_status_at',0.) < 5.):
-            return
-        if self.wow_is_foreground() and not self.emergency_stop_requested():
-            self.chat(f'/wbtwork {kind} {done} {total}')
-            self._work_status_kind = kind
-            self._work_status_at = now
-
-    def set_navigation_destination(self, point) -> None:
-        if getattr(self,'native_hud_enabled',True):
-            coords=(round(point.x),round(point.y),round(point.z))
-            if getattr(self,'_hud_distance',None) and self._hud_distance[0]==coords:
-                return
-            self.chat(f'/wbtcoords {coords[0]} {coords[1]} {coords[2]}')
-            self._hud_distance=(coords,None,monotonic())
-
-    def set_navigation_distance(self, point, position) -> None:
-        if not getattr(self,'native_hud_enabled',True):
-            return
-        coords=(round(point.x),round(point.y),round(point.z))
-        yards=round(point.distance_to(position))
-        stamp=monotonic()
-        last=getattr(self,'_hud_distance',None)
-        if last and last[0]==coords and last[1] is not None:
-            if last[1]==yards:
-                return
-            # Presentation only: keep destination changes and near arrival
-            # immediate, otherwise coalesce small progress ticks.
-            if yards>2 and (stamp-last[2]<1.5 or abs(last[1]-yards)<5):
-                return
-        self.chat(f'/wbtcoords {coords[0]} {coords[1]} {coords[2]} {yards}')
-        self._hud_distance=(coords,yards,stamp)
 
     def learn_verified_talent(self, tree: int, index: int) -> None:
         """Spend exactly one previously verified class-specific talent point."""

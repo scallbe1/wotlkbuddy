@@ -23,7 +23,7 @@ def test_route_failure_re_measures_and_skips_search_at_the_body(monkeypatch):
         observe=observe,walk=lambda *a,**k:True,corpse=corpse,corpse_map=0,
         nav=NS(find_path=find_path),read_hazards=None,read_spawn_hints=None,
         scout_surroundings=None,sleep=slept.append,now=lambda:0.,log=logs.append,
-        breadcrumbs=(),work=lambda _:None)
+        breadcrumbs=())
     assert chosen=='chosen-site' and fallback is False
     assert any('skipping corpse route search' in line for line in logs)
     assert slept==[1.5]
@@ -50,6 +50,6 @@ def test_distant_route_failure_retries_once_after_a_fresh_measurement(monkeypatc
             nav=NS(find_path=find_path,nearest_point=lambda m,p:p),
         read_hazards=None,read_spawn_hints=None,
         scout_surroundings=None,sleep=slept.append,now=lambda:0.,log=logs.append,
-        breadcrumbs=(),work=lambda _:None)
+        breadcrumbs=())
     assert any('re-measuring position and retrying' in line for line in logs)
     assert slept==[1.5,2.0]

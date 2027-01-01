@@ -1,7 +1,7 @@
 """Opportunistic collection of nearby profile-backed quest offers."""
 from math import inf
 from time import monotonic
-from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 from wotlkbuddy.questing.npc_catalog import nearby_profile_quest_givers, profile_object_givers
 from wotlkbuddy.questing.escort_session import visit_rested as visit_npc     # rests first beside an escort
 from wotlkbuddy.questing import leveling_plan
@@ -118,7 +118,7 @@ def worth_the_walk(candidates,state,radius,profile,committed=False):
 
 
 def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
-                           hud, set_native_status, log, memory=None, now=monotonic,
+                           log, memory=None, now=monotonic,
                            recovery_memory=None,on_accepted=None,waiting=(),committed=False):
     """Local sweeps complement, rather than replace, ordinary quest discovery."""
     local=memory is not None
@@ -175,7 +175,6 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
     accepted={}
     if not givers:
         return accepted
-    set_native_status('quests')
     for giver in givers[:4 if local else 12]:
         before,where=location()
         if local and (len(before.quests)>=23 or
@@ -185,7 +184,6 @@ def collect_profile_offers(*, profile, location, cap, driver, nav, db, pid,
         allowed=eligible_giver_ids(profile,before,db,giver,where.map_id)
         if allowed is not None and not allowed:
             continue
-        hud.set(goal=f'Accept quests from {giver.name}',action='Navigating to quest giver')
         show_activity_priority(driver, 'pickup', where.position.distance_to(giver.position))
         log(f'Quest decision: pickup from {giver.name} ({giver.entry}), '
             f'{where.position.distance_to(giver.position):.1f}y away; '
@@ -253,7 +251,7 @@ def escort_follower(args,**kwargs):
 
 
 def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
-                    hud, set_native_status, report, log, profiles_root=None):
+                    report, log, profiles_root=None):
     memory=getattr(args,'_local_offer_memory',None)
     local=args.only=='objectives'
     recovery_memory=None
@@ -284,8 +282,8 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
         load_flight_memo(args,cap(),driver=driver,db=db,log=log)
     from wotlkbuddy.questing.quest_batching import active_delivery_deferrals
     offers=collect_profile_offers(profile=profile,location=location,cap=cap,
-        driver=driver,nav=nav,db=db,pid=pid,hud=hud,
-        set_native_status=set_native_status,log=log,memory=memory if local else None,
+        driver=driver,nav=nav,db=db,pid=pid,
+        log=log,memory=memory if local else None,
         recovery_memory=recovery_memory,waiting=active_delivery_deferrals(args,cap()),
         committed=current_goal(args,cap()) is not None,
         on_accepted=escort_follower(args,profile=profile,location=location,cap=cap,driver=driver,
@@ -329,4 +327,4 @@ def run_offer_phase(args, *, profile, location, cap, driver, nav, db, pid,
     if goal:
         report['level_milestone']=run_milestone(
             goal,location=location,cap=cap,driver=driver,pid=pid,nav=nav,
-            hud=hud,set_native_status=set_native_status,log=log)
+            log=log)

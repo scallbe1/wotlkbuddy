@@ -96,7 +96,7 @@ def test_a_ghost_stuck_fast_gets_up_where_it_is(monkeypatch):
     monkeypatch.setattr(dr, 'plan_resurrection_sites',
                         lambda *a, **k: [(Vec3(0., 20.+i, 0.), ()) for i in range(0, 12, 3)])
     monkeypatch.setattr(dr, 'validate_nav_path', lambda raw, *a, **k: raw)
-    monkeypatch.setattr(dr, 'watch_reclaim_with_status', lambda **k: None)     # a patrol is about at first
+    monkeypatch.setattr(dr, 'watch_reclaim_window', lambda **k: None)     # a patrol is about at first
 
     def sleep(s):
         clock[0] += s

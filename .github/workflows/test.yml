@@ -50,18 +50,12 @@ jobs:
         run: lua5.1 tests/lua_action_identity_v056.lua
       - name: Resolve verified action spells and Fireball key on actual 3.3.5a semantics
         run: lua5.1 tests/lua_verified_action_spells_v057.lua
-      - name: Show sourced Detour destinations in the native goal/action HUD
-        run: lua5.1 tests/lua_native_hud_travel_v060.lua
       - name: Exercise merchant candidate batches and exclusions
         run: lua5.1 tests/lua_merchant_candidate_batch.lua
       - name: Exercise the professions row, brewing and vial purchase
         run: lua5.1 tests/lua_professions.lua
       - name: Exercise the jewellery scan
         run: lua5.1 tests/lua_jewellery.lua
-      - name: Exercise stationary work HUD and stale update warning
-        run: lua5.1 tests/lua_stationary_work_hud.lua
-      - name: Compact HUD always shows goal, action and destination
-        run: lua5.1 tests/lua_compact_hud.lua
       - name: Exercise verified quest vendor purchase
         run: lua5.1 tests/lua_quest_vendor_thread.lua
       - name: Exercise verified equipment repair
@@ -69,7 +63,5 @@ jobs:
       - name: Exercise trainer service observation and completeness
         run: lua5.1 tests/lua_trainer_service_audit.lua
 
-      - name: Exercise native activity priority HUD
-        run: lua5.1 tests/lua_activity_priority_hud.lua
       - name: Clear the Attack button and report what the target casts
         run: lua5.1 tests/lua_attack_button.lua

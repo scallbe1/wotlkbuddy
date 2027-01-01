@@ -32,7 +32,7 @@ def test_local_sweep_collects_with_active_quest_and_skips_failed_giver(monkeypat
     memory={}
     args=dict(profile=None,location=lambda:(state,where),cap=lambda:state,
               driver=NS(emergency_stop_requested=lambda:False,wow_is_foreground=lambda:True),
-              nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),log=Mock(),
+              nav=None,db=None,pid=1,log=Mock(),
               memory=memory,now=lambda:100.)
     assert local_offers.collect_profile_offers(**args)=={'B':(102,), 'C':(103,)}
     assert visits==[1,2,3]
@@ -47,8 +47,7 @@ def test_journal_reserve_prevents_more_local_pickups(monkeypatch):
     discovery=Mock()
     monkeypatch.setattr(local_offers,'nearby_profile_quest_givers',discovery)
     assert local_offers.collect_profile_offers(profile=None,location=lambda:(state,None),
-        cap=None,driver=None,nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),
-        log=Mock(),memory={})=={}
+        cap=None,driver=None,nav=None,db=None,pid=1,log=Mock(),memory={})=={}
     discovery.assert_not_called()
 
 
@@ -74,8 +73,7 @@ def test_active_journal_does_not_trigger_remote_opportunistic_pickup(monkeypatch
     monkeypatch.setattr(missed_quests,'recovery_offers',discovery)
     monkeypatch.setattr(local_offers,'plan_recovery_offer',plan)
     result=local_offers.collect_profile_offers(profile=None,location=lambda:(state,where),
-        cap=None,driver=None,nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),
-        log=Mock(),memory={})
+        cap=None,driver=None,nav=None,db=None,pid=1,log=Mock(),memory={})
     assert result=={}
     # Searched wide, but a giver past 160 yards is kept only for a quest
     # below everything in the journal (none here: levels unknown).
@@ -96,8 +94,7 @@ def test_a_far_giver_of_a_quest_below_the_journal_is_kept(monkeypatch):
     plan=Mock(return_value=None)
     monkeypatch.setattr(local_offers,'plan_recovery_offer',plan)
     local_offers.collect_profile_offers(profile=None,location=lambda:(state,where),
-        cap=None,driver=None,nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),
-        log=Mock(),memory={})
+        cap=None,driver=None,nav=None,db=None,pid=1,log=Mock(),memory={})
     assert plan.call_args.args[0]==(erland,)
 
 
@@ -123,7 +120,7 @@ def test_empty_offer_shared_cooldown_between_objective_and_offer_phases(monkeypa
     monkeypatch.setattr(local_offers,'plan_recovery_offer',lambda *a,**kw:None)
     memory={}
     args=dict(profile=None,location=lambda:(state,where),cap=lambda:state,driver=NS(),
-              nav=None,db=None,pid=1,hud=Mock(),set_native_status=Mock(),log=Mock(),now=lambda:100.)
+              nav=None,db=None,pid=1,log=Mock(),now=lambda:100.)
     assert local_offers.collect_profile_offers(**args,memory=memory)=={'Saltain':()}
     assert local_offers.collect_profile_offers(**args,recovery_memory=memory)=={}
     visit.assert_called_once()

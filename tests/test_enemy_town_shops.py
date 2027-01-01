@@ -52,7 +52,6 @@ def test_a_walking_vendor_is_met_away_from_the_enemy_town(monkeypatch):
     from wotlkbuddy.questing import npc_visit, vendor_roads
     monkeypatch.setattr(vendor_roads, 'enemies_at', lambda state, map_id: lambda p: p.x < -630)
     met = {}
-    monkeypatch.setattr(npc_visit, 'run_patrol_with_status', lambda driver, name, acquire: acquire())
     import wotlkbuddy.questing.npc_patrol as npc_patrol
     monkeypatch.setattr(npc_patrol, 'visit_patrolling_npc', lambda **k: met.update(k))
     route = (Vec3(-339, -708, 57), Vec3(-600, -600, 30), Vec3(-660, -560, 26))

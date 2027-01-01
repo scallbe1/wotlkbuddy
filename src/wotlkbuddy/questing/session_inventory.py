@@ -13,7 +13,7 @@ from wotlkbuddy.questing.merchant import free_bag_space
 from wotlkbuddy.questing.encounter_loot import loot_encounter
 from wotlkbuddy.questing.bag_pressure import BagSpaceBlocked, MIN_PULL_FREE_SLOTS
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
-from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 
 
 ROOM_FOR_A_TRIP = 10        # free slots; with less he sells to a merchant next door
@@ -74,15 +74,12 @@ class SessionInventory:
                 self.report['equipped_item_ids'] = upgraded
 
     def ensure_reward_space(self, *, quest_profile, profiles_root, pid, cap,
-                            driver, nav, db, location, hud, set_native_status, log, force_sale=False):
+                            driver, nav, db, location, log, force_sale=False):
         """Reserve bag space using the existing verified merchant policy."""
         state, _ = location()
         minimum = max(2, quest_profile.min_free_bag_slots + 1)
         if not force_sale and state.resources.free_bag_slots >= minimum:
             return None
-        hud.set(goal='Free bag space for loot and quest rewards',
-                action='Finding safe non-quest items to sell')
-        set_native_status('vendor')
         show_activity_priority(driver, 'vendor',
                                detail=f'{state.resources.free_bag_slots} free slots, want {minimum}')
         try:
@@ -255,13 +252,13 @@ class SessionInventory:
         driver.service_bag_pressure = service_bag_pressure
 
     def prepare_services(self, args, *, quest_profile, profiles_root, pid, cap,
-                         driver, nav, db, location, hud, set_native_status, log):
+                         driver, nav, db, location, log):
         """Handle bag pressure and repairs before quest or trainer travel."""
         if args.only in ('all', 'vendor', 'objectives', 'collect', 'objects', 'turnin', 'quests', 'train'):
             self.ensure_reward_space(
                 quest_profile=quest_profile, profiles_root=profiles_root,
                 pid=pid, cap=cap, driver=driver, nav=nav, db=db,
-                location=location, hud=hud, set_native_status=set_native_status,
+                location=location,
                 log=log, force_sale=args.only=='vendor')
             if args.only=='vendor':
                 self.report['vendor']={'status':'bag space verified',
@@ -274,8 +271,8 @@ class SessionInventory:
             try:
                 result=maintain_equipment(
                     profile=quest_profile, profiles_root=profiles_root, location=location,
-                    cap=cap, driver=driver, pid=pid, nav=nav, db=db, hud=hud,
-                    set_native_status=set_native_status, log=log,
+                    cap=cap, driver=driver, pid=pid, nav=nav, db=db,
+                    log=log,
                     memory=getattr(args,'_repair_route_memory',None))
             finally:
                 driver.repair_in_town=repair    # questing.hearth_travel, when a ride ends in a town

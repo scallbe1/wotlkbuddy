@@ -19,8 +19,7 @@ def run(monkeypatch, **args):
     try:
         T.execute_training_phase(NS(only='train', **args), quest_profile=None, profiles_root=None,
             cap=lambda: NS(gear_scan_complete=False), driver=NS(), location=None, pid=1,
-            nav=None, db=None, hud=None, set_native_status=None,
-            serialize_vendor_sale=None, report={}, log=logs.append)
+            nav=None, db=None, serialize_vendor_sale=None, report={}, log=logs.append)
     except (AttributeError, TypeError):
         pass  # got past the skip into the funding path; fakes stop there
     return visits, logs

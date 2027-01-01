@@ -4,7 +4,6 @@ import unittest
 
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.combat import hunt_kill_objectives
-from wotlkbuddy.questing.interaction import KeyboardQuestInput
 from wotlkbuddy.live.world_position import WorldPosition
 from wotlkbuddy.live.control import _MOVEMENT_SCANCODES
 from test_horde_combat_v019 import FakeGame, PROFILE, Nav
@@ -104,22 +103,6 @@ class SmootherMovementLootTests(unittest.TestCase):
         self.assertEqual(
             len([e for e in game.keys if e[0]=='down']),
             len([e for e in game.keys if e[0]=='up']))
-
-    def test_fixed_native_goal_and_phase_slash_commands_only(self):
-        d=KeyboardQuestInput.__new__(KeyboardQuestInput)
-        pressed=[]
-        d._tap=lambda code, shifted=False, typing=False: pressed.append(code)
-        for cmd in ('/wbtgoal 3901','/wbtgoal 0',
-                    '/wbtphase hunt','/wbtphase turnin','/wbthud hide'):
-            pressed.clear()
-            d.chat(cmd)
-            self.assertGreater(len(pressed),2)
-        for cmd in ('/wbtgoal -1','/wbtgoal 9999999',
-                    '/wbtphase arbitrary','/wbtphase hunt;print(1)'):
-            pressed.clear()
-            with self.assertRaises(ValueError):
-                d.chat(cmd)
-            self.assertEqual(pressed,[])
 
 
 if __name__ == '__main__':

@@ -184,11 +184,8 @@ def buy_thread_at_vendor(*,capture,driver,log,vendor=None,quest_id=375,item_id=2
                                  now=now,npc_name=npc_name,log=log)
 
 
-def execute_thread_purchase(vendor,*,pid,cap,driver,nav,db,hud,set_native_status,log,
+def execute_thread_purchase(vendor,*,pid,cap,driver,nav,db,log,
                             quest_id=375,item_id=2320,title='quest item'):
-    hud.set(goal=f'{title}: buy from {vendor.name}',
-            action=f'Navigating to {vendor.name}')
-    set_native_status('vendor')
     from wotlkbuddy.questing.service_travel import visit_service_npc
     visit_service_npc(npc_name=vendor.name,npc_id=vendor.entry,pid=pid,capture=cap,
                       driver=driver,nav=nav,spawns=db,visit=visit_npc,

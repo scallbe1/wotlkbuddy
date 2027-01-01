@@ -4,7 +4,6 @@ from __future__ import annotations
 from math import hypot, inf
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.questing.interaction import navigate_with_status
 from wotlkbuddy.questing.height_recovery import HeightRecovery
 from wotlkbuddy.questing.patrol_hold import replans
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -346,21 +345,19 @@ def travel_hunt_legs(legs,world,driver,nav,capture,guard,world_position,travel,
             guard(snap)
             _,pos=world_position(snap)
             return snap,pos
-        return navigate_with_status(driver,'enemies',lambda:travel_with_turn_recovery(
+        return travel_with_turn_recovery(
             travel,legs,sample=sample,keyboard=kb,
             stop_requested=driver.emergency_stop_requested,expected_quest_id=quest_id,
             expected_map_id=world.map_id,max_seconds=max(15,max_seconds-(now()-started)),
             can_traverse=lambda a,b:nav.segment_clear(world.map_id,a,b),
             replan_path=None if recorded or preserve_approach or watched else lambda a,b:nav.find_path(world.map_id,a,b),
-            destination_status=getattr(driver,'set_navigation_destination',None),
-            distance_status=getattr(driver,'set_navigation_distance',None),
             progress=log,on_aggro=getattr(driver,'on_aggro',None),
             on_threat=getattr(driver,'scan_hostiles',None),
             waypoint_spacing=5. if recorded or precise or watched else 18.,
             continuous_forward=smooth,arrival_yards=1. if recorded or precise or watched else 1.8,
             fast_observe=getattr(driver,'fast_travel_observe',None),
             threat_check_yards=3. if recorded or watched else 6. if precise else 14.,
-            max_recoveries=0 if recorded or watched else 4,passive_route_scan=smooth))
+            max_recoveries=0 if recorded or watched else 4,passive_route_scan=smooth)
     finally:
         driver.hunt_patrol_watch=prior
 

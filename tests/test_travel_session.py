@@ -22,7 +22,7 @@ def services():
 
 
 def args(**overrides):
-    values = dict(distance_status=None, destination_status=None, on_threat=None,
+    values = dict(on_threat=None,
                   continuous_forward=False, fast_observe=None, arrival_yards=1.8,
                   sample=Mock(), ghost_only=False, replan_path=None, notify=Mock())
     values.update(overrides)
@@ -58,7 +58,7 @@ def test_wrong_floor_prevents_waypoint_credit(monkeypatch):
     assert session.state.reached == 0
 
 
-def test_hud_and_initial_scan_precede_first_leg(monkeypatch):
+def test_the_initial_scan_precedes_the_first_leg(monkeypatch):
     from wotlkbuddy.live import travel_waypoint
     session = services()
     events = []
@@ -69,51 +69,8 @@ def test_hud_and_initial_scan_precede_first_leg(monkeypatch):
         state.world = position(waypoint.x)
         return False
     monkeypatch.setattr(travel_waypoint, 'execute_waypoint', execute)
-    run_route(session, **args(distance_status=lambda *_: events.append('hud'),
-                             on_threat=Mock()))
-    assert events == ['hud', 'scan', 'leg']
-
-
-@pytest.mark.parametrize('legacy_only',[False,True])
-def test_long_route_never_types_between_legs(monkeypatch,legacy_only):
-    from wotlkbuddy.live import travel_waypoint
-    session=services()
-    session.state.waypoints=tuple(Vec3(x,0,0) for x in range(0,101,10))
-    session.destination=session.state.waypoints[-1]
-    events=[]
-    def execute(state,waypoint,**kwargs):
-        events.append(('leg',waypoint.x))
-        state.world=position(waypoint.x)
-        return False
-    monkeypatch.setattr(travel_waypoint,'execute_waypoint',execute)
-    dest=None if legacy_only else lambda point:events.append(('destination',point))
-    distance=lambda point,pos:events.append(('distance',point,pos))
-    run_route(session,**args(destination_status=dest,distance_status=distance))
-    expected = [('distance',session.destination,Vec3(0,0,0)) if legacy_only
-                else ('destination',session.destination)]
-    expected.extend(('leg',x) for x in range(10,101,10))
-    assert events==expected
-    assert session.state.reached==10
-
-
-def test_destination_only_hud_retains_route_scans_and_live_progress(monkeypatch):
-    from wotlkbuddy.live import travel_waypoint
-    session=services()
-    events=[]
-    session.checked=lambda **kwargs:(events.append('scan') or
-                                      (session.state.current,session.state.world))
-    def execute(state,waypoint,**kwargs):
-        assert kwargs['on_threat'] is threat
-        events.append('leg')
-        state.world=position(waypoint.x)
-        return False
-    monkeypatch.setattr(travel_waypoint,'execute_waypoint',execute)
-    threat=Mock()
-    notify=Mock()
-    run_route(session,**args(destination_status=lambda p:events.append('destination'),
-                             on_threat=threat,notify=notify))
-    assert events==['destination','scan','leg']
-    assert any('y away' in call.args[0] for call in notify.call_args_list)
+    run_route(session, **args(on_threat=Mock()))
+    assert events == ['scan', 'leg']
 
 
 def test_passive_clear_route_avoids_redundant_stationary_scan(monkeypatch):

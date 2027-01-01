@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 from wotlkbuddy.live.console_log import log_console
-from wotlkbuddy.questing.activity_priority_hud import priority_text
+from wotlkbuddy.questing.activity_priority import priority_text
 
 
 LOOT_MIN_HEALTH=.25
@@ -50,7 +50,6 @@ def settle_live_encounter(args,first,cap):
     # The phase may have stopped before the final incoming hit. Keep
     # supervising a verified live encounter instead of exiting to shell.
     recovery_driver=KeyboardQuestInput(interact_key=args.interact_key)
-    recovery_driver.native_hud_enabled=not getattr(args,'no_hud',False)
     from wotlkbuddy.questing.hunt_terrain import attach_hunt_memory
     from wotlkbuddy.questing.combat_awareness import bind_combat_awareness, validate_linked_memory, settle_with_clearance
     attach_hunt_memory(recovery_driver,first.player.guid,getattr(args,'_hunt_memory',None))
@@ -172,7 +171,6 @@ def recover_death(args: argparse.Namespace, *, original_error=None) -> dict:
     if not dll.is_file() or not (dll.parent / 'mmaps').is_dir() or not py32.is_file():
         raise ValueError('Corpse recovery needs Navigation.dll, mmaps and x86 Python')
     driver = KeyboardQuestInput(interact_key=args.interact_key)
-    driver.native_hud_enabled = not getattr(args, 'no_hud', False)
     pid = recovery_pid
     def sample():
         nonlocal pid

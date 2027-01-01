@@ -17,7 +17,7 @@ from wotlkbuddy.questing.npc_visit import visit_npc
 from wotlkbuddy.questing.service_travel import visit_service_npc
 from wotlkbuddy.questing.training import train_available_mage_spells
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.questing.activity_priority_hud import activity_priority, show_activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 
 FIRST_AID_MIN_LEVEL = 5
 FIRST_AID_VISIT_RADIUS = 3500.0
@@ -321,8 +321,8 @@ def craft_all_cloth(state, *, driver, log, fresh, max_casts=12,
         craftable = craftable_rank(state.mage_supplies)
         log(f'First Aid: best learned recipe {bandage_recipe(state.mage_supplies.bandage_rank)}; '
             + (f'crafting {bandage_recipe(craftable)}' if craftable else 'no cloth for any learned recipe'))
-        with activity_priority(driver, 'bandages'):
-            state = craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
+        show_activity_priority(driver, 'bandages')
+        state = craft_learned_bandages(state, driver=driver, log=log, fresh=fresh, max_casts=max_casts)
     finally:
         if driver.wow_is_foreground() and not driver.emergency_stop_requested() and state.player.guid == owner:
             driver.chat('/wbtcraft close')
@@ -410,8 +410,8 @@ def first_aid_trainer(*, spawns, map_id, origin, radius=FIRST_AID_VISIT_RADIUS,
     return best
 
 
-def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
-                    set_native_status, report, log,
+def first_aid_phase(args, *, cap, driver, location, pid, nav, db,
+                    report, log,
                     memory_root=None, clock=time, hand_in=lambda distance: None):
     """Learn First Aid once from a verified trainer; never break questing."""
     try:
@@ -463,10 +463,7 @@ def first_aid_phase(args, *, cap, driver, location, pid, nav, db, hud,
             log(f'First Aid priority: {trainer.name} is {distance:.0f}y away; '
                 'deferred until nearby quest travel reaches town')
             return
-        set_native_status('train')
         show_activity_priority(driver, 'firstaid', distance, detail=trainer.name)
-        hud.set(goal=f'Learn First Aid at {trainer.name}',
-                action='Navigating to First Aid trainer')
         log(f'First Aid visit: {trainer.name} ({trainer.entry}); '
             f'{distance:.0f}y away; verified realm spawn')
         services=[]

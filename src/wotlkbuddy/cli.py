@@ -216,7 +216,7 @@ def _choose_live_profile(profiles_root, first, log, map_id=None):
 
 
 def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, driver,
-                       location, pid, nav, db, hud, set_native_status,
+                       location, pid, nav, db,
                        serialize_vendor_sale, report, log):
     """Trainer, then sell and restock; the run-start visit does all three.
 
@@ -243,7 +243,6 @@ def _training_and_town(args, *, inventory, quest_profile, profiles_root, cap, dr
         run_training_phases(
             args, quest_profile=quest_profile, profiles_root=profiles_root,
             cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
-            hud=hud, set_native_status=set_native_status,
             serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
     except NpcTargetUnavailable as exc:
         # The trainer is not there: still sell and restock. A blocked road
@@ -277,7 +276,6 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     from wotlkbuddy.questing.quest_notes import choose_and_tell, deliver_with_deferral
     from wotlkbuddy.questing.quest_offers import accept_npc_offers
     from wotlkbuddy.questing.profile import load_questing_profile
-    from wotlkbuddy.live.status_hud import GoalActionHUD
     from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, resolve_creature_spawns
     from wotlkbuddy.live.capture import capture_monitor
     from wotlkbuddy.live.world_position import verified_live_position
@@ -297,16 +295,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
         raise ValueError('Post-quest input requires explicit --enable-input')
     if not 2 <= args.countdown <= 20:
         raise ValueError('--countdown must be between 2 and 20 seconds')
-    import atexit
-    # Native WoW HUD is now the default. A desktop Tk overlay is invisible
-    # in some fullscreen clients; stage text is sent by bounded fixed WoW
-    # slash commands and live action state is rendered by the addon itself.
-    hud = GoalActionHUD('Prepare profile progression', 'Switch to WoW',
-                        enabled=False)
-    atexit.register(hud.close)
-    def log(line):
-        log_console(line)
-        hud.note(line)
+    log = log_console
     if not _skip_countdown:
         log(f'Switch to WoW now; post-quest progression begins in {args.countdown:g}s.')
         time.sleep(args.countdown)
@@ -315,24 +304,12 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     startup = prepare_phase(args, cap=cap, log=log)
     first, driver, pid, world = startup.first, startup.driver, startup.pid, startup.world
     needs_recovery = startup.needs_recovery
-
-    def set_native_status(phase: str, quest_id: int = 0) -> None:
-        if args.no_hud:
-            return
-        if phase not in ('idle','hunt','turnin','quests','train','gear','vendor'):
-            raise ValueError('Invalid fixed native HUD phase')
-        if not 0 <= quest_id <= 999999:
-            raise ValueError('Invalid native HUD quest ID')
-        driver.set_phase_status(phase, quest_id)
-    args._set_native_status = set_native_status
     report = {}
     from wotlkbuddy.questing.session_inventory import SessionInventory, bind_encounter_loot
     inventory = SessionInventory(report, death_hazards=getattr(args, '_death_hazards', None))
     serialize_vendor_sale = inventory.record_sale
 
     if args.only in ('all', 'gear'):
-        hud.set(goal='Equip better Mage armor', action='Checking bags and equipment')
-        set_native_status('gear')
         equipped = equip_mage_upgrades(capture=cap, driver=driver, log=log)
         report['equipped_item_ids'] = equipped
     if args.only in ('all', 'quests', 'train', 'vendor', 'objectives',
@@ -378,7 +355,7 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                 return inventory.ensure_reward_space(
                     quest_profile=quest_profile, profiles_root=profiles_root,
                     pid=pid, cap=cap, driver=driver, nav=nav, db=db,
-                    location=location, hud=hud, set_native_status=set_native_status, log=log, force_sale=force_sale)
+                    location=location, log=log, force_sale=force_sale)
             inventory.bind_bag_pressure_service(driver=driver, cap=cap, ensure_space=ensure_reward_bag_space, log=log)
             # A previous run may have completed a reward and left the next
             # detail open. Resume it before vendor movement or quest hunting.
@@ -400,27 +377,23 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
             inventory.prepare_services(
                 args,quest_profile=quest_profile,profiles_root=profiles_root,
                 pid=pid,cap=cap,driver=driver,nav=nav,db=db,location=location,
-                hud=hud,set_native_status=set_native_status,log=log)
+                log=log)
 
             from wotlkbuddy.questing.local_offers import run_offer_phase
             run_offer_phase(args,profile=quest_profile,location=location,cap=cap,
-                driver=driver,nav=nav,db=db,pid=pid,hud=hud,
-                set_native_status=set_native_status,report=report,log=log,profiles_root=profiles_root)
+                driver=driver,nav=nav,db=db,pid=pid,
+                report=report,log=log,profiles_root=profiles_root)
 
             on_herb_trip = bool(report.get('crossing')) or _training_and_town(
                 args, inventory=inventory, quest_profile=quest_profile, profiles_root=profiles_root,
                 cap=cap, driver=driver, location=location, pid=pid, nav=nav, db=db,
-                hud=hud, set_native_status=set_native_status,
                 serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
             delivered_ready_quest = bool(resumed_offer) or on_herb_trip
             if args.only in ('all', 'objectives', 'collect', 'objects', 'turnin') and not delivered_ready_quest:
                 state, current = location()
                 quest = choose_and_tell(args,quest_profile,state,current,log=log,db=db)
                 if quest is not None:
-                    hud.set(goal=f'Turn in ready quest: {quest.title}',
-                            action='Checking reward bag space')
                     ensure_reward_bag_space()
-                    set_native_status('turnin', quest.quest_id)
                     log(f'Resuming already-complete quest {quest.title!r} '
                         f'(quest {quest.quest_id}); no additional combat')
                     result = deliver_with_deferral(args,return_and_turnin,
@@ -430,15 +403,14 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
                     report['quest_turnin'] = result.to_dict()
                     delivered_ready_quest = True
                     from wotlkbuddy.questing.gear_review import review_reward
-                    review_reward(quest.title, capture=cap, driver=driver, log=log, hud=hud, report=report)
+                    review_reward(quest.title, capture=cap, driver=driver, log=log, report=report)
             if args.only == 'turnin' and not delivered_ready_quest:
                 _record_turnin_audit(report, cap, quest_profile)
             if args.only in ('all', 'objectives', 'collect', 'objects') and not delivered_ready_quest:
                 from wotlkbuddy.questing.session_objectives import execute_active_objective
                 execute_active_objective(
                     args, quest_profile=quest_profile, location=location,
-                    cap=cap, driver=driver, pid=pid, nav=nav, db=db, hud=hud,
-                    set_native_status=set_native_status,
+                    cap=cap, driver=driver, pid=pid, nav=nav, db=db,
                     ensure_reward_bag_space=ensure_reward_bag_space, report=report, log=log)
             if report.get('quest_turnin',{}).get('status')=='turned_in':
                 inventory.liquidate_in_town(profile=quest_profile,profiles_root=profiles_root,
@@ -451,8 +423,6 @@ def _run_progress(args: argparse.Namespace, *, _skip_countdown: bool = False,
     report['character_level_after'] = final_state.player.level
     report['levels_gained_this_run'] = max(
         0, final_state.player.level - first.player.level)
-    set_native_status('idle')
-    hud.set(action='Workflow complete')
     if _emit_report:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     return report
@@ -748,7 +718,7 @@ def _add_run_parser(sub):
     progression.add_argument('--auto-minutes', type=lambda _: inf, default=inf,
                              help='No longer used: he runs until you stop him')
     progression.add_argument('--no-hud', action='store_true',
-                             help='Disable click-through Goal/Action overlay')
+                             help='No longer used: nothing is shown in the game')
     progression.add_argument('--fight-gray', action='store_true',
                              help='Fight gray (far lower level) creatures met on the way instead of '
                                   'running past them; gray creatures the current quest needs are '

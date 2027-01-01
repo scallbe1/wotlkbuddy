@@ -252,9 +252,7 @@ def resolve_with_ghost_staging(state,position,*,nav,sample,driver,log,supervise,
             expected_map_id=map_id,max_seconds=120,ghost_only=True,
             continuous_forward=fast_observe is not None,fast_observe=fast_observe,
             can_traverse=lambda a,b:nav.segment_clear(map_id,a,b),
-            replan_path=lambda a,b:nav.find_path(map_id,a,b),progress=log,
-            destination_status=getattr(driver,'set_navigation_destination',None),
-            distance_status=getattr(driver,'set_navigation_distance',None))
+            replan_path=lambda a,b:nav.find_path(map_id,a,b),progress=log)
         if result.stopped_reason!='complete':
             if not terrain_interruption(result.stopped_reason):
                 raise LiveControlError('Staged ghost navigation stopped: '+result.stopped_reason)

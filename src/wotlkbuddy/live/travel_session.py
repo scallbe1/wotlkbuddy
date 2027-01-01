@@ -141,24 +141,7 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
                           right_sign, turn_rate, ghost_route_burst=ghost_burst)
 
 
-def publish_route_start(destination, position, guard, *, ghost_only,
-                        destination_status, distance_status):
-    """Native HUD commands type into chat. Never issue them between legs.
-
-    Ghost status is already available to the addon. Prefer fixed coordinates
-    over a distance that would go stale as soon as movement starts.
-    """
-    if ghost_only:
-        return
-    if destination_status is not None:
-        guard()
-        destination_status(destination)
-    elif distance_status is not None:
-        guard()
-        distance_status(destination, position)
-
-
-def run_route(services, *, distance_status, destination_status, on_threat,
+def run_route(services, *, on_threat,
               continuous_forward, fast_observe, arrival_yards, sample,
               ghost_only, replan_path, notify, passive_route_scan=False, blink=None):
     """Execute the active route; replacement routes restart the waypoint cursor."""
@@ -167,8 +150,6 @@ def run_route(services, *, distance_status, destination_status, on_threat,
     smooth_forward = services.smooth_forward
     recover_collision, recover_around_wall = services.recover_collision, services.recover_around_wall
     right_sign, turn_rate = services.right_sign, services.turn_rate
-    publish_route_start(destination, state.world.position, guard, ghost_only=ghost_only,
-                        destination_status=destination_status, distance_status=distance_status)
     if on_threat is not None:
         state.current, state.world = checked(force_scan=True)
     index=1

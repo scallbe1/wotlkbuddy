@@ -86,8 +86,7 @@ def _sweep(monkeypatch, *, objects, accept=None, visit=None):
         cap=lambda: state,
         driver=NS(emergency_stop_requested=lambda: False,
                   wow_is_foreground=lambda: True),
-        nav=None, db=None, pid=1, hud=Mock(), set_native_status=Mock(),
-        log=logs.append, memory={}, now=lambda: 100.)
+        nav=None, db=None, pid=1, log=logs.append, memory={}, now=lambda: 100.)
     return accepted, visits, logs
 
 
@@ -147,8 +146,7 @@ def _continuous(monkeypatch, *, givers, offer, recovery_memory):
         cap=lambda: state,
         driver=NS(emergency_stop_requested=lambda: False,
                   wow_is_foreground=lambda: True),
-        nav=None, db=object(), pid=1, hud=Mock(), set_native_status=Mock(),
-        log=logs.append, memory=None, now=lambda: 100.,
+        nav=None, db=object(), pid=1, log=logs.append, memory=None, now=lambda: 100.,
         recovery_memory=recovery_memory)
     return accepted, visits, logs
 

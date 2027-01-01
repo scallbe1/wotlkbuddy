@@ -43,7 +43,7 @@ def services(world):
 
 
 def args(**overrides):
-    values = dict(distance_status=None, destination_status=None, on_threat=None,
+    values = dict(on_threat=None,
                   continuous_forward=False, fast_observe=None, arrival_yards=1.8,
                   sample=Mock(), ghost_only=False, replan_path=None, notify=Mock())
     values.update(overrides)

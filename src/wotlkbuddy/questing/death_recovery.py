@@ -96,24 +96,12 @@ def wait_death_transition(*, observe, guard, predicate, seconds, now, sleep, log
     raise LiveControlError('Timed out waiting for verified death recovery transition; no further input sent')
 
 
-def watch_reclaim_with_status(*, work, sample, **kwargs):
-    """Refresh the HUD only after a verified ghost observation returns."""
-    work('reclaimwait')
-    def observe():
-        state,position=sample()
-        if state.player.dead and state.death_state.ghost:
-            work('reclaimwait')
-        return state,position
-    return watch_reclaim_window(sample=observe,**kwargs)
-
-
 STRONG_COUNTS = 3        # one he cannot be sure to beat counts as this many others
 SEARCH_SECONDS = 30.     # then the quietest place he has seen has to do
 
 
 def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
-                       read_spawn_hints, scout_surroundings, sleep, now, log, breadcrumbs,
-                       work=lambda *args: None):
+                       read_spawn_hints, scout_surroundings, sleep, now, log, breadcrumbs):
     state,position=observe()
     hints = tuple(read_spawn_hints(state,corpse)) if read_spawn_hints else ()
     chosen = None
@@ -136,7 +124,7 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
             and acceptable_site(position.position,corpse,tuple(read_hazards(state,corpse)))):
         local = local_reclaim_threats(nav,corpse_map,position.position,tuple(read_hazards(state,corpse)))
         log(f'Current site: {len(local)} potential attackers; checking patrol opening')
-        chosen = watch_reclaim_with_status(work=work,sample=observe,read_hazards=read_hazards,
+        chosen = watch_reclaim_window(sample=observe,read_hazards=read_hazards,
             corpse=corpse,nav=nav,map_id=corpse_map,sleep=sleep,now=now,log=log,
             patrol_seconds=4 if len(local)>2 else 10)
         attempted.append(position.position)
@@ -145,7 +133,6 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     for search in range(8):
         if chosen is not None or now()-began > SEARCH_SECONDS:
             break
-        work('reclaim',search+1,8)
         state, position = observe()
         hazards = tuple(read_hazards(state,corpse))
         route_points = ()
@@ -204,7 +191,7 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
             scouted.append(position.position)
             local = local_reclaim_threats(nav,corpse_map,position.position,tuple(read_hazards(state,corpse)))
             log(f'Scouted site: {len(local)} potential attackers; watching for opening')
-            chosen = watch_reclaim_with_status(work=work,sample=observe,read_hazards=read_hazards,
+            chosen = watch_reclaim_window(sample=observe,read_hazards=read_hazards,
                 corpse=corpse,nav=nav,map_id=corpse_map,sleep=sleep,now=now,log=log,
                 patrol_seconds=4 if len(local)>2 else 10)
             if chosen is not None:
@@ -217,14 +204,13 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
             attempted.clear()
             state, position = observe()
             if in_reclaim_ring(position.position,corpse) and not wet(position.position):
-                chosen = watch_reclaim_with_status(work=work,sample=observe,read_hazards=read_hazards,
+                chosen = watch_reclaim_window(sample=observe,read_hazards=read_hazards,
                     corpse=corpse,nav=nav,map_id=corpse_map,sleep=sleep,now=now,log=log)
     if chosen is not None:
         return chosen,False
-    work('reclaim')
     chosen=find_fallback_site(observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,
         nav=nav,read_hazards=read_hazards,scouted=scouted,scout_surroundings=scout_surroundings,
-        breadcrumbs=breadcrumbs,sleep=sleep,now=now,log=log,work=work)
+        breadcrumbs=breadcrumbs,sleep=sleep,now=now,log=log)
     if chosen is not None:
         return chosen,True
     return least_bad_site(scouted,wet,observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,nav=nav,
@@ -289,8 +275,7 @@ def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, pla
 
 
 def find_fallback_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
-                       scouted, scout_surroundings, breadcrumbs, sleep, now, log,
-                       work=lambda *args:None):
+                       scouted, scout_surroundings, breadcrumbs, sleep, now, log):
     """Only after the zero-threat search fails, revisit the best escape site."""
     state,position=observe()
     hazards=tuple(read_hazards(state,corpse))
@@ -304,7 +289,6 @@ def find_fallback_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         if any(point.distance_to(p)<2 for p in checked):
             continue
         checked.append(point)
-        work('reclaim',min(len(checked),8),8)
         if len(checked)>8:
             break
         state,position=observe()
@@ -327,7 +311,7 @@ def find_fallback_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         if reclaim_escape_path(nav,corpse_map,position.position,hazards,route_hints=breadcrumbs) is None:
             continue
         log('Reclaim fallback: checking stable opening with at most one distant attacker and a verified escape route')
-        chosen=watch_reclaim_with_status(work=work,sample=observe,read_hazards=read_hazards,
+        chosen=watch_reclaim_window(sample=observe,read_hazards=read_hazards,
             corpse=corpse,nav=nav,map_id=corpse_map,sleep=sleep,now=now,log=log,
             patrol_seconds=8,reclaim_seconds=30,fallback=True)
         if chosen is not None:
@@ -369,13 +353,11 @@ def choose_corpse_approach(nav,corpse_map,position,corpse,*,observe,sleep,log,ap
 
 def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
                        read_spawn_hints, scout_surroundings, sleep, now, log,
-                       breadcrumbs, work, approaches=()):
+                       breadcrumbs, approaches=()):
     """Report stationary planning separately from actual ghost movement."""
     state, position = observe()
-    work('ghostroute')
     approach=choose_corpse_approach(nav,corpse_map,position,corpse,
         observe=observe,sleep=sleep,log=log,approaches=approaches)
-    work('clear')
     if approach:
         log(f'Running toward corpse as ghost; stopping near reclaim range '
             f'({approach[-1].distance_to(corpse):.1f}y from corpse)')
@@ -389,15 +371,9 @@ def approach_and_scout(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         log('Actively surveying all directions before ranking reclaim locations')
         scout_surroundings()
         state, position = observe()
-    work('reclaim')
-    try:
-        chosen,fallback=scout_reclaim_site(observe=observe,walk=walk,corpse=corpse,
-            corpse_map=corpse_map,nav=nav,read_hazards=read_hazards,read_spawn_hints=read_spawn_hints,
-            scout_surroundings=scout_surroundings,sleep=sleep,now=now,log=log,breadcrumbs=breadcrumbs,
-            work=work)
-    finally:
-        work('clear')
-    return chosen,fallback
+    return scout_reclaim_site(observe=observe,walk=walk,corpse=corpse,
+        corpse_map=corpse_map,nav=nav,read_hazards=read_hazards,read_spawn_hints=read_spawn_hints,
+        scout_surroundings=scout_surroundings,sleep=sleep,now=now,log=log,breadcrumbs=breadcrumbs)
 
 
 def validate_corpse_coordinates(known_corpse):
@@ -478,12 +454,6 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
         known_corpse=stage_captured_corpse(first,origin,(corpse_map,corpse.x,corpse.y,corpse.z))
     log(f'Ghost verified; approaching corpse vicinity on map {corpse_map}: '
         f'({corpse.x:.2f},{corpse.y:.2f},{corpse.z:.2f})')
-    update_work = getattr(driver, 'set_work_status', None)
-
-    def work(kind,done=0,total=0):
-        if callable(update_work):
-            update_work(kind,done,total)
-
     def ghost_position():
         state, position = observe()
         if (not state.player.dead or not state.death_state.ghost or
@@ -517,9 +487,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
                 max_seconds=min(600,remaining_time), progress=log, ghost_only=True,
                 continuous_forward=fast_observe is not None, fast_observe=fast_observe,
                 can_traverse=lambda a,b:nav.segment_clear(corpse_map,a,b),
-                replan_path=lambda a,b:nav.find_path(corpse_map,a,b),
-                destination_status=getattr(driver,'set_navigation_destination',None),
-                distance_status=getattr(driver,'set_navigation_distance',None))
+                replan_path=lambda a,b:nav.find_path(corpse_map,a,b))
             if travel.stopped_reason == 'complete':
                 breadcrumbs.extend(path)
                 return True
@@ -574,7 +542,7 @@ def recover_corpse(*, sample, driver, nav, known_corpse=None, read_corpse=None,
     chosen,fallback=approach_and_scout(observe=observe,walk=walk,corpse=corpse,
         corpse_map=corpse_map,nav=nav,read_hazards=read_hazards,read_spawn_hints=read_spawn_hints,
         scout_surroundings=scout_surroundings,sleep=sleep,now=now,log=log,
-        breadcrumbs=breadcrumbs,work=work,approaches=getattr(known_corpse,'approaches',()))
+        breadcrumbs=breadcrumbs,approaches=getattr(known_corpse,'approaches',()))
     if chosen is None:
         raise LiveControlError('Reached corpse vicinity but no safe reclaim site found; remaining a ghost nearby')
     state, position = observe()

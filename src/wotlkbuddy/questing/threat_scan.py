@@ -268,21 +268,6 @@ def recover_rejected_corridor(state,plan,*,driver,assess,guard,log):
     return state,plan,True
 
 
-def tactical_status(driver,kind):
-    update=getattr(driver,'set_activity_status',None)
-    if callable(update):
-        update(kind)
-
-
-def scan_with_tactical_status(driver,scan):
-    tactical_status(driver,'clear')
-    try:
-        return scan()
-    finally:
-        if getattr(driver,'_tactical_activity',None)!='range':
-            tactical_status(driver,'clear')
-
-
 def can_close_range(state,*,origin,ahead,target_position,candidates,blocked_nearby):
     """Only approach an isolated distant enemy along the existing route.
 
@@ -825,7 +810,6 @@ def reject_unsafe_corridor(driver,player,enemies,unknown,origin,path_ahead,log,*
 
 def assess_selected_threat(state,driver,target_position,origin,path_ahead,log,*,map_id=None):
     reject_selected_threat(state,driver,target_position,origin,path_ahead,log,map_id=map_id)
-    tactical_status(driver,'assess')
 
 
 def validate_scan_budgets(detection_yards,corridor_yards,max_targets,crowd_limit):
@@ -1313,7 +1297,6 @@ def scan_and_clear_hostiles(
     target=state.combat_target
     if state.player.target_guid==chosen_guid and can_close_range(state,origin=player_position.position,
             ahead=path_ahead,target_position=target_position,candidates=candidates,blocked_nearby=blocked_nearby):
-        tactical_status(driver,'range')
         log(f'Isolated hostile {chosen_guid} moved out of Fireball range; continuing checked route to close distance')
         return finish(state)
     if not verified_ranged_target(target,chosen_entry):
@@ -1387,7 +1370,6 @@ def assess_and_execute_corridor_pull(state,chosen_guid,chosen_entry,*,driver,gua
         if (plan and len(plan.enemies)==1 and state.player.target_guid==chosen_guid and
                 can_close_range(state,origin=player_position.position,ahead=path_ahead,
                     target_position=target_position,candidates=candidates,blocked_nearby=blocked_nearby)):
-            tactical_status(driver,'range')
             log('Approved isolated target moved out of range; advancing along checked route')
             return finish(state)
         chosen_guid,chosen_entry=assessed_damage_target(state,driver,plan,chosen_guid,chosen_entry,log)

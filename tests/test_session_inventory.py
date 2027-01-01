@@ -27,20 +27,17 @@ def test_record_sale_keeps_order_and_ignores_no_sale():
 def test_reward_space_visits_merchant_only_below_required_minimum(monkeypatch, free_slots, expected_sale):
     sell = Mock(return_value=Sale(10))
     monkeypatch.setattr(service, 'free_bag_space', sell)
-    status = Mock()
     report = {}
     result = service.SessionInventory(report).ensure_reward_space(
         quest_profile=NS(min_free_bag_slots=3), profiles_root='profiles', pid=1,
         cap=Mock(), driver=Mock(), nav=Mock(), db=Mock(),
         location=lambda: (NS(resources=NS(free_bag_slots=free_slots)), None),
-        hud=Mock(), set_native_status=status, log=Mock())
+        log=Mock())
     if expected_sale:
         assert sell.call_args.kwargs['min_free_slots'] == 4
-        status.assert_called_once_with('vendor')
         assert result == {'copper_received': 10}
     else:
         sell.assert_not_called()
-        status.assert_not_called()
         assert result is None
 
 

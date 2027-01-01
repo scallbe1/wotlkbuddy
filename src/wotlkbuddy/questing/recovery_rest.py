@@ -2,7 +2,7 @@
 from time import monotonic, sleep as real_sleep
 from wotlkbuddy.questing.resurrection_site import local_reclaim_threats,plan_rest_site
 from wotlkbuddy.questing.defense import defend_against_aggro
-from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 from wotlkbuddy.combat.mage_supplies import HEALING_WINDOW_SECONDS,maintain_mage_supplies
 from wotlkbuddy.live.control import LiveControlError, SupplyInterrupted
 from wotlkbuddy.live.world_travel import follow_world_path, validate_nav_path
@@ -340,11 +340,9 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
                 log('Recovery complete: resources and armor restored; Arcane Intellect deferred after retries')
             else:
                 log('Recovery complete: health, mana and learned buffs restored; resume questing')
-            show_activity_priority(driver, 'clear')
             return state
         if mana>=MANA_GOAL and not missing and food_heals_while_moving(state,guid,driver):
             log(f'Food is still healing: HP {state.player.health}/{state.player.max_health}; resuming questing')
-            show_activity_priority(driver, 'clear')
             return state
         log(f'Waiting for recovery: HP {state.player.health}/{state.player.max_health}, '
             f'mana {state.resources.mana}/{state.resources.max_mana}, missing buffs {[name for name,_ in missing]}')

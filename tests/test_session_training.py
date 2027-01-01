@@ -31,7 +31,7 @@ def test_no_training_due_does_not_visit_trainer(monkeypatch):
     training.execute_training_phase(
         Namespace(only='objectives'), quest_profile=None, profiles_root=None,
         cap=Mock(), driver=Mock(), location=Mock(), pid=1, nav=Mock(), db=Mock(),
-        hud=Mock(), set_native_status=Mock(), serialize_vendor_sale=Mock(),
+        serialize_vendor_sale=Mock(),
         report={}, log=Mock())
     visit.assert_not_called()
 
@@ -46,7 +46,7 @@ def test_trainer_quest_requires_server_completion_and_journal_removal(history, a
                quests=(NS(quest_id=364),) if active else ())
     report = {}
     kwargs = dict(quest_profile=profile, trainer=trainer, handed_in=(364,),
-                  cap=lambda: state, hud=Mock(), report=report)
+                  cap=lambda: state, report=report)
     if valid:
         training.verify_trainer_quests(**kwargs)
     else:
@@ -71,8 +71,7 @@ def test_training_phases_always_reach_the_hearth_bind(monkeypatch):
     training.run_training_phases(
         NS(), quest_profile=None, profiles_root=None,
         cap=lambda: None, driver=NS(), location=lambda: None, pid=1,
-        nav=None, db=None, hud=Mock(), set_native_status=Mock(),
-        serialize_vendor_sale=Mock(), report={}, log=lambda _m: None)
+        nav=None, db=None, serialize_vendor_sale=Mock(), report={}, log=lambda _m: None)
     assert calls == ['class', 'first_aid', 'bind']
 
 

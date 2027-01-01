@@ -70,7 +70,7 @@ def announce(state, driver, log) -> None:
     key = state.player.target_guid
     if getattr(driver, '_survival_announced', None) == key:
         return
-    from wotlkbuddy.questing.activity_priority_hud import priority_text
+    from wotlkbuddy.questing.activity_priority import priority_text
     log(priority_text('danger', detail=ladder_report(state)))
     try:
         driver._survival_announced = key

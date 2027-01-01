@@ -74,7 +74,7 @@ def missing_frost_requires_check(args, driver, goal):
 
 
 def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
-                           location, pid, nav, db, hud, set_native_status,
+                           location, pid, nav, db,
                            serialize_vendor_sale, report, log):
     """Fund and visit a trainer only when the existing session policy permits."""
     budget_state, training_goal, training_due = training_priority(
@@ -127,8 +127,6 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
     if cap().gear_scan_complete:
         equip_mage_upgrades(capture=cap,driver=driver,log=log)
     state,current=location()
-    hud.set(goal='Fund Mage training',action='Selling non-quest loot before trainer')
-    set_native_status('vendor')
     sale=None
     if should_vendor_before_training(state,training_goal,estimated_vendor_copper(state,quest_profile),
             minimum_slots=max(3,quest_profile.min_free_bag_slots+1)):
@@ -161,7 +159,7 @@ def execute_training_phase(args, *, quest_profile, profiles_root, cap, driver,
             visit_and_train(
                 quest_profile=quest_profile, profiles_root=profiles_root,
                 current=current, training_goal=training_goal, cap=cap, driver=driver,
-                pid=pid, nav=nav, db=db, hud=hud, set_native_status=set_native_status,
+                pid=pid, nav=nav, db=db,
                 report=report, log=log,
                 on_the_way=lambda name: remember_trip(args, cap(), f'train with {name}'))
             if memory is not None and ((frost_recheck and getattr(driver,'missing_essential_spells',getattr(driver,'missing_frost_spells',None))) or (rank_recheck and outdated_damage_ranks(cap()))):
@@ -214,7 +212,7 @@ def nearer_hand_in(args, profile, location, distance):
 
 
 def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
-                        location, pid, nav, db, hud, set_native_status,
+                        location, pid, nav, db,
                         serialize_vendor_sale, report, log):
     """Class training priority first, unless a nearby object objective is ready."""
     from wotlkbuddy.questing.goal_commitment import TRAINING, end_trip, errand_waits
@@ -228,14 +226,13 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
         return
     execute_training_phase(args, quest_profile=quest_profile,
         profiles_root=profiles_root, cap=cap, driver=driver,
-        location=location, pid=pid, nav=nav, db=db, hud=hud,
-        set_native_status=set_native_status,
+        location=location, pid=pid, nav=nav, db=db,
         serialize_vendor_sale=serialize_vendor_sale, report=report, log=log)
     end_trip(args,cap())        # there, put off, or not due: anything else raised past this line
     from wotlkbuddy.questing.first_aid import first_aid_phase
     first_aid_phase(args, cap=cap, driver=driver, location=location,
-        pid=pid, nav=nav, db=db, hud=hud,
-        set_native_status=set_native_status, report=report, log=log,
+        pid=pid, nav=nav, db=db,
+        report=report, log=log,
         hand_in=lambda distance: nearer_hand_in(args, quest_profile, location, distance))
     # The hearth bind must not depend on a town service existing this
     # cycle: once First Aid is known and no ranks are outstanding, no
@@ -246,7 +243,7 @@ def run_training_phases(args, *, quest_profile, profiles_root, cap, driver,
 
 
 def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
-                    cap, driver, pid, nav, db, hud, set_native_status, report, log, on_the_way=None):
+                    cap, driver, pid, nav, db, report, log, on_the_way=None):
     """Visit a verified trainer, record purchases and reconcile the character."""
     # The same widening search the trip decision used: the first radius held
     # a trainer with nothing to teach, so this check refused Cain Firesong
@@ -264,11 +261,8 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
     trainer = trainers[0]
     if on_the_way is not None:
         on_the_way(trainer.name)
-    set_native_status('train')
-    from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
+    from wotlkbuddy.questing.activity_priority import show_activity_priority
     show_activity_priority(driver, 'training', current.position.distance_to(trainer.position))
-    hud.set(goal=f'Train Mage at {trainer.name}',
-            action='Navigating to class trainer')
     log(f'Profile-selected Mage trainer: {trainer.name} '
         f'({trainer.entry}); source={trainer.source}')
     try:
@@ -285,8 +279,6 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
     # NPC services and quest turn-in are not mutually exclusive.
     # Complete only ready quests explicitly targeting this verified
     # NPC in the selected profile before opening class training.
-    hud.set(goal=f'Turn in ready quests at {trainer.name}',
-            action='Checking journal and server quest state')
     handed_in = turnin_ready_quests_at_npc(
         profile=quest_profile, npc_name=trainer.name,
         npc_id=trainer.entry, capture=cap, driver=driver, log=log)
@@ -296,8 +288,6 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
             capture=cap, driver=driver, log=log)
         if upgraded:
             report['equipped_item_ids'] = tuple(upgraded)
-    hud.set(goal=f'Learn available Mage spells at {trainer.name}',
-            action='Inspecting trainer services')
     budget_after=[]
     def capture_budget(s,pending):
         budget_after.append((s,pending))
@@ -335,7 +325,7 @@ def visit_and_train(*, quest_profile, profiles_root, current, training_goal,
     maintain_mage_supplies(capture=cap,driver=driver,log=log)
     verify_trainer_quests(
         quest_profile=quest_profile, trainer=trainer, handed_in=handed_in,
-        cap=cap, hud=hud, report=report)
+        cap=cap, report=report)
 
 
 def accept_trainer_quests(quest_profile,trainer,*,cap,driver,db,log):
@@ -360,7 +350,7 @@ def accept_trainer_quests(quest_profile,trainer,*,cap,driver,db,log):
         log(f'{trainer.name}: quest offers not checked after training: {exc}')
 
 
-def verify_trainer_quests(*, quest_profile, trainer, handed_in, cap, hud, report):
+def verify_trainer_quests(*, quest_profile, trainer, handed_in, cap, report):
     """Check post-training journal and server history for verified hand-ins."""
     # An independent post-training snapshot makes the quest
     # status visible even when a turn-in happened in an earlier
@@ -371,7 +361,6 @@ def verify_trainer_quests(*, quest_profile, trainer, handed_in, cap, hud, report
         if step.kind == 'turnin' and step.entry == trainer.entry
         and step.npc_name in ('', trainer.name)}
     if trainer_quest_ids:
-        hud.set(action='Rechecking quest journal and server history')
         post = cap()
         flags = dict(post.quest_completions)
         still_active = {q.quest_id for q in post.quests}

@@ -61,8 +61,7 @@ def ensure(monkeypatch, free, **kw):
     said = []
     result = service.SessionInventory({}).ensure_reward_space(
         quest_profile=NS(min_free_bag_slots=2), profiles_root='p', pid=1, cap=None, driver=NS(), nav=None,
-        db=None, location=lambda: (bags(free), None), hud=NS(set=lambda **_: None),
-        set_native_status=lambda *_: None, log=said.append, **kw)
+        db=None, location=lambda: (bags(free), None), log=said.append, **kw)
     return result, said
 
 

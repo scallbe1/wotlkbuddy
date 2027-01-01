@@ -263,7 +263,7 @@ def test_he_talks_to_a_far_flightmaster_before_anything_else(monkeypatch):
     monkeypatch.setattr(flightpath_discovery, 'observe_flightmaster', lambda *a, **k: done.append('talk') or (frozenset({10}), None))
     monkeypatch.setattr(flightpath_discovery, 'show_activity_priority', lambda *a, **k: None)
     known, place = set(), NS(node=node(10, 275.), master=MASTER, spawn=tal, approach_yards=275.)
-    assert flightpath_discovery.learn_flightmaster.__wrapped__(
+    assert flightpath_discovery.learn_flightmaster(
         place, NS(edges=()), cap=lambda: state, driver=NS(), nav=None, db=None, pid=1, owner='owner', known=known,
         store=None, realm='', log=lambda _: None, far=True) is True
     assert done == ['at Flykeeper Montague', 'talk', 'inn'] and known == {10}

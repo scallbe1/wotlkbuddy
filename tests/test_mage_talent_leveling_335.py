@@ -127,17 +127,12 @@ def test_startup_budget_covers_every_point_the_client_reports(monkeypatch):
     """One point per startup: nine runs at level 20 and still under the Icy
     Veins milestone the build asserts for level 20. The allocator stops itself
     at the first unverified talent, so a larger budget costs time, not safety."""
-    from contextlib import nullcontext
-
     from wotlkbuddy.combat import character, mage_hotbar, mage_startup
-    from wotlkbuddy.questing import activity_priority_hud
     seen = {}
     monkeypatch.setattr(
         character, 'progress_dps_talents',
         lambda **kw: seen.update(points=kw['max_points']) or ())
     monkeypatch.setattr(mage_hotbar, 'reconcile_mage_hotbar', lambda **kw: None)
-    monkeypatch.setattr(activity_priority_hud, 'activity_priority',
-                        lambda *a, **k: nullcontext())
     cap = lambda: NS(resources=NS(unspent_talent_points=11))
     mage_startup.prepare_character(cap=cap, driver=object(),
                                    log=lambda _: None)

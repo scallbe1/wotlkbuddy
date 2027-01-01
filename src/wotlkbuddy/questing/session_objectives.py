@@ -157,7 +157,7 @@ def defer_unsupported_collection(args,state,collection,log):
 
 
 def execute_active_objective(args, *, quest_profile, location, cap, driver,
-                             pid, nav, db, hud, set_native_status,
+                             pid, nav, db,
                              ensure_reward_bag_space, report, log):
     """Execute one eligible objective or record why it cannot be executed."""
     state, current = location()
@@ -206,7 +206,7 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
         if milestone is not None:
             report['level_milestone']=run_milestone(
                 milestone,location=location,cap=cap,driver=driver,pid=pid,nav=nav,
-                hud=hud,set_native_status=set_native_status,log=log)
+                log=log)
             if report['level_milestone']['status'] == 'progress':
                 return
             # A no-XP pull is no success: refresh, and take the ordinary quest path.
@@ -220,8 +220,8 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
         vendor=thread_vendor(quest_profile,collection)
         if vendor is not None:
             report['quest_vendor_purchase']=execute_thread_purchase(
-                vendor,pid=pid,cap=cap,driver=driver,nav=nav,db=db,hud=hud,
-                set_native_status=set_native_status,log=log,quest_id=collection.quest_id,item_id=collection.item_id,title=getattr(target_quest,'title','quest item'))
+                vendor,pid=pid,cap=cap,driver=driver,nav=nav,db=db,
+                log=log,quest_id=collection.quest_id,item_id=collection.item_id,title=getattr(target_quest,'title','quest item'))
             return
     if target_quest is None:
         active_unfinished = [
@@ -271,22 +271,18 @@ def execute_active_objective(args, *, quest_profile, location, cap, driver,
             complete_objective(
                 args, quest_profile=quest_profile, target_mode=target_mode,
                 target_quest=target_quest, kill=kill, collection=collection,
-                cap=cap, driver=driver, pid=pid, nav=nav, db=db, hud=hud,
-                set_native_status=set_native_status,
+                cap=cap, driver=driver, pid=pid, nav=nav, db=db,
                 ensure_reward_bag_space=ensure_reward_bag_space, report=report, log=log,
                 location=location)
 
 
 def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
-                       collection, cap, driver, pid, nav, db, hud,
-                       set_native_status, ensure_reward_bag_space, report, log, location=None):
+                       collection, cap, driver, pid, nav, db,
+                       ensure_reward_bag_space, report, log, location=None):
     """Complete the selected quest and verify its reward before returning."""
     collecting = target_mode == 'collect'
     quest_title = target_quest.title
-    hud.set(goal=f'Complete active quest: {quest_title}',
-            action='Selecting profile-verified objective enemy')
-    set_native_status('hunt', target_quest.quest_id)
-    from wotlkbuddy.questing.activity_priority_hud import show_objective_priority
+    from wotlkbuddy.questing.activity_priority import show_objective_priority
     show_objective_priority(driver, quest_profile, target_quest, location)
     if target_mode=='gameobject':
         pass
@@ -309,7 +305,6 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
             f'entry={target_quest.object_id} '
             f'({target_quest.object_name}), '
             f'type={target_quest.objective_type}')
-        hud.set(action=f'Finding verified {target_quest.object_name}')
         needed=prerequisite_for(target_quest.quest_id,target_quest.object_id)
         if needed is not None:
             prereq=collect_prerequisite_item(
@@ -347,12 +342,7 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
     if location is not None and postpone_completed_objective(args,quest_profile,location,
             target_quest.quest_id,report,log):
         return
-    hud.set(goal=f'Turn in quest: {quest_title}',
-            action='Checking bag space before reward')
     ensure_reward_bag_space()
-    hud.set(goal=f'Turn in quest: {quest_title}',
-            action='Returning to profile turn-in NPC')
-    set_native_status('turnin', target_quest.quest_id)
     completed = deliver_with_deferral(args,return_and_turnin,
         profile=quest_profile, quest_id=target_quest.quest_id,
         pid=pid, capture=cap, driver=driver, nav=nav, spawns=db,
@@ -363,4 +353,4 @@ def complete_objective(args, *, quest_profile, target_mode, target_quest, kill,
             f'Quest {target_quest.quest_id} hand-in failed: '
             f'{completed.status}: {completed.explanation}')
     from wotlkbuddy.questing.gear_review import review_reward
-    review_reward(quest_title, capture=cap, driver=driver, log=log, hud=hud, report=report)
+    review_reward(quest_title, capture=cap, driver=driver, log=log, report=report)

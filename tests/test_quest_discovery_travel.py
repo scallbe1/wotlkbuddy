@@ -121,7 +121,7 @@ def test_offer_acceptance_waits_for_remote_visit(monkeypatch):
     monkeypatch.setattr(local_offers, 'accept_npc_offers', accept)
     result = local_offers.collect_profile_offers(profile=None, location=lambda: (state, world),
         cap=lambda: state, driver=driver, nav=NS(find_path=lambda m, a, b: [a, b]), db=None,
-        pid=1, hud=Mock(), set_native_status=Mock(), log=Mock(), memory={}, now=lambda: 0)
+        pid=1, log=Mock(), memory={}, now=lambda: 0)
     assert result == {'Giver': (1,)} and steps[0] == 'walk' and steps[-1] == 'target'
 
 
@@ -217,5 +217,5 @@ def test_flights_are_known_before_he_sets_out_for_a_giver(monkeypatch):
     monkeypatch.setattr(flightpath_discovery, 'load_flight_memo', lambda *a, **k: order.append('flights'))
     monkeypatch.setattr(local_offers, 'collect_profile_offers', lambda **k: order.append('givers') or {'x': (1,)})
     local_offers.run_offer_phase(NS(only='quests'), profile=None, location=None, cap=lambda: state, driver=None, nav=None,
-                                 db=object(), pid=1, hud=None, set_native_status=None, report={}, log=print)
+                                 db=object(), pid=1, report={}, log=print)
     assert order == ['flights', 'givers']

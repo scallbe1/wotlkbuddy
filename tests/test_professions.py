@@ -49,8 +49,7 @@ def test_row_round_trip_and_bad_rows_never_stop_a_run():
 def test_the_commands_are_allowed_and_nothing_near_them():
     from wotlkbuddy.questing.interaction import KeyboardQuestInput
     keys = NS(_tap=lambda *a, **k: None)
-    for good in ('/wbtbrew open', '/wbtbrew close', '/wbtbrew 1 20', '/wbtbrew 4 9', '/wbtbuyvials 3371 2393 9',
-                 '/wbtpriority herbs 40', '/wbtpriority brewing unknown'):
+    for good in ('/wbtbrew open', '/wbtbrew close', '/wbtbrew 1 20', '/wbtbrew 4 9', '/wbtbuyvials 3371 2393 9'):
         KeyboardQuestInput.chat(keys, good)
     for bad in ('/wbtbrew 5 1', '/wbtbrew 1 21', '/wbtbrew 1 0', '/wbtbuyvials 3857 2393 1', '/wbtbuyvials 3371 2393 0'):
         with pytest.raises(ValueError):

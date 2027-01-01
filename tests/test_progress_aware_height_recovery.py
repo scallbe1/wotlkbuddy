@@ -47,8 +47,7 @@ def training_context(monkeypatch, *, unsafe=False, explicit=False):
     kwargs=dict(quest_profile=NS(min_free_bag_slots=2),profiles_root='profiles',
                 cap=lambda:state,driver=NS(emergency_stop_requested=lambda:False,
                 wow_is_foreground=lambda:True),location=lambda:(state,NS()),
-                pid=42,nav=Mock(),db=Mock(),hud=Mock(),set_native_status=Mock(),
-                serialize_vendor_sale=Mock(),report=report,log=Mock())
+                pid=42,nav=Mock(),db=Mock(),serialize_vendor_sale=Mock(),report=report,log=Mock())
     return args,kwargs,visit,report,memory
 
 

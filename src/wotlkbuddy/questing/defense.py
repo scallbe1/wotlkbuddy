@@ -18,7 +18,7 @@ from wotlkbuddy.combat.class_runtime import apply_tactics
 from wotlkbuddy.combat.close_in import close_then_health
 from wotlkbuddy.combat.find_attacker import find_attacker, leave_the_hidden_one
 from wotlkbuddy.questing.attacker_diagnostics import observe_attacker_frames
-from wotlkbuddy.questing.activity_priority_hud import priority_text
+from wotlkbuddy.questing.activity_priority import priority_text
 from wotlkbuddy.questing.ward import goes_for_ward, next_attacker
 
 # Spells the rotation can select that resolve without a cast bar. They must

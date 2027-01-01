@@ -12,7 +12,7 @@ from wotlkbuddy.navigation.taxi_discovery import observed_nodes,TaxiDiscoverySto
 from wotlkbuddy.navigation.taxi_network import TaxiNetwork
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.faction_catalog import character_team
-from wotlkbuddy.questing.activity_priority_hud import restores_priority, show_activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 
 LOCAL_YARDS=80.
 ROUTE_YARDS=120.
@@ -182,7 +182,6 @@ def discovery_context(db,memo,guid,log):
     return network,masters,known,store,realm
 
 
-@restores_priority
 def learn_flightmaster(candidate,network,*,cap,driver,nav,db,pid,owner,known,store,realm,
                        log,budget=90.,far=False):
     """Walk to one flightmaster and record only what the live taxi map confirms.
