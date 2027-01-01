@@ -460,6 +460,8 @@ def elevator_delivery(*,profile,step,quest_id,pid,capture,driver,nav,world,
 
     def sample():
         state=capture()
+        if any(q.quest_id==quest_id and getattr(q,'failed',False) for q in state.quests):
+            raise LiveControlError('Time ran out on the quest on the way')
         if (state.truncated or state.player.guid!=player.guid or state.player.dead
                 or not active_receiver_candidate(profile,state,quest_id)
                 or driver.emergency_stop_requested() or not driver.wow_is_foreground()):
