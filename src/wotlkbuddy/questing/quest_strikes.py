@@ -92,4 +92,25 @@ def strikes_for(state, quest_id, memory, *, capture=None, log=lambda _: None, no
         record_strike(latest, quest_id, memory, exc, log=log, now=now)
         raise
     else:
-        clear_strikes(state, quest_id, memory)
+        if not callable(capture) or not ended_with_nothing(state, quest_id, capture, memory, log, now):
+            clear_strikes(state, quest_id, memory)
+
+
+def ended_with_nothing(state, quest_id, capture, memory, log, now):
+    """An attempt that ends well and leaves the quest log as it was is no progress either.
+
+    Live 20270101-065618: 'stage complete' 80 times in a row, the quest at 50% before and after each, until the
+    run ended; the hand-in of another quest waited all that time.
+    """
+    from wotlkbuddy.questing.quest_priority import quest_progress
+    try:
+        latest = capture()
+    except (LiveControlError, OSError, ValueError):
+        return False
+    row = lambda s: next((q for q in s.quests if q.quest_id == quest_id and not q.complete), None)
+    before, after = row(state), row(latest)
+    if (latest.truncated or latest.player.guid != state.player.guid or before is None or after is None
+            or quest_progress(after) > quest_progress(before)):
+        return False
+    record_strike(latest, quest_id, memory, LiveControlError('it ended with nothing new in the quest log'), log=log, now=now)
+    return True

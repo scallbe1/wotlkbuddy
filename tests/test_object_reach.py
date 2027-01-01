@@ -138,3 +138,16 @@ def test_the_place_beside_an_object_is_not_the_object():
     state, ready = approach_loaded_object('s', valve, world(), navigate=navigate, world_position=lambda _: (1, world()), pid=1,
                                           capture=lambda: 's', guard=lambda _: None, log=lambda _: None)
     assert ready and len(tried) == 2
+
+
+def test_with_the_boots_in_his_bags_he_goes_for_the_lens():
+    """Live 20270101-065618: the profile has the lens first and the log the boots; for 83 minutes he went for the boots."""
+    from dataclasses import replace
+    from wotlkbuddy.questing.kill_order import rows_in_profile_order
+    spec = NS(quest_id=888, objectives=(NS(kind='CollectItem', entry=5077, count=1), NS(kind='CollectItem', entry=5076, count=1)))
+    boots, lens = replace(BOOTY.objectives[0], done=True, description='Shipment of Boots: 1/1'), BOOTY.objectives[1]
+    assert rows_in_profile_order(spec, replace(BOOTY, objectives=(boots, lens))).objectives == (lens, boots)
+    as_logged = NS(quest_id=888, objectives=spec.objectives[::-1])
+    assert rows_in_profile_order(as_logged, BOOTY) is BOOTY
+    unknown = replace(BOOTY, quest_id=1)
+    assert rows_in_profile_order(spec, unknown) is unknown
