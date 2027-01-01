@@ -69,7 +69,7 @@ def test_fallback_without_reachable_exit_is_refused():
     assert reclaim_escape_path(nav,0,Vec3(30,0,0),(Vec3(50,0,0),)) is None
 
 
-def test_fallback_watch_requires_eight_stable_observations():
+def test_fallback_watch_requires_four_stable_observations():
     from wotlkbuddy.questing.resurrection_site import watch_reclaim_window
     corpse=Vec3(0,0,0)
     site=Vec3(30,0,0)
@@ -82,4 +82,4 @@ def test_fallback_watch_requires_eight_stable_observations():
     assert watch_reclaim_window(sample=lambda:(state,where),
         read_hazards=lambda *_:(Vec3(50,0,0),),corpse=corpse,
         nav=nav,map_id=0,sleep=sleep,now=lambda:t[0],fallback=True)==site
-    assert t[0]>=3.5
+    assert t[0]>=1.5

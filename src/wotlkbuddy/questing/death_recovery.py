@@ -107,6 +107,10 @@ def watch_reclaim_with_status(*, work, sample, **kwargs):
     return watch_reclaim_window(sample=observe,**kwargs)
 
 
+STRONG_COUNTS = 3        # one he cannot be sure to beat counts as this many others
+SEARCH_SECONDS = 30.     # then the quietest place he has seen has to do
+
+
 def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
                        read_spawn_hints, scout_surroundings, sleep, now, log, breadcrumbs,
                        work=lambda *args: None):
@@ -134,11 +138,12 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
         log(f'Current site: {len(local)} potential attackers; checking patrol opening')
         chosen = watch_reclaim_with_status(work=work,sample=observe,read_hazards=read_hazards,
             corpse=corpse,nav=nav,map_id=corpse_map,sleep=sleep,now=now,log=log,
-            patrol_seconds=8 if len(local)>2 else 24)
+            patrol_seconds=4 if len(local)>2 else 10)
         attempted.append(position.position)
         scouted.append(position.position)
+    began = now()
     for search in range(8):
-        if chosen is not None:
+        if chosen is not None or now()-began > SEARCH_SECONDS:
             break
         work('reclaim',search+1,8)
         state, position = observe()
@@ -201,7 +206,7 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
             log(f'Scouted site: {len(local)} potential attackers; watching for opening')
             chosen = watch_reclaim_with_status(work=work,sample=observe,read_hazards=read_hazards,
                 corpse=corpse,nav=nav,map_id=corpse_map,sleep=sleep,now=now,log=log,
-                patrol_seconds=8 if len(local)>2 else 24)
+                patrol_seconds=4 if len(local)>2 else 10)
             if chosen is not None:
                 break
             # Replan from the new vantage and refreshed positions.
@@ -248,10 +253,10 @@ def least_bad_site(scouted, wet, *, observe, corpse, corpse_map, nav, read_hazar
 def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, places, wet, sleep, log):
     """No empty place exists: take the best one when the fewest are near, rather than wait for ever."""
     threats=lambda state,point: local_reclaim_threats(nav,corpse_map,point,tuple(read_hazards(state,corpse)))
-    count=lambda state,point: len(threats(state,point))
+    weigh=lambda near: sum(1 if getattr(h,'weak',False) else STRONG_COUNTS for h in near)
     def crowd(point):
         near=threats(state,point)
-        return len(near),-min((point.distance_to(h) for h in near),default=0.),position.position.distance_to(point)
+        return weigh(near),-min((point.distance_to(h) for h in near),default=0.),position.position.distance_to(point)
     state,position=observe()
     places=[p for p in places if in_reclaim_ring(p,corpse) and not wet(p)]
     for point in sorted(places,key=crowd):
@@ -268,13 +273,15 @@ def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, pla
     else:
         return None
     fewest=None
-    for tick in range(180):         # half a minute to learn how quiet it gets, a minute to catch it
+    for tick in range(180):         # eight seconds to learn how quiet it gets (half a minute beside a strong one)
         state,position=observe()
         if not state.player.dead or not in_reclaim_ring(position.position,corpse):
             return None
-        near=count(state,position.position)
-        if state.death_state.retrieve_ready and (near==0 or tick>=60 and near<=fewest or tick==179):
-            log(f'Resurrecting at the quietest place, with {near} near enough to notice him')
+        here=threats(state,position.position)
+        near,strong=weigh(here),any(not getattr(h,'weak',False) for h in here)
+        if state.death_state.retrieve_ready and (near==0 or tick>=(60 if strong else 16) and near<=fewest
+                                                 or tick>=(179 if strong else 49)):
+            log(f'Resurrecting at the quietest place, with {len(here)} near enough to notice him')
             return position.position
         fewest=near if fewest is None else min(fewest,near)
         sleep(.5)
