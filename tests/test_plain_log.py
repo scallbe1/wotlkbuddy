@@ -137,3 +137,11 @@ def test_a_hand_in_at_an_object_and_a_quest_out_of_time_are_named():
                     'gold and experience only') == 'Handed in: 625 XP'
     assert 'its time ran out' in log.line('Session supervising interruption: Elevator delivery walk interrupted: '
                                           'Time ran out on the quest on the way')
+
+
+def test_not_every_stop_on_a_way_with_a_lift_is_a_missed_lift():
+    """Live 20270101-163018: 'he missed the lift' three times, for a patrol, a fight and the addon."""
+    line = 'Session supervising interruption: Elevator delivery walk interrupted: '
+    said = [PlainLog().line(line + why) for why in ('Unsafe encounter: rare/elite or stronger patrol near route; detour or defer',
+                                                    'Elevator segment endpoint not confirmed')]
+    assert 'lift' not in said[0] and 'he missed the lift' in said[1]

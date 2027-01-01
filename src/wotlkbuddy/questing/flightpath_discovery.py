@@ -23,6 +23,8 @@ WALK_YARDS_PER_SECOND=3.
 TRIP_BUDGET_FLOOR=120.
 TRIP_BUDGET_CEILING=900.
 ZONE_RETRY_SECONDS=600.
+# A hand-in goes before a walk across the zone, not before the flight master of the town he is about to leave.
+IN_THIS_TOWN_YARDS=400.
 # Beyond this distance an errand is a journey, not a stroll across the street.
 SERVICE_APPROACH_YARDS=service_travel.LOCAL_RADIUS
 
@@ -195,25 +197,37 @@ def learn_flightmaster(candidate,network,*,cap,driver,nav,db,pid,owner,known,sto
     show_activity_priority(driver,'flightpath',getattr(candidate,'approach_yards',None),
                            detail=getattr(getattr(candidate,'node',None),'name',None))
     from wotlkbuddy.questing.npc_visit import visit_npc
+    learned=[]
+    def talk(arrived):
+        # Live 20270101-163018: he stood before Tal in Thunder Bluff and left for the inn without a word;
+        # the talk came after the walk to the inn and back.
+        learned.append(confirm_flightmaster(arrived,candidate,network,cap=cap,driver=driver,owner=owner,
+                                            known=known,store=store,realm=realm,log=log))
+        return arrived
     try:
         if far:
             from wotlkbuddy.questing.service_travel import visit_service_npc
-            arrived=visit_service_npc(npc_name=candidate.master.name,
+            visit_service_npc(npc_name=candidate.master.name,
                 npc_id=candidate.master.entry,pid=pid,capture=cap,driver=driver,
-                nav=nav,spawns=db,visit=visit_npc,
+                nav=nav,spawns=db,visit=visit_npc,service=talk,
                 destination_hint=candidate.spawn.position,log=log)
         else:
             arrived=visit_npc(npc_name=candidate.master.name,
                 npc_id=candidate.master.entry,pid=pid,capture=cap,driver=driver,
                 nav=nav,spawns=db,radius=LOCAL_YARDS,
                 destination_hint=candidate.spawn.position,log=log,_travel_budget=budget)
+            talk(arrived)
     except LiveControlError as exc:
         current=cap()
         if (current.player.dead or current.player.guid!=owner or
                 driver.emergency_stop_requested() or not driver.wow_is_foreground()):
             raise
         log(f'Flight visit deferred: {exc}')
-        return None
+    return learned[0] if learned else None
+
+
+def confirm_flightmaster(arrived,candidate,network,*,cap,driver,owner,known,store,realm,log):
+    """Talk to the flightmaster he stands before and record what the taxi map shows. True when it showed the node."""
     nodes,observation=observe_flightmaster(arrived,candidate,network,capture=cap,
         driver=driver,owner=owner,log=log)
     known.update(nodes)
@@ -316,14 +330,17 @@ def discover_zone_flightpath(args,*,location,cap,driver,nav,db,pid,log,work_yard
     if not pending:
         return
     ready=[q for q in getattr(state,'quests',()) if q.complete]
+    retries=memo.setdefault('zone_retry',{})
+    now=monotonic()
     if ready:
+        pending=tuple(n for n in pending if n.position.distance_to(where.position)<=IN_THIS_TOWN_YARDS
+                      and retries.get(n.node_id,0)<=now)
+    if not pending:
         # Live 20261212-145837: 32y from Gunther Arcanus with Return the Book
         # complete, the sweep walked him 1080y back to The Bulwark instead.
         # Quest XP first; the sweep waits until the hand-ins are done.
         log(f'Flight sweep waits: {len(ready)} completed quest(s) to hand in first')
         return
-    retries=memo.setdefault('zone_retry',{})
-    now=monotonic()
     work=work_yards(state,where) if work_yards is not None else inf
     for node in sorted(pending,key=lambda n:n.position.distance_to(where.position)):
         if retries.get(node.node_id,0)>now:

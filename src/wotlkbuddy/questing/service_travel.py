@@ -56,14 +56,19 @@ def lift_seconds(crossing):
     return crossing.elevator.period_ms/1000*RIDE_TRIES*2+20
 
 
+FAR_CITIES=('Thunder Bluff','Silvermoon City')      # capitals without a row in teleports.tsv
+
+
 def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                       destination_hint,visit,log,now=monotonic,sleep=real_sleep,
-                      world_position=None,transit=navigate_hunt,service=None,ride=ride_elevator):
+                      world_position=None,transit=navigate_hunt,service=None,ride=ride_elevator,
+                      inn=True):
     """Resolve the real spawn, approach in verified legs, then use normal NPC UI.
 
     ``service`` runs against the visit result BEFORE the hearthstone side
     trip, so the actual service (trainer/vendor work) never waits behind a
-    bind walk and a bind failure can no longer interrupt it mid-visit."""
+    bind walk and a bind failure can no longer interrupt it mid-visit.
+    ``inn=False``: no such side trip, he leaves from here."""
     world_position=world_position or (lambda s:verified_live_position(s,pid=pid))
     first=capture()
     owner=first.player.guid
@@ -97,6 +102,8 @@ def visit_service_npc(*,npc_name,npc_id,pid,capture,driver,nav,spawns,
                          destination_hint=dest,log=log)
             if service is not None:
                 result=service(result)
+            if not inn:
+                return result
             def retarget():
                 return visit(npc_name=npc_name,npc_id=npc_id,pid=pid,
                     capture=capture,driver=driver,nav=nav,spawns=spawns,
@@ -150,8 +157,9 @@ def after_town_service(state,*,memory,map_id,spawns,capture,driver,
     try:
         _actual,here=world_position(state)
         from wotlkbuddy.questing.teleport import city_at
-        if getattr(state.hearth,'bind_name','') and city_at(here.map_id,here.position):
-            return state        # a mage has a teleport for the capitals; the stone stays beside his quests
+        if getattr(state.hearth,'bind_name','') and (
+                city_at(here.map_id,here.position) or getattr(state.player,'zone_name',None) in FAR_CITIES):
+            return state        # the stone stays beside his quests; for the capitals a mage has teleports
         inn=town_innkeeper(spawns,origin=here.position,map_id=map_id,
                            radius=BIND_PROXIMITY_RADIUS)
         if inn is None or memory.get('bind_entry')==inn['entry']:

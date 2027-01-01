@@ -38,6 +38,7 @@ WHY = tuple((re.compile(find, re.I), words) for find, words in (
 
 
 def why(reason):
+    reason = reason.rpartition('Elevator delivery walk interrupted: ')[2]      # of the whole walk, seldom of the lift
     return next((found.expand(words) for find, words in WHY if (found := find.search(reason))), 'that did not work')
 
 

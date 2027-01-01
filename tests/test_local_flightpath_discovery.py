@@ -236,3 +236,34 @@ def test_a_first_flight_path_opens_no_map_and_still_counts(monkeypatch, tmp_path
     assert flightpath_discovery.learn_flightmaster(candidate, network, cap=lambda: NS(), driver=NS(), nav=NS(),
         db=NS(), pid=1, owner='owner', known=known, store=store, realm='r', log=lambda _: None) is False
     assert (10 in known) is learned and (10 in store.known('r', 'owner')) is learned
+
+
+def test_he_does_not_leave_a_town_without_its_flight_path(monkeypatch):
+    """A hand-in far away comes after the flight master of the town he is in, and one that did not answer is left."""
+    args, state, known, learned, _, kwargs = sweep_world(monkeypatch, (node(10, 300.), node(11, 1500.)), [spawn(310.), spawn(1510.)])
+    state.quests = (NS(quest_id=366, complete=True),)
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert [n for n, _ in learned] == [10]
+    flightpath_discovery.discover_zone_flightpath(args, **kwargs)
+    assert [n for n, _ in learned] == [10]
+
+
+def test_he_talks_to_a_far_flightmaster_before_anything_else(monkeypatch):
+    """Live 20270101-163018: he stood before Tal in Thunder Bluff and walked off to the inn without a word."""
+    from wotlkbuddy.questing import service_travel
+    done, tal = [], spawn(275.)
+    here = NS(map_id=0, position=Vec3(275., 0, 0))
+    state = NS(player=NS(guid='owner', dead=False, in_combat=False), hearth=None)
+    monkeypatch.setattr(service_travel, '_verified_spawn', lambda *a, **k: tal.position)
+    monkeypatch.setattr(service_travel, 'guard_defense', lambda *a, **k: None)
+    monkeypatch.setattr(service_travel, 'verified_live_position', lambda *a, **k: (1, here))
+    monkeypatch.setattr('wotlkbuddy.questing.hearth_travel.consider_hearth', lambda s, w, *a, **k: (s, w))
+    monkeypatch.setattr('wotlkbuddy.questing.npc_visit.visit_npc', lambda **k: done.append('at ' + k['npc_name']) or state)
+    monkeypatch.setattr(service_travel, 'after_town_service', lambda s, **k: done.append('inn') or s)
+    monkeypatch.setattr(flightpath_discovery, 'observe_flightmaster', lambda *a, **k: done.append('talk') or (frozenset({10}), None))
+    monkeypatch.setattr(flightpath_discovery, 'show_activity_priority', lambda *a, **k: None)
+    known, place = set(), NS(node=node(10, 275.), master=MASTER, spawn=tal, approach_yards=275.)
+    assert flightpath_discovery.learn_flightmaster.__wrapped__(
+        place, NS(edges=()), cap=lambda: state, driver=NS(), nav=None, db=None, pid=1, owner='owner', known=known,
+        store=None, realm='', log=lambda _: None, far=True) is True
+    assert done == ['at Flykeeper Montague', 'talk', 'inn'] and known == {10}
