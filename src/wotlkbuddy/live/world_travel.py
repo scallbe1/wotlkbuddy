@@ -241,8 +241,6 @@ def follow_world_path(
     fast_observe: Callable[[ClientTelemetry, float], tuple[WorldPosition, bool]] | None = None,
     ghost_only: bool = False,
     replan_path: Callable[[Vec3, Vec3], Sequence[Vec3]] | None = None,
-    destination_status: Callable[[Vec3], None] | None = None,
-    distance_status: Callable[[Vec3, Vec3], None] | None = None,
     passive_route_scan: bool = False,
 ) -> WorldTravelReport:
     """Follow pre-validated mesh waypoints, stopping *before* fighting or interacting.
@@ -313,8 +311,7 @@ def follow_world_path(
         from wotlkbuddy.live.travel_blink import blink_along
         blink = partial(blink_along, keyboard=keyboard, notify=notify, sample=sample)
     try:
-        run_route(services, distance_status=distance_status, destination_status=destination_status,
-                  on_threat=on_threat, continuous_forward=continuous_forward,
+        run_route(services, on_threat=on_threat, continuous_forward=continuous_forward,
                   fast_observe=fast_observe, arrival_yards=arrival_yards, sample=sample,
                   ghost_only=ghost_only, replan_path=replan_path, notify=notify,
                   passive_route_scan=passive_route_scan, blink=blink)

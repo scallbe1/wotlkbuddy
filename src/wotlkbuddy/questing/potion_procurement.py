@@ -5,7 +5,7 @@ from time import monotonic,sleep as real_sleep
 from wotlkbuddy.questing.potion_catalog import HEALTH_RANKS,MANA_RANKS,catalog_path,load_catalog,local_suppliers
 from wotlkbuddy.questing import vendor_roads
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.questing.activity_priority_hud import activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 
 
 @dataclass(frozen=True)
@@ -386,10 +386,10 @@ def replenish_local_potions(*,cap,driver,nav,db,pid,log,town=False,policy=DEFAUL
         log(f'Potion supply trip: {options[0][1]} at '
             f'{where.position.distance_to(options[0][0].position):.0f} yards ({held})')
     spent=0
-    with activity_priority(driver,'potions',where.position.distance_to(options[0][0].position),
-                           detail=', '.join(kinds)):
-        spent=_visit_suppliers(options,spent,budget,cap=cap,driver=driver,nav=nav,db=db,
-                               pid=pid,log=log,kinds=kinds,policy=policy,profile=profile,start=start)
+    show_activity_priority(driver,'potions',where.position.distance_to(options[0][0].position),
+                           detail=', '.join(kinds))
+    spent=_visit_suppliers(options,spent,budget,cap=cap,driver=driver,nav=nav,db=db,
+                           pid=pid,log=log,kinds=kinds,policy=policy,profile=profile,start=start)
     # The long cooldown pays for a completed errand. It used to be stamped
     # before the walk started, so dying on the road or finding a shelf empty
     # silenced the next attempt for ten minutes -- and a mage with no healing

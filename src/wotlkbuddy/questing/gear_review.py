@@ -68,8 +68,7 @@ def review_change(before, state, *, capture, driver, log, reward=False, sleep=re
     return state, equipped
 
 
-def review_reward(title, *, capture, driver, log, hud, report):
-    hud.set(goal=f'Equip rewards from {title}', action='Checking Mage gear')
+def review_reward(title, *, capture, driver, log, report):
     state = capture()
     _, upgraded = review_change(state,state,capture=capture,driver=driver,log=log,reward=True)
     if upgraded:

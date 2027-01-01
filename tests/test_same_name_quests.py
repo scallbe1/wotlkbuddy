@@ -1,7 +1,6 @@
 """Live 20261226-231857: Senani Thunderheart takes one The Ashenvale Hunt (235) and offers another (6383)."""
 from dataclasses import replace
 from types import SimpleNamespace as NS
-from unittest.mock import Mock
 
 import pytest
 
@@ -74,7 +73,7 @@ def sweep(monkeypatch):
         monkeypatch.setattr(local_offers, 'visit_npc', lambda **k: client.capture())
         got = local_offers.collect_profile_offers(
             profile=prof, location=lambda: (client.capture(), where), cap=client.capture, driver=client, nav=None, db=None,
-            pid=1, hud=Mock(), set_native_status=Mock(), log=said.append, memory={}, now=lambda: 100.)
+            pid=1, log=said.append, memory={}, now=lambda: 100.)
         return got, said
     return run
 

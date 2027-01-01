@@ -302,8 +302,8 @@ def maintain_mage_supplies(
     first = before_meal(first, driver, health_goal, mana_goal, capture)
     if first.player.in_combat or first.player.dead or first.player.guid != guid:
         raise SupplyCombatInterrupted('Supplies interrupted by verified combat')
-    from wotlkbuddy.questing.activity_priority_hud import begin_resource_priority, restore_priority
-    previous_priority = begin_resource_priority(driver, first, health_goal, mana_goal, restock, reserve, log)
+    from wotlkbuddy.questing.activity_priority import show_resource_priority
+    show_resource_priority(driver, first, health_goal, mana_goal, restock, reserve)
     session=SupplySession(capture=capture,driver=driver,guid=guid,sleep=sleep,log=log)
     state=first
     session.guard(state)
@@ -365,7 +365,6 @@ def maintain_mage_supplies(
     # requested mana goal using existing verified water, without restocking
     # again or exceeding the bounded consume observation.
     state = session.consume(make_gem(state,**extras) if restock else state, 'water', mana_goal)
-    restore_priority(driver, previous_priority)
     return state
 
 

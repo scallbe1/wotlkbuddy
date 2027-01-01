@@ -10,7 +10,7 @@ from wotlkbuddy.questing.service_travel import service_candidates, visit_service
 from wotlkbuddy.questing.npc_visit import visit_npc, NpcTargetUnavailable
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 from wotlkbuddy.live.control import LiveControlError
-from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 
 
 IN_TOWN_YARDS=200      # a repair vendor this near is part of being in town
@@ -82,7 +82,7 @@ def note_durability(state,memory,profile,log):
 
 
 def maintain_equipment(*,profile,profiles_root,location,cap,driver,pid,nav,db,
-                       hud,set_native_status,log,memory=None,now=monotonic):
+                       log,memory=None,now=monotonic):
     """Repair whenever he is in town, and go to town for it before a piece breaks.
 
     Live 20261225-203901: repairs waited for the quest in hand and only looked
@@ -114,9 +114,7 @@ def maintain_equipment(*,profile,profiles_root,location,cap,driver,pid,nav,db,
             return None
     reason='no verified repair vendor within 1800 yards'
     for npc in options[:3]:
-        set_native_status('vendor')
         show_activity_priority(driver,'repair',detail=f'{npc.name}, durability {durability}%')
-        hud.set(goal='Repair damaged equipment',action=f'Navigating to {npc.name}')
         log(f'Equipment durability {durability}%: visiting repair vendor {npc.name} ({npc.entry})')
         try:
             visit_service_npc(npc_name=npc.name,npc_id=npc.entry,pid=pid,capture=cap,

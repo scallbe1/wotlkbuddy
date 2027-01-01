@@ -1,41 +1,8 @@
-"""HUD priority commands pass the real chat allowlist; bandages use any cloth;
-lost WoW focus gets a short grace period before the run stops."""
+"""Bandages use any cloth; lost WoW focus gets a short grace period before the run stops."""
 from types import SimpleNamespace as NS
 
-import pytest
-
 from wotlkbuddy.live.control import wait_for_foreground
-from wotlkbuddy.questing.activity_priority_hud import ACTIVITIES
 from wotlkbuddy.questing.first_aid import craftable_rank, recipe_cost
-from wotlkbuddy.questing.interaction import KeyboardQuestInput
-
-
-def _typed_driver():
-    driver = KeyboardQuestInput.__new__(KeyboardQuestInput)
-    pressed = []
-    driver._tap = lambda code, shifted=False, typing=False: pressed.append(code)
-    driver.keyboard = NS(wow_is_foreground=lambda: True, emergency_stop_requested=lambda: False)
-    driver.native_hud_enabled = True
-    return driver, pressed
-
-
-@pytest.mark.parametrize('kind', sorted((*ACTIVITIES, 'clear')))
-def test_every_priority_kind_is_typed_through_the_real_allowlist(kind):
-    driver, pressed = _typed_driver()
-    driver.set_priority_status(kind, 12)
-    assert pressed
-    driver, pressed = _typed_driver()
-    driver.set_priority_status(kind)
-    assert pressed
-
-
-@pytest.mark.parametrize('command', ['/wbtpriority bogus 5', '/wbtpriority firstaid x',
-                                     '/wbtpriority firstaid 1234567', '/wbtpriority firstaid 5; /run X()'])
-def test_malformed_priority_commands_stay_rejected(command):
-    driver, pressed = _typed_driver()
-    with pytest.raises(ValueError):
-        driver.chat(command)
-    assert pressed == []
 
 
 def _supply(rank, cloth):

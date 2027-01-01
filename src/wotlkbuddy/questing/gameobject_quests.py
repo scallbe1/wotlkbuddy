@@ -487,9 +487,6 @@ def travel_object_segment(waypoints,*,destination,world,driver,nav,travel,sample
             raise EncounterRouteUnavailable('Short GameObject route blocked by navmesh geometry')
         log(f'Short GameObject route: the navmesh ray is blocked, but Detour runs it straight '
             f'({waypoints[0].distance_to(waypoints[1]):.1f}y on one floor); walking it with collision checks')
-    status=getattr(driver,'set_navigation_distance',None)
-    if callable(status):
-        status(destination,world.position)
     return travel(waypoints,sample=sample,keyboard=getattr(driver,'keyboard',driver),
         stop_requested=driver.emergency_stop_requested,
         expected_quest_id=goal.quest_id if held else None,expected_map_id=map_id,

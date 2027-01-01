@@ -178,7 +178,7 @@ def test_the_run_start_visit_lets_a_nearer_hand_in_go_first(monkeypatch, world, 
     st.execute_training_phase(
         NS(only='train', _town_start=True), quest_profile=NS(min_free_bag_slots=2), profiles_root=None,
         cap=lambda: s, driver=NS(), location=lambda: (s, world), pid=1, nav=None, db=None,
-        hud=NS(set=lambda **k: None), set_native_status=lambda *a: None, serialize_vendor_sale=None, report={},
+        serialize_vendor_sale=None, report={},
         log=lambda _: None)
     assert len(visits) == trips
 
@@ -223,7 +223,7 @@ def test_an_interrupted_trainer_trip_goes_on(monkeypatch):
     monkeypatch.setattr('wotlkbuddy.questing.hearth.ensure_hearth_bound', lambda **k: None)
     run = lambda: st.run_training_phases(
         args, quest_profile=None, profiles_root=None, cap=lambda: s, driver=None, location=None, pid=1, nav=None,
-        db=None, hud=None, set_native_status=None, serialize_vendor_sale=None, report={}, log=said.append)
+        db=None, serialize_vendor_sale=None, report={}, log=said.append)
     waits = lambda: gc.errand_waits(args, s, 'Walking to other quest givers', said.append)
     outcome.append(LiveControlError('a wolf on the road'))
     with pytest.raises(LiveControlError):

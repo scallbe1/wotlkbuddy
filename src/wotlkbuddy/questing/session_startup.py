@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from wotlkbuddy.questing.interaction import KeyboardQuestInput
-from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 from wotlkbuddy.live.codec import ClientTelemetry
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_position import WorldPosition, verified_live_position
@@ -41,7 +41,6 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
             faction_of(first.resources.race_token) is None):
         raise LiveControlError('Only a verified living Mage of a known race is supported')
     driver = KeyboardQuestInput(interact_key=args.interact_key)
-    driver.native_hud_enabled = not args.no_hud
     if getattr(getattr(first,'taxi',None),'riding',False):
         from wotlkbuddy.questing.taxi_execution import await_grounded
         first=await_grounded(first,capture=cap,driver=driver,owner=first.player.guid,log=log)
@@ -118,7 +117,7 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
         require_verified_combat_key(first)
         log('Combat ready: verified damage action key')
     pid, world = verified_live_position(first, pid=pid)
-    from wotlkbuddy.questing.threat_scan import runs_past, scan_and_clear_hostiles, scan_with_tactical_status
+    from wotlkbuddy.questing.threat_scan import runs_past, scan_and_clear_hostiles
     from wotlkbuddy.questing.encounter import survey_pull
     from wotlkbuddy.live.world_position import fast_travel_observation
     from wotlkbuddy.questing.vendor_egress import remember_travel_observer
@@ -130,16 +129,15 @@ def prepare_phase(args, *, cap: Callable[[], ClientTelemetry], log: Callable[[st
     driver.assess_pull = gated_assess(survey_pull,driver=driver,capture=cap,log=log,
         player_position=lambda s: verified_live_position(s,pid=pid)[1],
         target_position=lambda s: verified_target_position(s,pid=pid))
-    driver.scan_hostiles = lambda snapshot, where, ahead: scan_with_tactical_status(driver,lambda:scan_and_clear_hostiles(
+    driver.scan_hostiles = lambda snapshot, where, ahead: scan_and_clear_hostiles(
         initial=snapshot, player_position=where, path_ahead=ahead,
         capture=cap, driver=driver,
         target_position=lambda s: verified_target_position(s, pid=pid),
         log=log, detection_yards=args.scan_yards,corridor_yards=18.,
-        direct_path_clear=getattr(driver, 'direct_path_clear', None)))
+        direct_path_clear=getattr(driver, 'direct_path_clear', None))
     needs_recovery=(getattr(first,'swimming',None) is True or runtime.needs_resource_recovery(first))
     if not needs_recovery or args.only not in ('all','quests','train','vendor','objectives','collect','objects','turnin'):
         first=runtime.prepare_travel_resources(cap=cap,driver=driver,log=log)
-    show_activity_priority(driver, 'clear')
     from wotlkbuddy.live.console_log import set_run_log_identity
     if first.player.name:
         set_run_log_identity(first.player.name,

@@ -9,8 +9,7 @@ def run(args, state, monkeypatch):
     monkeypatch.setattr(local_offers, 'collect_profile_offers', lambda **kw: called.append(kw) or {})
     report, logs = {}, []
     local_offers.run_offer_phase(args, profile=None, location=None, cap=lambda: state, driver=None,
-                                 nav=None, db=None, pid=1, hud=None, set_native_status=None,
-                                 report=report, log=logs.append)
+                                 nav=None, db=None, pid=1, report=report, log=logs.append)
     return called, logs
 
 

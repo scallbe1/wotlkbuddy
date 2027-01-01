@@ -120,7 +120,6 @@ Sources: [vendor recovery](VENDOR_BAG_RECOVERY_V029.md), [potion procurement](PO
 | Session state | Integrated | Per-character encounter, loot, terrain, offer, training, repair and delivery memories; temporary deferrals. |
 | Checkpoint | Integrated (limited) | Restore recent same-character/map anchors, entrances and quest deferrals within a five-minute advisory window. |
 | Persistent danger map | Planned | Current geographic death hazard memory does not survive restart and does not cover all route intersections. |
-| HUD | Integrated | Current goal/action, numbered active priority (1 resurrection, 2 combat, 3 readiness, 4 inventory/loot, 5 training, 6 quests), and distance information where available. Live death/combat supersede the planned task; the planned task resumes on the display afterward. Priorities label activity categories, not a change to scheduler ordering. |
 | Diagnostics | Integrated | Timestamped logs, evidence source, journal coverage, resource and failure details; support investigation of unexpected behavior. |
 | Offline tests | Integrated | Quest/grind simulation, Python regression tests, Lua syntax/integrity, function-size policy. |
 | Measured optimization | Planned | Record quest XP, combat XP, travel/rest/service time, deaths, drop rates and interventions; estimate expected XP per total time and improve ranking. |

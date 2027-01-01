@@ -10,7 +10,7 @@ def test_explicit_vendor_sale_even_with_spare_bag_slots(monkeypatch):
     inv=session_inventory.SessionInventory({})
     kwargs=dict(quest_profile=NS(min_free_bag_slots=2),profiles_root='profiles',
                 pid=1,cap=lambda:state,driver=Mock(),nav=Mock(),db=Mock(),
-                location=lambda:(state,None),hud=Mock(),set_native_status=Mock(),log=Mock())
+                location=lambda:(state,None),log=Mock())
     inv.ensure_reward_space(**kwargs)
     sale.assert_not_called()
     inv.ensure_reward_space(**kwargs,force_sale=True)

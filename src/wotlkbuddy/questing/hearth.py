@@ -16,7 +16,7 @@ from wotlkbuddy.live.capture import TransientFrameUnavailable
 from wotlkbuddy.live.world_position import WorldPositionError
 from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.live.world_map_catalog import town_map
-from wotlkbuddy.questing.activity_priority_hud import activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 
 HEARTH_ITEM_ID = 6948
 INN_OPTION_KINDS = frozenset({'inn', 'innkeeper'})
@@ -407,16 +407,16 @@ def walk_and_bind(inn, here, memory, *, cap, driver, nav, spawns, pid, log, now,
     """Walk to the inn and set the stone there; a failure waits, and never ends a run."""
     try:
         from wotlkbuddy.questing.npc_visit import visit_npc
-        with activity_priority(driver, 'hearth',
-                               here.position.distance_to(inn['position']), detail=inn['name']):
-            visit_npc(npc_name=inn['name'], npc_id=inn['entry'], pid=pid,
-                      capture=cap, driver=driver, nav=nav, spawns=spawns,
-                      radius=BIND_PROXIMITY_RADIUS,
-                      destination_hint=inn['position'], log=log)
-            bind_hearth_at_innkeeper(npc_name=inn['name'], npc_id=inn['entry'],
-                                     map_id=here.map_id, memory=memory,
-                                     capture=cap, driver=driver, log=log,
-                                     now=now, sleep=sleep)
+        show_activity_priority(driver, 'hearth',
+                               here.position.distance_to(inn['position']), detail=inn['name'])
+        visit_npc(npc_name=inn['name'], npc_id=inn['entry'], pid=pid,
+                  capture=cap, driver=driver, nav=nav, spawns=spawns,
+                  radius=BIND_PROXIMITY_RADIUS,
+                  destination_hint=inn['position'], log=log)
+        bind_hearth_at_innkeeper(npc_name=inn['name'], npc_id=inn['entry'],
+                                 map_id=here.map_id, memory=memory,
+                                 capture=cap, driver=driver, log=log,
+                                 now=now, sleep=sleep)
     except Exception as exc:  # noqa: BLE001 - a failed bind must never end a run
         memory['bind_attempt'] = now()
         log(f'Hearthstone bind skipped: {exc}')

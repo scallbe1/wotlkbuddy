@@ -161,7 +161,7 @@ def test_the_trip_to_the_zeppelin_may_fly(monkeypatch):
     state, driver = journal(*HELD), NS()
     local_offers.run_offer_phase(
         NS(only='quests', _local_offer_memory={}, _goal_memory={}), profile=NS(quests=(), steps=()), location=None,
-        cap=lambda: state, driver=driver, nav=None, db=object(), pid=1, hud=None, set_native_status=None, report={},
+        cap=lambda: state, driver=driver, nav=None, db=object(), pid=1, report={},
         log=lambda _: None, profiles_root='x')
     assert seen == [{}]
 

@@ -238,7 +238,7 @@ def brew(state, *, capture, driver, log, look=False, sleep=real_sleep, now=monot
     if (row is None or row.alchemy <= 0 or not quiet(state, driver)
             or (not look and row.recipes >= 0 and next_brew(row, state) is None)):
         return state
-    from wotlkbuddy.questing.activity_priority_hud import activity_priority
+    from wotlkbuddy.questing.activity_priority import show_activity_priority
     guid = state.player.guid
 
     def fresh(delay=.5):
@@ -256,14 +256,14 @@ def brew(state, *, capture, driver, log, look=False, sleep=real_sleep, now=monot
         else:
             log('Alchemy: the brewing window did not open; not brewing now')
             return state
-        with activity_priority(driver, 'brewing'):
-            while (choice := next_brew(state.professions, state)) is not None:
-                if state.resources.free_bag_slots < 1:
-                    log('Alchemy: no free bag slot for more potions')
-                    break
-                state, made = brew_batch(state, *choice, fresh=fresh, driver=driver, log=log, now=now)
-                if not made:
-                    break
+        show_activity_priority(driver, 'brewing')
+        while (choice := next_brew(state.professions, state)) is not None:
+            if state.resources.free_bag_slots < 1:
+                log('Alchemy: no free bag slot for more potions')
+                break
+            state, made = brew_batch(state, *choice, fresh=fresh, driver=driver, log=log, now=now)
+            if not made:
+                break
         return state
     finally:
         if driver.wow_is_foreground() and not driver.emergency_stop_requested():

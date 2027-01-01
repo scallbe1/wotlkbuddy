@@ -13,11 +13,10 @@ from typing import Callable
 from wotlkbuddy.game.types import Vec3
 from wotlkbuddy.questing.patrol_hold import replans
 from wotlkbuddy.questing.profile import QuestingProfile, OrderStep
-from wotlkbuddy.questing.interaction import navigate_with_status
 from wotlkbuddy.questing.height_recovery import HeightRecovery
 from wotlkbuddy.questing.hunt_routes import unsafe_route_encounter, detour_around_encounters, EncounterRouteUnavailable
 from wotlkbuddy.questing.turnin import turnin_profile_quest
-from wotlkbuddy.questing.activity_priority_hud import show_activity_priority
+from wotlkbuddy.questing.activity_priority import show_activity_priority
 from wotlkbuddy.questing.delivery_readiness import active_receiver_candidate, can_visit_receiver
 from wotlkbuddy.questing.worlddata import CreatureSpawnDatabase, MAP_YARDS, distance_world
 from wotlkbuddy.live.codec import ClientTelemetry
@@ -351,8 +350,6 @@ def return_and_turnin(
 
         def execute_delivery():
             nonlocal start_time
-            status=getattr(driver,'set_navigation_destination',None)
-            distance=getattr(driver,'set_navigation_distance',None)
             pending=list(legs)
             index=0
             height_recovery=HeightRecovery(world.position,destination)
@@ -381,8 +378,6 @@ def return_and_turnin(
                     max_seconds=min(600,max_seconds),
                     can_traverse=lambda a,b:nav.segment_clear(world.map_id,a,b),
                     replan_path=lambda a,b:nav.find_path(world.map_id,a,b),
-                    destination_status=(lambda _:status(destination)) if callable(status) else None,
-                    distance_status=(lambda _,position:distance(destination,position)) if callable(distance) else None,
                     progress=log,on_aggro=getattr(driver,'on_aggro',None),
                     on_threat=getattr(driver,'scan_hostiles',None),
                     waypoint_spacing=18.,continuous_forward=True,
@@ -443,7 +438,7 @@ def return_and_turnin(
                     raise LiveControlError('Delivery segment endpoint not confirmed')
             return result
 
-        navigate_with_status(driver,'npc',execute_delivery,target=step.npc_name)
+        execute_delivery()
 
     return finish_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
         capture=capture,driver=driver,world_position=world_position,player=player,
@@ -493,7 +488,7 @@ def elevator_delivery(*,profile,step,quest_id,pid,capture,driver,nav,world,
             raise EncounterRouteUnavailable('Elevator delivery walk interrupted: '+result.stopped_reason)
         return result
 
-    navigate_with_status(driver,'npc',execute,target=step.npc_name)
+    execute()
     return finish_delivery(profile=profile,step=step,quest_id=quest_id,pid=pid,
         capture=capture,driver=driver,world_position=world_position,player=player,
         map_id=world.map_id,destination=destination,start_time=start_time,

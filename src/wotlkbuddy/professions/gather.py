@@ -408,7 +408,7 @@ def out_of_potions(state, memory):
 
 def potion_trip(gatherer, town, args, profile, *, state, memory):
     """True while he is gathering for the next stack of good potions."""
-    from wotlkbuddy.questing.activity_priority_hud import activity_priority
+    from wotlkbuddy.questing.activity_priority import show_activity_priority
     log, cap, driver = gatherer.log, gatherer.cap, gatherer.driver
     herbs = herbs_short(state.professions)
     if any(not pickable(HERB_BY_ITEM[i], state.professions) for i in herbs):
@@ -419,12 +419,12 @@ def potion_trip(gatherer, town, args, profile, *, state, memory):
         memory['potion_trip'] = True
         log('Potions: none left that heals enough; '
             + ('gathering herbs for new ones first' if herbs else 'he has the herbs, now vials and brewing'))
-    with activity_priority(driver, 'herbs'):
-        if not herbs:
-            town.errands()      # everything but the vials, or a recipe
-            state = cap()
-        if run_trip(gatherer, state=state, rest=lambda s: rested(s, cap=cap, driver=driver, log=log)):
-            return True
+    show_activity_priority(driver, 'herbs')
+    if not herbs:
+        town.errands()      # everything but the vials, or a recipe
+        state = cap()
+    if run_trip(gatherer, state=state, rest=lambda s: rested(s, cap=cap, driver=driver, log=log)):
+        return True
     memory['potion_trip'] = False
     if out_of_potions(cap(), memory):
         memory['potion_trip_after'] = monotonic()+AROUND_SECONDS

@@ -143,7 +143,7 @@ scheduling is pending.
 | Character development | Talent allocation, spell training, First Aid, bandage crafting, gear and bag upgrades. |
 | Economy | Loot sales, quest-item and supply retention, repairs, training budgets, potion procurement from level 10. |
 | Memory | Per-character session state, training and offer records, short-lived route and quest checkpoints. |
-| Observability | RGB telemetry, goal/action/priority HUD, distance estimates, a log in plain words in `logs/`, and every measurement behind it in `logs/details/` under the same name. |
+| Observability | telemetry from the addon, a log in plain words in `logs/`, and every measurement behind it in `logs/details/` under the same name. |
 | Testing | Offline simulators, Python regression tests, Lua checks and GitHub Actions. |
 
 See [Capabilities and decision policy](docs/CAPABILITIES.md) for individual features, implementation status and source references.
@@ -224,7 +224,7 @@ Run `py -3.12 -m wotlkbuddy run --help` for the current options. The individual 
 ## Architecture
 
 ```text
-addons/WotLKBuddyTelemetry/   In-game Lua telemetry and HUD
+addons/WotLKBuddyTelemetry/   In-game Lua telemetry
 src/wotlkbuddy/
   cli.py                     Commands and progression orchestration
   combat/                    Combat runtime, spell/rotation components
@@ -278,7 +278,6 @@ Out of scope for leveling right now: Alchemy, Herbalism, Auction House automatio
 - [Server quest discovery](docs/server-quest-discovery.md) and [server spawn database](docs/server-spawn-database.md)
 - [Profile-driven NPC services](docs/PROFILE_DRIVEN_NPC_SERVICES_V022.md)
 - [Navigation and world coordinates](docs/HORDE_NAVIGATION_V014.md)
-- [Active objectives and HUD](docs/ACTIVE_OBJECTIVES_HUD_V025.md)
 - [Item collection](docs/COLLECT_ITEM_V028.md)
 - [Vendor and bag recovery](docs/VENDOR_BAG_RECOVERY_V029.md)
 - [Game-object quests](docs/GAMEOBJECT_QUESTS_V032.md)

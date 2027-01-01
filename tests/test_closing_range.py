@@ -2,7 +2,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from wotlkbuddy.game.types import Vec3
-from wotlkbuddy.questing.threat_scan import can_close_range, scan_with_tactical_status
+from wotlkbuddy.questing.threat_scan import can_close_range
 from wotlkbuddy.questing.hunt_retry import HuntRouteState, find_hunt_alternative
 
 
@@ -42,10 +42,3 @@ def test_local_bypass_precedes_remote_staging(monkeypatch):
     assert detour.call_args.kwargs['candidate_limit']==12
     navigate.assert_called_once_with(state,goal,approach_path=path)
     assert driver.hunt_travel_kind is None
-
-
-
-def test_scan_status_clears_after_assessment():
-    driver=NS(_tactical_activity='assess',set_activity_status=Mock())
-    assert scan_with_tactical_status(driver,lambda:123)==123
-    assert driver.set_activity_status.call_args.args==('clear',)

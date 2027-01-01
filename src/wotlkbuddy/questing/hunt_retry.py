@@ -75,14 +75,7 @@ class HuntRouteState:
 
 
 def wait_for_patrol_refresh(driver,sleep):
-    update=getattr(driver,'set_work_status',None)
-    if callable(update):
-        update('patrol')
-    try:
-        sleep(8)
-    finally:
-        if callable(update):
-            update('clear')
+    sleep(8)
 
 
 def select_spawn_goal(s, *, routes, nearby, spec, allowed_sources, expected,
@@ -266,7 +259,6 @@ def search_remote_hunt_alternative(*,routes,world,nearby,hazards,nav,supervise,
     from time import monotonic
     started=monotonic()
     fought=0.
-    update=getattr(driver,'set_work_status',None)
     last=[0.]
     def watched():
         # Live: a full telemetry check before every one of ~400 mesh queries
@@ -274,13 +266,10 @@ def search_remote_hunt_alternative(*,routes,world,nearby,hazards,nav,supervise,
         if monotonic()-last[0]>=SEARCH_CHECK_SECONDS:
             last[0]=monotonic()
             supervise()
-    def progress(done,total):
-        if callable(update):
-            update('routes',done,total)
     try:
         candidates=[p for p in nearby if routes.recently_visited.get((round(p.x),round(p.y),round(p.z)),0)<2][:6]
         alternatives=alternate_hunt_routes(nav,world.map_id,world.position,candidates,hazards,
-            routes.recently_visited,excluded_staging=routes.staging_visited,guard=watched,progress=progress,
+            routes.recently_visited,excluded_staging=routes.staging_visited,guard=watched,
             patrol_hazards=route_patrols(driver,world.map_id))
         supervise()
         if alternatives:
@@ -294,8 +283,6 @@ def search_remote_hunt_alternative(*,routes,world,nearby,hazards,nav,supervise,
             fought=monotonic()-began
         return None,True
     finally:
-        if callable(update):
-            update('clear')
         log(f'Alternate firing-position search finished after {monotonic()-started-fought:.1f}s'
             + (f' (plus {fought:.0f}s fighting)' if fought else ''))
     # An exhaustive search from the same position will not improve by
@@ -418,9 +405,6 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
         _,measured=world_position(current)
         if measured.position.distance_to(world.position)>2:
             return None,True
-        update=getattr(driver,'set_navigation_status',None)
-        if callable(update):
-            update('planning')
     # The destination may be behind a pack, but a short retreat can change
     # the approach angle. Never discard measured obstacles to force a route.
     from wotlkbuddy.questing.hunt_terrain import retreat_candidates
@@ -477,9 +461,6 @@ def find_hunt_alternative(s, *, routes, world, staging, nearby, hazards, driver,
                 return None,True
             if world_position(current)[1].position.distance_to(where.position)>2:
                 return None,True
-            update=getattr(driver,'set_navigation_status',None)
-            if callable(update):
-                update('planning')
         except (OSError,ValueError,RuntimeError,TimeoutError):
             continue
     return search_remote_hunt_alternative(routes=routes,world=world,nearby=nearby,
@@ -712,12 +693,11 @@ def run_spawn_route(s, *, routes, goal, nearby, world, reference_only, remote_ca
         log('No remembered enemy obstruction; resuming normal spawn navigation rather than retreating')
         routes.route_replans=0
     if hazards:
-        from wotlkbuddy.questing.interaction import navigate_with_status
-        alternative,handled=navigate_with_status(driver,'planning',lambda:find_hunt_alternative(
+        alternative,handled=find_hunt_alternative(
             s,routes=routes,world=world,staging=staging,
             nearby=nearby,hazards=hazards,driver=driver,nav=nav,capture=capture,guard=guard,
             world_position=world_position,pid=pid,clear_remaining_aggro=clear_remaining_aggro,
-            navigate=navigate,log=log,spawn_key=key))
+            navigate=navigate,log=log,spawn_key=key)
         if handled:
             return
         goal,staging=alternative

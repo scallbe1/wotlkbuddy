@@ -143,7 +143,6 @@ def test_run_start_skips_the_trainer_when_this_level_is_covered(monkeypatch):
     logs = []
     args = NS(only='train', _town_start=True)
     assert st.execute_training_phase(args, quest_profile=None, profiles_root=None, cap=None,
-        driver=None, location=None, pid=1, nav=None, db=None, hud=None,
-        set_native_status=None, serialize_vendor_sale=None, report={},
+        driver=None, location=None, pid=1, nav=None, db=None, serialize_vendor_sale=None, report={},
         log=logs.append) is None
     assert any('already trained' in line for line in logs)

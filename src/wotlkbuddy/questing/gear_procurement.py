@@ -265,16 +265,16 @@ def replenish_gear(*, cap, driver, nav, db, pid, log, start=False, now=monotonic
     from wotlkbuddy.questing.npc_visit import NpcTargetUnavailable, visit_npc
     from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
     from wotlkbuddy.questing.service_travel import visit_service_npc
-    from wotlkbuddy.questing.activity_priority_hud import activity_priority
+    from wotlkbuddy.questing.activity_priority import show_activity_priority
     # Any visit that ends without every pick bought is not repeated soon:
     # live 20261219-170129 walked to Andrea Boynton four times in a minute
     # while each purchase was refused.
     memory[(owner, spawn.entry, level)] = now() + RECHECK_SECONDS
     try:
-        with activity_priority(driver, 'gear', where.position.distance_to(spawn.position), detail=name):
-            visit_service_npc(npc_name=name, npc_id=spawn.entry, pid=pid, capture=cap, driver=driver,
-                              nav=nav, spawns=db, visit=visit_npc, destination_hint=spawn.position,
-                              log=log, now=now, sleep=sleep, service=service)
+        show_activity_priority(driver, 'gear', where.position.distance_to(spawn.position), detail=name)
+        visit_service_npc(npc_name=name, npc_id=spawn.entry, pid=pid, capture=cap, driver=driver,
+                          nav=nav, spawns=db, visit=visit_npc, destination_hint=spawn.position,
+                          log=log, now=now, sleep=sleep, service=service)
     except (NpcTargetUnavailable, EncounterRouteUnavailable) as exc:
         log(f'Armor vendor {name} unavailable: {exc}')
         return 0

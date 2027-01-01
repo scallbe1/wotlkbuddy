@@ -93,7 +93,7 @@ def grind_one_pull(state,*,goal,location,driver,fresh,log):
     return state
 
 
-def run_milestone(goal,*,location,cap,driver,pid,nav,hud,set_native_status,log,
+def run_milestone(goal,*,location,cap,driver,pid,nav,log,
                   now=monotonic,sleep=real_sleep):
     """At most one bounded camp visit and one optional XP pull per phase."""
     before,where=location()
@@ -101,8 +101,6 @@ def run_milestone(goal,*,location,cap,driver,pid,nav,hud,set_native_status,log,
         return grind_result(goal,before,before,'XP telemetry unavailable')
     if where.position.distance_to(goal.hotspot)>600:
         return grind_result(goal,before,before,'native grind camp beyond 600 yards')
-    hud.set(goal=f'Reach level {goal.level}',action=f'Checking {goal.name} grind camp')
-    set_native_status('hunt')
     guard=partial(guard_defense,guid=before.player.guid,driver=driver)
     fresh=partial(fresh_defense,guard=guard,sleep=sleep,capture=cap,driver=driver)
     guard(before)

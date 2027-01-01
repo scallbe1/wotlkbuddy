@@ -64,7 +64,7 @@ def trip(m,vendors,monkeypatch,**more):
     monkeypatch.setattr(repair,'repair_at_merchant',lambda **kw:dict(status='repaired'))
     result=maintain_equipment(profile=NS(min_durability=.2),profiles_root='',
         location=lambda:(m.capture(),NS(position=Vec3(0,0,0),map_id=0)),cap=m.capture,driver=m,pid=1,nav=None,
-        db=None,hud=NS(set=lambda **kw:None),set_native_status=lambda _:None,log=said.append,**more)
+        db=None,log=said.append,**more)
     return result,said,visits
 
 
@@ -117,7 +117,7 @@ def test_a_repair_does_not_wait_for_the_quest_and_a_ride_into_town_asks_for_one(
     monkeypatch.setattr(inventory,'replenish_potions',lambda **kw:restocked.append(kw['town']),raising=False)
     driver=NS()
     inventory.prepare_services(NS(only='none'),quest_profile=None,profiles_root='',pid=1,cap=lambda:None,driver=driver,
-        nav=None,db=None,location=None,hud=None,set_native_status=None,log=lambda _:None)
+        nav=None,db=None,location=None,log=lambda _:None)
     assert asked==[None] and restocked==[True]      # and potions, since he stands in town now
     far,town=NS(position=Vec3(900,0,0)),NS(position=Vec3(0,0,0))
     kw=dict(driver=driver,log=lambda _:None,capture=lambda:'later',world_position=lambda s:(1,'at the smith'))

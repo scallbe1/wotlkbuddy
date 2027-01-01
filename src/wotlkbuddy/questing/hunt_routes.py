@@ -91,7 +91,7 @@ def path_avoids_pack(path, hazards, radius=15):
     return True
 
 
-def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,excluded_staging=(),guard=lambda:None,progress=lambda done,total:None,patrol_hazards=(),deadline=None,now=None):
+def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,excluded_staging=(),guard=lambda:None,patrol_hazards=(),deadline=None,now=None):
     """Rank reachable ranged staging positions, not the closest spawn alone.
 
     `deadline` (a `now()` time) ends the search with what it has found.
@@ -100,8 +100,6 @@ def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,ex
     now=now or monotonic
     ranked=[]
     checked=0
-    total=24*len(spawns)
-    progress(0,total)
     for spawn in spawns:
         guard()
         center=spawn.position
@@ -117,7 +115,6 @@ def alternate_hunt_routes(nav,map_id,origin,spawns,hazards,visited,*,limit=16,ex
                 desired=Vec3(center.x+radius*cos(angle),center.y+radius*sin(angle),center.z)
                 guard()
                 checked+=1
-                progress(checked,total)
                 try:
                     point=nav.nearest_point(map_id,desired)
                     guard()

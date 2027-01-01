@@ -8,7 +8,6 @@ from wotlkbuddy.questing import hunt_retry
 from wotlkbuddy.questing import hunt_terrain
 from wotlkbuddy.questing.encounter_loot import corpse_approach_limit
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
-from wotlkbuddy.questing.interaction import KeyboardQuestInput
 
 
 def test_stale_replan_flag_does_not_trigger_retreat_without_enemies(monkeypatch):
@@ -56,16 +55,3 @@ def test_travel_loot_has_bounded_approach_for_all_corpses():
     assert corpse_approach_limit(driver,1548,False)==40
     assert corpse_approach_limit(driver,1537,False)==40
     assert corpse_approach_limit(driver,1537,True)==8.0
-
-
-def test_hud_activity_reuses_registered_travel_command():
-    driver=KeyboardQuestInput.__new__(KeyboardQuestInput)
-    driver.chat=Mock()
-    driver.wow_is_foreground=lambda:True
-    driver.emergency_stop_requested=lambda:False
-    driver.set_activity_status('assess')
-    driver.set_activity_status('assess')
-    driver.set_activity_status('range')
-    driver.set_activity_status('clear')
-    assert [c.args[0] for c in driver.chat.call_args_list]==[
-        '/wbttravel assess','/wbttravel range','/wbttravel activityclear']
