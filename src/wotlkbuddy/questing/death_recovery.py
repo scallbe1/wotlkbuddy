@@ -18,6 +18,7 @@ from wotlkbuddy.questing.resurrection_site import (
     in_reclaim_ring, local_reclaim_threats, plan_resurrection_sites,
     watch_reclaim_window, reclaim_window_ok, reclaim_escape_path, reclaim_site_rank, reclaim_route_samples)
 from wotlkbuddy.live.faction_catalog import faction_of
+from wotlkbuddy.navigation.deep_water import deep
 
 
 def ghost_route_segments(path):
@@ -113,6 +114,10 @@ def scout_reclaim_site(*, observe, walk, corpse, corpse_map, nav, read_hazards,
     from wotlkbuddy.questing.resurrection_site import water_check
     from wotlkbuddy.questing.recorded_clear import climbed
     wet = water_check(corpse_map)
+    if deep(corpse_map,corpse):
+        # No minute to lose out there: a ghost tires as well (live 20270101-220130).
+        return least_bad_site(scouted,wet,observe=observe,walk=walk,corpse=corpse,corpse_map=corpse_map,nav=nav,
+            read_hazards=read_hazards,sleep=sleep,log=log),LAST_RESORT
     # Dead on a recorded route: up again on the part of it he had cleared.
     cleared = tuple(p for p in climbed(corpse_map, corpse) if in_reclaim_ring(p,corpse))
     if cleared:
@@ -242,7 +247,7 @@ def quietest_moment(*, observe, walk, corpse, corpse_map, nav, read_hazards, pla
     weigh=lambda near: sum(1 if getattr(h,'weak',False) else STRONG_COUNTS for h in near)
     def crowd(point):
         near=threats(state,point)
-        return weigh(near),-min((point.distance_to(h) for h in near),default=0.),position.position.distance_to(point)
+        return deep(corpse_map,point),weigh(near),-min((point.distance_to(h) for h in near),default=0.),position.position.distance_to(point)
     state,position=observe()
     places=[p for p in places if in_reclaim_ring(p,corpse) and not wet(p)]
     for point in sorted(places,key=crowd):

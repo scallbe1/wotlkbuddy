@@ -375,9 +375,10 @@ def water_check(map_id):
     Live 20261214-042432: the ghost resurrected in the Undercity canal (ghosts
     walk on water) and sat two minutes unable to eat or drink.
     """
+    from wotlkbuddy.navigation.deep_water import deep
     from wotlkbuddy.navigation.realm_mesh import default_mesh_atlas, under_water
     atlas = default_mesh_atlas()
-    return lambda point: under_water(atlas, map_id, point) is True
+    return lambda point: under_water(atlas, map_id, point) is True or deep(map_id, point)
 
 
 def plan_resurrection_sites(nav, map_id, origin, corpse, hazards, *, spawn_hints=(),

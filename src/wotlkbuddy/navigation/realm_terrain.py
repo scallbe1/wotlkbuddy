@@ -13,6 +13,7 @@ from wotlkbuddy.navigation.geography_source import geography_directory, read_mem
 
 GRID = 1600 / 3
 MAX_TILE = 1_000_000
+DARK_WATER = 0x10        # MAP_LIQUID_TYPE_DARK_WATER: fatigue
 
 
 def grid_coordinates(x, y):
@@ -50,8 +51,26 @@ class TerrainTile:
         if oo and oz!=512:
             raise ValueError('Unexpected terrain hole mask size')
         self.holes=oo
+        self.liquid=lo if lz>=16 and data[lo:lo+4]==b'MLIQ' else 0
         self.area_offset=ao
         self.area_size=az
+
+    def water(self, u, v):
+        """(liquid flags of these 33 yards, the level of the surface); 0 where there is none."""
+        if not self.liquid:
+            return 0, 0.
+        flags,kind,_,left,top,width,height,level=unpack_from('<2BH4Bf',self.data,self.liquid+4)
+        at,i,j=self.liquid+16,floor(u),floor(v)
+        try:
+            if not flags&1:             # not the same in the whole tile
+                kind=self.data[at+512+i//8*16+j//8]
+                at+=768
+            if not flags&2:
+                inside=0<=i-top<height and 0<=j-left<width
+                level=unpack_from('<f',self.data,at+4*((i-top)*width+j-left))[0] if inside else 0.
+        except (IndexError,StructError):
+            return 0, 0.
+        return kind, level
 
     def vertex(self, index):
         raw=unpack_from('<'+self.fmt,self.data,self.start+self.width*index)[0]
@@ -103,6 +122,23 @@ class TerrainAtlas:
         ix,iy,u,v=coords
         tile=self.tile(map_id,ix,iy)
         return tile.height(u,v) if tile else None
+
+
+    def water(self, map_id, x, y):
+        coords=grid_coordinates(x,y)
+        tile=self.tile(map_id,*coords[:2]) if coords else None
+        return tile.water(*coords[2:]) if tile else (0,0.)
+
+    def deep_ocean(self, map_id, x, y):
+        return bool(self.water(map_id,x,y)[0]&DARK_WATER)
+
+    def swims(self, map_id, x, y, z):
+        """Water over his head here, and he is in it rather than on a pier above it."""
+        kind,level=self.water(map_id,x,y)
+        if not kind or z>level+1:
+            return False
+        ground=self.height(map_id,x,y)
+        return ground is not None and ground<level-1.5
 
 
 @lru_cache(maxsize=1)

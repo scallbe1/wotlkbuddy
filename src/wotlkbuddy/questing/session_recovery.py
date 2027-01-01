@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from wotlkbuddy.navigation.deep_water import as_ghost
 from wotlkbuddy.live.console_log import log_console
 from wotlkbuddy.questing.activity_priority import priority_text
 
@@ -202,11 +203,12 @@ def recover_death(args: argparse.Namespace, *, original_error=None) -> dict:
         # step back, no sheep. Live 20261225-202600 a farmer killed him so.
         bind_combat_awareness(driver,pid=pid,cap=cap,log=log)
         bind_combat_clearance(driver,nav,verified_live_position(state,pid=pid)[1].map_id)
-        return recover_and_buff(initial=state,sample=sample,driver=driver,nav=nav,
-                                read_hazards=hazards,route_hints=retreat_hints,log=log)
+        with as_ghost(False):
+            return recover_and_buff(initial=state,sample=sample,driver=driver,nav=nav,
+                                    read_hazards=hazards,route_hints=retreat_hints,log=log)
 
     scout = GhostScout(sample=sample,driver=driver,log=log)
-    with CreatureSpawnDatabase(resolve_creature_spawns(args.spawns_db)) as db, NavigationProxy(py32, dll) as nav:
+    with CreatureSpawnDatabase(resolve_creature_spawns(args.spawns_db)) as db, NavigationProxy(py32, dll) as nav, as_ghost():
         bind_realm_patrols(driver,args.spawns_db,log)
         def hazards(state, corpse):
             return hazards_around(state,verified_live_position(state,pid=pid)[1],corpse,driver=driver,

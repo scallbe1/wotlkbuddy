@@ -207,6 +207,19 @@ def swim_to_land(where, *, nav, sample, driver, log, read_hazards, rejected):
         log('Dry ground verified; checking for nearby enemies before resting')
 
 
+def leave_deep_water(where, *, sample, driver, log):
+    """Straight out of the deep ocean, before anything else: there is half a minute left at best. True when he was in it."""
+    from wotlkbuddy.navigation.deep_water import way_out
+    out = way_out(where.map_id, where.position)
+    if out is None:
+        return False
+    log(f'In the deep ocean, where he dies of fatigue; swimming out of it, {out.distance_to(where.position):.0f} yards')
+    path = validate_nav_path((where.position, out), where.position, out, max_step=18.)
+    follow_world_path(path, sample=sample, keyboard=driver.keyboard, stop_requested=driver.emergency_stop_requested,
+                      expected_quest_id=None, expected_map_id=where.map_id, max_seconds=90, progress=log, arrival_yards=3.)
+    return True
+
+
 def approaching_rest_threat(origin,before,after):
     """Position-only hazard feeds cannot identify a patrol by name.
     Require a closer arrival, or an immediate threat inside melee range.
@@ -273,6 +286,8 @@ def recover_and_buff(*, initial, sample, driver, nav, read_hazards,
         show_activity_priority(driver, 'resources')
         state,where=sample()
         if getattr(state,'swimming',None) is True:
+            if leave_deep_water(where,sample=sample,driver=driver,log=log):
+                continue
             if len(rejected_banks) >= 5:
                 raise SupplyInterrupted('Five shore approaches failed; fresh navigation required')
             if (state.player.health>=HEALTH_GOAL*state.player.max_health and not supply_deficit_remains(state)
