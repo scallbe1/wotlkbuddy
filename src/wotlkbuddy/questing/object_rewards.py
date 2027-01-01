@@ -8,6 +8,7 @@ from wotlkbuddy.questing.worlddata import MAP_YARDS
 from wotlkbuddy.questing.turnin import (QuestTurninReport,select_mage_reward,
                                       select_vendor_reward,wait_for_turnin_frame)
 from wotlkbuddy.live.control import LiveControlError
+from wotlkbuddy.live.xp_log import XP
 from wotlkbuddy.questing.hunt_routes import EncounterRouteUnavailable
 
 
@@ -112,9 +113,10 @@ def reward_open_object(step,*,initial,capture,driver,log,now=monotonic,pause=sle
         choice=selected.index
     guard()
     driver.chat(f'/run GetQuestReward({choice})')
-    wait(lambda s:not any(q.quest_id==step.quest_id for q in s.quests)
+    done=wait(lambda s:not any(q.quest_id==step.quest_id for q in s.quests)
          and dict(s.quest_completions).get(step.quest_id) is True)
-    log(f'GameObject reward verified by server history: quest {step.quest_id}')
+    log(f'Quest {step.quest_id} completion verified by server_history at the object; reward taken: '
+        f'{XP.hand_in(stable,done)}gold and experience{" only" if not choice else ", and an item"}')
     return QuestTurninReport(owner.name,step.quest_id,step.npc_name,step.entry,
         'turned_in','Verified gameobject reward',True,True,True,True,
         completion_evidence='server_history')

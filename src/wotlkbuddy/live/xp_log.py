@@ -6,7 +6,7 @@ REPORT_EVERY = 1800.
 
 def gained(before, after):
     """XP won from one frame to a later one, over at most one new level; 0 when it cannot be told."""
-    if None in (before.player_xp, before.player_xp_max, after.player_xp) or before.player.guid != after.player.guid:
+    if None in (getattr(before, 'player_xp', None), getattr(before, 'player_xp_max', None), getattr(after, 'player_xp', None)) or before.player.guid != after.player.guid:
         return 0
     up = after.player.level-before.player.level
     won = after.player_xp-before.player_xp+(before.player_xp_max if up == 1 else 0)

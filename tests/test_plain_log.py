@@ -127,3 +127,13 @@ def test_the_details_keep_everything(tmp_path, monkeypatch, capsys):
     assert 'D-turn' in kept and 'observed target HP 583->382' in kept
     assert 'D-turn' not in capsys.readouterr().err
     assert len(list((tmp_path/'details').iterdir())) == 1
+
+
+def test_a_hand_in_at_an_object_and_a_quest_out_of_time_are_named():
+    """Live 20270101-053606: Samophlange handed in at the console without a line, and 'he missed the lift' when the
+    45 minutes for Apothecary Zamah had run out."""
+    log = PlainLog()
+    assert log.line('Quest 900 completion verified by server_history at the object; reward taken: 625 XP; '
+                    'gold and experience only') == 'Handed in: 625 XP'
+    assert 'its time ran out' in log.line('Session supervising interruption: Elevator delivery walk interrupted: '
+                                          'Time ran out on the quest on the way')
