@@ -310,6 +310,7 @@ def follow_world_path(
     if on_threat is not None and threat_check_yards >= 7 and continuous_forward and not ghost_only:
         from wotlkbuddy.live.travel_blink import blink_along
         blink = partial(blink_along, keyboard=keyboard, notify=notify, sample=sample)
+        services.in_stride = True
     try:
         run_route(services, on_threat=on_threat, continuous_forward=continuous_forward,
                   fast_observe=fast_observe, arrival_yards=arrival_yards, sample=sample,
