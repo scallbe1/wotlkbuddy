@@ -54,6 +54,7 @@ def bound_anchor(state,world,memory,spawns):
 
 
 DEATH_SECONDS=300.   # a walk through a camp he cannot beat costs a corpse run, at best
+HIS_CAMP=50.         # yards: the one he stands in, and has just fought in
 
 
 def route_danger(state,map_id):
@@ -62,6 +63,10 @@ def route_danger(state,map_id):
     Live 20261223-172959: from the Undercity to Tarren Mill 'walk 550s' beat the
     flight to the Sepulcher by two minutes, past five Vile Fins and the
     Crushridge ogres. A route's length alone is not what it costs.
+
+    Live 20270102-000545: eleven minutes after he had walked into a Grimtotem camp (162 s)
+    the same way out again cost him a 'death' for that camp. He took the Hearthstone to the
+    Crossroads, and had 1,600 yards back to the giver instead of 700.
     """
     level=getattr(getattr(state,'player',None),'level',None)
     race=getattr(getattr(state,'resources',None),'race_token','')
@@ -75,7 +80,7 @@ def route_danger(state,map_id):
         points=[p for p,_ in samples(path)]
         fights=crowd.fights(points)
         lethal=any(crowd.unwinnable(s) and hypot(s[1]-path[-1].x,s[2]-path[-1].y)>AT_THE_GOAL
-                   for s in fights)
+                   and hypot(s[1]-path[0].x,s[2]-path[0].y)>HIS_CAMP for s in fights)
         return RUN_YARDS_PER_SECOND*(FIGHT_SECONDS*len(fights)+(DEATH_SECONDS if lethal else 0.))
     return yards
 
