@@ -22,6 +22,11 @@ def search_spawn_candidates(*, spawns, world, spec, allowed_sources, expected,
                             reference_search_points, collect_items, nearest_objective_spawns,
                             distant_objective_spawns, log, patrols=()) -> SpawnSearch:
     """Search exact local source IDs first, then distant profile/reference camps."""
+    from wotlkbuddy.questing.death_summons import in_earshot, waiting
+    came = waiting(allowed_sources)
+    if came is not None:
+        entry, p = came
+        return SpawnSearch([Spawn(entry, world.map_id, p.x, p.y, p.z)], False, p.distance_to(world.position) > 360)
     nearby = []
     # Exact authorized source IDs, on the current map, are enough for a
     # bounded local search. XML hotspots are fallback destinations, not gates.
@@ -35,7 +40,7 @@ def search_spawn_candidates(*, spawns, world, spec, allowed_sources, expected,
         if all(spawn.position.distance_to(blocked)>5.0
                for blocked in unhittable_positions)]
     # Exclude failed local routes before deciding whether a distant camp is needed.
-    nearby=[p for p in nearby if (round(p.x),round(p.y),round(p.z)) not in failed_navigation]
+    nearby=[p for p in in_earshot(allowed_sources, nearby) if (round(p.x),round(p.y),round(p.z)) not in failed_navigation]
     reference_only = False
     remote_camp = False
     if not nearby and spec.hotspots:
