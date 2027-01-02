@@ -19,9 +19,8 @@ a caster, had nothing but a potion. Now both kinds of fight escalate the same
 way once health is critical. Each fight logs the ladder once, with what is
 available, so the run log shows why it chose what it did.
 
-Fleeing outright is deliberately not attempted: running from a melee
-attacker usually means being hit from behind, and it has not been tested
-live.
+Three or more that he cannot beat are run from (combat/break_off.py); one or
+two are not: they hit him from behind.
 """
 from __future__ import annotations
 

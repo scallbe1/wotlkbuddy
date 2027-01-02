@@ -88,12 +88,18 @@ def strong_advantage(player, group):
 
     Three Bristleback archers took him from 642 health to 212 (live 20261228-073358): they
     stand 26 yards off and shoot, out of reach of Frost Nova and Blizzard.
+    Nor three with one among them that runs for help when it is hurt, unless they are
+    down before that matters: three Grimtotem were seven after half a minute (live 20270102-000545).
     A creature whose rank the client did not report needs four levels (the
     Agamand crypt Ancestors report no rank and were taken at level 14).
     """
     from wotlkbuddy.combat.mob_roles import role_of
-    return outclassed(player, group) and (
-        len(group) < 3 or sum(role_of(getattr(m, 'entry', 0)) == 'ranged' for m in group) <= 1) and all(
+    from wotlkbuddy.navigation.assist import runs_at
+    from wotlkbuddy.questing.encounter import gray_to
+    return outclassed(player, group) and (len(group) < 3 or (
+        sum(role_of(getattr(m, 'entry', 0)) == 'ranged' for m in group) <= 1
+        and not (any(runs_at(getattr(m, 'entry', 0)) and not gray_to(player, m) for m in group)
+                 and sum(getattr(m, 'health', 0) for m in group) > QUICK*getattr(player, 'max_health', 0)))) and all(
         m.classification == 'normal' or m.level <= player.level - 4 for m in group)
 
 

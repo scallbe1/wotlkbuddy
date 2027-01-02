@@ -20,7 +20,9 @@ def apply_tactics(state,*,reactive=False,**kwargs):
     if tactics is None:
         return state
     from wotlkbuddy.combat import survival
+    from wotlkbuddy.combat.break_off import break_off
     driver=kwargs.get('driver')
+    state=break_off(state,**kwargs)     # before anything that costs a global cooldown
     first=getattr(tactics,'before_beat',None)
     if first is not None:
         state=first(state,**kwargs)
