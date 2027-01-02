@@ -68,8 +68,9 @@ def test_a_hand_in_on_the_other_continent_waits_until_he_is_there():
             result=supplement_active_journal(profile('current',1),NS(quests=[quest]),NS(map_id=map_id),db,'.',said.append)
         return [s.kind for s in result.steps if s.quest_id==1959],said
     found,said=steps(1)
-    assert not found and 'other continent' in said[0]
-    assert steps(0)[0]==['turnin']
+    from wotlkbuddy.questing.journal_profiles import hand_ins_there
+    assert not found and 'other continent' in said[0] and hand_ins_there(NS(quests=[quest]))=={0:{1959}}
+    assert steps(0)[0]==['turnin'] and not hand_ins_there(NS(quests=[quest]))
 
 
 def test_the_receivers_own_camp_does_not_make_the_road_unsafe():

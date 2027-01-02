@@ -123,7 +123,7 @@ SAY = table(
      lambda m: f'Working on {m[1]} (level {m[2]}' + (f', {m[3]}' if m[3] else '') + ')' + (f': {m[5]}' if m[5] else '')
      + f', {m[4]} yards away' + (f'. Why this one: {m[6]}' if m[6] else '')),
     (r'(Ready to hand in: .*)', r'\1'),
-    (r'(.* is handed in on the other continent; it waits until he is there)', r'\1'),
+    (r'(.* is handed in on the other continent; he takes it along when there is enough to do there)', r'\1'),
     (r'(.* has a time limit: it comes before everything else)', r'\1'),
     (r'(Time ran out on .*)', r'\1'),
     (r'Route planner: a way round \d+ yards of camp, (\d+) yards', r'Going round the enemies ahead, \1 yards'),
