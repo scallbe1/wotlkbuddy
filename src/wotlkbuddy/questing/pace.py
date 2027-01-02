@@ -154,6 +154,10 @@ def say(state, map_id, waiting, log, catalog, new):
         names = ', '.join(f'{q.title!r}' for q in unfinished(state, waiting) if not _now.sent or q.quest_id in _now.sent)
         words = f'Finishing the quests he has first: {names}' if _now.map_id == map_id else (
             f'Going to the other continent to finish quests he has: {names}')
+    from wotlkbuddy.questing.death_summons import by_luck
+    lucky = [repr(q.title) for q in state.quests if not q.complete and by_luck(q)]
+    if lucky:
+        words += f'. Only when there is nothing else, as it takes a lucky kill: {", ".join(lucky)}'
     if words != _now.said:
         _now.said = words
         log(f'Quest plan: {words}')

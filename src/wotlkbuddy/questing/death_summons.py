@@ -15,6 +15,7 @@ from wotlkbuddy.game.types import Vec3
 NEAR_YARDS = 100.       # from where it appears, for a few minutes only: from farther off he would not see it
 HEARD_YARDS = 450.      # when the dying one cries out for it: a minute's run
 THERE_YARDS = 25.
+A_LUCKY_KILL = 10       # times in 100 or fewer that it comes: how long that takes nobody can say
 _STAYS = {}             # summoned creature -> seconds, for those he hears about
 _CALLED, _GONE = {}, {} # summoned creature -> when it came; when he found it gone
 _PLACES = {}            # summoned creature -> where it appears
@@ -120,6 +121,22 @@ def waiting(entries, now=monotonic):
     """(creature, place) of the one that has come and has not been found yet, or None."""
     return next(((e, _PLACES[e]) for e in entries if e in _STAYS and e in _PLACES
                  and now()-_CALLED.get(e, -1e9) < _STAYS[e]), None)
+
+
+def by_luck(quest, now=monotonic):
+    """All this quest still waits for comes only when a kill is lucky, and it has not come now.
+
+    The operator 20270101 on Verog the Dervish (3 in 100): 'is this quest even worth doing? sounds like we could be
+    there a long time'. The kills pay about as well as other work, but while it was open he took no easier quests, and
+    being of a low level it came before all others. It is done when there is nothing else; a Kolkar killed on the way counts.
+    """
+    from wotlkbuddy.questing.quest_ways import quest_ways, way_for
+    rows = [r for r in getattr(quest, 'objectives', ()) or () if not r.done]
+    ways = [way_for(r, quest_ways().get(quest.quest_id, ()), 'loot') for r in rows]
+    entries = [e for w in ways if w is not None for e, _ in w.sources]
+    return bool(rows) and None not in ways and all(
+        summoners_of(e) and max(_CHANCES[e, s] for s in summoners_of(e)) <= A_LUCKY_KILL for e in entries
+        ) and waiting(entries, now) is None
 
 
 def look_for(state, entries, rows, where, log, now=monotonic):

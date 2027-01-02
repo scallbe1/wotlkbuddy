@@ -246,8 +246,12 @@ def changed_blockers(state,evidence,driver,where,*,rows=None):
     return changed
 
 
+WHEN_NOTHING_ELSE=1e9        # after those set aside for a while, before those he cannot win yet
+
+
 def active_deferrals(state,memory,*,now=monotonic,driver=None,where=None,rows=None):
-    """Only retain cooldowns for this character's unchanged unfinished quests."""
+    """Cooldowns of this character's unchanged unfinished quests, and those done when there is nothing else."""
+    from wotlkbuddy.questing.death_summons import by_luck
     if not isinstance(memory,dict) or not hasattr(state,'player'):
         return {}
     owner=state.player.guid
@@ -271,7 +275,7 @@ def active_deferrals(state,memory,*,now=monotonic,driver=None,where=None,rows=No
             memory.pop(key,None)
         else:
             active[qid]=expires
-    return active
+    return {**{q.quest_id:WHEN_NOTHING_ELSE for q in state.quests if not q.complete and by_luck(q)},**active}
 
 
 def refresh_live_deferrals(state,where,driver,memory,log):
