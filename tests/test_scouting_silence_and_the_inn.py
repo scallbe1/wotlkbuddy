@@ -117,3 +117,15 @@ def test_with_nothing_left_to_do_here_he_goes_home(monkeypatch, stone, rune, lef
         NS(_session_identity='x', _quest_deferrals=memory), s, NS(quest_id=6441), {}, Mock(),
         location=lambda: (s, LAST_KILL), driver=NS(), cap=lambda: s, pid=1, spawns=NS())
     assert waits is left and (('me', 6441) in memory) is left
+
+
+def test_a_wide_place_is_entered_no_farther_than_it_takes():
+    """The operator 20270102: does he know where he needs to walk to get quest credit for exploration?"""
+    cave = scout_places()[6421]
+    here = NS(map_id=1, position=Vec3(2., 302.7, 101.))
+    nav = NS(find_path=lambda m, a, b: (a, b))
+    goal = scout_quests.first_inside(cave, here, nav)
+    assert 33 < goal.distance_to(cave.position) <= 37
+    assert scout_quests.first_inside(scout_places()[25], here, nav) == scout_places()[25].position     # 9 yards: the middle
+    lost = NS(find_path=Mock(side_effect=RuntimeError))
+    assert scout_quests.first_inside(cave, here, lost) == cave.position

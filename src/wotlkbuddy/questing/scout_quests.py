@@ -15,6 +15,7 @@ from wotlkbuddy.questing import leap_quests
 
 TRIES = 3
 ASIDE_SECONDS = 3600.
+WIDE, INSIDE = 20., 8.       # yards: a place this wide counts well before its middle; this far in he is surely in it
 
 
 class ScoutPlace(NamedTuple):
@@ -42,6 +43,21 @@ def pending_scouts(state, current, *, skip=()):
              if (p := scout_places().get(q.quest_id)) and p.map_id == current.map_id and q.quest_id not in skip
              and not not_for_him(q.quest_id, state.player.level) and only_the_place_left(q)]
     return sorted(found, key=lambda f: f[0])
+
+
+def first_inside(place, here, nav):
+    """Where the way to it is first well inside the place; its middle when the place is small or the way unknown.
+
+    Boulderslide Cavern counts from 45 yards: four of its Goggers stand farther in, round the middle.
+    """
+    if place.reach < WIDE or here.map_id != place.map_id:
+        return place.position
+    from wotlkbuddy.questing.escort_sweep import dense
+    try:
+        way = nav.find_path(place.map_id, here.position, place.position)
+    except (OSError, RuntimeError, ValueError, TimeoutError):
+        return place.position
+    return next((p for p in dense(way) if p.distance_to(place.position) <= place.reach-INSIDE), place.position)
 
 
 def comes_first(args, profile, state, current, errands):
@@ -97,17 +113,23 @@ def maybe_run_scout(args, *, profile, state, current, cap, driver, nav, pid, rep
     log(f'Scouting for {quest.title!r}: all that is left is to stand at ({place.position.x:.0f}, '
         f'{place.position.y:.0f}), {place.position.distance_to(current.position):.0f} yards away')
     key = (state.player.guid, quest.quest_id)
+    middle = args.__dict__.setdefault('_scout_middle', set())      # the edge did not count
     try:
         if quest.quest_id in leap_quests.leaps():
             go_and_leap(quest, place, profile=profile, cap=cap, driver=driver, nav=nav, pid=pid, log=log, db=db)
         else:
-            (walk or walk_to)(place.position, cap=cap, driver=driver, nav=nav, pid=pid, log=log)
+            goal = place.position if key in middle else first_inside(place, current, nav)
+            if goal != place.position:
+                log(f'Scouting for {quest.title!r}: it counts from {place.reach:.0f} yards away; going no farther in than '
+                    f'({goal.x:.0f}, {goal.y:.0f})')
+            (walk or walk_to)(goal, cap=cap, driver=driver, nav=nav, pid=pid, log=log)
         latest = next((q for q in cap().quests if q.quest_id == quest.quest_id), None)
         done = latest is not None and latest.complete
     except LiveControlError:
         count(tried.get(key, 0) + .5)     # a fight on the way: twice as many goes
         raise
     tries = 0 if done else tried.get(key, 0) + 1
+    middle.add(key)
     log(f'Scouting for {quest.title!r}: ' + ('done; the quest is complete' if done else
         f'he stands there and the journal has not changed (try {tries:.0f} of {TRIES})'))
     count(tries)
