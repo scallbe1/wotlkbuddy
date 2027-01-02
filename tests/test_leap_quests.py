@@ -96,8 +96,8 @@ def test_a_refused_hand_in_is_not_asked_for_again_and_again():
         state, Exception(text), driver=driver, quest_id=7, deferrals=deferrals, log=lambda _: None, now=lambda: 0.)
     assert not refuse() and not deferrals and not refuse('attacked on the way')
     assert not refuse(), 'another reason in between'
-    assert refuse() and deferrals['me', 7] == 600.
-    assert refuse() and deferrals['me', 7] == 1200.
+    assert refuse() and deferrals['me', 7] == 3600.
+    assert refuse() and deferrals['me', 7] == 7200.
     gone = lambda yards: refuse(f'Remote turn-in destination {yards} not corroborated')
     assert not gone(2305.1) and gone(2301.9), 'the same words, whatever the yards'
 

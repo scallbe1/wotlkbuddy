@@ -17,6 +17,7 @@ SAME_PLACE_YARDS = 60.
 TRIES = 3                   # stops at one place before he leaves it
 NEARLY_THERE_YARDS = 70.    # this close he stays: the inn would undo the trip
 SET_ASIDE_SECONDS = 600.
+NOT_TAKEN_SECONDS = 3600.   # refused face to face: he is somewhere else by then, and would walk all the way back
 A_PATROL = 'elite patrol'
 REFUSED = 'turn-in not confirmed'
 NO_WAY = '(partial path)'   # the walking mesh does not get there at all
@@ -124,7 +125,8 @@ def note_refusal(state, exc, *, driver, quest_id, deferrals, log, now=monotonic)
     refusals[quest_id] = reason, count
     if count < 2:
         return False
-    return set_aside(state, quest_id, deferrals, log, now, seconds=SET_ASIDE_SECONDS * 2**min(count - 2, 6))
+    return set_aside(state, quest_id, deferrals, log, now, seconds=(
+        NOT_TAKEN_SECONDS if reason == REFUSED else SET_ASIDE_SECONDS) * 2**min(count - 2, 6))
 
 
 def set_aside(state, quest_id, deferrals, log, now, seconds=SET_ASIDE_SECONDS):

@@ -143,6 +143,26 @@ class TurninTests(unittest.TestCase):
         g.handover_works=False
         self.assertEqual(run(g).status,'completion_unverified')
 
+    def test_a_reward_that_is_not_given_is_asked_for_with_the_button_then_from_a_new_window(self):
+        # Live 20270102-021945: Ziz Fizziks, twice, and 3,250 yards to the next hand-in and back.
+        for answers_to in ('/click QuestFrameCompleteQuestButton', 'second'):
+            g, said = Game(), []
+            g.handover_works = False
+            chat = g.chat
+
+            def typed(cmd):
+                g.handover_works = (answers_to == 'second' and g.commands.count('/run GetQuestReward(0)') == 1)
+                if cmd == '/click QuestFrameCloseButton':
+                    g.dialog = QuestDialog('none', 0)
+                chat(cmd)
+                if cmd == answers_to:
+                    g.quests, g.history, g.dialog = (), True, QuestDialog('none', 0)
+            g.chat = typed
+            out = turnin_profile_quest(PROFILE, quest_id=363, capture=g.capture, driver=g, sleep=g.sleep,
+                                       now=lambda: g.time, timeout=2, progress=said.append)
+            self.assertEqual(out.status, 'turned_in', g.commands)
+            self.assertTrue(any('still in the log' in s and 'reward panel, quest 0' in s for s in said), said)
+
     def test_focus_and_character_identity_safety(self):
         g=Game()
         g.focus=False
