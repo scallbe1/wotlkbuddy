@@ -223,3 +223,13 @@ def test_what_is_over_is_not_still_going_on():
     assert said('nothing he needs to read') == '4 Housekeeping Still waiting for Lizzarik'
     said('Taxi landing verified at Ratchet, The Barrens')
     assert not said('nothing he needs to read')
+
+
+def test_it_says_why_he_does_not_take_the_escort_quest_yet():
+    """Live 20270102-034742; the operator: 'we were trying to start the Kaya Flathoof quest but it didnt start'."""
+    log = PlainLog()
+    log.line('Visiting Kaya Flathoof (11856) via 22 Detour legs to XYZ (129.7, -342.5, 3.7)')
+    assert log.line("Escort: 7 enemies live along the first 114 yards Kaya Flathoof walks; killing them before he takes 'Protect Kaya'") == (
+        "Killing the 7 enemies along the first 114 yards Kaya Flathoof will walk; then he takes 'Protect Kaya'")
+    assert log.walk((105., -328., 3.), 28.) == 'Walking, 28 yards to go'
+    assert log.line("Escort: going back to Kaya Flathoof to take 'Protect Kaya'") == "Going back to Kaya Flathoof to take 'Protect Kaya'"

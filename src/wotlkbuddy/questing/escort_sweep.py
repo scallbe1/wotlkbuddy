@@ -17,7 +17,8 @@ from wotlkbuddy.questing.recorded_clear import RUN_YARDS, SHOT_YARDS, Clear, Sto
 
 REACH = 20.             # yards at which one his own level goes for him, and a little
 FLOOR = 6.
-WORTH_IT = 4            # fewer than this he fights as they come
+WORTH_IT = 4            # fewer than this at a time he fights as they come
+AT_A_TIME = 40.         # yards of the way: those beside so much of it come together
 RESPAWN = 270.          # seconds: Northwatch Hold's soldiers; most others take longer
 SETTING_OUT = 40.       # of those, to rest and take the quest and for the escort to get past the first of them
 
@@ -46,8 +47,10 @@ def stretch(route, crowd):
     """(points of the way through the camp it starts in, how many live beside them); ((), 0) without one.
 
     A camp is those of one faction: Theramore's soldiers in the hold, not the pirates on the beach after it.
+    It ends where they no longer stand close together. Live 20270102-034742, Kaya Flathoof: four in the camp he is held in
+    and four more, one by one, along 400 yards of road, and the mage set out to walk all of it before he took the quest.
     """
-    way, seen, camp, end = dense(route), {}, None, 0
+    way, seen, camp = dense(route), {}, None
     for i, p in enumerate(way):
         for s in crowd.near(p, 45.):
             t = crowd.templates.get(s[0])
@@ -55,9 +58,11 @@ def stretch(route, crowd):
                 continue
             camp = t.faction if camp is None else camp
             if t.faction == camp:
-                end = i
-            seen.setdefault(s, i)
-    return (tuple(way[:end+1]), sum(i <= end for i in seen.values())) if seen else ((), 0)
+                seen.setdefault(s, i)
+    found = sorted(seen.values())
+    close = [(a, b) for a, b in zip(found, found[WORTH_IT-1:]) if length(way[a:b+1]) <= AT_A_TIME]
+    end = close[-1][1] if close else -1
+    return tuple(way[:end+1]), sum(i <= end for i in found)
 
 
 class Sweep(Clear):
@@ -89,12 +94,12 @@ class Sweep(Clear):
         return min(found, key=lambda f: (f.count, f.chosen.position.distance_to(spot)), default=None), False
 
 
-def sweep(route, crowd, *, log, now=monotonic, **services):
+def sweep(route, crowd, *, log, now=monotonic, who='the one he escorts', quest='the quest', **services):
     """Out along the camp part of the way and back. False when there is no camp worth it."""
     way, living = stretch(route, crowd)
-    if living < WORTH_IT:
+    if not living:
         return False
-    log(f'Escort: {living} enemies live beside the first {length(way):.0f} yards of the way; clearing it before he takes the quest')
+    log(f'Escort: {living} enemies live along the first {length(way):.0f} yards {who} walks; killing them before he takes {quest}')
     started = now()
 
     def time_to_turn(_state):
@@ -103,7 +108,7 @@ def sweep(route, crowd, *, log, now=monotonic, **services):
     Sweep(way, log=log, now=now, done=time_to_turn, **services).run(0)
     here = services['sample']()[1].position
     back = way[:nearest(way, here)+1][::-1]
-    log('Escort: going back to take the quest')
+    log(f'Escort: going back to {who} to take {quest}')
     Sweep(back, log=log, now=now, **services).run(0)
     return True
 
@@ -146,7 +151,7 @@ def clear_the_way_for(npc_id, *, capture, driver, nav, pid, log):
         return False
     crowd = Crowd(where.map_id, first.player.level, observed_race_token(first))
     try:
-        return sweep(escort.route, crowd, driver=driver, nav=nav, travel=follow_world_path, sample=sample, sleep=sleep, log=log)
+        return sweep(escort.route, crowd, who=escort.npc_name, quest=repr(escort.title), driver=driver, nav=nav, travel=follow_world_path, sample=sample, sleep=sleep, log=log)
     except LiveControlError as exc:
         sample()                # dead, Escape or another window ends it here
         log(f'Escort: clearing the way stopped ({exc}); taking the quest as it is')

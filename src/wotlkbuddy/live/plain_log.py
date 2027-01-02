@@ -160,6 +160,11 @@ SAY = table(
     (r'Escort .*?: accepted at (.*?), who starts', r'Escorting \1'),
     (r'Escort .*?: accepted; following (.*)', r'Escorting \1'),
     (r'Escort .*?: (.*?) is already on his way', r'Joining \1, who is already walking'),
+    (r'Escort: (\d+) enemies live along the first (\d+) yards (.*?) walks; killing them before he takes (.*)',
+     r'Killing the \1 enemies along the first \2 yards \3 will walk; then he takes \4'),
+    (r'Escort: going back to (.*?) to take (.*)', r'Going back to \1 to take \2'),
+    (r'Escort: clearing the way stopped', 'Done killing along the way; taking the quest now'),
+    (r'Resting before he takes the escort', 'Resting, then he takes the quest'),
     (r'Escort: (.*?) is attacking (.*?); defending', r'\1 attacks \2; helping'),
     (r'Escort .*?: complete; (.*?) made it', r'\1 made it'),
     (r'Escort .*?: lost sight of (.*?);', r'Lost \1; starting the escort again'),
@@ -282,7 +287,7 @@ COUNTED = re.compile(r'Collected .*: \d+ of|Killed |.* comes when one of these d
 TITLE = re.compile(r"(?:Resuming already-complete quest |SELECTED: Quest priority: )(.*?) \((?:quest )?(\d+)\)")
 PAID = re.compile(r'Quest (\d+) completion verified')
 SAME_THING = re.compile(r'Working on|Going |Waiting|Handing in [\'"]|Ahead|Resting|Walking back|Leaving')
-DOING = re.compile(r'(?:Working on|Going to|Handing in|Flying to|Working out|Escorting|Looking for|Waiting for)(?:(?!, [\d.]+ yards|, who| \(level).)*')
+DOING = re.compile(r'(?:Working on|Going to|Handing in|Flying to|Working out|Escorting|Looking for|Waiting for|Killing the)(?:(?!, [\d.]+ yards|, who| \(level).)*')
 DONE = re.compile(r'Landed at|Handed in')        # that was it; nothing of it goes on
 TIDY = tuple((re.compile(find), put) for find, put in (
     (r',? ?0x[0-9A-Fa-f]{8,}', ''), (r'\bL(\d\d?)\b', r'level \1'),
@@ -335,6 +340,8 @@ class PlainLog:
             return self.walk(place(walking[1]), float(walking[2]))
         if bound := BOUND.match(text):
             self.bound = bound[1] or bound[2] or 'his body', place(bound[3])
+        elif text.startswith('Escort: '):
+            self.bound = None           # he stands by him already
         elif text.startswith('Continuous quest cycle'):
             self.bound, self.task = None, 5
         elif title := TITLE.match(text):
