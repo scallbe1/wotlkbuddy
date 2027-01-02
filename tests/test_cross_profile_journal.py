@@ -53,6 +53,25 @@ def test_a_delivery_only_quest_comes_with_its_hand_in_from_another_profile():
     assert rows[0]['status']=='ready_to_turn_in'
 
 
+def test_a_hand_in_on_the_other_continent_waits_until_he_is_there():
+    # Live 20270102-004400: 'Report to Anastasia', taken in Sen'jin, handed in in the Undercity.
+    here,there=Vec3(-839,-4939,21),Vec3(1813,56,-47)
+    source=QuestingProfile('mage','mage.xml',(),(),
+        (OrderStep('pickup',1959,entry=5880,world_position=here,npc_name="Un'Thuwa"),
+         OrderStep('turnin',1959,entry=4568,world_position=there,npc_name='Anastasia Hartwell')),.2,2,())
+    quest=NS(quest_id=1959,complete=True,objectives=(),title='Report to Anastasia')
+    stands={(5880,1):here,(4568,0):there}
+    db=NS(find=lambda entry,map_id,n:[NS(position=stands[entry,map_id])] if (entry,map_id) in stands else [])
+    def steps(map_id):
+        said=[]
+        with patch('wotlkbuddy.questing.journal_profiles.candidate_profiles',return_value=[source]):
+            result=supplement_active_journal(profile('current',1),NS(quests=[quest]),NS(map_id=map_id),db,'.',said.append)
+        return [s.kind for s in result.steps if s.quest_id==1959],said
+    found,said=steps(1)
+    assert not found and 'other continent' in said[0]
+    assert steps(0)[0]==['turnin']
+
+
 def test_the_receivers_own_camp_does_not_make_the_road_unsafe():
     # Live 20261220-213718: three level 14 Dalaran Apprentices at the Dalaran
     # Crate (Border Crossings) made the road from the Sepulcher 'unsafe' for

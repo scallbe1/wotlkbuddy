@@ -8,6 +8,7 @@ without trouble half an hour earlier. Going round the camp comes first
 """
 from __future__ import annotations
 
+import re
 from time import monotonic
 
 from wotlkbuddy.live.control import LiveControlError
@@ -108,15 +109,19 @@ def start_over_from_the_inn(state, where, goal, *, driver, spawns, capture, posi
 
 
 def note_refusal(state, exc, *, driver, quest_id, deferrals, log, now=monotonic):
-    """He stood before the receiver and it did not take the quest: twice, and other work goes first.
+    """A hand-in that failed twice for the same reason: other work goes first.
 
     Live 20261229-024233: Test of Faith was asked for 253 times, eighty minutes long. Each
-    time it happens again after a wait the wait is twice as long.
+    time it happens again after a wait the wait is twice as long. Live 20270102-004400: six times
+    in three minutes the same hand-in ended at once, with three others ready.
     """
-    if REFUSED not in str(exc) or state.player.dead:
+    if state.player.dead or state.player.in_combat:
         return False
     refusals = driver.__dict__.setdefault('refused_hand_ins', {}) if hasattr(driver, '__dict__') else {}
-    refusals[quest_id] = count = refusals.get(quest_id, 0) + 1
+    reason = REFUSED if REFUSED in str(exc) else re.sub(r'-?\d+(?:\.\d+)?', '', str(exc))
+    before, count = refusals.get(quest_id, (reason, 0))
+    count = count+1 if before == reason else 1
+    refusals[quest_id] = reason, count
     if count < 2:
         return False
     return set_aside(state, quest_id, deferrals, log, now, seconds=SET_ASIDE_SECONDS * 2**min(count - 2, 6))
