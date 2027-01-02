@@ -100,11 +100,11 @@ class InStride:
     seconds, so a spell ready after 15 was cast every 26; and he stood for each one.
     """
 
-    def __init__(self, keyboard, snapshot, *, observe, now, sleep, notify):
+    def __init__(self, keyboard, snapshot, *, observe, now, sleep, notify, least=MANA_TO_SPARE):
         self.keyboard, self.snapshot, self.observe = keyboard, snapshot, observe
         self.now, self.sleep, self.notify = now, sleep, notify
         self.failed, self.yards, self.mana = False, 0., getattr(snapshot.resources, 'mana', 0) or 0
-        self.cleared = None
+        self.cleared, self.least = None, least
         action = next((a for a in snapshot.action_spells if a.name == 'Blink' and 1 <= a.slot <= 10), None)
         self.at = None if action is None or not action.usable else max(
             now()+action.cooldown_ms/1000., getattr(keyboard, 'blink_rest', 0.))
@@ -112,7 +112,7 @@ class InStride:
     def __call__(self, pos, waypoints, index):
         """None; or the place to steer for first; or (position, waypoint) after one."""
         if (self.at is None or self.now() < self.at
-                or self.mana < MANA_TO_SPARE*(getattr(self.snapshot.resources, 'max_mana', 0) or 1)):
+                or self.mana < self.least*(getattr(self.snapshot.resources, 'max_mana', 0) or 1)):
             return None
         far = place_ahead(pos.position, waypoints, index)
         bearing = None if far is None else atan2(far.y-pos.y, far.x-pos.x)

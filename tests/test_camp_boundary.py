@@ -93,14 +93,14 @@ def test_three_scarlets_only_three_levels_below_stay_a_pair_fight():
 def test_three_clearly_weaker_melee_are_pulled_when_nothing_smaller_is_on_offer():
     # Live 20261219-031047: 'no pull of 2 or fewer (Rotting Ancestor, Rotting
     # Ancestor)' at full health one floor above Dargol.
-    pack = (foe('a', 3020., -540., level=9), foe('b', 3022., -536., level=10),
-            foe('c', 3018., -544.))
+    pack = (foe('a', 3020., -540., 1534, level=9), foe('b', 3022., -536., 1534, level=10),
+            foe('c', 3018., -544., 1534))
     d, logs = run(pack, moving=(), level=14)
     assert getattr(d, 'camp_pull_pending', None) in ('a', 'b', 'c') or not logs
 
 
 def test_a_weak_group_is_walked_past_as_before():
-    pack = tuple(foe(g, 3020. + i, -540., level=9) for i, g in enumerate('abc'))
+    pack = tuple(foe(g, 3020. + i, -540., 1534, level=9) for i, g in enumerate('abc'))
     d, logs = run(pack[:2], moving=())
     assert not logs
     # Three are opened on from range, not walked into (the operator, 20261222).

@@ -27,7 +27,7 @@ class TravelServices:
     turn_rate: float
     ghost_route_burst: Callable | None = None
     now: Callable | None = None
-    in_stride: bool = False      # Blink while he runs
+    in_stride: float | None = None      # Blink while he runs, down to this share of his mana
 
 
 def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_id,
@@ -88,7 +88,7 @@ def wire_travel_session(*, first, world0, waypoints, now, notify, expected_map_i
         leap=None
         if services.in_stride and getattr(keyboard,'blink',None) and not state.cautious and not getattr(state.current,'swimming',None):
             from wotlkbuddy.live.travel_blink import InStride
-            leap=InStride(keyboard,state.current,observe=fast_observe,now=now,sleep=sleep,notify=notify)
+            leap=InStride(keyboard,state.current,observe=fast_observe,now=now,sleep=sleep,notify=notify,least=services.in_stride)
         return ghost_route_burst(state.world,state.waypoints,index,state.current,
             guard=guard,fast_observe=fast_observe,expected_map_id=expected_map_id,
             guid=guid,now=now,travel_input=travel_input,arrival_yards=arrival_yards,

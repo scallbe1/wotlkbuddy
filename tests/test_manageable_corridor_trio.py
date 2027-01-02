@@ -14,7 +14,7 @@ def checked(state,chosen,pack,unknown=(),where=None):
 
 
 def scenario():
-    enemies=tuple(Enemy(f'guard{i}',1540,f'Guard {i}',Vec3(24,i*2,0),9,'normal',210)
+    enemies=tuple(Enemy(f'guard{i}',1540,f'Guard {i}',Vec3(24,i*2,0),9,'normal',150)
                   for i in range(3))
     chosen=enemies[0]
     state=NS(player=NS(guid='mage',target_guid=chosen.guid,target_name=chosen.name,

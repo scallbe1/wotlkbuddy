@@ -113,9 +113,20 @@ def test_a_pair_with_one_above_his_level_is_not_taken():
 
 
 def test_never_four_at_once_even_far_below_him():
-    pack = tuple(foe(g, 3018. + i, -540. + i, level=9) for i, g in enumerate('abcd'))
+    pack = tuple(foe(g, 3018. + i, -540. + i, level=9, health=140) for i, g in enumerate('abcd'))
     assert verdict(pack[0], pack).kind == 'avoid'
     assert verdict(pack[0], pack[:3]).kind == 'take'
+
+
+def test_three_who_run_for_help_are_not_three():
+    # Live 20270102-000545: three Grimtotem (14-15, he 20) taken as 'three in that fight'; seven came.
+    pack = tuple(foe(g, 3018. + i, -540. + i, entry=e, level=14, health=300) for i, (g, e) in
+                 enumerate((('a', 11911), ('b', 11910), ('c', 11910))))
+    him = state(level=20, top=377)
+    assert verdict(pack[0], pack, s=him).kind == 'avoid'
+    assert verdict(pack[0], pack[:2], s=him).kind == 'take'
+    ancestors = tuple(foe(g, 3018. + i, -540. + i, entry=1534, level=14, health=300) for i, g in enumerate('abc'))
+    assert verdict(ancestors[0], ancestors, s=him).kind == 'take'
 
 
 def test_a_rank_the_client_did_not_report_or_a_tough_member_is_not_a_trio():
