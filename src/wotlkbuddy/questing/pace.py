@@ -12,6 +12,7 @@ leveling plan.
 
 Whoever has a quest and stands beside him is asked in every step (group_quests.takes): that costs no walk.
 """
+from time import monotonic
 from types import SimpleNamespace as NS
 
 
@@ -38,13 +39,14 @@ SOONEST = 2                 # when his log fills up: only what he can do a level
 ROOM = 17                   # quests in his log; the last of its 25 places are for those he can do now
 MOST_NAMES = 5              # of the quests he goes for, in the log
 BESIDE_YARDS = 150.         # while he has work a new quest is only taken from somebody this near: the same town
-_now = NS(room=True, below=None, levels={}, source=None, map_id=None, said=None, sent=frozenset(), along=frozenset(), misjudged=frozenset())
+_now = NS(room=True, below=None, levels={}, source=None, map_id=None, said=None, sent=frozenset(), along=frozenset(), misjudged=frozenset(), here=())
 
 
 def reset():
     _now.below = _now.source = _now.map_id = _now.said = None
     _now.levels = {}
     _now.sent = _now.along = _now.misjudged = frozenset()
+    _now.here = ()
 
 
 def level_for(quest_id):
@@ -114,7 +116,7 @@ def settle(plan, profile, state, db, map_id, *, position=None, waiting=(), log=l
     if _now.map_id == map_id and _now.sent:
         # He came for these: what cannot be done here after all is no reason to come again.
         _now.misjudged |= _now.sent-{q.quest_id for q in doable_here(profile, state, waiting)}
-    _now.sent, _now.along, _now.room = frozenset(), frozenset(), len(state.quests) < ROOM
+    _now.sent, _now.along, _now.room, _now.here = frozenset(), frozenset(), len(state.quests) < ROOM, ()
     from wotlkbuddy.questing.journal_profiles import hand_ins_there
     finished = {m: quests for m, quests in hand_ins_there(state, waiting).items() if m is not None and m != map_id}
     chosen = []
@@ -127,7 +129,8 @@ def settle(plan, profile, state, db, map_id, *, position=None, waiting=(), log=l
                 _now.map_id, chosen = stage.map_id, [(stage, found)]
                 break
             continue
-        if doable_here(profile, state, waiting):
+        if here := doable_here(profile, state, waiting):
+            _now.here = tuple((state.player.guid, state.player.level, q) for q in here)
             break
         # Quests are the reason to cross, those to hand in as well (the operator 20270101). One alone pays for a trip
         # of a quarter of an hour only when he has run out of easier ones here: Report to Anastasia is 110 XP.
@@ -145,6 +148,20 @@ def settle(plan, profile, state, db, map_id, *, position=None, waiting=(), log=l
             _now.along = frozenset(along)
     say(state, map_id, waiting, log, catalog, {q for _, quests in chosen for q in quests})
     return chosen+offered_beside(plan, state, db, map_id, position)
+
+
+def nothing_came_of_it(deferrals, log, *, now=monotonic):
+    """He stayed for these quests and twice found nothing to do for them: the next ones, for an hour.
+
+    Live 20270102-045825: one quest he could not get on with, fourteen put off for it, and he stood still.
+    """
+    from wotlkbuddy.questing.quest_priority import quest_progress
+    stuck, _now.here = _now.here, ()
+    for guid, level, quest in stuck:
+        deferrals[guid, quest.quest_id] = now()+3600., level, quest_progress(quest)
+    if stuck:
+        log(f'Quest plan: nothing to do now for {", ".join(repr(q.title) for _, _, q in stuck)}; his other quests go first for an hour')
+    return bool(stuck)
 
 
 def say(state, map_id, waiting, log, catalog, new):

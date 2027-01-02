@@ -169,3 +169,15 @@ def test_quests_to_hand_in_over_there_are_a_reason_to_cross(world, monkeypatch):
     assert step(world, mage(21, one))[1:3] == ('here', 1), 'a quarter of an hour for one is no bargain'
     world.new = {}
     assert step(world, mage(21, one))[1:3] == ('log', 0), 'unless nothing is left here'
+
+
+def test_when_nothing_comes_of_the_quest_he_stays_for_the_others_have_their_turn(world):
+    from wotlkbuddy.questing.quest_priority import active_deferrals
+    me, memory, said = mage(21, quest(7, 18), quest(8, 21)), {}, []
+    assert step(world, me, 7, 8)[:2] == (3, 'log')
+    assert pace.nothing_came_of_it(memory, said.append) and "'Q7'" in said[0]
+    assert set(active_deferrals(me, memory)) == {7}
+    pace.settle(world.plan, here(7, 8), me, None, 1, waiting=active_deferrals(me, memory))
+    assert pace._now.below < 3 and group_quests.waits_for_level(8, 21) is None
+    assert pace.nothing_came_of_it(memory, said.append) and set(active_deferrals(me, memory)) == {7, 8}
+    assert not pace.nothing_came_of_it(memory, said.append)

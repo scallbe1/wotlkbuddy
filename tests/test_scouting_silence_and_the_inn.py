@@ -58,6 +58,7 @@ def test_he_walks_there_and_stops_after_three_goes_without_credit(monkeypatch, c
     if not credited:
         assert run() and run() and not run()
         assert len(went) == scout_quests.TRIES
+        assert ('me', 25) in args._quest_deferrals       # the plan goes on to his other quests
 
 
 def fighter(error, wand=True):
