@@ -13,7 +13,7 @@ from math import hypot
 from time import monotonic
 from types import SimpleNamespace
 
-from wotlkbuddy.questing.death_summons import out_of_sight
+from wotlkbuddy.questing.death_summons import in_earshot, out_of_sight
 
 HELPER_YARDS = 20.      # its own kind: they answer the call, or wander up to it
 STRANGER_YARDS = 15.    # anyone else hostile: notices him, but does not come for its sake
@@ -148,7 +148,7 @@ class Loners:
 
     def sites(self, where):
         found = (s for entry in self.entries for s in self.spawns.find(entry, where.map_id, 100))
-        return [s for s in found if s.position.distance_to(where.position) <= REACH_YARDS]
+        return in_earshot(self.entries, [s for s in found if s.position.distance_to(where.position) <= REACH_YARDS])
 
     def left(self, state, where):
         """{spawn: how many stand with it} for those worth a visit: not seen empty, not out of reach."""

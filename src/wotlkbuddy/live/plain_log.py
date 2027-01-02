@@ -133,6 +133,8 @@ SAY = table(
     (r'Quest plan: (.*)', r'\1'),
     (r'No quest left here that he can do', 'Leaving for the other continent'),
     (r'(.+ comes when one of these dies, about \d+ times in 100: .*)', r'\1'),
+    (r'(.* has come; going to him, \d+ yards away)', r'\1'),
+    (r'(.* is not here any more)', r'\1'),
     (r'(\d+) killed so far for (.*)', r'Killed \1 so far for \2, who has not come yet'),
     (r'KillMob entry \d+ \((.*?)\): live journal progress (\d+)/(\d+)', r'Killed \1: \2 of \3'),
     (r'CollectItem \d+ \((.*?)\) inventory=\d+, journal=([1-9]\d*)/(\d+)', r'Collected \1: \2 of \3'),

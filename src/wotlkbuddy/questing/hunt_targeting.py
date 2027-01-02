@@ -74,7 +74,9 @@ def acquire_hunt_target(s: ClientTelemetry, *, driver, spec, allowed_sources,
                       (getattr(m, 'health', None) is None or m.health > 0)]
             from wotlkbuddy.questing.hunt_height_staging import FLOOR_APPROACH_HEIGHT, floats_above
             from wotlkbuddy.questing.loners import loners_only
-            possible=loners_only(driver,s,where,possible,[m for m in rows if getattr(m,'health',None)!=0],log)
+            from wotlkbuddy.questing.death_summons import look_for
+            possible,only=look_for(s,allowed_sources,possible,where,log)
+            possible=possible if only else loners_only(driver,s,where,possible,[m for m in rows if getattr(m,'health',None)!=0],log)
             memory=getattr(terrain,'entrance',None)
             if memory is not None and memory.map_id==where.map_id:
                 tracked=next((m for m in possible if m.guid==memory.guid),None)

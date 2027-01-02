@@ -937,7 +937,7 @@ local function fireProfile()
     return tostring(level) .. ':' .. tostring(bonus), level, bonus
 end
 
-local recentKills = {}
+local recentKills = {yells={}}     -- yells: what creatures cried out in the last five minutes, newest last
 local groundFire = {serial=0, untilTime=0}
 local function recordFlamestrike(event, src, dst, spell, name)
     if event ~= 'SPELL_DAMAGE' and event ~= 'SPELL_PERIODIC_DAMAGE' then return end
@@ -1056,6 +1056,7 @@ for _,event in ipairs({'QUEST_DETAIL','QUEST_PROGRESS','QUEST_COMPLETE','QUEST_F
     killFrame:RegisterEvent(event)
 end
 killFrame:RegisterEvent('PLAYER_EQUIPMENT_CHANGED')
+killFrame:RegisterEvent('CHAT_MSG_MONSTER_YELL')
 killFrame:SetScript('OnEvent', function(_, event, ...)
     if event=='UNIT_SPELLCAST_CHANNEL_START' or event=='UNIT_SPELLCAST_CHANNEL_STOP' then
         local unit,name=...
@@ -1072,6 +1073,15 @@ killFrame:SetScript('OnEvent', function(_, event, ...)
     end
     if event == 'PLAYER_EQUIPMENT_CHANGED' then blastProfile=nil; blastSamples={}; return end
     if event == 'LOOT_OPENED' then lootSequence = lootSequence + 1; return end
+    if event == 'CHAT_MSG_MONSTER_YELL' then
+        local text, who = ...
+        if type(text) == 'string' and type(who) == 'string' and who ~= '' then
+            local yells = recentKills.yells
+            table.insert(yells, {who=who, text=text, time=GetTime()})
+            if #yells > 4 then table.remove(yells, 1) end
+        end
+        return
+    end
     -- Original 3.3.5a combat log arguments (no modern hideCaster/raidFlags).
     local timestamp, subevent, sourceGUID, sourceName, sourceFlags, destGUID, destName = ...
     demo.combat(subevent,sourceGUID,destGUID,select(9,...))
@@ -1403,6 +1413,11 @@ local function tickData()
         local k = recentKills[i]
         if GetTime()-k.time <= 90 then
             appendLine(table.concat({'KD',tostring(k.seq),safe(k.guid,32),safe(k.name,50)}, '\t'))
+        end
+    end
+    for _, y in ipairs(recentKills.yells) do
+        if GetTime()-y.time <= 300 then
+            appendLine(table.concat({'MY',tostring(math.floor(GetTime()-y.time)),safe(y.who,48),safe(y.text,80)}, '\t'))
         end
     end
     -- Ghost is distinct from an unreleased corpse; only expose UI state.

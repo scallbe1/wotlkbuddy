@@ -57,7 +57,9 @@ def test_those_by_his_tent_first_and_how_many_he_has_killed():
     from wotlkbuddy.game.types import Vec3
     from wotlkbuddy.live.plain_log import PlainLog
     from wotlkbuddy.questing import death_summons as ds
-    assert ds.out_of_sight((3395, 3274, 3275, 3397), Vec3(-1210, -2400, 95))
+    assert ds.out_of_sight((3395, 3274, 3275, 3397), Vec3(-1210, -2100, 95))
+    assert not ds.out_of_sight((3395, 3274, 3275, 3397), Vec3(-1210, -2400, 95)), 'he hears it from there'
+    assert ds.out_of_sight((1983, 1773), Vec3(1073, 1400, 28)), 'nobody cries out for Nightlash'
     assert not ds.out_of_sight((3395, 3274, 3275, 3397), Vec3(-1250, -2700, 95))
     assert not ds.out_of_sight((3275,), Vec3(-1210, -2400, 95))                     # a hunt for the Kolkars themselves
     plain, said = PlainLog(now=lambda: 0.), []
@@ -72,3 +74,70 @@ def test_those_by_his_tent_first_and_how_many_he_has_killed():
         'Verog the Dervish comes when one of these dies, about 3 times in 100: Kolkar Pack Runner, Kolkar Marauder, Kolkar Bloodcharger',
         'Killed 1 so far for Verog the Dervish, who has not come yet', 'Killed 2 so far for Verog the Dervish, who has not come yet']
     assert plain.line("CollectItem 5023 (Verog's Head) inventory=0, journal=0/1") is None
+
+
+KOLKAR = (3395, 3274, 3275, 3397)
+
+
+def hunted(monkeypatch, where, **args):
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing.hunt_search import search_spawn_candidates
+    from wotlkbuddy.questing.worlddata import Spawn
+    north, south = Spawn(3275, 1, -1237.8, -2084.8, 91.5), Spawn(3274, 1, -1154.1, -2780.1, 91.7)
+    near = lambda db, entry, origin, radius, **k: [s for s in (north, south) if s.entry == entry
+                                                   and s.position.distance_to(origin) <= radius]
+    far = lambda db, entry, hotspots, **k: [s for s in (north, south) if s.entry == entry and s.position in hotspots]
+    return search_spawn_candidates(
+        spawns=None, world=NS(map_id=1, position=where), spec=NS(hotspots=(south.position,)), allowed_sources=KOLKAR,
+        expected=3395, refresh_rounds=0, unhittable_positions=(), failed_navigation={}, reference_search_points=(),
+        collect_items=True, nearest_objective_spawns=near, distant_objective_spawns=far, log=lambda _: None, **args)
+
+
+def test_on_his_way_to_the_tent_he_does_not_stay_with_kolkars_far_from_it(monkeypatch):
+    # Live 20270102-005344, the operator: 'it feels like we are killing things far away from where he will appear'.
+    from wotlkbuddy.game.types import Vec3
+    found = hunted(monkeypatch, Vec3(-1200, -2100, 92))
+    assert found.remote_camp and [s.entry for s in found.candidates] == [3274]
+
+
+def test_when_a_dying_kolkar_cries_for_verog_he_runs_to_the_tent(monkeypatch):
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.game.types import Vec3
+    from wotlkbuddy.questing import death_summons as ds
+    monkeypatch.setattr(ds, '_CALLED', {})
+    monkeypatch.setattr(ds, '_GONE', {})
+    clock, said = [1000.], []
+    now = lambda: clock[0]
+    monkeypatch.setattr(ds.waiting, '__defaults__', (now,))
+    marauder, verog = NS(entry=3275), NS(entry=3395)
+    here, tent = NS(position=Vec3(-1150, -2950, 92)), NS(position=Vec3(-1209, -2739, 103))
+    look = lambda rows, where, *yells: ds.look_for(NS(yells=yells), KOLKAR, rows, where, said.append, now)
+    assert look([marauder], here) == ([marauder], False)
+    assert look([marauder], here, (40, 'Gazrog', 'Work, you dogs!')) == ([marauder], False)
+    cry = (3, 'Kolkar Marauder', 'I am slain!  Summon Verog!')
+    assert look([marauder], here, cry) == ([], True) and said == ['Verog the Dervish has come; going to him, 233 yards away']
+    (goal,) = hunted(monkeypatch, here.position).candidates
+    assert goal.entry == 3395 and goal.position.distance_to(tent.position) < 15
+    assert look([marauder, verog], tent, cry) == ([verog], True)
+    clock[0] += 60
+    later = (63, *cry[1:])
+    assert look([marauder], tent, later) == ([marauder], False) and 'not here any more' in said[-1]
+    assert look([marauder], here, later) == ([marauder], False), 'the same cry does not send him back'
+    clock[0] += 100
+    assert look([marauder], here, (163, *cry[1:]), (1, *cry[1:]))[1], 'another one does'
+    clock[0] += 301
+    assert ds.waiting(KOLKAR) is None
+
+
+def test_the_addon_tells_what_was_cried_out():
+    from wotlkbuddy.live.yells import with_yells
+    from dataclasses import dataclass
+
+    @dataclass
+    class State:
+        yells: tuple = ()
+    seen = []
+    decode = with_yells(lambda data, sequence: seen.append(data) or State())
+    assert decode(b'V\t1\nMY\t3\tKolkar Marauder\tI am slain!  Summon Verog!\nMY\tx\ty\nEND', 1).yells == (
+        (3, 'Kolkar Marauder', 'I am slain!  Summon Verog!'),)
+    assert seen == [b'V\t1\nEND'] and decode(b'V\t1', 2).yells == ()

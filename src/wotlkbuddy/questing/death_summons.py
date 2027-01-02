@@ -7,11 +7,16 @@ then kills her for the Essence.
 """
 from functools import lru_cache
 from pathlib import Path
+from time import monotonic
 from types import SimpleNamespace
 
 from wotlkbuddy.game.types import Vec3
 
 NEAR_YARDS = 100.       # from where it appears, for a few minutes only: from farther off he would not see it
+HEARD_YARDS = 450.      # when the dying one cries out for it: a minute's run
+THERE_YARDS = 25.
+_STAYS = {}             # summoned creature -> seconds, for those he hears about
+_CALLED, _GONE = {}, {} # summoned creature -> when it came; when he found it gone
 _PLACES = {}            # summoned creature -> where it appears
 _NAMES, _CHANCES = {}, {}
 _KILLED = {}            # (character, summoned creature) -> those killed for it; one that came back counts again
@@ -32,6 +37,8 @@ def _summoners():
             _NAMES[int(row[0])], _CHANCES[int(row[0]), int(row[1])] = row[6], int(row[2])
             if row[3]:
                 _PLACES[int(row[0])] = Vec3(*map(float, row[3:6]))
+            if len(row) > 7:
+                _STAYS[int(row[0])] = float(row[7])
     return out
 
 
@@ -53,8 +60,13 @@ def summoner_points(entry, current, radius, points_of):
     if place is not None:
         if place.distance_to(current.position) > radius:
             return ()
-        current, radius = SimpleNamespace(map_id=current.map_id, position=place), NEAR_YARDS
+        current, radius = SimpleNamespace(map_id=current.map_id, position=place), within(entry)
     return tuple(p for s in killed for p in points_of(s, current, radius))
+
+
+def within(entry):
+    """How far from where it appears a kill is still of use."""
+    return HEARD_YARDS if entry in _STAYS else NEAR_YARDS
 
 
 def names_of_summoned():
@@ -64,8 +76,8 @@ def names_of_summoned():
 
 def out_of_sight(entries, place):
     """A kill here could bring the one of these he wants, and he would not know."""
-    places = [_PLACES[e] for e in entries if summoners_of(e) and e in _PLACES]
-    return bool(places) and all(p.distance_to(place) > NEAR_YARDS for p in places)
+    places = [(_PLACES[e], within(e)) for e in entries if summoners_of(e) and e in _PLACES]
+    return bool(places) and all(p.distance_to(place) > yards for p, yards in places)
 
 
 def tell(state, summoned, names, log):
@@ -80,6 +92,51 @@ def tell(state, summoned, names, log):
             + ', '.join(names.get(b, str(b)) for b in bringers))
         if killed:
             log(f'{len(killed)} killed so far for {name}')
+
+
+def in_earshot(entries, places, position=lambda s: s.position):
+    """Without the places too far from where the one he waits for appears, when he hears of its coming.
+
+    Live 20270102-005344: on his way to the tent he found Kolkars 600 yards short of it, and hunted those five,
+    far apart, instead of the thirty round it. The operator: 'killing things far away from where he will appear'.
+    """
+    return places if not any(e in _STAYS for e in entries if summoners_of(e)) else [
+        p for p in places if not out_of_sight(entries, position(p))]
+
+
+def listen(state, now=monotonic):
+    """Note whom a dying creature, or the summoned one itself, has just cried out."""
+    _summoners()
+    for ago, who, text in getattr(state, 'yells', ()) or ():
+        for entry in _STAYS:
+            name = _NAMES[entry]
+            if who == name or name.split()[0] in text:
+                came = now()-ago
+                if came > max(_GONE.get(entry, -1e9), _CALLED.get(entry, -1e9))+2.:
+                    _CALLED[entry] = came
+
+
+def waiting(entries, now=monotonic):
+    """(creature, place) of the one that has come and has not been found yet, or None."""
+    return next(((e, _PLACES[e]) for e in entries if e in _STAYS and e in _PLACES
+                 and now()-_CALLED.get(e, -1e9) < _STAYS[e]), None)
+
+
+def look_for(state, entries, rows, where, log, now=monotonic):
+    """(those he may go for, True when nobody else counts): the summoned one alone, once it is there or has come."""
+    there = [m for m in rows if summoners_of(m.entry)]
+    listen(state, now)
+    came = waiting(entries, now)
+    if there or came is None:
+        return there or rows, bool(there)
+    entry, place = came
+    if place.distance_to(where.position) <= THERE_YARDS:
+        _CALLED.pop(entry)
+        _GONE[entry] = now()
+        log(f'{_NAMES[entry]} is not here any more')
+        return rows, False
+    log(f'{_NAMES[entry]} has come; going to him, {place.distance_to(where.position):.0f} yards away')
+    return [], True
 
 
 def with_summoners(sources):

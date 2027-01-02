@@ -545,6 +545,7 @@ class ClientTelemetry:
     spell_targeting: bool | None = None
     death_state: DeathState | None = None
     recent_kills: tuple[tuple[int,str,str], ...] = ()
+    yells: tuple[tuple[int,str,str], ...] = ()      # (seconds ago, who, what)
     loot_sequence: int | None = None
     player_xp: int | None = None
     player_xp_max: int | None = None
@@ -756,6 +757,7 @@ from wotlkbuddy.live.potion_telemetry import with_potion_status
 from wotlkbuddy.professions.telemetry import with_professions
 from wotlkbuddy.live.quest_item_telemetry import with_quest_items
 from wotlkbuddy.live.standings import with_standings
+from wotlkbuddy.live.yells import with_yells
 
 
 def _parse_fire_blast_sample(parts, samples):
@@ -865,6 +867,7 @@ def _parse_fire_hit(parts, previous):
     return int(parts[1])
 
 
+@with_yells
 @with_standings
 @with_quest_items
 @with_professions
