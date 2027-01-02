@@ -53,6 +53,19 @@ def spawn_anchor(db, map_id, entry, point):
         return False
 
 
+def hand_in_elsewhere(profile, quest, db, map_id):
+    """Who takes this quest stands on the other continent: its giver here says nothing about that.
+
+    Live 20270102-004400: 'Report to Anastasia' was taken in Sen'jin and is handed in in the Undercity. Her place
+    there was looked for 2,305 yards away in the Barrens, and every try ended at once for twelve minutes.
+    """
+    ends = [s for s in profile.steps if s.quest_id == quest.quest_id and s.kind == 'turnin' and s.supported]
+    try:
+        return bool(ends) and not any(s.giver_type != 'npc' or db.find(s.entry, map_id, 1) for s in ends)
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def same_map_evidence(profile, qid, db, map_id):
     # Do not silently interpret another continent's XML XYZ on this map.
     for s in profile.steps:
@@ -92,6 +105,13 @@ def supplement_active_journal(primary, state, current, db, root, log):
     for source in candidate_profiles(primary, root):
         for qid, quest in list(missing.items()):
             if executable(source, quest) and same_map_evidence(source, qid, db, current.map_id):
+                if hand_in_elsewhere(source, quest, db, current.map_id):
+                    source = replace(source, steps=tuple(
+                        s for s in source.steps if s.quest_id != qid or s.kind != 'turnin'))
+                    if not executable(source, quest):
+                        log(f'{quest.title!r} is handed in on the other continent; it waits until he is there')
+                        missing.pop(qid)
+                        continue
                 result = merge_active_quest(result, source, quest)
                 log(f'Cross-profile journal: quest {qid} restored from {source.name}')
                 missing.pop(qid)

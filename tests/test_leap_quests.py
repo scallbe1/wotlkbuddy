@@ -90,13 +90,16 @@ def test_from_anywhere_else_he_takes_it_again(monkeypatch):
 
 
 def test_a_refused_hand_in_is_not_asked_for_again_and_again():
-    state = NS(player=NS(guid='me', dead=False), quests=())
+    state = NS(player=NS(guid='me', dead=False, in_combat=False), quests=())
     driver, deferrals = NS(), {}
     refuse = lambda text='Quest 7 turn-in not confirmed: reward_not_open': stuck_exit.note_refusal(
         state, Exception(text), driver=driver, quest_id=7, deferrals=deferrals, log=lambda _: None, now=lambda: 0.)
     assert not refuse() and not deferrals and not refuse('attacked on the way')
+    assert not refuse(), 'another reason in between'
     assert refuse() and deferrals['me', 7] == 600.
     assert refuse() and deferrals['me', 7] == 1200.
+    gone = lambda yards: refuse(f'Remote turn-in destination {yards} not corroborated')
+    assert not gone(2305.1) and gone(2301.9), 'the same words, whatever the yards'
 
 
 def test_every_fixed_command_in_the_code_may_be_typed():

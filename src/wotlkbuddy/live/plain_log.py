@@ -20,6 +20,7 @@ SHORT_YARDS = 20.           # a walk not worth a line
 QUIET_SECONDS = 60.         # after this long without a line he reads what is still going on
 
 WHY = tuple((re.compile(find, re.I), words) for find, words in (
+    (r'same-map creature spawn', 'the one he hands it in to is on the other continent'),
     (r'no further verified ramp', 'he cannot find a way in'),
     (r'turned back three times', 'enemies on the way turned him back three times'),
     (r'budget exhausted|time exhausted|time limit|remaining time', 'it took too long'),
@@ -122,6 +123,7 @@ SAY = table(
      lambda m: f'Working on {m[1]} (level {m[2]}' + (f', {m[3]}' if m[3] else '') + ')' + (f': {m[5]}' if m[5] else '')
      + f', {m[4]} yards away' + (f'. Why this one: {m[6]}' if m[6] else '')),
     (r'(Ready to hand in: .*)', r'\1'),
+    (r'(.* is handed in on the other continent; it waits until he is there)', r'\1'),
     (r'(.* has a time limit: it comes before everything else)', r'\1'),
     (r'(Time ran out on .*)', r'\1'),
     (r'Route planner: a way round \d+ yards of camp, (\d+) yards', r'Going round the enemies ahead, \1 yards'),
@@ -151,7 +153,7 @@ SAY = table(
     (r'(.+) has a quest for him \((.+)\) and stands', r'\1, close by, has a quest: \2', 6),
     (r'Session supervising interruption: no_supported_objectives', 'None of his quests can be worked on from here; looking for the next one'),
     (r'Session supervising interruption: (.*)', lambda m: f'Broke off and starting again: {why(m[1])}'),
-    (r'(\d+) cycles in a row ended at once; looking again in (\d+)s', r'Nothing he tried worked; trying again in \2 seconds'),
+    (r'(\d+) cycles in a row ended at once; looking again in (\d+)s', r'\1 tries in a row came to nothing; waiting \2 seconds in case that changes, longer each time'),
     5,  # escorts
     (r'Escort .*?: accepted at (.*?), who starts', r'Escorting \1'),
     (r'Escort .*?: accepted; following (.*)', r'Escorting \1'),
