@@ -576,15 +576,17 @@ FIREBALL_REACH = 34.   # yards he can damage from: Fireball's 35, less a yard of
 
 
 def beyond_reach(state, enemy, driver):
-    """How far `enemy` is when it is beyond Fireball range of him, else None."""
+    """How far `enemy` is when it is beyond Fireball range of him, or a wall is known to hide it; else None."""
     locate=getattr(driver,'combat_position',None)
     if not callable(locate):
         return None
     try:
-        distance=locate(state).position.distance_to(enemy.position)
+        where=locate(state)
+        distance=where.position.distance_to(enemy.position)
     except (OSError,RuntimeError,ValueError,AttributeError,TypeError):
         return None
-    return distance if distance>FIREBALL_REACH else None
+    from wotlkbuddy.questing.sight import no_shot
+    return distance if distance>FIREBALL_REACH or no_shot(getattr(where,'map_id',None),where.position,enemy.position) else None
 
 
 def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, log, remaining=()):
@@ -600,7 +602,7 @@ def cast_control(state, primary, escort, rule, plan, denied, *, driver, fresh, l
         # Apprentice 22 yards off to kill a Dalaran Protector 47 yards off,
         # which never came; three minutes of 'outside Fireball range'.
         log(f'Linked pull: {primary.name or primary.entry}, the one to kill first, is {far:.0f} yards '
-            f'away, beyond Fireball range; not sheeping {escort.name or escort.entry} for it')
+            f'away, beyond Fireball range or out of sight; not sheeping {escort.name or escort.entry} for it')
         if beyond_reach(state,escort,driver) is None and exact_hostile(state,escort):
             log(f'Linked pull: pulling {escort.name or escort.entry} alone; '
                 f'{primary.name or primary.entry} is fought if it comes')

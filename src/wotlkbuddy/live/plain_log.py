@@ -241,6 +241,7 @@ SAY = table(
     (r'On him now: (.*)', on_him),
     (r'A wall stands between him and the target', 'There is a wall in between; going in to where he can see it'),
     (r'(\D.*?) is hitting him from', r'\1 attacks him'),
+    (r'(.*?) cannot be seen from here and is not after him; fighting the sheeped (.*?) instead', r'No view of \1, and it has not noticed him; killing the sheeped \2 instead'),
     (r'Healer in the fight: sheeping (.*?) 0x\w+; killing (.*?) 0x\w+ first', r'Sheeping the healer \1; killing \2 first'),
     (r'(?:Casting|Defensive|Preemptive) (\w+(?: \w+)?) (?:\(\d+\) with|via) verified action key', r'Casting \1'),
     (r'Fireball impact verified after cast finished: HP (\d+)->(\d+)', r'Hit: \1 to \2 health'),

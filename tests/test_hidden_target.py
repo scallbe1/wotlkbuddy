@@ -68,6 +68,17 @@ def test_the_sheep_is_not_woken_for_it(fight):
     assert fight.target == 'rifleman' and fight.keys == ['backward']*2
 
 
+def test_one_that_has_not_noticed_him_is_left_for_the_sheep(fight, monkeypatch):
+    # Live 20270102-060110: a Rock Keeper behind a hump, not after him, and the Geomancer before it sheeped twice
+    monkeypatch.setattr(crowd_control, 'exact_hostile', lambda s, e: s.player.target_guid == e.guid)
+    fight.rows[:] = [mob('rifleman', 21., on_him=False), mob('sheep', 12.)]
+    named = lambda guid: NS(guid=guid, name=guid.title(), entry=3376)
+    fight.driver.linked_fight = LinkedFight(named('rifleman'), named('sheep'), None, 1e9)
+    fight.act()
+    assert fight.target == 'sheep' and fight.driver.linked_fight is None and not fight.keys
+    assert defense.opened_on(fight.driver, 'sheep') and 'sheeped Sheep instead' in fight.said[0]
+
+
 def test_alone_with_it_he_steps_to_where_he_sees_it(fight):
     del fight.rows[1:]
     fight.act()
