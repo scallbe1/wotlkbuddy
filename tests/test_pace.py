@@ -150,3 +150,22 @@ def test_he_says_which_easier_ones_he_goes_for_and_what_waits(world):
     said = []
     step(world, mage(18, quest(8, 17), quest(9, 18)), 8, 9, log=said.append)
     assert said == ['Quest plan: Easier quests first, level 15 or lower: quest 1. In his log and waiting: 2 of level 17 and 18']
+
+
+def test_quests_to_hand_in_over_there_are_a_reason_to_cross(world, monkeypatch):
+    """The operator 20270101: 'the only reason to cross continents is to do quests'."""
+    from wotlkbuddy.questing import journal_profiles
+    monkeypatch.setattr(journal_profiles, '_there', {1: 0, 2: 0})
+    one, two, mine = quest(1, 15, complete=True), quest(2, 18, complete=True), quest(7, 18)
+    said = []
+    assert step(world, mage(21, one, two), log=said.append)[1:3] == ('log', 0)
+    assert said == ["Quest plan: Going to the other continent for quests he has: 'Q1', 'Q2'"]
+    assert step(world, mage(21, one, two, mine), 7)[1:3] == ('log', 1), 'what he can do here comes first'
+    world.there = {0: {7}}
+    assert step(world, mage(21, one, mine))[1:3] == ('log', 0), 'one to finish and one to hand in'
+    world.there, world.new = {}, {24: {9: 17}}
+    first = world.plan.stages[world.plan.at(21)].first
+    world.new = {first: {9: 17}}
+    assert step(world, mage(21, one))[1:3] == ('here', 1), 'a quarter of an hour for one is no bargain'
+    world.new = {}
+    assert step(world, mage(21, one))[1:3] == ('log', 0), 'unless nothing is left here'

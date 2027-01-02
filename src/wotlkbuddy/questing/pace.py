@@ -38,13 +38,13 @@ SOONEST = 2                 # when his log fills up: only what he can do a level
 ROOM = 17                   # quests in his log; the last of its 25 places are for those he can do now
 MOST_NAMES = 5              # of the quests he goes for, in the log
 BESIDE_YARDS = 150.         # while he has work a new quest is only taken from somebody this near: the same town
-_now = NS(room=True, below=None, levels={}, source=None, map_id=None, said=None, sent=frozenset(), misjudged=frozenset())
+_now = NS(room=True, below=None, levels={}, source=None, map_id=None, said=None, sent=frozenset(), along=frozenset(), misjudged=frozenset())
 
 
 def reset():
     _now.below = _now.source = _now.map_id = _now.said = None
     _now.levels = {}
-    _now.sent = _now.misjudged = frozenset()
+    _now.sent = _now.along = _now.misjudged = frozenset()
 
 
 def level_for(quest_id):
@@ -114,7 +114,9 @@ def settle(plan, profile, state, db, map_id, *, position=None, waiting=(), log=l
     if _now.map_id == map_id and _now.sent:
         # He came for these: what cannot be done here after all is no reason to come again.
         _now.misjudged |= _now.sent-{q.quest_id for q in doable_here(profile, state, waiting)}
-    _now.sent, _now.room = frozenset(), len(state.quests) < ROOM
+    _now.sent, _now.along, _now.room = frozenset(), frozenset(), len(state.quests) < ROOM
+    from wotlkbuddy.questing.journal_profiles import hand_ins_there
+    finished = {m: quests for m, quests in hand_ins_there(state, waiting).items() if m is not None and m != map_id}
     chosen = []
     easy = max(well_below(state.player.level)-1, 0)
     for below, source in steps(state.player.level):
@@ -127,12 +129,20 @@ def settle(plan, profile, state, db, map_id, *, position=None, waiting=(), log=l
             continue
         if doable_here(profile, state, waiting):
             break
-        there = [found for found in doable_there(plan, state, map_id, waiting) if len(found[1]) > 1 or below < easy]
+        # Quests are the reason to cross, those to hand in as well (the operator 20270101). One alone pays for a trip
+        # of a quarter of an hour only when he has run out of easier ones here: Report to Anastasia is 110 XP.
+        work = dict(doable_there(plan, state, map_id, waiting))
+        there = [m for m in sorted({*work, *finished}) if len(work.get(m, ()))+len(finished.get(m, ())) > 1
+                 or below < easy and m in work]
         if there:
-            _now.map_id, _now.sent = there[0]
+            _now.map_id, _now.sent = there[0], frozenset(work.get(there[0], ()))
+            _now.along = frozenset(finished.get(there[0], ()))
             break
     else:
         _now.below, _now.source, _now.map_id = None, None, None
+        if finished:            # nothing at all is left here
+            _now.below, _now.source, (_now.map_id, along) = -2, 'log', next(iter(finished.items()))
+            _now.along = frozenset(along)
     say(state, map_id, waiting, log, catalog, {q for _, quests in chosen for q in quests})
     return chosen+offered_beside(plan, state, db, map_id, position)
 
@@ -152,8 +162,10 @@ def say(state, map_id, waiting, log, catalog, new):
             words += f'. In his log and waiting: {len(held)} of level ' + ' and '.join(map(str, sorted({q.level for q in held})))
     else:
         names = ', '.join(f'{q.title!r}' for q in unfinished(state, waiting) if not _now.sent or q.quest_id in _now.sent)
+        if _now.map_id != map_id:
+            names = ', '.join(f'{q.title!r}' for q in state.quests if q.quest_id in _now.sent | _now.along)
         words = f'Finishing the quests he has first: {names}' if _now.map_id == map_id else (
-            f'Going to the other continent to finish quests he has: {names}')
+            f'Going to the other continent for quests he has: {names}')
     from wotlkbuddy.questing.death_summons import by_luck
     lucky = [repr(q.title) for q in state.quests if not q.complete and by_luck(q)]
     if lucky:

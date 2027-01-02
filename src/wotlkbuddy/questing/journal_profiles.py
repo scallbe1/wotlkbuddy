@@ -53,6 +53,24 @@ def spawn_anchor(db, map_id, entry, point):
         return False
 
 
+CONTINENTS = 0, 1
+_there = {}             # quest id -> the continent of the one who takes it, for those that are not handed in on this one
+
+
+def hand_ins_there(state, waiting=()):
+    """{continent: his finished quests that are handed in there}"""
+    found = {}
+    for q in state.quests:
+        if q.complete and q.quest_id in _there and q.quest_id not in waiting:
+            found.setdefault(_there[q.quest_id], set()).add(q.quest_id)
+    return found
+
+
+def continent_of(source, quest, db, here):
+    ends = [s.entry for s in source.steps if s.quest_id == quest.quest_id and s.kind == 'turnin' and s.supported]
+    return next((m for m in CONTINENTS if m != here and any(db.find(e, m, 1) for e in ends)), None)
+
+
 def hand_in_elsewhere(profile, quest, db, map_id):
     """Who takes this quest stands on the other continent: its giver here says nothing about that.
 
@@ -99,6 +117,7 @@ def merge_active_quest(primary, source, quest):
 
 def supplement_active_journal(primary, state, current, db, root, log):
     missing = {q.quest_id: q for q in state.quests if not executable(primary, q)}
+    _there.clear()
     if not missing:
         return primary
     result = primary
@@ -106,10 +125,11 @@ def supplement_active_journal(primary, state, current, db, root, log):
         for qid, quest in list(missing.items()):
             if executable(source, quest) and same_map_evidence(source, qid, db, current.map_id):
                 if hand_in_elsewhere(source, quest, db, current.map_id):
-                    source = replace(source, steps=tuple(
+                    whole, source = source, replace(source, steps=tuple(
                         s for s in source.steps if s.quest_id != qid or s.kind != 'turnin'))
                     if not executable(source, quest):
-                        log(f'{quest.title!r} is handed in on the other continent; it waits until he is there')
+                        _there[qid] = continent_of(whole, quest, db, current.map_id)
+                        log(f'{quest.title!r} is handed in on the other continent; he takes it along when there is enough to do there')
                         missing.pop(qid)
                         continue
                 result = merge_active_quest(result, source, quest)
