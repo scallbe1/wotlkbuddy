@@ -434,13 +434,14 @@ def controlled_healer_pull(state,plan,chosen,*,driver,awareness,quest_entries,lo
     denied=PullPlan(False,plan.enemies,'healer pack requires verified control' if any(casts_at_range(e) for e in plan.enemies) else 'three-enemy pack requires verified control')
     from wotlkbuddy.combat.class_runtime import combat_tactics
     tactics=combat_tactics(state)
+    from wotlkbuddy.questing.fight_verdict import relies_on_sheep
     pair=tactics.healer_pair(plan.enemies) if tactics is not None else None
     ordered=(*pair,()) if pair else controlled_pack_order(plan.enemies,chosen,quest_entries)
     player,resources=state.player,state.resources
     required=(chosen.entry in quest_entries or
               getattr(driver,'assessing_travel_corridor',False) is True or
               isinstance(getattr(driver,'entrance_approach_guid',None),str) or
-              sheep_pair(player,plan.enemies) is not None)
+              sheep_pair(player,plan.enemies) is not None or relies_on_sheep(player,plan.enemies))
     if (not ordered or not required or player.dead or player.in_combat
             or resources is None or awareness is None or player.health<.95*player.max_health
             or resources.mana<.90*resources.max_mana
