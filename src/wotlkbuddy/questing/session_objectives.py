@@ -93,10 +93,10 @@ def wait_for_deferred_objective(args,state,target,report,log,*,profile=None,curr
                                 location=None,driver=None,sleep=None,cap=None,pid=None,spawns=None):
     if not getattr(args,'_session_identity',None) or target is None:
         return False
-    from wotlkbuddy.questing.quest_priority import active_deferrals
+    from wotlkbuddy.questing.quest_priority import WHEN_NOTHING_ELSE,active_deferrals
     memory=getattr(args,'_quest_deferrals',None)
     expires=active_deferrals(state,memory).get(target.quest_id)
-    if expires is None:
+    if expires is None or expires==WHEN_NOTHING_ELSE:
         return False
     report['active_objective']={'status':'temporarily_deferred','quest_id':target.quest_id}
     log(f'Quest {target.quest_id}: he cannot do this one yet; doing other work until that changes')

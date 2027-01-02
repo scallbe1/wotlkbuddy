@@ -141,3 +141,25 @@ def test_the_addon_tells_what_was_cried_out():
     assert decode(b'V\t1\nMY\t3\tKolkar Marauder\tI am slain!  Summon Verog!\nMY\tx\ty\nEND', 1).yells == (
         (3, 'Kolkar Marauder', 'I am slain!  Summon Verog!'),)
     assert seen == [b'V\t1\nEND'] and decode(b'V\t1', 2).yells == ()
+
+
+def test_a_quest_that_takes_a_lucky_kill_holds_nothing_up(monkeypatch):
+    """The operator 20270101: 'is this quest even worth doing? sounds like we could be there a long time'."""
+    from types import SimpleNamespace as NS
+    from wotlkbuddy.questing import death_summons as ds
+    from wotlkbuddy.questing.quest_priority import WHEN_NOTHING_ELSE, active_deferrals, rank_with_deferrals
+    from wotlkbuddy.questing.session_objectives import wait_for_deferred_objective
+    monkeypatch.setattr(ds, '_CALLED', {})
+    row = lambda text: (NS(index=1, done=False, kind='item', description=text),)
+    verog = NS(quest_id=851, title='Verog the Dervish', complete=False, objectives=row("Verog's Head: 0/1"))
+    nightlash = NS(quest_id=437, title='The Dead Fields', complete=False, objectives=row('Essence of Nightlash: 0/1'))
+    eggs = NS(quest_id=868, title='Egg Hunt', complete=False, objectives=row('Silithid Egg: 0/12'))
+    assert ds.by_luck(verog) and not ds.by_luck(nightlash) and not ds.by_luck(eggs)
+    me = NS(player=NS(guid='me', level=21), quests=(verog, eggs))
+    assert active_deferrals(me, {}) == {851: WHEN_NOTHING_ELSE}
+    rank = rank_with_deferrals(lambda q: (0, q.quest_id), me, {})
+    assert min((verog, eggs), key=rank) is eggs
+    args = NS(_session_identity='x', _quest_deferrals={})
+    assert not wait_for_deferred_objective(args, me, verog, {}, lambda _: None), 'with nothing else he does it'
+    ds._CALLED[3395] = ds.monotonic()-10
+    assert not ds.by_luck(verog) and active_deferrals(me, {}) == {}, 'he stands at his tent now'
