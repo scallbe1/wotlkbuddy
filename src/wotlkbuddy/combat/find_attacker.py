@@ -126,8 +126,11 @@ def leave_the_hidden_one(state, *, driver, fresh, log, hidden, sleep=real_sleep)
     fight = getattr(driver, 'linked_fight', None)
     fight = fight if isinstance(fight, LinkedFight) else None
     asleep = {fight.secondary.guid} if fight and not fight.primary_dead else set()
-    unseen = {m for m in on_him(state, driver) if hidden(m, STILL_HIDDEN)}
-    if on_him(state, driver)-asleep-unseen-{guid}:
+    after_him = on_him(state, driver)
+    if asleep and fight.primary.guid == guid and not after_him-asleep and nearby(state, driver) is not None:
+        return wake_the_sheep(state, fight, driver=driver, fresh=fresh, log=log)
+    unseen = {m for m in after_him if hidden(m, STILL_HIDDEN)}
+    if after_him-asleep-unseen-{guid}:
         log('No clear line to his target from here; fighting the one that is on him first')
         state, enemy = turn_to_one_on_him(state, driver=driver, fresh=fresh, log=log, skip={guid, *asleep, *unseen})
         if enemy is not None and fight and not fight.primary_dead and fight.primary.guid == guid:
@@ -135,6 +138,24 @@ def leave_the_hidden_one(state, *, driver, fresh, log, hidden, sleep=real_sleep)
             fight.primary, fight.primary_seen = enemy, None
         return state
     return step_to_see(state, driver=driver, fresh=fresh, log=log, sleep=sleep)
+
+
+def wake_the_sheep(state, fight, *, driver, fresh, log):
+    """The one he meant to kill first is out of sight and not after him: fight the sheep, which is all there is.
+
+    Live 20270102-060110, a slope in Boulderslide Cavern: a hump hid the Rock Keeper behind the sheeped Geomancer. It
+    had not noticed him; he cast at it, refused each time, and sheeped the Geomancer again whenever it woke.
+    """
+    from wotlkbuddy.combat.crowd_control import exact_hostile, select_exact
+    from wotlkbuddy.questing.defense import note_opened
+    primary, asleep = fight.primary, fight.secondary
+    state = select_exact(state, asleep, driver=driver, fresh=fresh)
+    if exact_hostile(state, asleep):
+        driver.linked_fight = None
+        note_opened(driver, asleep.guid)
+        log(f'{primary.name or primary.entry} cannot be seen from here and is not after him; fighting the sheeped '
+            f'{asleep.name or asleep.entry} instead')
+    return state
 
 
 SIDE_ROOM = 12.         # yards: a step does not end this close to somebody who is not in the fight
