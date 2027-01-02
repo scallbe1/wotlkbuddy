@@ -23,8 +23,14 @@ def test_the_camp_ends_where_nobody_lives_for_a_while():
     assert all(p.y < -3560. for p in way)     # the gate, long before the pirates
 
 
+def test_a_road_with_one_here_and_there_is_not_cleared():
+    way, living = W.stretch(load_routes()[11856], Crowd(1, 20, 'Scourge'))      # Kaya Flathoof
+    assert living >= 4 and W.length(way) < 130
+
+
 def camp(monkeypatch, soldiers, hostile=True):
     route = tuple(Vec3(float(x), 0., 0.) for x in range(0, 90, 40))
+    monkeypatch.setattr(W, 'AT_A_TIME', 90.)     # far enough apart here to be shot one by one
     scene = Scene(monkeypatch, soldiers, route=())
     scene.health = 382
     state = scene.state
@@ -54,7 +60,7 @@ def test_he_turns_round_before_the_first_are_back(monkeypatch):
     fight = scene.fight
     scene.driver.on_aggro = lambda s: (scene.wait(100.), fight(s))[1]
     go()
-    assert len(scene.shots) < 6 and scene.me.x < 5.
+    assert 0 < len(scene.shots) < 6 and scene.me.x < 5.
 
 
 def test_two_or_three_are_not_worth_the_walk(monkeypatch):
