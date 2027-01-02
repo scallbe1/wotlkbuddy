@@ -278,6 +278,9 @@ class QuestSession:
         if not self.identity or self.time_expired():
             return False
         reason=self.reason
+        if reason=='no_supported_objectives_or_reachable_quest_offers' and self.quick_cycles:
+            from wotlkbuddy.questing import pace
+            pace.nothing_came_of_it(self.quest_deferrals,log_console)
         self.interrupted(SupervisedInterruption(reason),cycle)
         self.reason='cycle_limit'
         return True

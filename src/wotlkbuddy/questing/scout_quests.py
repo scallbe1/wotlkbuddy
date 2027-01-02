@@ -6,6 +6,7 @@ profile lists such a row, so he walked off to the next quest with it unfinished.
 """
 from functools import lru_cache
 from pathlib import Path
+from time import monotonic
 from typing import NamedTuple
 
 from wotlkbuddy.game.types import Vec3
@@ -13,6 +14,7 @@ from wotlkbuddy.live.control import LiveControlError
 from wotlkbuddy.questing import leap_quests
 
 TRIES = 3
+ASIDE_SECONDS = 3600.
 
 
 class ScoutPlace(NamedTuple):
@@ -73,8 +75,18 @@ def go_and_leap(quest, place, *, profile, cap, driver, nav, pid, log, db):
 def maybe_run_scout(args, *, profile, state, current, cap, driver, nav, pid, report, log, walk=None, db=None):
     """Walk to a place a quest wants scouted; True when this cycle went to it."""
     from wotlkbuddy.professions.reach import walk_to
+    from wotlkbuddy.questing.quest_priority import active_deferrals, quest_progress
     tried = args.__dict__.setdefault('_scout_tries', {})
-    skip = {q for (owner, q), n in tried.items() if owner == state.player.guid and n >= TRIES}
+    aside = args.__dict__.setdefault('_quest_deferrals', {})
+
+    def count(tries):
+        tried[key] = tries
+        if tries >= TRIES:
+            # Live 20270102-045825: given up here only, it was still 'the quest he can do' to the plan. Fourteen
+            # others stayed put off for it, and he stood still.
+            tried[key], aside[key] = 0, (monotonic()+ASIDE_SECONDS, state.player.level, quest_progress(quest))
+            log(f'Scouting for {quest.title!r}: {TRIES} tries and not there; his other quests go first for an hour, or until he is a level higher')
+    skip = active_deferrals(state, aside)
     found = comes_first(args, profile, state, current,
                         [(y, q, (q, p)) for y, q, p in pending_scouts(state, current, skip=skip)])
     if found is None:
@@ -93,10 +105,11 @@ def maybe_run_scout(args, *, profile, state, current, cap, driver, nav, pid, rep
         latest = next((q for q in cap().quests if q.quest_id == quest.quest_id), None)
         done = latest is not None and latest.complete
     except LiveControlError:
-        tried[key] = tried.get(key, 0) + .5     # a fight on the way: twice as many goes
+        count(tried.get(key, 0) + .5)     # a fight on the way: twice as many goes
         raise
-    tried[key] = 0 if done else tried.get(key, 0) + 1
+    tries = 0 if done else tried.get(key, 0) + 1
     log(f'Scouting for {quest.title!r}: ' + ('done; the quest is complete' if done else
-        f'he stands there and the journal has not changed (try {tried[key]:.0f} of {TRIES})'))
+        f'he stands there and the journal has not changed (try {tries:.0f} of {TRIES})'))
+    count(tries)
     report['active_objective'] = {'status': 'scouted' if done else 'scout_not_credited', 'quest_id': quest.quest_id}
     return True

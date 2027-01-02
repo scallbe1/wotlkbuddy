@@ -149,6 +149,7 @@ SAY = table(
      lambda m: 'Handed in' + (f': {m[1]}' if m[1] else '') + ('' if 'experience' in m[2] or not m[2].strip() else f', reward {m[2].strip()}')),
     (r'Quest \d+: hand-in trip stopped \((.*)\); ', lambda m: f'Could not hand it in yet: {why(m[1])}'),
     (r'Quest \d+ \((.*?)\): \d+ failed attempts in a row.*?\(last: (.*)\);', lambda m: f'Leaving {m[1]} for later: {why(m[2])}'),
+    (r"Scouting for (['\"].*?['\"]): \d+ tries and not there", r'Could not get to the place for \1; his other quests first, for an hour or until he is a level higher'),
     (r"Scouting for (['\"].*?['\"]): all that is left", r'Going to the last place for \1'),
     (r'Session supervising interruption: (?:corpse|defend|Only a verified living|Character/telemetry|Defense lost|.*[Ee]scape pressed|.*lost fore)', None),
     (r'Session supervising interruption: .*Stopped for quest giver', None),
