@@ -316,8 +316,9 @@ def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries
     # Who comes is the verdict's to say, once. A second count here, everybody
     # within 22 yards, refused a gnoll that came alone 850 times in one hour
     # for a shaman that would have stayed where it was (live 20261225-203901).
-    from wotlkbuddy.questing.fight_verdict import note_potion_need, sheep_first
-    asleep=sheep_first(state,plan.enemies)
+    from wotlkbuddy.questing.fight_verdict import note_potion_need, relies_on_sheep, sheep_first
+    trio=relies_on_sheep(state.player,plan.enemies)
+    asleep=trio or sheep_first(state,plan.enemies)
     if len(plan.enemies)<2 or not (asleep or any(is_healer(m) or casts_at_range(m) for m in plan.enemies)):
         return state,plan   # one enemy, or melee: Frost Nova and reactive Polymorph handle the second one
     controlled,control=prepare_linked_pull(state,plan,chosen,driver=driver,awareness=awareness,
@@ -325,8 +326,11 @@ def open_with_control(state,plan,chosen,enemies,*,driver,awareness,quest_entries
     if control is None or controlled.player.in_combat or controlled.player.dead:
         return controlled,control
     if (asleep and not (control.allowed and control.reason.startswith('verified crowd-controlled escort'))):
-        log('Fight check: no strong healing potion and neither of the two is sheeped; not taking them both')
-        note_potion_need(controlled,driver)
+        if trio:
+            log('Fight check: the caster of the three is not sheeped; not taking them')
+        else:
+            log('Fight check: no strong healing potion and neither of the two is sheeped; not taking them both')
+            note_potion_need(controlled,driver)
         return controlled,PullPlan(False,plan.enemies,'healer pack requires verified control')
     if control.allowed:
         return controlled,control

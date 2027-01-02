@@ -36,6 +36,7 @@
 4030	Vengeful Ancient	6909:Curse of Thorns
 4114	Gravelsnout Forager	8245:Corrosive Acid
 4469	Emerald Ooze	8245:Corrosive Acid
+4525	Razorfen Earthbreaker	8272:Mind Tremor; 8046:Earth Shock
 4541	Blood of Agamaggan	8282:Curse of Blood
 4696	Scorpashi Snapper	5416:Venom Sting
 4699	Scorpashi Venomlash	5416:Venom Sting
@@ -80,11 +81,14 @@
 11453	Wildspawn Trickster	3609:Paralyzing Poison; 12493:Curse of Weakness; 22371:Curse of Impotence
 11735	Stonelash Scorpid	5416:Venom Sting
 11736	Stonelash Pincer	3604:Tendon Rip; 5416:Venom Sting
+11747	Desert Rager	13728:Earth Shock; 8599:Enrage
 11787	Rock Borer	14120:Tunneler Acid
+11915	Gogger Rock Keeper	13281:Earth Shock
 13160	Carrion Swarmer	5416:Venom Sting
 14272	Snarlflare	8873:Flame Breath
 14388	Rogue Black Drake	8873:Flame Breath
 14445	Lord Captain Wyrmak	15496:Cleave; 12533:Acid Breath
+14462	Thundering Invader	23114:Earth Shock
 14532	Razzashi Venombrood	24596:Intoxicating Venom
 14661	Stinglasher	5416:Venom Sting; 6607:Lash
 15648	Manawraith	25602:Faerie Fire; 29109:Arcane Residue
@@ -125,6 +129,7 @@
 26446	Ice Serpent	51878:Ice Slash
 27004	Icefist	51878:Ice Slash; 50410:Tusk Strike
 27005	Chilltusk	51878:Ice Slash; 50410:Tusk Strike
+27343	Bloodpaw Shaman	51876:Stormstrike; 13281:Earth Shock; 6742:Bloodlust
 27363	Smoldering Geist	51500:Burning Blaze
 27611	Plague Eruptor	49350:Plague Cloud
 27941	Drakkari Plague Spreader	52230:Plague Infected

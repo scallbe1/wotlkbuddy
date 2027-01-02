@@ -264,6 +264,7 @@ SAY = table(
     (r'Got away from them after (\d+) yards', r'Got away from them after \1 yards', 1),
     (r'Ran (\d+) yards and is still followed', r'Ran \1 yards and they still follow; fighting them here', 1),
     (r'Priority 1 Stay alive: Escape critical danger \(health (\d+%)', r'In danger at \1 health', 1),
+    (r'\d+ is moving away .*not following', 'It is running; not following it to the others'),
     (r'\d+ is moving away', 'It is running; following it'),
     (r'Encounter loot: (.*?) 0x', r'Looting \1'),
     (r'Loot deferred: (.*?) [\d.]+y away; living hostile', r'Leaving the loot of \1: other enemies are too close'),

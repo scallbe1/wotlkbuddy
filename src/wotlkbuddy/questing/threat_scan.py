@@ -973,7 +973,9 @@ def local_corridor_observation(state,position,path_ahead,*,driver,awareness,fres
     from wotlkbuddy.questing.guard_watch import GuardWatch
     objective=(getattr(driver,'forward_object_route',False) is True and
                getattr(driver,'hunt_travel_kind',None)!='retreat' and callable(getattr(driver,'combat_position',None)))
-    watch=GuardWatch(driver,position,log) if objective else None
+    # The camp boundary has decided the pull; only he does not see it from here. Live 20270102-045825: thirty seconds
+    # of watching, and again, for a fight it had taken.
+    watch=GuardWatch(driver,position,log) if objective and not getattr(driver,'camp_pull_pending',None) else None
     for sample in range(60 if watch else 6):
         state,enemies,unknown=(awareness.survey(state,position,relevant) if sample==0
                                else awareness.survey(state,position,relevant,probe=False))

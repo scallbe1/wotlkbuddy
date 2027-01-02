@@ -18,7 +18,7 @@ from wotlkbuddy.live.control import LiveControlError
 MANY = 3
 BURNS = 2.              # times the health he has now: what he can burn down before they have him
 FAR = (90., 60.)        # yards to run
-ENOUGH = 30.            # a run this long was worth it: if they still follow, again
+ENOUGH = 8.             # he gets away from where he was: if they still follow, again from there (live 20270102-045825: 9 yards, and he stopped)
 LOOK_SECONDS = 1.
 NO_WAY_SECONDS = 10.    # before he looks for a way again
 LANDS_OFF = 15.         # yards from anyone who is not in the fight yet

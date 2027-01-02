@@ -27,7 +27,7 @@ The verdict is logged once, in one line, with its reason.
 """
 from dataclasses import dataclass
 
-from wotlkbuddy.questing.isolation import (MAX_ENGAGED, WEAK_ENGAGED, forecast, isolated_choice,
+from wotlkbuddy.questing.isolation import (MAX_ENGAGED, WEAK_ENGAGED, WEAK_GAP, forecast, isolated_choice,
                                            is_patrol, may_come, note_positions, outclassed, remember_choice)
 
 PREFIX = 'fight check: '
@@ -188,7 +188,8 @@ def bars(state, group):
     """needs(), and nearly full when the opening is a sheep: crowd_control asks for that much."""
     from wotlkbuddy.combat.crowd_control import is_healer, sheep_pair
     group = tuple(group)
-    asleep = sheep_first(state, group) or (any(map(is_healer, group)) and sheep_pair(state.player, group))
+    asleep = (sheep_first(state, group) or (any(map(is_healer, group)) and sheep_pair(state.player, group))
+              or relies_on_sheep(state.player, group))
     return (.95, .90) if asleep and needs_help(state.player, group) else needs(state.player, group)
 
 
@@ -196,7 +197,37 @@ def limit_now(state, group):
     """fight_limit, or one when a pair needs a healing potion he does not have."""
     group = tuple(group)
     limit = fight_limit(state.player, group)
+    if limit < WEAK_ENGAGED and relies_on_sheep(state.player, group) and ready_for_three(state):
+        return WEAK_ENGAGED
     return 1 if limit > 1 and pair_needs_potion(state, state.player, group) else limit
+
+
+def relies_on_sheep(player, group):
+    """Three that are two, once the one caster among them sleeps: ordinary, all well below him.
+
+    Live 20270102-045825, a cave of Goggers of level 16-17 at level 21: two and a caster stood in the only way on. They
+    found him awake and he died; twice he took them opening with Polymorph, and lost 45 health. In between he
+    stood before them for thirteen minutes. Only as a pull, never as company for walking by.
+    """
+    from wotlkbuddy.combat import mob_roles
+    from wotlkbuddy.combat.crowd_control import SHEEPABLE, casts_at_range
+    if len(group) != WEAK_ENGAGED or strong_advantage(player, group) or not all(
+            type(getattr(m, 'level', None)) is int and 0 < m.level <= player.level-WEAK_GAP
+            and getattr(m, 'classification', 'normal') in ('normal', 'unknown') for m in group):
+        return False
+    casters = [m for m in group if casts_at_range(m)]
+    awake = [m for m in group if m not in casters]
+    return (len(casters) == 1 and mob_roles.creature_type(casters[0].entry) in SHEEPABLE
+            and not any(mob_roles.role_of(m.entry) == 'ranged' for m in awake)
+            and sum(player.level-m.level for m in group) > WEAK_GAP*len(group)
+            and sum(getattr(m, 'health', 0) or 0 for m in awake) <= QUICK*getattr(player, 'max_health', 0))
+
+
+def ready_for_three(state):
+    """Polymorph for the caster, Frost Nova for the other two, a potion if it goes wrong."""
+    from wotlkbuddy.combat.crowd_control import polymorph_ready
+    return polymorph_ready(state) and healing_potions(state) != 0 and any(
+        a.name == 'Frost Nova' and a.cooldown_ms == 0 for a in getattr(state, 'action_spells', ()))
 
 
 def want_potions(state, driver, group):
