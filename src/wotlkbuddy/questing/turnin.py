@@ -10,6 +10,7 @@ from math import isfinite
 from time import monotonic, sleep as real_sleep
 from typing import Callable
 
+from wotlkbuddy.questing import reward_retry
 from wotlkbuddy.questing.interaction import QuestInput
 from wotlkbuddy.questing.profile import QuestingProfile
 from wotlkbuddy.live.codec import ClientTelemetry, QuestRewardChoice
@@ -438,8 +439,8 @@ def turnin_profile_quest(
         offer = matching_direct_offer(unlocked,s,npc_id,npc_name,(quest_id,))
         return bool(not active(s) and gained and offer and offer.quest_id!=quest_id)
 
-    confirmed = wait_for(lambda s: not active(s) and
-                         (history(s) is True or chained_evidence(s)))
+    done = lambda s: not active(s) and (history(s) is True or chained_evidence(s))
+    confirmed = wait_for(done) or reward_retry.again(done, last=lambda: last, wait_for=wait_for, dialog_ok=dialog_ok, active=active, driver=driver, choice=choice, notify=notify)
     if confirmed is not None:
         # Require another fresh matching frame when relying on the chain
         # instead of the authoritative server history.
